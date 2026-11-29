@@ -1789,11 +1789,15 @@ document.addEventListener('pointerlockerror',()=>{});
 document.addEventListener('pointerlockchange',()=>{
   locked=document.pointerLockElement===cnv;document.body.classList.toggle('locked',locked);if(locked)lockFails=0;
   // Esc opens the menu; alt-tabbing away just frees the mouse
+  if(locked)lockedAt=performance.now();
+  if(!locked&&performance.now()-lockedAt<450)return; // the browser bounced the lock straight back off
   if(!locked&&!chatOpen&&!menuOpen&&!invOpen)setTimeout(()=>{if(!locked&&!chatOpen&&!menuOpen&&!invOpen&&document.hasFocus()&&document.visibilityState==='visible'&&performance.now()-lastBlur>500)openMenu()},150);
 });
 let lastBlur=-1e9;addEventListener('blur',()=>{lastBlur=performance.now()});
 function openMenu(){if(invOpen)closeInv();cancelCharge();menuOpen=true;menu.hidden=false;showPage('main');for(const k in keys)keys[k]=false;$('resume').querySelector('span').textContent=started?'Resume':'Play';$('mfootR').textContent=MP.role?(MP.role==='host'?'Hosting · code '+(MP.code||''):'In a friend\'s world'):'Single player world';if(locked)document.exitPointerLock()}
-function closeMenu(){menuOpen=false;menu.hidden=true;if(!started){started=true;document.body.classList.remove('title');yaw=Math.PI;pitch=.3;dist=10}cnv.focus();requestLock(true)}
+let escRelock=false,menuClosedAt=-1e9,lockedAt=-1e9;
+addEventListener('keyup',e=>{if(e.code==='Escape'&&escRelock){escRelock=false;requestLock(false)}});
+function closeMenu(viaEsc){menuOpen=false;menu.hidden=true;menuClosedAt=performance.now();if(!started){started=true;document.body.classList.remove('title');yaw=Math.PI;pitch=.3;dist=10}cnv.focus();if(viaEsc!==true)requestLock(true)}
 let started=false;document.body.classList.add('title');
 function openChat(){cancelCharge();chatOpen=true;document.body.classList.add('chat');for(const k in keys)keys[k]=false;if(locked)document.exitPointerLock();chat.value='';setTimeout(()=>chat.focus(),0)}
 function closeChat(relock){chatOpen=false;document.body.classList.remove('chat');chat.blur();cnv.focus();if(relock)requestLock(false)}
@@ -1825,7 +1829,7 @@ addEventListener('keydown',e=>{
   if(chatOpen||e.target===chat)return;
   if(invOpen){if(e.code==='KeyI'||e.code==='Escape'){e.preventDefault();closeInv()}return}
   if(sleep&&!e.repeat&&sleep.t>.6&&e.code!=='Escape'){wake();return}
-  if(e.code==='Escape'){if(menuOpen&&menuPage!=='main')showPage('main');else if(menuOpen&&started)closeMenu();else if(!menuOpen)openMenu();return}
+  if(e.code==='Escape'){if(e.repeat)return;if(menuOpen&&menuPage!=='main')showPage('main');else if(menuOpen&&started){escRelock=true;closeMenu(true)}else if(!menuOpen&&performance.now()-menuClosedAt>350)openMenu();return}
   if(menuOpen)return;
   if(e.code==='Enter'){e.preventDefault();openChat();return}
   if(e.code==='KeyI'){openInv();return}

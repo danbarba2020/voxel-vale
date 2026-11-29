@@ -909,14 +909,14 @@ seabed.rotation.x=-Math.PI/2;seabed.position.set(W/2,4.55,D/2);seabed.receiveSha
 const world=new CANNON.World({gravity:new CANNON.Vec3(0,-24,0)});
 world.broadphase=new CANNON.SAPBroadphase(world);world.allowSleep=true;world.solver.iterations=8;
 world.defaultContactMaterial.friction=.45;world.defaultContactMaterial.restitution=.12;
-const G_STATIC=1,G_DEBRIS=2,G_BODY=4,G_PLAYER=8;
+const G_STATIC=1,G_DEBRIS=2,G_BODY=4,G_PLAYER=8,G_RAG=16;
 const unitBox=new CANNON.Box(new CANNON.Vec3(.5,.5,.5)),debrisShape=new CANNON.Box(new CANNON.Vec3(.25,.25,.25));
 const colliders=new Map();let tick=0;
 const dyn=[];
 const playerBody=new CANNON.Body({mass:0,type:CANNON.Body.KINEMATIC,shape:new CANNON.Box(new CANNON.Vec3(.32,.9,.32)),collisionFilterGroup:G_PLAYER,collisionFilterMask:G_DEBRIS|G_BODY});
 world.addBody(playerBody);
 function exposed(x,y,z){return!get(x+1,y,z)||!get(x-1,y,z)||!get(x,y+1,z)||!get(x,y-1,z)||!get(x,y,z+1)||!get(x,y,z-1)}
-function ensureColliders(b){
+function ensureColliders(b){if(b.position.y<-4)return;
   b.updateAABB();const lo=b.aabb.lowerBound,hi=b.aabb.upperBound,vx=b.velocity.x*.05,vy=b.velocity.y*.05,vz=b.velocity.z*.05;
   let x0=Math.floor(Math.min(lo.x,lo.x+vx))-1,y0=Math.floor(Math.min(lo.y,lo.y+vy))-1,z0=Math.floor(Math.min(lo.z,lo.z+vz))-1;
   let x1=Math.floor(Math.max(hi.x,hi.x+vx))+1,y1=Math.floor(Math.max(hi.y,hi.y+vy))+1,z1=Math.floor(Math.max(hi.z,hi.z+vz))+1;
@@ -925,7 +925,7 @@ function ensureColliders(b){
   for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
     const k=I(x,y,z);if(!vox[k]||vox[k]===38)continue;
     let c=colliders.get(k);
-    if(!c){if(!exposed(x,y,z))continue;const cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,shape:unitBox,position:new CANNON.Vec3(x+.5,y+.5,z+.5),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY});world.addBody(cb);c={b:cb,t:tick};colliders.set(k,c)}
+    if(!c){if(!exposed(x,y,z))continue;const cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,shape:unitBox,position:new CANNON.Vec3(x+.5,y+.5,z+.5),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY|G_RAG});world.addBody(cb);c={b:cb,t:tick};colliders.set(k,c)}
     c.t=tick;
   }
 }
@@ -950,7 +950,7 @@ function makeBody(list,opts={}){
   for(const[x,y,z,id]of list)grid[(x-mnx)+nx*((z-mnz)+nz*(y-mny))]=id;
   const g=(x,y,z)=>x<0||y<0||z<0||x>=nx||y>=ny||z>=nz?0:grid[x+nx*(z+nz*y)];
   const geo=mesh(g,terrainColour,0,nx,0,ny,0,nz);
-  const body=new CANNON.Body({mass:Math.min(600,n*.8),position:new CANNON.Vec3(cx,cy,cz),linearDamping:.04,angularDamping:.12,allowSleep:true,sleepSpeedLimit:.25,sleepTimeLimit:.5,collisionFilterGroup:G_BODY,collisionFilterMask:G_STATIC|G_DEBRIS|G_BODY|G_PLAYER});
+  const body=new CANNON.Body({mass:Math.min(600,n*.8),position:new CANNON.Vec3(cx,cy,cz),linearDamping:.04,angularDamping:.12,allowSleep:true,sleepSpeedLimit:.25,sleepTimeLimit:.5,collisionFilterGroup:G_BODY,collisionFilterMask:G_STATIC|G_DEBRIS|G_BODY|G_PLAYER|G_RAG});
   for(const[bx,by,bz,w,h,d]of greedy(grid,nx,ny,nz))body.addShape(new CANNON.Box(new CANNON.Vec3(w/2,h/2,d/2)),new CANNON.Vec3(mnx+bx+w/2-cx,mny+by+h/2-cy,mnz+bz+d/2-cz));
   const inner=new THREE.Mesh(geo,worldMat);inner.castShadow=inner.receiveShadow=true;inner.position.set(mnx-cx,mny-cy,mnz-cz);
   const m=new THREE.Group();m.add(inner);m.position.set(cx,cy,cz);scene.add(m);
@@ -1564,7 +1564,7 @@ function realize(spec,text=''){
 }
 function spawnProp(md,sc,x,y,z,face,npc){
   const m=modelMesh(md);m.scale.setScalar(sc);m.traverse(o=>{o.castShadow=true;o.receiveShadow=true});const g=new THREE.Group();g.add(m);scene.add(g);
-  const body=new CANNON.Body({mass:Math.max(1,Math.min(400,md.list.length*sc*sc*sc*.9)),position:new CANNON.Vec3(x,y,z),linearDamping:.05,angularDamping:.25,allowSleep:true,sleepSpeedLimit:.25,sleepTimeLimit:.5,collisionFilterGroup:G_BODY,collisionFilterMask:G_STATIC|G_DEBRIS|G_BODY|G_PLAYER});
+  const body=new CANNON.Body({mass:Math.max(1,Math.min(400,md.list.length*sc*sc*sc*.9)),position:new CANNON.Vec3(x,y,z),linearDamping:.05,angularDamping:.25,allowSleep:true,sleepSpeedLimit:.25,sleepTimeLimit:.5,collisionFilterGroup:G_BODY,collisionFilterMask:G_STATIC|G_DEBRIS|G_BODY|G_PLAYER|G_RAG});
   const boxes=greedy(md.grid,md.nx,md.ny,md.nz);
   if(boxes.length>90){const f=Math.max(2,Math.ceil(Math.max(md.nx,md.ny,md.nz)/14)),cx=Math.ceil(md.nx/f),cy=Math.ceil(md.ny/f),cz=Math.ceil(md.nz/f),cnt=new Uint16Array(cx*cy*cz);
     for(const[x,y,z]of md.list)cnt[Math.floor(x/f)+cx*(Math.floor(z/f)+cz*Math.floor(y/f))]++;const cg=new Uint8Array(cx*cy*cz);for(let i=0;i<cg.length;i++)cg[i]=cnt[i]>=f*f*f*.2?1:0;
@@ -3032,7 +3032,7 @@ function mobSay(m,text){
 }
 
 // ragdoll with a skeleton: limited cone-twist joints at shoulders/hips/neck, and limbs that collide with each other so the body can't fold through itself
-const G_RAG=16;class NoCollide extends CANNON.Constraint{constructor(a,b){super(a,b,{collideConnected:false})}update(){}}
+class NoCollide extends CANNON.Constraint{constructor(a,b){super(a,b,{collideConnected:false})}update(){}}
 const RAG_JOINTS=[['hips','torso',.45,.35],['torso','neck',.35,.3],['neck','head',.55,.5],['hips','legL',1.05,.3],['hips','legR',1.05,.3],['torso','armL',1.5,.6],['torso','armR',1.5,.6]];
 function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.9}={}){
   const pieces={},list=[],cons=[];
@@ -3047,7 +3047,8 @@ function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.9}={}){
   }
   const loc=(B,w)=>B.pointToLocalFrame(new CANNON.Vec3(w.x,w.y,w.z)),dirLoc=(B,d)=>{const q=B.quaternion.conjugate();const r=q.vmult(new CANNON.Vec3(d.x,d.y,d.z));r.normalize();return r};
   const linked=new Set();
-  for(const [a,b2,ang,tw] of RAG_JOINTS){const A=pieces[a]&&pieces[a].b,B=pieces[b2]&&pieces[b2].b;if(!A||!B)continue;
+  const JL=pieces.neck?RAG_JOINTS:RAG_JOINTS.filter(j=>j[0]!=='neck'&&j[1]!=='neck').concat([['torso','head',.6,.5]]);
+  for(const [a,b2,ang,tw] of JL){const A=pieces[a]&&pieces[a].b,B=pieces[b2]&&pieces[b2].b;if(!A||!B)continue;
     const w=pieces[b2].wp,d=pieces[b2].cw.clone().sub(w);if(d.lengthSq()<1e-6)d.set(0,-1,0);
     const c2=new CANNON.ConeTwistConstraint(A,B,{pivotA:loc(A,w),pivotB:loc(B,w),axisA:dirLoc(A,d),axisB:dirLoc(B,d),angle:ang,twistAngle:tw,collideConnected:false,maxForce:1e5});
     world.addConstraint(c2);cons.push(c2);linked.add(a+'|'+b2);linked.add(b2+'|'+a)}
@@ -4571,7 +4572,7 @@ function updateWaterFx(dt){
 }
 function frame(){const dt=Math.min(clock.getDelta(),.05);step(dt);if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera);requestAnimationFrame(frame)}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
-window.vv={setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||'test'),dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
+window.vv={setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
 setTimeout(()=>{buildWorld();makeStarter();select(0);$('loading').classList.add('done');frame();detectAI()},40);
 </script>
 </body>

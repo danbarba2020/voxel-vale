@@ -1846,7 +1846,7 @@ function realize(spec,text=''){
     if(kind==='object'||kind==='npc'){
       const npc=kind==='npc',sc=npc?1/12:spec._b?1:.25,gy=groundAt(cx,cz),x=cx+.5,y=gy+md.ny*sc/2+.4,z=cz+.5,face=Math.atan2(P.pos.x-x,P.pos.z-z);
       const pe=spawnProp(md,sc,x,y,z,face,npc);phaseIn(pe.m,.75);spawnBeam(x,gy,z,Math.max(md.nx,md.nz)*sc*.55,md.ny*sc+3);registerSpawn('dyn',pe);
-      if(MP.role&&!MP.applying)sendUp({t:'prop',spec:{parts:spec.parts,_b:!!spec._b},npc,x,y,z,f:face});
+      {const msg={t:'prop',spec:{parts:spec.parts,_b:!!spec._b},npc,x,y,z,f:face,pid:pe.pid};pe.net=Object.assign({},msg);if(MP.role&&!MP.applying)sendUp(msg)}
     }else{const rec=[];registerSpawn('struct',rec);buildProgressive(md,cx,groundAt(cx,cz),cz,true,rec)}
     puff(cx,groundAt(cx,cz)+1,cz,1.8);
     log('✦ Spawned '+name,'ok');
@@ -1862,9 +1862,9 @@ function spawnProp(md,sc,x,y,z,face,npc){
     else body.addShape(new CANNON.Box(new CANNON.Vec3(md.nx*sc/2,md.ny*sc/2,md.nz*sc/2)))}
   else for(const[bx,by,bz,w,h,d]of boxes)body.addShape(new CANNON.Box(new CANNON.Vec3(w*sc/2,h*sc/2,d*sc/2)),new CANNON.Vec3((bx+w/2-md.nx/2)*sc,(by+h/2-md.ny/2)*sc,(bz+d/2-md.nz/2)*sc));
   body.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0),face||0);if(npc){body.fixedRotation=true;body.updateMassProperties();body.allowSleep=false}
-  world.addBody(body);const e={b:body,m:g,kind:'prop',t:0,still:0,settle:false,npc:npc?{yaw:face||0,t:1+Math.random()*2,walk:false}:null};g.traverse(o=>o.userData.e=e);g.position.set(x,y,z);dyn.push(e);return e;
+  world.addBody(body);const e={pid:newPid(),b:body,m:g,kind:'prop',t:0,still:0,settle:false,npc:npc?{yaw:face||0,t:1+Math.random()*2,walk:false}:null};g.traverse(o=>o.userData.e=e);g.position.set(x,y,z);dyn.push(e);return e;
 }
-function remoteProp(d){const sp=d.spec||{},md=d.npc?buildModel({parts:sp.parts},15,36):buildModel({parts:sp.parts},sp._b?6:20,40);if(md)spawnProp(md,d.npc?1/12:sp._b?1:.25,+d.x,+d.y,+d.z,+d.f||0,!!d.npc)}
+function remoteProp(d){const sp=d.spec||{},md=d.npc?buildModel({parts:sp.parts},15,36):buildModel({parts:sp.parts},sp._b?6:20,40);if(md)return netTag(spawnProp(md,d.npc?1/12:sp._b?1:.25,+d.x,+d.y,+d.z,+d.f||0,!!d.npc),d);return null}
 function updateNpc(e,dt){
   const n=e.npc,b=e.b;n.t-=dt;
   if(n.t<=0){n.walk=!n.walk||Math.random()<.3;n.t=n.walk?2+Math.random()*3:1.5+Math.random()*3;if(n.walk)n.yaw+=(Math.random()-.5)*2.6}
@@ -4554,7 +4554,7 @@ function spawnPrefab(md,o){
   const e=spawnProp(md,sc,x,y,z,o.face!=null?o.face:face,false);if(mods.mats&&mods.mats.length)e.elem=mods.mats.map(q=>ELEM_OF(q.k)).find(Boolean)||null;if(o.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}
   if(o.fig){const f=o.fig;f.position.set(0,md.ny*sc/2-f.userData._minY,0);e.m.add(f)}
   phaseIn(e.m,.75);spawnBeam(x,gy,z,Math.max(md.nx,md.nz)*sc*.55,md.ny*sc+3);registerSpawn('dyn',e);puff(x,gy+1,z,1.4);
-  if(MP.role&&!MP.applying)sendUp(o.kit?{t:'kit',spec:o.kit,x,y,z,f:face}:{t:'pf',text:o.t,x,y,z,f:face});return e;
+  {const msg=o.kit?{t:'kit',spec:o.kit,x,y,z,f:face,pid:e.pid}:{t:'pf',text:o.t,x,y,z,f:face,pid:e.pid,fixed:!!o.fixed};if(!o.fig)e.net=Object.assign({},msg);if(MP.role&&!MP.applying&&!o.fig)sendUp(msg)}return e;
 }
 function tryPrefab(text){
   const t=' '+text.toLowerCase()+' ';
@@ -4574,7 +4574,7 @@ function tryPrefab(text){
   return null;
 }
 function remotePrefab(d){try{const save=findSpot;const t=d.text;/* rebuild at the sender's spot */
-  const tt=' '+String(t).toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){const r=PF[k](tt),md=modifyModel(r.g.pack(),parseMods(tt))||r.g.pack(),sc=r.sc*(parseMods(tt).scale||1);const e=spawnProp(md,sc,+d.x,+d.y,+d.z,+d.f||0,false);if(r.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}return}}catch(e){console.error(e)}}
+  const tt=' '+String(t).toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){const r=PF[k](tt),md=modifyModel(r.g.pack(),parseMods(tt))||r.g.pack(),sc=r.sc*(parseMods(tt).scale||1);const e=spawnProp(md,sc,+d.x,+d.y,+d.z,+d.f||0,false);if(r.fixed||d.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}if(/\b(bed|bunk ?bed|lounger)\b/.test(tt))e.bed=true;return netTag(e,d)}}catch(e){console.error(e)}return null}
 const PREFAB_VOCAB='FURNITURE & PROPS (spawn in the world): chair, armchair, sofa, stool, table, round table, dining table, coffee table, desk, computer desk, bed, double bed, bunk bed, wardrobe, dresser, bookshelf, lamp, desk lamp, piano, grand piano, tv, fridge, oven, sink, toilet, bathtub, washing machine, grandfather clock, fireplace, rug, mirror, house plant, vase of flowers, throne, bin, treasure chest, crate, barrel, anvil, cauldron, bench, picnic table, fountain, wishing well, campfire, tent, mailbox, lamppost, street light, traffic light, signpost, bus stop, phone booth, fire hydrant, swing set, slide, see-saw, trampoline, bbq, sun lounger, parasol, flagpole, gazebo, scarecrow, snowman, christmas tree, pumpkin, jack o lantern, gravestone, totem pole, bell, telescope, globe, cart, hay bale, beehive, birdhouse, dog kennel, archery target, punching bag, obelisk, pyramid, plinth, statue of <any animal or person> (stone/gold/bronze/marble/jade). NATURE: oak tree, pine tree, palm tree, cherry blossom tree, willow tree, birch tree, autumn tree, dead tree, bonsai, bush, berry bush, flowers, sunflower, mushroom, giant mushroom, rock, boulder, log, stump, bamboo, cactus. ITEMS (go to the hotbar): apple, banana, burger, pizza, cake, birthday cake, cookie, donut, ice cream, bread, cheese, watermelon, carrot, sandwich, coffee, hot dog, potion, key, trophy, coins, gem, diamond, ruby, crystal ball, book, umbrella, guitar, balloon, camera, phone, teddy bear, football, basketball, ball, skateboard, shovel, pickaxe, hoe, lantern, flashlight, torch. HATS: top hat, cowboy hat, wizard hat, witch hat, crown, tiara, chef hat, party hat, santa hat, beanie, cap, hard hat, beret, fedora, straw hat, sombrero, pirate hat, viking helmet, sailor hat, halo, headband, headphones, miner helmet, space helmet, pith helmet, roman helmet, pharaoh headdress, army helmet, ninja mask, hood. BLOCKS (to hotbar, any count): "<n> <colour or material> blocks", bricks, planks, glass, marble, sandstone, ice, snow, arch, big arch, pillar, wall, window, doorway, door, fence, stairs, torches, lanterns.';
 
 // ================= PARTS KIT (AI fallback) =================
@@ -4643,7 +4643,7 @@ function realizeKit(spec,text){
   if(K.held){addItem({name:K.name,type:'prop',count:1,power:0,model:modifyModel(K.md,mods)||K.md,sc:K.sc});log('✦ '+K.name,'ok');return true}
   spawnPrefab(K.md,{sc:K.sc,fixed:K.sc*Math.max(K.md.nx,K.md.nz)>2.5,t:text,kit:spec});log('✦ '+modName(mods,K.name),'ok');return true;
 }
-function remoteKit(d){try{const K=buildKit(d.spec);if(K){const e=spawnProp(K.md,K.sc,+d.x,+d.y,+d.z,+d.f||0,false);if(K.sc*Math.max(K.md.nx,K.md.nz)>2.5){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}}}catch(e){console.error(e)}}
+function remoteKit(d){try{const K=buildKit(d.spec);if(K){const e=spawnProp(K.md,K.sc,+d.x,+d.y,+d.z,+d.f||0,false);if(K.sc*Math.max(K.md.nx,K.md.nz)>2.5){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}return netTag(e,d)}}catch(e){console.error(e)}return null}
 
 // ================= EXPANSION: more furniture, buildings, weapons, characters =================
 Object.assign(PF,{
@@ -5820,17 +5820,17 @@ function ptPlayerSize(k,sec){setPlayerSize(k);clearTimeout(pSizeT);if(sec>0)pSiz
 let pTintT=null;function ptPlayerTint(col,sec){const c=new THREE.Color(col);player.traverse(o=>{if(o.isMesh&&o.material&&o.material.color){if(!o.userData.origMat){o.userData.origMat=o.material;o.material=o.material.clone()}o.material.color.copy(c).lerp(new THREE.Color(1,1,1),.35)}});clearTimeout(pTintT);
   if(sec>0)pTintT=setTimeout(()=>player.traverse(o=>{if(o.userData.origMat){o.material.dispose();o.material=o.userData.origMat;delete o.userData.origMat}}),sec*1000)}
 function ptRekey(k,nk,remote){if(k===nk||!PROGS[k])return;PROGS[nk]=PROGS[k];delete PROGS[k];PRT[nk]=PRT[k];delete PRT[k];saveProgs();if(MP.role&&!remote&&!k.startsWith('e'))sendUp({t:'progmv',k,nk})}
-function applyProgMsg(d){if(typeof d.k!=='string'||!/^\d+,\d+,\d+$/.test(d.k))return;if(d.t==='prog'){if(d.p&&Array.isArray(d.p.nodes)&&d.p.nodes.length<300){PROGS[d.k]=d.p;ptRuntime(d.k).started=false}else{delete PROGS[d.k];delete PRT[d.k]}saveProgs()}else if(d.t==='progmv'&&typeof d.nk==='string'&&/^\d+,\d+,\d+$/.test(d.nk))ptRekey(d.k,d.nk,true)}
+function applyProgMsg(d){if(typeof d.k!=='string'||!(/^\d+,\d+,\d+$/.test(d.k)||PID_RE.test(d.k)))return;if(d.t==='prog'){if(d.p&&Array.isArray(d.p.nodes)&&d.p.nodes.length<300){PROGS[d.k]=d.p;ptRuntime(d.k).started=false}else{delete PROGS[d.k];delete PRT[d.k]}saveProgs()}else if(d.t==='progmv'&&typeof d.nk==='string'&&/^\d+,\d+,\d+$/.test(d.nk))ptRekey(d.k,d.nk,true)}
 function ptMoveTarget(k,T,dx,dy,dz,sec,done){
-  if(T.kind==='prop'){const b=T.e.b,from=b.position.clone(),to=new CANNON.Vec3(from.x+dx,from.y+dy,from.z+dz);const t0=performance.now(),dur=Math.max(.05,sec)*1000;const st=b.type;b.type=CANNON.Body.KINEMATIC;
+  if(T.kind==='prop'){const b=T.e.b,from=b.position.clone(),to=new CANNON.Vec3(from.x+dx,from.y+dy,from.z+dz);if(MP.role&&!ptRemote)sendUp({t:'ptfx',k,op:'mv',to:[to.x,to.y,to.z],sec});const t0=performance.now(),dur=Math.max(.05,sec)*1000;const st=b.type===CANNON.Body.KINEMATIC?(b._ptType!=null?b._ptType:CANNON.Body.DYNAMIC):b.type;b._ptType=st;b.type=CANNON.Body.KINEMATIC;
     const step=()=>{const u=Math.min(1,(performance.now()-t0)/dur);b.position.set(from.x+(to.x-from.x)*u,from.y+(to.y-from.y)*u,from.z+(to.z-from.z)*u);b.velocity.set(0,0,0);if(u<1)requestAnimationFrame(step);else{b.type=st;if(done)done(k)}};step();return}
   const steps=Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dz));if(!steps){if(done)done(k);return}let cur={x:T.x,y:T.y,z:T.z},key=k,i=0;const id=getRaw(T.x,T.y,T.z),rot=furnRot.get(I(T.x,T.y,T.z));
   const tick=()=>{if(i>=steps){if(done)done(key);return}i++;const nx=T.x+Math.round(dx*i/steps),ny=T.y+Math.round(dy*i/steps),nz=T.z+Math.round(dz*i/steps);const o=getRaw(nx,ny,nz);if(!inB(nx,ny,nz)||o&&o!==38){if(done)done(key);return}
     setV(cur.x,cur.y,cur.z,0);setV(nx,ny,nz,id);if(rot!=null)furnRot.set(I(nx,ny,nz),rot);const nk=bkey(nx,ny,nz);ptRekey(key,nk);key=nk;cur={x:nx,y:ny,z:nz};
     if(P.pos.distanceTo(new THREE.Vector3(nx+.5,ny,nz+.5))<1.2&&dy>0)P.pos.y=Math.max(P.pos.y,ny+1);setTimeout(tick,Math.max(16,sec*1000/steps))};tick()}
-function ptVanish(k,T,sec){if(T.kind==='prop'){T.e.m.visible=false;const b=T.e.b,p=b.position.clone();b.position.set(p.x,-50,p.z);b.type=CANNON.Body.STATIC;if(sec>0)setTimeout(()=>{b.position.copy(p);T.e.m.visible=true},sec*1000);return}
+function ptVanish(k,T,sec){if(T.kind==='prop'){if(MP.role&&!ptRemote)sendUp({t:'ptfx',k,op:'vn',sec});if(!T.e.m.visible)return;T.e.m.visible=false;const b=T.e.b,p=b.position.clone();b.position.set(p.x,-50,p.z);b.type=CANNON.Body.STATIC;if(sec>0)setTimeout(()=>{b.position.copy(p);T.e.m.visible=true},sec*1000);return}
   const id=getRaw(T.x,T.y,T.z);if(!id)return;puff(T.pos.x,T.pos.y,T.pos.z,.8);setV(T.x,T.y,T.z,0);if(sec>0)setTimeout(()=>{if(!getRaw(T.x,T.y,T.z))setV(T.x,T.y,T.z,id)},sec*1000);else{saveProgs()}}
-function ptRecolour(k,T,hex,glow){if(T.kind==='prop'){T.e.m.traverse(o=>{if(o.isMesh&&o.material&&o.material.color){o.material=o.material.clone();o.material.color.set(hex);if(glow&&o.material.emissive)o.material.emissive.set(hex)}});return}setV(T.x,T.y,T.z,glow?colorIdGlow(hex):colorId(hex))}
+function ptRecolour(k,T,hex,glow){if(T.kind==='prop'){if(MP.role&&!ptRemote)sendUp({t:'ptfx',k,op:'rc',hex,glow:!!glow});T.e.m.traverse(o=>{if(o.isMesh&&o.material&&o.material.color){o.material=o.material.clone();o.material.color.set(hex);if(glow&&o.material.emissive)o.material.emissive.set(hex)}});return}setV(T.x,T.y,T.z,glow?colorIdGlow(hex):colorId(hex))}
 // ---------- triggers each frame ----------
 function ptTick(dt){
   for(const k in PROGS){const pr=PROGS[k],R=ptRuntime(k),T=ptTarget(k);if(!T)continue;
@@ -5880,9 +5880,9 @@ const PT=(()=>{const st=document.createElement('style');st.textContent=`
   el.querySelector('.tpl').onchange=e=>{const T=PTEMPL[e.target.value];e.target.value='';if(!T)return;const ox=(el.querySelector('.cv').scrollLeft||0),base=prog.nodes.length?260:0,ids=T.nodes.map(([t,x,y,p])=>addNode(t,x+ox,y+base,p).id);for(const[a,b,port]of T.links)prog.links.push({from:ids[a],to:ids[b],port:port||'out'});render()};
   el.querySelector('.test').onclick=()=>{commit();close(true);for(const n of prog.nodes)if(PN[n.type][1]==='trigger')setTimeout(()=>ptExec(key,n,0),300)};
   el.querySelector('.clr').onclick=()=>{prog.nodes=[];prog.links=[];render()};
-  el.querySelector('.del').onclick=()=>{delete PROGS[key];delete PRT[key];saveProgs();if(MP.role&&!key.startsWith('e'))sendUp({t:'prog',k:key,p:null});close(true);genDone('Program removed')};
+  el.querySelector('.del').onclick=()=>{delete PROGS[key];delete PRT[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:null});close(true);genDone('Program removed')};
   el.querySelector('.go').onclick=()=>{commit();close(true);genDone(prog.nodes.length?'Program saved':'Program cleared')};
-  function commit(){if(prog.nodes.length){PROGS[key]=prog;const R=ptRuntime(key);R.started=false;R.st={}}else delete PROGS[key];saveProgs();if(MP.role&&!key.startsWith('e'))sendUp({t:'prog',k:key,p:PROGS[key]||null})}
+  function commit(){if(prog.nodes.length){PROGS[key]=prog;const R=ptRuntime(key);R.started=false;R.st={}}else delete PROGS[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:PROGS[key]||null})}
   function open(k,label){key=k;prog=JSON.parse(JSON.stringify(PROGS[k]||{nodes:[],links:[]}));nid=1+prog.nodes.reduce((a,n)=>Math.max(a,+String(n.id).slice(1)||0),0);el.querySelector('.ttl').textContent='Power Tool · '+label;cancelCharge();for(const kk in keys)keys[kk]=false;if(locked)document.exitPointerLock();chatOpen=true;el.classList.add('on');render();if(!prog.nodes.length)ptMessage('Pick a template or add a trigger from the left',2.5)}
   function close(keep){el.classList.remove('on');chatOpen=false;requestLock(false)}
   addEventListener('keydown',e=>{if(el.classList.contains('on')&&e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}},true);
@@ -5890,7 +5890,7 @@ const PT=(()=>{const st=document.createElement('style');st.textContent=`
   return{open,isOpen:()=>el.classList.contains('on')}})();
 let pidN=1;
 function usePowerTool(){
-  if(aim.e&&aim.e.m){const e=aim.e;if(!e.pid)e.pid='e'+(pidN++);PT.open(e.pid,'this prop');return}
+  if(aim.e&&aim.e.m){const e=aim.e;if(!e.pid)e.pid=newPid();PT.open(e.pid,'this prop');return}
   if(aim.hit){const h=aim.hit;PT.open(bkey(h.x,h.y,h.z),'block at '+h.x+', '+h.y+', '+h.z);return}
   genDone('Point the Power Tool at a block or a prop',true)}
 function ptClick(){const it=inv[sel];if(it&&it.type==='powertool')return false;
@@ -5903,7 +5903,7 @@ const IDB=(()=>{let dbp=null;const db=()=>dbp||(dbp=new Promise((res,rej)=>{cons
   const tx=async(mode,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction('saves',mode),s=t.objectStore('saves');const q=fn(s);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
   return{put:(k,v)=>tx('readwrite',s=>s.put(v,k)),get:k=>tx('readonly',s=>s.get(k)),del:k=>tx('readwrite',s=>s.delete(k)),keys:()=>tx('readonly',s=>s.getAllKeys())}})();
 function snapshotWorld(name){
-  const props=[];for(const e of dyn){if(!e.saveT||e.kind==='debris'||e.veh)continue;const b=e.b;props.push({t:e.saveT,x:+b.position.x.toFixed(2),y:+b.position.y.toFixed(2),z:+b.position.z.toFixed(2),q:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(v=>+v.toFixed(4)),fixed:b.type===CANNON.Body.STATIC,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}
+  const props=[];for(const e of dyn){if((!e.saveT&&!e.net)||e.kind==='debris'||e.veh||!e.m||!e.m.parent)continue;const b=e.b;props.push({net:e.net||null,t:e.saveT||null,x:+b.position.x.toFixed(2),y:+b.position.y.toFixed(2),z:+b.position.z.toFixed(2),q:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(v=>+v.toFixed(4)),fixed:b.type===CANNON.Body.STATIC,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}
   const life=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto'||m.cmd.type==='fight')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));
   const progs={};for(const k in PROGS)if(!k.startsWith('e'))progs[k]=PROGS[k];
   const strip=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined});
@@ -5918,8 +5918,8 @@ async function loadWorld(id){const s=await IDB.get(id);if(!s){genDone('Save not 
     makeStarter();if(Array.isArray(s.inv))s.inv.forEach((it,i)=>{if(it&&it.model){inv[i]=it;it.icon=makeIcon(it.model)}});if(Array.isArray(s.bag))s.bag.forEach((it,i)=>{if(it&&it.model){bag[i]=it;it.icon=makeIcon(it.model)}});renderBar();updateHand();select(0);
     if(s.player){P.pos.set(s.player.x,s.player.y+.05,s.player.z);yaw=s.player.yaw||0;setHP(s.player.hp||100);if(s.player.avatar)try{applyAvatar(s.player.avatar)}catch(e){}}
     if(s.dayT!=null)dayT=s.dayT;
-    setTimeout(()=>{for(const p of s.props||[]){try{const e=spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}}catch(e){}}},900);
-    if(MP.role==='host')bcast({t:'world',seed,mode:s.mode,edits:s.edits||[],progs:s.progs||{}});
+    setTimeout(()=>{for(const p of s.props||[]){try{const e=p.net?spawnFromNet(Object.assign({},p.net,{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid:p.pid||p.net.pid})):spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;if(!e.net)e.net={t:'pf',text:p.t,fixed:!!p.fixed,pid:e.pid};e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}}catch(e){}}},900);
+    if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid}))}bcast({t:'world',seed,mode:s.mode,edits:s.edits||[],progs:pg,props:pl})}
     genDone('Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}$('loading').classList.add('done');closeMenu()},40)}
 const LIFE_KEY0=(sd,md)=>'vv-life-'+sd+'-'+md;
 let forcedModeOnce=null;
@@ -5939,6 +5939,25 @@ const SAVES=(()=>{const el=document.createElement('div');el.id='saves';el.style.
   q('[data-x]').onclick=close;q('[data-s]').onclick=async()=>{await saveWorld(q('[data-n]').value.trim());list()};q('[data-n]').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')q('[data-s]').click()});
   return{open,close}})();
 
+// ================= NETWORKED PROPS: shared IDs so Power Tool programs on props work in multiplayer + saves =================
+function newPid(){return'e'+Math.random().toString(36).slice(2,10)}
+const PID_RE=/^e[a-z0-9]{1,16}$/;let ptRemote=false;
+function mdToNet(md){const pal=[],pm=new Map(),v=[];for(const[x,y,z,id]of md.list){let c;if(id<39)c=id;else{if(!pm.has(id)){const q=COL[id]||[.8,.8,.8];pm.set(id,39+pal.length);pal.push(['#'+new THREE.Color(q[0],q[1],q[2]).getHexString(),GLOW.has(id)?1:0])}c=pm.get(id)}v.push(x,y,z,c)}return{v,pal}}
+function mdFromNet(n){if(!n||!Array.isArray(n.v)||n.v.length>160000)return null;const pal=(Array.isArray(n.pal)?n.pal:[]).slice(0,200).map(p=>p&&p[1]?colorIdGlow(String(p[0])):colorId(String(p&&p[0])));const m=new Map();
+  for(let i=0;i+3<n.v.length;i+=4){const c=n.v[i+3]|0,id=c<39?c:pal[c-39];if(!id||id<0)continue;m.set((n.v[i]|0)+','+(n.v[i+1]|0)+','+(n.v[i+2]|0),id)}return packMap(m)}
+function netTag(e,d){if(!e)return e;e.net=Object.assign({},d);delete e.net.q;if(d&&typeof d.pid==='string'&&PID_RE.test(d.pid))e.pid=d.pid;return e}
+function remotePlaced(d){try{const md=mdFromNet(d.md);if(!md)return null;const sc=Math.max(.01,Math.min(2,+d.sc||1/16));return netTag(spawnProp(md,sc,+d.x,+d.y,+d.z,+d.f||0,false),d)}catch(e){console.error(e);return null}}
+function spawnFromNet(d){if(!d||typeof d!=='object')return null;let e=null;MP.applying=true;
+  try{e=d.t==='prop'?remoteProp(d):d.t==='pf'?remotePrefab(d):d.t==='kit'?remoteKit(d):d.t==='pp'?remotePlaced(d):null}finally{MP.applying=false}
+  if(!e)return null;if(Array.isArray(d.q)&&d.q.length===4&&d.q.every(isFinite))e.b.quaternion.set(+d.q[0],+d.q[1],+d.q[2],+d.q[3]);
+  if(d.fixed&&e.b.type!==CANNON.Body.STATIC){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}return e}
+function netPropsList(){const out=[];for(const e of dyn){if(!e.net||e.kind==='debris'||e.veh||!e.m||!e.m.parent)continue;const b=e.b;
+  out.push(Object.assign({},e.net,{x:+b.position.x.toFixed(2),y:+b.position.y.toFixed(2),z:+b.position.z.toFixed(2),q:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(v=>+v.toFixed(4)),fixed:b.type===CANNON.Body.STATIC,pid:e.pid}))}return out}
+function applyPtFx(d){if(typeof d.k!=='string'||!PID_RE.test(d.k))return;const T=ptTarget(d.k);if(!T||T.kind!=='prop')return;ptRemote=true;
+  try{if(d.op==='mv'&&Array.isArray(d.to)&&d.to.every(isFinite))ptMoveTarget(d.k,T,+d.to[0]-T.pos.x,+d.to[1]-T.pos.y,+d.to[2]-T.pos.z,Math.min(30,Math.max(.05,+d.sec||1)));
+    else if(d.op==='vn')ptVanish(d.k,T,Math.min(600,+d.sec||0));
+    else if(d.op==='rc')ptRecolour(d.k,T,/^#[0-9a-f]{6}$/i.test(d.hex)?d.hex:'#ffffff',!!d.glow)}finally{ptRemote=false}}
+function allProgs(){const o={};for(const k in PROGS)o[k]=PROGS[k];return o}
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let best=0,bd=-9;for(let k=0;k<4;k++){const ang=k*Math.PI/2,nx=-Math.sin(ang),nz=-Math.cos(ang),d=nx*-fx+nz*-fz;if(d>bd){bd=d;best=k}}
@@ -6644,7 +6663,7 @@ function secondary(){
   if(it.type==='wearable'){const sl=slotOf(it),old=equip[sl];equip[sl]=it;inv[sel]=old;afterInv();SFX.play('place');return}
   if(!aim.hit)return;
   const{x,y,z,nx,ny,nz}=aim.hit,X=x+nx,Y=y+ny,Z=z+nz;
-  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);consume(it);SFX.play('place');return}
+  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);{const msg={t:'pp',md:mdToNet(md),sc,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid};e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}consume(it);SFX.play('place');return}
   if(it.type==='torch'){if(ny<0||!inB(X,Y,Z)||get(X,Y,Z))return;if(ny>0)setV(X,Y,Z,55);else{furnRot.set(I(X,Y,Z),((Math.round(Math.atan2(nx,nz)/(Math.PI/2))%4)+4)%4);setV(X,Y,Z,56)}consume(it);SFX.play('place');return}
   if(it.type==='block'){
     if(!inB(X,Y,Z)||get(X,Y,Z))return;
@@ -6771,7 +6790,7 @@ function hostRecv(conn,d){
     if(MP.conns.size>=7){conn.send({t:'full'});setTimeout(()=>conn.close(),400);return}
     const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=cleanName(d.n)||'Monk';conn.pid=id;MP.conns.set(id,conn);
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
-    {const pg={};for(const k in PROGS)if(!k.startsWith('e'))pg[k]=PROGS[k];conn.send({t:'w',seed,mode:worldMode,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:pg,players:others})}
+    conn.send({t:'w',seed,mode:worldMode,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),players:others});
     MP.players.set(id,makeRemote(id,name,c));bcast({t:'j',i:id,n:name,c},conn);
     log(name+' joined');mpUI();return;
   }
@@ -6782,6 +6801,8 @@ function hostRecv(conn,d){
   else if(d.t==='prop'){remoteProp(d);bcast(d,conn)}
   else if(d.t==='pf'){remotePrefab(d);bcast(d,conn)}
   else if(d.t==='kit'){remoteKit(d);bcast(d,conn)}
+  else if(d.t==='pp'){remotePlaced(d);bcast(d,conn)}
+  else if(d.t==='ptfx'){applyPtFx(d);bcast(d,conn)}
   else if(d.t==='mob'){remoteMob(d);bcast(d,conn)}
   else if(d.t==='prog'||d.t==='progmv'){applyProgMsg(d);bcast(d,conn)}
   else if(d.t==='veh'){try{spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f})}catch(e){}bcast(d,conn)}
@@ -6796,8 +6817,8 @@ function clientRecv(d){
   if(!d||typeof d!=='object')return;
   switch(d.t){
     case'w':MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;forcedModeOnce=d.mode||null;
-      rebuildFor(d.seed,()=>{forcedModeOnce=null;applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok')});break;
-    case'world':MP.players.forEach(r=>r.target.set(0,-50,0));forcedModeOnce=d.mode||null;rebuildFor(d.seed,()=>{forcedModeOnce=null;if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}makeStarter();select(0)});break;
+      rebuildFor(d.seed,()=>{forcedModeOnce=null;applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok')});break;
+    case'world':MP.players.forEach(r=>r.target.set(0,-50,0));forcedModeOnce=d.mode||null;rebuildFor(d.seed,()=>{forcedModeOnce=null;if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)});break;
     case'e':if(Array.isArray(d.e))applyEdits(d.e);break;
     case's':if(d.i!==MP.id)updRemote(d);break;
     case'j':if(d.i!==MP.id&&!MP.players.has(d.i)){MP.players.set(d.i,makeRemote(d.i,d.n,d.c));log(d.n+' joined');mpUI()}break;
@@ -6807,6 +6828,8 @@ function clientRecv(d){
     case'prop':remoteProp(d);break;
     case'pf':remotePrefab(d);break;
     case'kit':remoteKit(d);break;
+    case'pp':remotePlaced(d);break;
+    case'ptfx':applyPtFx(d);break;
     case'mob':remoteMob(d);break;
     case'prog':case'progmv':applyProgMsg(d);break;
     case'veh':try{spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f})}catch(e){}break;
@@ -7061,7 +7084,7 @@ function updateWaterFx(dt){
 }
 function frame(){const dt=Math.min(clock.getDelta(),.05);step(dt);if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera);requestAnimationFrame(frame)}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
-window.vv={saveWorld,loadWorld,EDITS,IDB,setPlayerSize,PW:()=>[PW,PH],SAVES,applyProgMsg,guide:()=>guideM,PROGS:()=>PROGS,PT,ptExec,ptTrigger,PTEMPL,GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
+window.vv={netPropsList,spawnFromNet,applyPtFx,sendUp,mdToNet,mdFromNet,ptTarget,saveWorld,loadWorld,EDITS,IDB,setPlayerSize,PW:()=>[PW,PH],SAVES,applyProgMsg,guide:()=>guideM,PROGS:()=>PROGS,PT,ptExec,ptTrigger,PTEMPL,GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
 setTimeout(()=>{buildWorld();makeStarter();select(0);$('loading').classList.add('done');frame();detectAI()},40);
 </script>
 </body>

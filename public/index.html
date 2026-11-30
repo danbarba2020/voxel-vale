@@ -384,7 +384,7 @@ const $=id=>document.getElementById(id);
 const W=512,H=96,D=512,WL=9,CS=16,NCX=W/CS,NCZ=D/CS;
 let seed=Math.floor(Math.random()*1e9),forcedMode=null;
 try{const s=localStorage.getItem('vv-seed');if(s)seed=+s;const md0=localStorage.getItem('vv-mode');if(md0==='city'||md0==='village')forcedMode=md0}catch(e){}
-let worldMode='village',hub=null,villages=[],own=new Uint16Array(W*H*D),vox=new Uint8Array(W*H*D),rand=Math.random,houses=[],chimneys=[];
+let occ=new Uint8Array(W*D),worldMode='village',hub=null,villages=[],own=new Uint16Array(W*H*D),vox=new Uint8Array(W*H*D),rand=Math.random,houses=[],chimneys=[];
 const I=(x,y,z)=>x+W*(z+D*y);
 const inB=(x,y,z)=>x>=0&&z>=0&&x<W&&z<D&&y>=0&&y<H;
 const get=(x,y,z)=>{if(y<0)return 3;if(x<0||z<0||x>=W||z>=D)return y<4?3:0;if(y>=H)return 0;const v=vox[I(x,y,z)];return v===38?0:v}; // water is not solid
@@ -411,14 +411,14 @@ const BED=new Set([36,37]);const BASE_PAL=COL.length;
 const GLOW=new Set([23,33,34,52]);const BOARD=new Set([8,12,22,32]),BRICK=new Set([13,14]);const kindOf=id=>id===1?1:GLOW.has(id)?2:BOARD.has(id)?5:BRICK.has(id)?6:0;
 const BLOCKNAME={1:'Grass',2:'Dirt',3:'Stone',5:'Sand',6:'Log',8:'Planks',11:'Glass',13:'Cobblestone',14:'Brick',29:'Plaster'};
 function hexToRgb(h){h=String(h||'').trim().replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);if(h.length!==6||isNaN(n))return[.8,.8,.8];return[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]}
-function colorIdGlow(hex){const c=hexToRgb(hex);for(const i of GLOW){const q=COL[i];if((q[0]-c[0])**2+(q[1]-c[1])**2+(q[2]-c[2])**2<.0006)return i}if(COL.length>=255)return 23;COL.push(c);GLOW.add(COL.length-1);return COL.length-1}
-function colorId(hex){const c=hexToRgb(hex);let best=1,bd=1e9;for(let i=1;i<COL.length;i++){if(GLOW.has(i)||FURN.has(i)||i===38)continue;const d=(COL[i][0]-c[0])**2+(COL[i][1]-c[1])**2+(COL[i][2]-c[2])**2;if(d<bd){bd=d;best=i}}if(bd<.0011||COL.length>=250)return best;COL.push(c);return COL.length-1}
+function colorIdGlow(hex){const c=hexToRgb(hex);let best=23,bd=1e9;for(const i of GLOW){const q=COL[i];const d=(q[0]-c[0])**2+(q[1]-c[1])**2+(q[2]-c[2])**2;if(d<bd){bd=d;best=i}}if(bd<.0012||COL.length>=255)return best;COL.push(c);GLOW.add(COL.length-1);return COL.length-1}
+function colorId(hex){const c=hexToRgb(hex);let best=1,bd=1e9;for(let i=1;i<COL.length;i++){if(GLOW.has(i)||FURN.has(i)||i===38)continue;const d=(COL[i][0]-c[0])**2+(COL[i][1]-c[1])**2+(COL[i][2]-c[2])**2;if(d<bd){bd=d;best=i}}if(bd<.0011||COL.length>=236)return best;COL.push(c);return COL.length-1}
 
 // ---------- world generation ----------
 let decorSpots=[],decorByChunk=[];
 let biome=new Uint8Array(1),bioTint=new Float32Array(1);
 function generate(){
-  biome=new Uint8Array(W*D);bioTint=new Float32Array(W*D*2);
+  biome=new Uint8Array(W*D);bioTint=new Float32Array(W*D*2);occ=new Uint8Array(W*D);
   vox=new Uint8Array(W*H*D);own=new Uint16Array(W*H*D);rand=mulberry(seed);houses=[];chimneys=[];decorSpots=[];
   const hm=new Int16Array(W*D),S=seed%9973;worldMode=forcedMode||(mulberry(seed*7+13)()<.5?'city':'village');
   const peaks=[];
@@ -713,9 +713,12 @@ function generate(){
       if(!md)continue;md=rotateMd(md,Math.floor(rand()*4));
       const ox=cx-(md.nx>>1),oz=cz-(md.nz>>1);
       for(const v of md.list){const X=ox+v[0],Y=b+v[1],Z=oz+v[2];if(Y<1||Y>=H-1||!inB(X,Y,Z))continue;if(v[3]===CARVE){put(X,Y,Z,0);continue}put(X,Y,Z,v[3]);if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4])}
+      for(let x=ox;x<ox+md.nx;x++)for(let z=oz;z<oz+md.nz;z++)if(x>=0&&z>=0&&x<W&&z<D)occ[x+W*z]=1;
       if(rand()<.5)houses.push({x:cx,z:cz,kind:'house'});
     }
   }
+  for(let i=0;i<W*D;i++)if(foot[i]&&!road[i])occ[i]=1;
+  if(hub)for(let x=hub.x-30;x<=hub.x+30;x++)for(let z=hub.z-30;z<=hub.z+30;z++){let top=H-1;while(top>0&&!vox[I(x,top,z)])top--;if(top>hub.base+1)occ[x+W*z]=1}
   // trees and rocks
   const tree=new Uint8Array(W*D);let treeId=0;
   const topAt=(x,z)=>{let y=H-1;while(y>0&&!get(x,y,z))y--;return y};
@@ -1092,7 +1095,7 @@ function streamChunks(budget){
   while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}
 }
 function setV(x,y,z,id){
-  if(!inB(x,y,z))return;const k=I(x,y,z);if(vox[k]===id)return;vox[k]=id;own[k]=0;markDirty(x,z);if(id===55||id===56)torches.add(k);else torches.delete(k);
+  if(!inB(x,y,z))return;const k=I(x,y,z);if(vox[k]===id)return;vox[k]=id;own[k]=0;markDirty(x,z);if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56)torches.add(k);else torches.delete(k);
   if(id===38)waterChunks.add(Math.floor(x/CS)+NCX*Math.floor(z/CS));
   if(id){const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);if(y+1>chunkTop[ci])chunkTop[ci]=Math.min(H-1,y+1)}
   if(MP.role&&!MP.applying){const v=encV(id);MP.out.push([k,v]);if(MP.role==='host')MP.log.set(k,v)}
@@ -1515,8 +1518,9 @@ MORE PEOPLE: dentist, vet, pharmacist, priest, nun, tennis player, golfer, jocke
 Pick the closest generator and describe the specific look with colours, part colours and modifiers in under 15 words. Keep "name" as what the player called it, nicely capitalised.
 Examples: "a rolls royce" -> {"rewrite":"a big black limo with silver trim and chrome wheels","name":"Rolls-Royce"}; "batmobile" -> {"rewrite":"a black sports car with black wheels and grey stripes","name":"Batmobile"}; "gandalf" -> {"rewrite":"a wizard with a grey hat and grey robe","name":"Gandalf"}; "excalibur" -> {"rewrite":"a glowing gold sword","name":"Excalibur"}; "a corgi" -> {"rewrite":"a small orange dog","name":"Corgi"}; "buckingham palace" -> {"rewrite":"a huge cream mansion with grey roof","name":"Palace"}; "mjolnir" -> {"rewrite":"a silver war hammer","name":"Mjolnir"}; "red hat" -> {"rewrite":"a red fedora","name":"Red Hat"}; "a throne for a king" -> {"rewrite":"a gold throne","name":"Royal Throne"}; "a statue of zeus" -> {"rewrite":"a marble statue of a wizard","name":"Statue of Zeus"}; "deckchair" -> {"rewrite":"a blue sun lounger","name":"Deckchair"}.
 Prefer an existing prefab, vehicle, creature or item even if the match is approximate (a "deerstalker" is a brown fedora, a "lightsaber" is a glowing sword, a "hammock" is a sun lounger). Only if nothing is even roughly similar, reply {"rewrite":"","name":"<their thing>"} and the game will assemble it from parts.
+Always also fill "like" with up to 3 names copied exactly from the lists above whose SHAPE is closest to what they asked for (e.g. a microscope is like a telescope, a lamp and a desk; a canoe is like a speedboat and a log).
 Reply with the JSON object only.`;
-const ROUTE_SCHEMA={"type":"object","properties":{"rewrite":{"type":"string"},"name":{"type":"string"}},"required":["rewrite","name"]};
+const ROUTE_SCHEMA={"type":"object","properties":{"rewrite":{"type":"string"},"name":{"type":"string"},"like":{"type":"array","items":{"type":"string"}}},"required":["rewrite","name"]};
 
 async function askRoute(text){
   const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),14000);
@@ -1568,9 +1572,10 @@ async function handleChat(text){
   const batch={kind:null,list:[]};curSpawn=batch;const finish=()=>{if(curSpawn===batch)curSpawn=null;if(batch.list.length)trackSpawn(batch)};
   try{if(tryGenerate(text)){finish();return}}catch(e){console.error(e)}
   if(!AI.ok){log(AI.loading?'The AI model is still downloading ('+AI.progress+'%), try again in a moment':"I don't know how to make that yet",'err');return}
-  {const done=genStart(text);let route=null;try{route=await askRoute(text)}finally{done()}
+  let route=null;
+  {const done=genStart(text);try{route=await askRoute(text)}finally{done()}
     if(route&&route.rewrite&&route.rewrite.trim()){nameOverride=String(route.name||'').slice(0,40);curSpawn=batch;let ok=false;try{ok=tryGenerate(route.rewrite)}catch(e){console.error(e)}nameOverride='';if(ok){finish();return}}}
-  {const done=genStart(text);let spec=null;try{spec=await askKit(text)}catch(e){console.error(e)}finally{done()}
+  {const done=genStart(text);let spec=null;let ex=[];try{ex=similarExamples(text,route&&route.like)}catch(e){}try{spec=await askKit(text,ex)}catch(e){console.error(e)}finally{done()}
     if(!spec||!spec.parts||!spec.parts.length){log("Couldn't make that, try wording it differently",'err');return}
     curSpawn=batch;try{realizeKit(spec,text)}catch(e){console.error(e);log("Couldn't make that, try wording it differently",'err')}finish()}
 }
@@ -1635,16 +1640,31 @@ function updateNpc(e,dt){
   const inner=e.m.children[0];if(inner)inner.position.y=n.walk?Math.abs(Math.sin(e.t*9))*.07:0;
 }
 const TREE=new Set([6,7,15,16,17,27,28]),LEAF=new Set([7,15,16,17,28]);
+// Spawns go to the nearest free patch: not on top of buildings, placed blocks, props, vehicles, creatures or other players.
+const NATURAL=new Set([1,2,3,4,5,6,7,15,26,38,49,50,51]);
+function spotFree(cx,cz,r,strict){
+  const x0=Math.floor(cx-r)-1,x1=Math.ceil(cx+r)+1,z0=Math.floor(cz-r)-1,z1=Math.ceil(cz+r)+1;
+  if(x0<2||z0<2||x1>W-3||z1>D-3)return false;
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)if(occ[x+W*z])return false;
+  const hit2=(px,pz,pr)=>px+pr>x0&&px-pr<x1+1&&pz+pr>z0&&pz-pr<z1+1;
+  for(const e of dyn){if(e.kind==='debris'||e.kind==='rag'||!e.b)continue;const b=e.b;b.updateAABB&&b.updateAABB();const h=b.aabb?Math.max(b.aabb.upperBound.x-b.aabb.lowerBound.x,b.aabb.upperBound.z-b.aabb.lowerBound.z)/2:1;if(hit2(b.position.x,b.position.z,h+.5))return false}
+  for(const m of mobs)if(!m.dead&&hit2(m.pos.x,m.pos.z,(m.r||.5)+.5))return false;
+  if(hit2(P.pos.x,P.pos.z,1.2))return false;
+  if(MP.players)for(const rp of MP.players.values())if(rp.g&&hit2(rp.g.position.x,rp.g.position.z,1.2))return false;
+  let mn=99,mx=0;for(const a of[-1,0,1])for(const c of[-1,0,1]){const g=groundAt(Math.round(cx+a*r*.9),Math.round(cz+c*r*.9));mn=Math.min(mn,g);mx=Math.max(mx,g)}
+  return mn>WL&&mx-mn<=(strict?3:6);
+}
 function findSpot(md){
-  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),r=Math.max(md.nx,md.nz)/2,d0=r+3;let fallback=null;
-  for(let d=d0;d<d0+30;d+=2)for(const sd of[0,.35,-.35,.7,-.7]){
-    const ax=Math.cos(sd)*fx-Math.sin(sd)*fz,az=Math.sin(sd)*fx+Math.cos(sd)*fz;
-    const cx=Math.round(P.pos.x+ax*d),cz=Math.round(P.pos.z+az*d);if(!fallback)fallback=[cx,cz];
-    if(cx-r<1||cz-r<1||cx+r>W-2||cz+r>D-2)continue;
-    let mn=99,mx=0;for(const a of[-1,0,1])for(const c of[-1,0,1]){const g=groundAt(Math.round(cx+a*r*.9),Math.round(cz+c*r*.9));mn=Math.min(mn,g);mx=Math.max(mx,g)}
-    if(mx-mn<=3&&mn>WL)return[cx,cz];
-  }
-  return fallback;
+  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),r=Math.max(md.nx,md.nz)/2,d0=r+3,ox=P.pos.x+fx*d0,oz=P.pos.z+fz*d0;
+  for(const strict of[true,false]){
+    if(spotFree(Math.round(ox),Math.round(oz),r,strict))return[Math.round(ox),Math.round(oz)];
+    for(let ring=2;ring<90;ring+=2){const n=Math.max(8,Math.round(ring*1.6));let best=null,bd=1e9;
+      for(let i=0;i<n;i++){const a=i/n*Math.PI*2,cx=Math.round(ox+Math.cos(a)*ring),cz=Math.round(oz+Math.sin(a)*ring);
+        // prefer spots still in front of the player
+        const fdot=((cx-P.pos.x)*fx+(cz-P.pos.z)*fz)/Math.max(1,Math.hypot(cx-P.pos.x,cz-P.pos.z));const score=ring-fdot*1.5;
+        if(score<bd&&spotFree(cx,cz,r,strict)){bd=score;best=[cx,cz]}}
+      if(best)return best}}
+  return[Math.round(ox),Math.round(oz)];
 }
 function groundAt(x,z){let y=H-1;while(y>0&&(!get(x,y,z)||TREE.has(get(x,y,z))))y--;return y+1}
 function placeModel(md,cx,by,cz,foundation){
@@ -2365,8 +2385,8 @@ function spawnVehicle(st,at){
     if(!spot){const fx=-Math.sin(yaw),fz=-Math.cos(yaw),R=Math.hypot(md.nx,md.nz)*sc/2;
       for(let d=R+2;d<R+30&&!spot;d+=1.5)for(const sd of[0,.4,-.4,.8,-.8,1.2,-1.2]){const ax=Math.cos(sd)*fx-Math.sin(sd)*fz,az=Math.sin(sd)*fx+Math.cos(sd)*fz,px=Math.round(P.pos.x+ax*d),pz=Math.round(P.pos.z+az*d);
         if(px<4||pz<4||px>W-4||pz>D-4)continue;const g0=groundAt(px,pz);if(g0<=WL)continue;let flat=true;for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(Math.abs(groundAt(Math.round(px+a*R*.8),Math.round(pz+c*R*.8))-g0)>1)flat=false;if(!flat)continue;
-        if(dyn.some(o=>o.kind!=='debris'&&Math.hypot(o.b.position.x-px,o.b.position.z-pz)<R+(o.veh?Math.hypot(o.veh.half.x,o.veh.half.z):1.5)))continue;spot=[px,pz];break}
-      if(!spot){const d=md.nz*sc/2+2.5;spot=[Math.round(P.pos.x+fx*d),Math.round(P.pos.z+fz*d)]}}
+        if(!spotFree(px,pz,R,false))continue;spot=[px,pz];break}
+      if(!spot)spot=findSpot({nx:Math.ceil(md.nx*sc),nz:Math.ceil(md.nz*sc)})}
     x=spot[0]+.5;z=spot[1]+.5;y=Math.max(groundAt(spot[0],spot[1]),info.water?WLS:0)+md.ny*sc/2+.3;
   }
   const face=at?at.f:Math.atan2(P.pos.x-x,P.pos.z-z)+Math.PI/2;
@@ -4178,11 +4198,11 @@ function buildKit(spec){
   const sz={tiny:.45,small:1.1,medium:2,large:4,huge:8}[spec.size]||1.6,mx=Math.max(md.nx,md.ny,md.nz);
   return{md,sc:sz/mx,held:!!spec.held,name:String(spec.name||'Thing').slice(0,40)};
 }
-async function askKit(text){
+async function askKit(text,examples=[]){
   const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),45000);
   try{
-    if(AI.mode==='cloud'){const r=await fetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:text,mode:'kit'}),signal:ctl.signal});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||('server '+r.status));return j.kit}
-    const messages=[{role:'system',content:KIT_SYS},{role:'user',content:text}];
+    if(AI.mode==='cloud'){const r=await fetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:text,mode:'kit',examples}),signal:ctl.signal});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||('server '+r.status));return j.kit}
+    const messages=[{role:'system',content:KIT_SYS},...examples.flatMap(e=>[{role:'user',content:e.q},{role:'assistant',content:JSON.stringify(e.a)}]),{role:'user',content:text}];
     if(AI.mode==='ollama'){const body={model:AI.model,stream:false,format:KIT_SCHEMA,options:{temperature:.4,num_predict:2500},messages};if(/qwen3|deepseek-r1|magistral/.test(AI.model))body.think=false;const r=await fetch(AI.url+'/api/chat',{method:'POST',body:JSON.stringify(body),signal:ctl.signal});return parseJSON(((await r.json()).message||{}).content)}
     const r=await AI.engine.chat.completions.create({messages,temperature:.4,max_tokens:2500,response_format:{type:'json_object',schema:JSON.stringify(KIT_SCHEMA)}});return parseJSON(r.choices[0].message.content);
   }finally{clearTimeout(to)}
@@ -4384,10 +4404,69 @@ ROLE_RE.unshift(['dentist',/dentist|orthodontist/],['vet',/\bvet\b|veterinar/],[
  ['sheriff',/sheriff|marshal/],['mountie',/mountie/],['royalguard',/royal guard|queen'?s guard|king'?s guard|beefeater/],['archaeologist',/archaeolog|indiana jones|tomb raider/],['leprechaun',/leprechaun/],['cheerleader',/cheerleader|cheer leader/],
  ['dj',/\bdj\b|disc jockey/],['wrestler',/wrestler|luchador/],['yoga',/yoga|pilates/],['iceskater',/ice ?skater|figure skater/],['cowgirl',/cowgirl/],['werewolf',/werewolf|wolfman|lycan/]);
 
+// ================= teaching the AI with our own prefabs =================
+// Turn any hand-built voxel model into the same "parts kit" JSON the AI writes, so prefabs can be shown to it as worked examples
+// (and exported as training data).
+function colHex(id){const c=COL[id]||[.6,.6,.6];return'#'+c.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('')}
+function mdToKit(md,name,sizeM,held){
+  if(!md||!md.list||!md.list.length)return null;
+  const mx=Math.max(md.nx,md.ny,md.nz),f=Math.min(1,31.99/mx),N=32;
+  const votes=new Map(),key=(x,y,z)=>x+N*(y+N*z);
+  for(const v of md.list){const id=v[3];if(id===CARVE||id==null)continue;const x=Math.floor(v[0]*f),y=Math.floor(v[1]*f),z=Math.floor(v[2]*f);const k=key(x,y,z);let m=votes.get(k);if(!m)votes.set(k,m=new Map());m.set(id,(m.get(id)||0)+1)}
+  // quantise colours so near-identical shades merge into one part
+  const cell=new Map();const qk=id=>{const c=COL[id]||[0,0,0];return(GLOW.has(id)?'g':'')+c.map(v=>Math.round(v*3.5)).join('')};const rep=new Map();
+  for(const[k,m]of votes){let best=null,bn=-1;for(const[id,n]of m)if(n>bn){bn=n;best=id}const q=qk(best);if(!rep.has(q))rep.set(q,best);cell.set(k,q)}
+  const used=new Set(),parts=[];
+  const xs=[...cell.keys()].sort((a,b)=>a-b);
+  for(const k of xs){if(used.has(k))continue;const q=cell.get(k),x0=k%N,y0=Math.floor(k/N)%N,z0=Math.floor(k/(N*N));
+    const ok=(x,y,z)=>x<N&&y<N&&z<N&&!used.has(key(x,y,z))&&cell.get(key(x,y,z))===q;
+    let x1=x0;while(ok(x1+1,y0,z0))x1++;
+    let z1=z0;outerZ:while(true){for(let x=x0;x<=x1;x++)if(!ok(x,y0,z1+1))break outerZ;z1++}
+    let y1=y0;outerY:while(true){for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)if(!ok(x,y1+1,z))break outerY;y1++}
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)used.add(key(x,y,z));
+    const id=rep.get(q),glow=GLOW.has(id),w=x1-x0+1,h=y1-y0+1,d=z1-z0+1,thin=Math.min(w,h,d)===1&&Math.max(w,h,d)>2;
+    parts.push({type:glow?'light':id===11?'window':thin?'plate':'body',from:[x0,y0,z0],to:[x1,y1,z1],color:colHex(id),v:w*h*d});
+  }
+  parts.sort((a,b)=>b.v-a.v);const keep=parts.slice(0,30).map(p=>{delete p.v;return p});
+  const size=held?'tiny':sizeM<.6?'tiny':sizeM<1.5?'small':sizeM<3?'medium':sizeM<6?'large':'huge';
+  return{name,size,held:!!held,parts:keep};
+}
+// every hand-built thing we can show the AI, with how to make it
+function exampleCatalog(){
+  const cat=[];
+  for(const[k,re]of PROP_RE)cat.push({name:{bunkbed:'bunk bed',coffeetable:'coffee table',trafficlight:'traffic light',busstop:'bus stop',phonebooth:'phone booth',xmastree:'christmas tree',haybale:'hay bale',punchbag:'punching bag',cactusp:'cactus',washer:'washing machine',seesaw:'see-saw',vending:'vending machine',ferris:'ferris wheel',officechair:'office chair',rockingchair:'rocking chair',pooltable:'pool table',pingpong:'ping pong table',coffeemachine:'coffee machine',filingcabinet:'filing cabinet',coatrack:'coat rack',armourstand:'suit of armour',drumkit:'drum kit',winerack:'wine rack'}[k]||k,kind:'prop',make:t=>{const r=PF[k](t);return{md:r.g.pack(),sc:r.sc,held:false}}});
+  for(const[k,re]of ITEM_RE)cat.push({name:{icecream:'ice cream',hotdog:'hot dog',teddy:'teddy bear',orb:'crystal ball'}[k]||k,kind:'item',make:t=>{const r=IT[k](t);return{md:r.g.pack(),sc:1/16,held:true}}});
+  for(const[k,re,cls]of W2_LIST)cat.push({name:{warpick:'war pick',battleaxe:'battle axe',throwingknife:'throwing knife',doublebarrel:'double barrel shotgun',plasma:'plasma rifle',watergun:'water gun',paintball:'paintball gun',nailgun:'nail gun',bat:'baseball bat',pan:'frying pan',harpoon:'harpoon gun'}[k]||k,kind:'item',make:t=>({md:genWeapon2(k,parseColors(t)),sc:1/16,held:true})});
+  for(const cls of['sword','katana','greatsword','axe','hammer','mace','spear','scythe','staff','dagger'])cat.push({name:cls,kind:'item',make:t=>({md:genMelee(cls,[parseColors(t)[0]]),sc:1/16,held:true})});
+  for(const cls of['pistol','revolver','smg','rifle','sniper','shotgun','minigun','launcher','laser','blaster'])cat.push({name:cls==='launcher'?'rocket launcher':cls==='smg'?'smg':cls==='laser'?'laser gun':cls,kind:'item',make:t=>({md:genGun(cls,[parseColors(t)[0]]),sc:1/16,held:true})});
+  for(const[type,variant,name]of[['car','sedan','car'],['car','sports','sports car'],['car','pickup','pickup truck'],['car','van','van'],['car','bus','bus'],['race',null,'race car'],['tractor',null,'tractor'],['lorry',null,'lorry'],['boat',null,'speedboat'],['boat','sailboat','sailboat'],['plane',null,'plane'],['plane','jet','jet'],['heli',null,'helicopter'],['rocket',null,'rocket'],['bike','bicycle','bicycle'],['bike','motorbike','motorbike'],['bike','skateboard','skateboard']])
+    cat.push({name,kind:'vehicle',make:t=>{const st=vehStyle({type,variant},t);st.variant=variant||st.variant;const md=VEH_GEN[type](Object.assign({},st,{_wheels:null}));const info=type==='bike'?VEH_INFO[variant==='bicycle'?'bike':variant]:VEH_INFO[type];return{md,sc:(info&&info.sc)||1/6,held:false}}});
+  for(const[k,re,gen]of BUILD_RE)if(!['pool'].includes(k))cat.push({name:{wizardtower:'wizard tower',trainstation:'train station',postoffice:'post office',townhall:'town hall',watertower:'water tower',clocktower:'clock tower',radiotower:'radio tower',fire:'fire station',police:'police station',petrol:'petrol station',temple:'greek temple'}[k]||k,kind:'building',make:t=>({md:gen(t,{}),sc:1,held:false})});
+  return cat;
+}
+let _cat=null;const catalog=()=>_cat||(_cat=exampleCatalog());
+function kitExample(name,t){const c=catalog().find(e=>e.name===String(name).toLowerCase().replace(/^an? /,'').trim());if(!c)return null;try{const r=c.make(' '+(t||c.name)+' ');if(!r||!r.md)return null;const sizeM=Math.max(r.md.nx,r.md.ny,r.md.nz)*r.sc;return mdToKit(r.md,cap(c.name),sizeM,r.held)}catch(e){return null}}
+// pick a few prefabs that resemble the request: the router's suggestions first, then word overlap
+function similarExamples(text,like){
+  const names=catalog().map(c=>c.name),out=[],t=' '+text.toLowerCase()+' ';
+  for(const n of(like||[]))if(names.includes(String(n).toLowerCase())&&!out.includes(String(n).toLowerCase()))out.push(String(n).toLowerCase());
+  if(out.length<3){const words=t.split(/[^a-z]+/).filter(w=>w.length>2);const sc=names.map(n=>[n,n.split(' ').filter(w=>words.some(x=>x.startsWith(w.slice(0,4))||w.startsWith(x.slice(0,4)))).length]).filter(a=>a[1]>0).sort((a,b)=>b[1]-a[1]);for(const[n]of sc)if(out.length<3&&!out.includes(n))out.push(n)}
+  return out.slice(0,3).map(n=>({q:'a '+n,a:kitExample(n)})).filter(e=>e.a&&e.a.parts.length>3);
+}
+// training data: every prefab in lots of colours and sizes, as chat examples in the kit format
+const DS_COLS=['red','blue','green','yellow','black','white','pink','purple','orange','brown','grey','gold','teal','navy','cream'];
+function buildDataset(perItem=12){const lines=[];
+  for(const c of catalog()){const vars=[c.name];for(let i=0;i<perItem-1;i++){const col=DS_COLS[(i*7+c.name.length)%DS_COLS.length];vars.push(i%4===3?'a big '+col+' '+c.name:i%4===2?'a small '+c.name:'a '+col+' '+c.name)}
+    for(const q of vars){let a=null;try{a=(()=>{const r=c.make(' '+q+' ');if(!r||!r.md)return null;const sizeM=Math.max(r.md.nx,r.md.ny,r.md.nz)*r.sc*(/big/.test(q)?1.6:/small/.test(q)?.6:1);return mdToKit(r.md,cap(q.replace(/^an? /,'')),sizeM,r.held)})()}catch(e){}
+      if(a&&a.parts.length>2)lines.push(JSON.stringify({messages:[{role:'system',content:'You design objects for a voxel game as JSON parts on a 32-unit grid (x width, y height, z depth, front faces +z). Reply with JSON only.'},{role:'user',content:q},{role:'assistant',content:JSON.stringify(a)}]}))}}
+  return lines;}
+
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let best=0,bd=-9;for(let k=0;k<4;k++){const ang=k*Math.PI/2,nx=-Math.sin(ang),nz=-Math.cos(ang),d=nx*-fx+nz*-fz;if(d>bd){bd=d;best=k}}
   md=rotateMd(md,best);const[cx,cz]=findSpot(md);const gy=groundAt(cx,cz);const rec=[];registerSpawn('struct',rec);
+  // clear any trees growing where the building goes
+  {const ox=cx-(md.nx>>1),oz=cz-(md.nz>>1);for(let x=ox-1;x<=ox+md.nx;x++)for(let z=oz-1;z<=oz+md.nz;z++)for(let y=gy;y<Math.min(H,gy+md.ny+8);y++){const v=get(x,y,z);if(v&&TREE.has(v))setV(x,y,z,0)}}
   const dig=md.list.some(v=>v[3]===38&&v[1]<3)?0:0;buildProgressive(md,cx,gy-(gen===genPool?3:0),cz,true,rec);return md;
 }
 
@@ -5478,7 +5557,7 @@ function updateWaterFx(dt){
 }
 function frame(){const dt=Math.min(clock.getDelta(),.05);step(dt);if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera);requestAnimationFrame(frame)}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
-window.vv={setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
+window.vv={setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
 setTimeout(()=>{buildWorld();makeStarter();select(0);$('loading').classList.add('done');frame();detectAI()},40);
 </script>
 </body>

@@ -1521,14 +1521,14 @@ function checkFloating(seeds){
   }
   return out;
 }
-function breakVoxels(rm,blast){
+function breakVoxels(rm,blast,noDeb){
   if(!rm.length)return[];
   const seeds=[];
   for(const[x,y,z]of rm)setV(x,y,z,0);
   const prob=Math.min(1,(blast?55:14)/rm.length);
   for(const[x,y,z,id]of rm){
     for(const n of DIRS)if(get(x+n[0],y+n[1],z+n[2]))seeds.push([x+n[0],y+n[1],z+n[2]]);
-    if(Math.random()<prob){
+    if(!noDeb&&Math.random()<prob){
       let v=[(Math.random()-.5)*3,2+Math.random()*3,(Math.random()-.5)*3];
       if(blast){const dx=x+.5-blast.x,dy=y+.5-blast.y,dz=z+.5-blast.z,L=Math.hypot(dx,dy,dz)+.3,f=blast.r*4/L;v=[dx/L*f+(Math.random()-.5)*3,dy/L*f+4+Math.random()*4,dz/L*f+(Math.random()-.5)*3]}
       spawnDebris(x+.5,y+.5,z+.5,id,v);
@@ -1537,10 +1537,11 @@ function breakVoxels(rm,blast){
   const c=rm[0];wakeNear(c[0],c[1],c[2],12);if(!blast)SFX.play('crunch',distVol(c[0],c[1],c[2]));
   return checkFloating(seeds);
 }
-function breakAt(x,y,z,r){
+function breakAt(x,y,z,r,drops){
   const rm=[];
   if(r<.6){const id=get(x,y,z);if(id&&y>=1)rm.push([x,y,z,id])}
   else{const R=Math.ceil(r);for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){if(a*a+b*b+c*c>r*r)continue;const X=x+a,Y=y+b,Z=z+c;if(Y<1||!inB(X,Y,Z))continue;const id=vox[I(X,Y,Z)];if(id)rm.push([X,Y,Z,id])}}
+  if(drops&&rm.length){const cnt=new Map();for(const q of rm)if(!(q[3]===38||q[3]===39))cnt.set(q[3],(cnt.get(q[3])||0)+1);let j=0;for(const[id,n]of cnt){if(j++>10)break;dropBlock(id,x+.5,y+.6,z+.5,Math.min(64,n))}return breakVoxels(rm,null,rm.length===1)}
   return breakVoxels(rm,null);
 }
 const WLS=WL+.82;let wasInWater=false,rippleT=0,shake=0,dayT=.3,timeLock=false;const DAYLEN=720;
@@ -2595,7 +2596,12 @@ function genMelee(cls,c,glow){
     case'spear':{for(let y=0;y<34;y++)g.set(0,y,0,y%8===0?metD:gcol(WOOD));g.set(0,-1,0,metD);for(let y=34;y<36;y++)g.set(0,y,0,met);
       for(let y=36;y<46;y++){const w=y<40?(y-35)*.6:Math.max(0,(46-y)*.45);for(let x=-Math.round(w);x<=Math.round(w);x++)g.set(x,y,0,x===0?blD:x>0?blL:bl)}g.set(1,34,0,gcol('#d8352a'));g.set(1,33,0,gcol('#d8352a'));break}
     case'scythe':{for(let y=0;y<36;y++)g.set(0,y,0,y%9===0?metD:gcol(WOODD));for(let k=0;k<20;k++){const t=k/19,x=-Math.round(k),y=36-Math.round(Math.sin(t*Math.PI*.6)*6+t*2);g.set(x,y,0,k>16?blL:bl);g.set(x,y-1,0,blD);if(k<14)g.set(x,y-2,0,blD)}break}
-    case'staff':{for(let y=0;y<34;y++)g.set(0,y,0,y%6===0?gcol(WOODL):gcol(WOOD));for(let k=0;k<4;k++){const a=k*Math.PI/2;for(let y=33;y<38;y++)g.set(Math.round(Math.cos(a)*2.4),y,Math.round(Math.sin(a)*2.4),met)}g.sph(0,38,0,2.2,2.2,2.2,gglow(c[0]||'#7ff6ff'));break}
+    case'staff':{const gc=c[0]||'#7ff6ff',wdD=gcol(tone(WOOD,.72)),gd=gcol('#e0b13a'),gdD=gcol('#a97b1c');g.set(0,-1,0,met);
+    for(let y=0;y<33;y++){g.set(0,y,0,y%6===0?gcol(WOODL):gcol(WOOD));const a=y*.9;if(y>4&&y<30&&y%2)g.set(Math.round(Math.cos(a)),y,Math.round(Math.sin(a)),wdD)}
+    for(const y of[12,13,22,23])for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])g.set(a,y,b,y%2?gdD:gd);
+    for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)g.set(x,33,z,gd);
+    for(let k=0;k<4;k++){const a=k*Math.PI/2+Math.PI/4;for(let y=34;y<42;y++){const r=y<39?2+(y-34)*.25:3.2-(y-39)*.7;g.set(Math.round(Math.cos(a)*r),y,Math.round(Math.sin(a)*r),y%3===2?gdD:met)}}
+    g.sph(0,38,0,1.8,2.4,1.8,(x,y,z,d)=>gglow(d<.5?tone(gc,1.7):gc));g.set(0,42,0,gglow(tone(gc,1.4)));break}
     default:{handle(7);g.set(0,-1,0,metD);g.set(0,-2,0,gem);for(let x=-4;x<=4;x++)g.set(x,7,0,Math.abs(x)===4?metD:met);g.set(-4,8,0,met);g.set(4,8,0,met);g.set(0,7,1,gem);
       for(let y=8;y<30;y++){const w=y<26?1.5:1.5-(y-26)*.5;for(let x=-Math.ceil(w);x<=w;x++){if(Math.abs(x)>w+.01&&x!==0)continue;g.set(x,y,0,x===0?blD:x>0?blL:bl)}}}
   }
@@ -2617,7 +2623,11 @@ function genGun(cls,c){
     case'launcher':{g.cyl('z',0,8,-8,3,30,(a,b2,k,d)=>d<2?(k<2||k>27?dark:null):(k%9===0?acc:b));grip(0,dark);grip(8,dark);g.box(-1,11,2,3,2,6,dark);g.set(0,13,4,gglow('#ff3a3a'));break}
     case'laser':case'blaster':{grip(1,b);g.box(-2,5,-2,5,4,14,(x,y,z)=>y===8?bL:Math.abs(x)===2&&z%3===0?accG:b);for(let z=12;z<18;z++){g.set(0,6,z,dark);g.set(0,7,z,cls==='laser'?accG:dark)}g.cyl('z',0,7,4,1.6,6,(a,b2,k,d)=>d>1?accG:dark);g.set(0,10,3,accG);g.set(0,10,7,accG);break}
     case'flamethrower':{g.cyl('z',0,9,-6,2.8,9,(a,b2,k,d)=>k%4===0?dark:gcol('#c9302a'));grip(4,dark);g.box(-1,5,3,3,3,10,b);barrel(13,8,6,1);g.set(0,6,21,accG);g.set(1,6,21,accG);break}
-    case'wand':{for(let y=0;y<16;y++)g.set(0,y,0,y<5?gcol(WOODD):gcol(WOOD));g.sph(0,17,0,1.6,1.6,1.6,accG);g.set(-1,15,0,gcol(GOLD));g.set(1,15,0,gcol(GOLD));return g.pack()}
+    case'wand':{const wd=gcol(WOOD),wdD=gcol(WOODD),wdL=gcol(tone(WOOD,1.3)),gd=gcol(GOLD),gdD=gcol(tone(GOLD,.75)),gc=c[0]||'#b57bff',gm=gglow(gc),gmL=gglow(tone(gc,1.7));
+    g.set(0,-1,0,gdD);g.box(-1,0,-1,2,1,2,gd);for(let y=1;y<7;y++)g.box(-1,y,-1,2,1,2,(x,yy,z)=>((x+z+y)&1)?wdD:wd);g.box(-1,7,-1,2,1,2,gd);
+    for(let y=8;y<17;y++){g.box(-1,y,-1,y<11?2:1,1,y<11?2:1,(x,yy,z)=>((x+z+y)&1)?wd:wdL);const an=y*1.3;if(y>=11)g.set(Math.round(Math.cos(an)),y,Math.round(Math.sin(an)),y%2?gd:gdD)}
+    for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)g.set(x,17,z,x&&z?gdD:gd);for(const[a2,b2]of[[-1,-1],[1,-1],[-1,1],[1,1]]){g.set(a2,18,b2,gd);g.set(a2,19,b2,gdD)}
+    for(let x=-1;x<=1;x++)for(let y=18;y<=23;y++)for(let z=-1;z<=1;z++){const d=Math.abs(x)+Math.abs(z)+Math.abs(y-20)*.6;if(d<=1.3)g.set(x,y,z,d<.7?gmL:gm)}return g.pack()}
     default:{for(let z=-9;z<1;z++)for(let y=3;y<7;y++)if(!(y<5&&z>-4))g.set(0,y,z,b);grip(2,b);g.box(-1,5,0,3,4,13,(x,y,z)=>y===8?bL:b);g.box(-1,0,7,3,5,2,dark);barrel(13,9,6);g.set(0,7,21,dark);g.set(0,9,3,dark);for(let z=13;z<19;z++)g.set(0,5,z,bD);g.set(0,9,10,acc)}
   }
   return g.pack();
@@ -3910,7 +3920,7 @@ ROLE_RE.unshift(['paramedic',/paramedic|ambulance crew/],['stewardess',/flight a
 // ================= MATERIALS & DESCRIPTORS =================
 // "carbon fibre knife", "glowing sword", "matte grappling hook", "marble statue"... any model can be re-skinned.
 // Strip compound nouns first so "fire station" isn't made of fire and "ice cream" isn't ice.
-const MAT_SKIP=/\b(fire ?(station|truck|engine|hydrant|place|extinguisher|fighter|man|men|pit|works?|alarm|escape|ant)|ice ?(cream|skater|skating|rink|pick|hockey|lolly|cube)|electric ?(guitar|car|fan|kettle|scooter|bike|chair|eel|blue|razor)|stone ?(wall|age)|gravestone|head ?stone|rubber ?(duck|band|ring)|paper ?(plane|aeroplane|airplane|boat|lantern)|glass(es)? ?(of|bottle)|wooden ?spoon|chocolate ?(bar|cake|cookie|chip)|candy ?(cane|floss|bar)|golden ?(retriever|eagle|gate)|bone ?(marrow)|shadow ?puppet|lava ?lamp|steel ?drum|iron ?man|crystal ?ball|plastic ?bag|snowy ?owl|space ?(ship|station|helmet|suit|rocket))\b/g;
+const MAT_SKIP=/\b(magic(al)? ?(wand|staff|sceptre|scepter|book|spell ?book|carpet|mirror|lamp|8 ball|hat|school|academy|show|trick|kit|orb)|fire ?(station|truck|engine|hydrant|place|extinguisher|fighter|man|men|pit|works?|alarm|escape|ant)|ice ?(cream|skater|skating|rink|pick|hockey|lolly|cube)|electric ?(guitar|car|fan|kettle|scooter|bike|chair|eel|blue|razor)|stone ?(wall|age)|gravestone|head ?stone|rubber ?(duck|band|ring)|paper ?(plane|aeroplane|airplane|boat|lantern)|glass(es)? ?(of|bottle)|wooden ?spoon|chocolate ?(bar|cake|cookie|chip)|candy ?(cane|floss|bar)|golden ?(retriever|eagle|gate)|bone ?(marrow)|shadow ?puppet|lava ?lamp|steel ?drum|iron ?man|crystal ?ball|plastic ?bag|snowy ?owl|space ?(ship|station|helmet|suit|rocket))\b/g;
 const MATS=[ // [key, regex, label]
  ['carbon',/\bcarbon( ?fib(re|er))?\b/,'Carbon Fibre'],['matteblack',/\bmatte? black\b|\bstealth\b|\bblacked out\b/,'Matte Black'],['matte',/\bmatte?\b|\bflat finish\b/,'Matte'],['glossy',/\bglossy\b|\bshiny\b|\bpolished\b|\blacquered\b/,'Glossy'],
  ['steel',/\bsteel\b|\biron\b|\bmetal(lic)?\b|\baluminium\b|\baluminum\b/,'Steel'],['titanium',/\btitanium\b|\bgunmetal\b/,'Titanium'],['bronze',/\bbronze\b/,'Bronze'],['copper',/\bcopper\b/,'Copper'],['brass',/\bbrass\b|\bsteampunk\b/,'Brass'],['platinum',/\bplatinum\b/,'Platinum'],
@@ -4916,7 +4926,14 @@ function genWeapon2(k,c){const g=G(),st=gcol(c[0]||'#c9ced6'),stD=gcol(tone(c[0]
   case'bat':for(let y=0;y<30;y++){const r=y<6?1:Math.min(2.4,1+(y-6)*.08);g.cyl('y',0,y,0,r,1,(a,b)=>y<6?dk:(y%7===0?wdL:wd))}g.cyl('y',0,-1,0,1.6,1,dk);return g.pack();
   case'crowbar':for(let y=0;y<24;y++)g.set(0,y,0,rd);g.set(1,24,0,rd);g.set(2,24,0,rd);g.set(2,23,0,rd);g.set(-1,0,0,rd);g.set(-1,-1,0,rd);return g.pack();
   case'pan':grip(10);g.cyl('y',0,14,0,5.5,1,(a,b,k2,d)=>d>4.6?dk:gcol('#3a3e46'));g.box(0,10,0,1,4,1,dk);for(let k2=0;k2<4;k2++)g.set(0,11+k2,0,dk);g.cyl('y',0,15,0,5.5,1,(a,b,k2,d)=>d>4.6?dk:null);return g.pack();
-  case'lightsaber':grip(8);g.set(0,2,1,rd);g.set(0,5,1,gold);for(let y=8;y<36;y++){g.set(0,y,0,gglow('#ffffff'));for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])g.set(a,y,b,gglow(c[0]&&c[0]!=='#c9ced6'?c[0]:'#3ab8ff'))}return g.pack();
+  case'lightsaber':{const bc=c[0]&&c[0]!=='#c9ced6'?c[0]:'#3ab8ff',sv=gcol('#c9ced6'),svD=gcol('#8f969f'),svL=gcol('#eef1f5'),bk=gcol('#1d1f24'),bk2=gcol('#2e3138'),core=gglow(tone(bc,1.9)),hal=gglow(bc),halD=gglow(tone(bc,.8));
+    const ring=(y,f)=>{for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)g.set(x,y,z,f(x,z))};
+    ring(0,(x,z)=>x&&z?svD:sv);g.set(0,-1,0,svD);ring(1,()=>svD);
+    for(let y=2;y<9;y++)ring(y,(x,z)=>x&&z?bk2:(y%2?bk:svD));
+    g.set(0,5,-2,gglow('#ff3a3a'));g.set(0,4,-2,sv);g.set(0,6,-2,sv);g.set(2,3,0,gold);g.set(2,7,0,gold);
+    ring(9,()=>sv);ring(10,(x,z)=>x&&z?svD:svL);for(const[x,z]of[[2,0],[-2,0],[0,2],[0,-2]]){g.set(x,10,z,sv);g.set(x,11,z,svD)}ring(11,(x,z)=>x||z?sv:core);
+    for(let y=12;y<44;y++){const tip=y>=42;g.set(0,y,0,core);if(!tip)for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])g.set(a,y,b,hal);if(!tip&&y<41)for(const[a,b]of[[1,1],[-1,1],[1,-1],[-1,-1]])g.set(a,y,b,halD)}
+    g.set(0,44,0,hal);return g.pack()}
   case'chainsaw':g.box(-2,0,-1,5,7,5,gcol(c[0]&&c[0]!=='#c9ced6'?c[0]:'#f08a24'));g.box(-1,7,0,3,1,3,dk);g.box(-1,-2,2,3,2,1,dk);for(let y=7;y<26;y++){g.set(0,y,1,gcol('#9aa3ad'));g.set(0,y,0,y%2?dk:st);g.set(0,y,2,y%2?st:dk)}return g.pack();
   case'shuriken':for(let a=0;a<4;a++){const ca=Math.cos(a*Math.PI/2),sa=Math.sin(a*Math.PI/2);for(let r=0;r<5;r++)g.set(Math.round(ca*r-sa*(r>2?1:0)),Math.round(sa*r+ca*(r>2?1:0)),0,r===4?stL:st)}g.set(0,0,0,dk);return g.pack();
   case'chakram':for(let a=0;a<64;a++){const ang=a/64*Math.PI*2;for(const r of[5,6])g.set(Math.round(Math.cos(ang)*r),Math.round(Math.sin(ang)*r),0,r===6?stL:gold)}return g.pack();
@@ -4945,7 +4962,7 @@ const W2_LIST=[
  ['watergun',/water ?gun|super ?soaker|squirt gun|water pistol/,'R:flamethrower',{color:'#7ad0ff',breaks:false,speed:24,dmg:1,knockback:3}],['paintball',/paint ?ball/,'R:pistol',{color:'#ff5aa8',size:.22,dmg:6}],['nailgun',/nail ?gun/,'R:smg',{color:'#c9ced6',size:.08,dmg:8}],
  ['blowgun',/blow ?gun|blow ?pipe|dart gun|tranquil/,'R:pistol',{color:'#b89a5a',size:.08,speed:50,dmg:16}],['confetti',/confetti|party popper|party cannon/,'R:shotgun',{color:'#ff8ad8',count:16,spread:.2,dmg:0,knockback:1,breaks:false}],
 ];
-function tryWeapon2(text,cols){const t=' '+text.toLowerCase()+' ';for(const[k,re,cls,x]of W2_LIST){if(!re.test(t))continue;const md=genWeapon2(k,cols);if(!md)continue;const nm=(cols[0]?cap(Object.keys(COLOR_WORDS).find(w=>COLOR_WORDS[w]===cols[0]))+' ':'')+cap({smokebomb:'Smoke Bombs',kunaithrow:'Throwing Kunai',kusarigama:'Kusarigama',warfan:'War Fan',ninjato:'Ninjato',tonfa:'Tonfa',claws:'Ninja Claws',shuriken:'Shurikens',nunchucks:'Nunchucks',lightsaber:'Lightsaber',warpick:'War Pick',battleaxe:'Battle Axe',throwingknife:'Throwing Knives',doublebarrel:'Double-Barrel Shotgun',plasma:'Plasma Rifle',watergun:'Water Gun',paintball:'Paintball Gun',nailgun:'Nail Gun',bat:'Baseball Bat',pan:'Frying Pan',harpoon:'Harpoon Gun'}[k]||k);
+function tryWeapon2(text,cols){const t=' '+text.toLowerCase()+' ';for(const[k,re,cls,x]of W2_LIST){if(!re.test(t))continue;const md=genWeapon2(k,cols);if(!md)continue;const nm=(cols[0]?cap(Object.keys(COLOR_WORDS).find(w=>COLOR_WORDS[w]===cols[0]))+' ':'')+cap({smokebomb:'Smoke Bombs',kunaithrow:'Throwing Kunai',kusarigama:'Kusarigama',warfan:'War Fan',ninjato:'Ninjato',tonfa:'Tonfa',claws:'Ninja Claws',shuriken:'Shurikens',nunchucks:'Nunchucks',lightsaber:'Energy Sword',warpick:'War Pick',battleaxe:'Battle Axe',throwingknife:'Throwing Knives',doublebarrel:'Double-Barrel Shotgun',plasma:'Plasma Rifle',watergun:'Water Gun',paintball:'Paintball Gun',nailgun:'Nail Gun',bat:'Baseball Bat',pan:'Frying Pan',harpoon:'Harpoon Gun'}[k]||k);
     if(!cls.startsWith('R:')){addItem({name:nm,type:x,count:1,power:0,model:md,mclass:cls});return nm}
     const base=cls.slice(2),ex=Object.assign({},GUN_EXTRA[base]||{},x),proj=mkProj(Object.assign({color:cols[0]||ex.color||ex.col||'#ffd23f',breaks:true,count:1,gravity:0,explode:0},GUN_CLASS[base]||GUN_CLASS.pistol,ex));proj.dmg=ex.dmg!=null?ex.dmg:(GUN_DMG[base]||20);Object.assign(proj,ex.thrown?{thrown:true}:{},ex.returns?{returns:true}:{},ex.shot?{shot:ex.shot}:{});
     const n=ex.thrown&&!ex.returns?Math.min(64,parseInt((t.match(/\b(\d+)\b/)||[])[1])||({shuriken:12,kunaithrow:8,smokebomb:3,throwingknife:6}[k]||1)):1;const gtag=gunMods(t,proj);addItem({proj,name:(gtag?gtag+' ':'')+(proj.ammo?cap(proj.ammo.word)+' ':'')+(proj.ammo&&/cannon/.test(t)?'Cannon':proj.ammo&&/launcher|bazooka/.test(t)?'Launcher':nm),type:'gun',count:n,power:0,gclass:base==='boomerang'||base==='javelin'||base==='crossbow'?base:base,model:md});return nm}return null}
@@ -5261,7 +5278,12 @@ spaceshuttle(t){const C=propCols(t,['#f4f4f4','#22252b']),g=G();for(let z=0;z<40
 });
 PF.skateramp=t=>{const g=G(),c=propCols(t,['#a8743e']);for(let z=0;z<24;z++){const h=Math.round(16*(1-Math.cos(Math.min(1,z/22)*Math.PI/2)));for(let x=0;x<30;x++)for(let y=0;y<=h;y++)if(y===h||x===0||x===29)g.set(x,y,z,y===h?grain(c.a)(x,y,z):pc_('#7a5028'))}for(let x=0;x<30;x++)g.set(x,17,23,pc_('#9aa3ad'));return{g,sc:1/10,fixed:true}};
 PROP_RE.unshift(['skateramp',/skate ?(board )?ramp|half ?pipe|quarter ?pipe|bmx ramp|\bramp\b/],['lamp',/desk lamp|table lamp|floor lamp|bedside lamp|lava lamp|reading lamp/],['lamppost',/street ?lamp|street ?light|lamp ?post/],['carbot',/(car|truck|vehicle)[ -]?(robot|bot|mech)|robot (car|truck)|transforming (robot|car)|transformer/],['spaceshuttle',/space ?shuttle/]);
-IT.wand=t=>{const C=propCols(t,['#5a3a22','#b57bff']),g=G();for(let y=0;y<14;y++)g.set(0,y,0,y<4?pc_(tone(C.a,.7)):y%3===0?sh_(C.a,1.2):pc_(C.a));g.set(0,14,0,gglow(C.b));g.set(0,15,0,gglow(tone(C.b,1.4)));return{g,type:'sword',mclass:'dagger',name:'Magic Wand',glow:C.b}};
+IT.wand=t=>{const C=propCols(t,['#4a2e1c','#b57bff']),g=G(),wd=pc_(C.a),wdL=sh_(C.a,1.35),wdD=sh_(C.a,.7),gold=pc_('#e0b13a'),goldD=sh_('#e0b13a',.75),gm=gglow(C.b),gmL=gglow(tone(C.b,1.6));
+  g.set(0,-1,0,goldD);g.box(-1,0,-1,2,1,2,gold);for(let y=1;y<7;y++)g.box(-1,y,-1,2,1,2,(x,yy,z)=>((x+z+y)&1)?wdD:wd);g.box(-1,7,-1,2,1,2,gold);
+  for(let y=8;y<17;y++){g.box(-1,y,-1,y<12?2:1,1,y<12?2:1,(x,yy,z)=>((x+z+y)&1)?wd:wdL);const an=y*1.3;if(y>=12)g.set(Math.round(Math.cos(an)),y,Math.round(Math.sin(an)),y%2?gold:goldD)}
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)g.set(x,17,z,x&&z?goldD:gold);for(const[a2,b2]of[[-1,-1],[1,-1],[-1,1],[1,1]]){g.set(a2,18,b2,gold);g.set(a2,19,b2,goldD)}
+  for(let x=-1;x<=1;x++)for(let y=18;y<=23;y++)for(let z=-1;z<=1;z++){const d=Math.abs(x)+Math.abs(z)+Math.abs(y-20)*.6;if(d<=1.3)g.set(x,y,z,d<.7?gmL:gm)}
+  return{g,type:'sword',mclass:'dagger',name:'Magic Wand',glow:C.b}};
 ITEM_RE.unshift(['wand',/\bwand\b/]);
 function genAcademy(t){const C=scheme(t,{wall:'#8f8a80',trim:'#5a554c',roof:'#2e3a4e',door:'#4a2e1a'}),g=GB(),st=(x,y,z)=>((x*7+y*3+z*5)%9===0?C.wallD:C.wall),win=gglow('#ffcf6a');
   slab(g,-4,-4,52,40,0,13);
@@ -5420,14 +5442,14 @@ IT.lifewand=t=>{const g=G(),wd=pc_('#5a3a22'),wl=pc_('#8a5a3a'),pale=pc_('#efe2b
   for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++)if(Math.max(Math.abs(x),Math.abs(z))===2)g.set(x,16,z,gold);
   for(const[a,b]of[[-2,-2],[2,-2],[-2,2],[2,2]]){g.set(a,17,b,gold);g.set(a,18,b,goldD);g.set(a*.5,20,b*.5,gold)}
   for(let x=-2;x<=2;x++)for(let y=-3;y<=3;y++)for(let z=-2;z<=2;z++){const d=Math.abs(x)+Math.abs(y)*.8+Math.abs(z);if(d<=2.6)g.set(x,19+y,z,d<1.2?gemL:gem)}
-  return{g,type:'lifewand',name:'Life Wand'}};
+  return{g,type:'lifewand',name:'Life Tool'}};
 IT.buildwand=t=>{const g=G(),rb=pc_('#2a2d33'),rb2=pc_('#3a3e46'),cr=pc_('#c9ced6'),crD=sh_('#c9ced6',.72),wh=pc_('#eef1f5'),dk=pc_('#1d1f24'),cy=gglow('#7ae8ff');
   g.box(-1,-1,-1,3,1,3,cr);for(let y=0;y<7;y++)g.box(-1,y,-1,3,1,3,y%2?rb:rb2);g.box(-1,7,-1,3,1,3,cr);
   for(let y=8;y<15;y++){g.box(-1,y,-1,2,1,2,y%3?cr:crD);g.set(0,y,1,cy)}
   for(let x=-2;x<=2;x++)for(let y=15;y<=19;y++)for(let z=-2;z<=2;z++){const e=(Math.abs(x)===2)+(Math.abs(y-17)===2)+(Math.abs(z)===2);if(e>=2)g.set(x,y,z,wh);else if(e===1)g.set(x,y,z,dk)}g.set(0,17,0,gglow('#ffffff'));
   g.box(3,16,-1,1,3,3,gglow('#ff4a4a'));g.set(4,17,0,gglow('#ff4a4a'));g.box(-1,20,-1,3,1,3,gglow('#4aff6a'));g.set(0,21,0,gglow('#4aff6a'));g.box(-1,16,3,3,3,1,gglow('#4a8aff'));g.set(0,17,4,gglow('#4a8aff'));
-  return{g,type:'buildwand',name:'Build Wand'}};
-ITEM_RE.unshift(['lifewand',/life ?wand|wand of life|staff of life|life staff/],['buildwand',/build(er|ing)?'?s? ?wand|move ?wand|block ?mover|gizmo wand/]);
+  return{g,type:'buildwand',name:'Build Tool'}};
+ITEM_RE.unshift(['lifewand',/life ?(wand|tool)|wand of life|staff of life|life staff/],['buildwand',/build(er|ing)?'?s? ?(wand|tool)|move ?wand|block ?mover|gizmo wand/]);
 // ---- which creature is under the crosshair ----
 function talkable(){if(P.dead||P.drive||P.mount||chatOpen)return null;const a=aimMob(5);if(a&&a.spec.k==='person'&&!(a.mood==='aggressive'||a.angry>0))return a;let best=null,bd=2.6;const fx=-Math.sin(yaw),fz=-Math.cos(yaw);for(const m of mobs){if(m.dead||m.spec.k!=='person'||m.mood==='aggressive'||m.angry>0)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,d=Math.hypot(dx,dz);if(d<bd&&(dx*fx+dz*fz)/(d+.01)>.3&&Math.abs(m.pos.y-P.pos.y)<2.5){bd=d;best=m}}return best}
 function aimMob(maxD=12){const o=raycaster.ray.origin,d=raycaster.ray.direction;let best=null,bt=1e9;
@@ -5440,10 +5462,10 @@ function giveLife(m,quiet){
   for(const en of spawned)if(en.kind==='mob'){const i=en.list.indexOf(m);if(i>=0)en.list.splice(i,1)}
   if(m.tag){m.g.remove(m.tag);const tag=nameTag('✦ '+m.name,'#7affb0');tag.position.copy(m.tag.position);tag.scale.multiplyScalar(m.tag.scale.y/.4);m.g.add(tag);m.tag=tag}
   if(!quiet){for(let k=0;k<3;k++)setTimeout(()=>sparkBurst(m.pos.x,m.pos.y+1+k*.3,m.pos.z,k%2?'#ffe27a':'#7affb0',18,5),k*120);SFX.play('magic',1);mobSay(m,m.spec.k==='person'?['I... I feel alive!','Where am I? Who are you?','Thank you. I remember everything now.'][Math.floor(Math.random()*3)]:'✦');
-    log(m.spec.k==='person'?'✦ '+m.name.replace(/^✦ /,'')+' has been given life. Click them with the Life Wand to talk, or start a message with their name.':'✦ '+m.name+' will stay in the world for good','ok')}
+    log(m.spec.k==='person'?'✦ '+m.name.replace(/^✦ /,'')+' has been given life. Click them with the Life Tool to talk, or start a message with their name.':'✦ '+m.name+' will stay in the world for good','ok')}
   saveLife();
 }
-function useLifeWand(){const m=aimMob(14);if(!m){genDone('Point the Life Wand at a creature or person',true);return}if(m.guide){mobSay(m,"I'm already very much alive, thank you!");genDone("The Life Wand doesn't work on the guide",true);return}
+function useLifeWand(){const m=aimMob(14);if(!m){genDone('Point the Life Tool at a creature or person',true);return}if(m.guide){mobSay(m,"I'm already very much alive, thank you!");genDone("The Life Tool doesn't work on the guide",true);return}
   if(m.alive){if(m.spec.k==='person'){DLG.open(m)}else{sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#7affb0',10,4);genDone(m.name.replace(/^✦ /,'')+' is already here to stay')}return}giveLife(m)}
 function saveLife(){try{const arr=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));localStorage.setItem(LIFE_KEY(),JSON.stringify(arr))}catch(e){}}
 function restoreLife(){let arr=[];try{arr=JSON.parse(localStorage.getItem(LIFE_KEY())||'[]')}catch(e){}
@@ -5455,7 +5477,7 @@ function npcForText(text){
   // the name can come anywhere when it reads like an instruction or a question: "follow me sensei finn"
   const verb=/\b(follow|come|go|stay|wait|stop|dance|fight|attack|sit|help|hello|hi|hey|bring|get|walk|run|move|tell|what|where|who|how|why|can you|could you|please|thanks|thank you|resume|back to work|guard|protect|leave|hold|look)\b/.test(lt);if(!verb)return null;
   for(const m of mobs){if(m.dead||m.spec.k!=='person')continue;const full=m.name.toLowerCase().replace(/^(angry |sir |sensei |doctor |dr |captain )/,''),first=full.split(' ').pop();
-    for(const n of[m.name.toLowerCase(),full,first])if(n&&n.length>2&&new RegExp('(^|[\\s,.!?@])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([\\s,.!?]|$)').test(lt)){if(m.alive||m.guide)return{m,msg:text};genDone(m.name+" can't take orders yet. Give them life with the Life Wand first",true);return{m:null}}}
+    for(const n of[m.name.toLowerCase(),full,first])if(n&&n.length>2&&new RegExp('(^|[\\s,.!?@])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([\\s,.!?]|$)').test(lt)){if(m.alive||m.guide)return{m,msg:text};genDone(m.name+" can't take orders yet. Give them life with the Life Tool first",true);return{m:null}}}
   return null}
 function npcContext(m){const near=mobs.filter(o=>o!==m&&!o.dead&&o.pos.distanceTo(m.pos)<18).slice(0,6).map(o=>o.name);const it=inv[sel];
   return{name:m.name,what:m.spec.k==='person'?(m.look&&ROLE_TITLE(m.look.role)||'person'):m.spec.a,description:m.spec.t,mood:m.mood,current_task:m.cmd&&m.cmd.type,memories:(m.mem.facts||[]).slice(-20),opinions:m.mem.opinions||{},
@@ -5525,7 +5547,7 @@ function lifeTick(m,dt,dpl){
   if(P2.i>=P2.pts.length&&!P2.reached&&P2.pts.length&&c.type==='routine'){routineArrived(m);return true}
   if(P2.i>=P2.pts.length&&!P2.reached&&P2.pts.length&&c.type==='goto'){m.walk=false;m.cmd={type:'stay'};m.path=null;mobSay(m,"I can't find a way there.");return true}
   return true}
-// ---- build wand: click a block, then hold and drag to slide it along an axis ----
+// ---- Build Tool: click a block, then hold and drag to slide it along an axis ----
 let bw=null;const bwGizmo=(()=>{const g=new THREE.Group();const mk=(col,rot)=>{const a=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95});
   const s=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,1.1,8),mat);s.position.y=.55;const c=new THREE.Mesh(new THREE.ConeGeometry(.14,.32,10),mat);c.position.y=1.25;a.add(s,c);a.rotation.set(...rot);a.renderOrder=999;s.renderOrder=c.renderOrder=999;return a};
   g.add(mk(0xff4a4a,[0,0,-Math.PI/2]),mk(0x4aff6a,[0,0,0]),mk(0x4a8aff,[Math.PI/2,0,0]),mk(0xff4a4a,[0,0,Math.PI/2]),mk(0x4aff6a,[Math.PI,0,0]),mk(0x4a8aff,[-Math.PI/2,0,0]));
@@ -5533,7 +5555,7 @@ let bw=null;const bwGizmo=(()=>{const g=new THREE.Group();const mk=(col,rot)=>{c
 function bwSelect(x,y,z){const id=getRaw(x,y,z);if(!id||id===38){bwClear();return}bw={x,y,z,id,rot:furnRot.get(I(x,y,z)),drag:false,acc:[0,0],axis:null,moved:0,group:[[x,y,z]]};bwGizmo.position.set(x+.5,y+.5,z+.5);bwGizmo.visible=true;SFX.play('place',.4)}
 function bwClear(){bw=null;bwGizmo.visible=false}
 // click a block and drag along an arrow to stretch it into a row; drag the row again along another arrow for a wall, then a box. Shift+drag moves the block instead.
-function buildWandDown(){if(!aim.hit){bwClear();return}const h=aim.hit;if(!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone("The Build Wand only works on blocks you've placed yourself",true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
+function buildWandDown(){if(!aim.hit){bwClear();return}const h=aim.hit;if(!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone("The Build Tool only works on blocks you've placed yourself",true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
   if(!bw||!inGroup)bwSelect(h.x,h.y,h.z);else{bw.x=h.x;bw.y=h.y;bw.z=h.z;bwGizmo.position.set(h.x+.5,h.y+.5,h.z+.5)}
   if(bw){bw.drag=true;bw.acc=[0,0];bw.axis=null;bw.moved=0;bw.mode=keys.ShiftLeft||keys.ShiftRight?'move':'stretch';bw.base=bw.group.map(c=>c.slice());bw.added=[];bw.ox=bw.x;bw.oy=bw.y;bw.oz=bw.z;bw.t0=[0,1,2].map(a=>bwAxisT(a))}}
 // where along an axis through the grabbed block the crosshair is pointing: look where you want the block to go
@@ -5874,14 +5896,14 @@ WORDS THAT CHANGE THINGS: sizes (tiny, small, big, giant); colours; materials (g
 WEAPONS: swords, katanas, axes, spears, lightsaber, 30+ special weapons; bows (longbow, shortbow, recurve, compound, elven, great bow, triple-shot, yumi) and crossbows (repeating, hand, arbalest, ballista); 50+ guns (tommy gun, sniper, shotgun, minigun, grenade launcher, freeze ray, shrink ray, growth ray, tesla gun, gravity gun, tranquiliser...). Gun words: "extremely fast", "homing", "bouncy", "triple", "explosive", "a gun that shoots cows".
 VEHICLES & MOUNTS: cars, buses, lorries, tanks, trains, boats, planes, helicopters, blimps, rockets, bikes, skateboards; add "with wings" to make anything fly. Press E near one to drive. Many animals are rideable with E (horses, dragons fly).
 NPCS: spawn people by job ("doctor", "firefighter with a hose"). Press E to talk. They live their own day (work, breaks, home at night) and chat to each other. Start a chat message with their name to give orders: "Julio, go into the house", "Rosa, follow me", "knight, fight the chef", "carry on". Hold right click with an empty hand to point, release to set the spot, then say "go over there".
-DEFAULT TOOLS: 1) Life Wand: click a creature/person to make them permanent (they remember you and you can talk to them); 2) Build Wand: click a block, then hold and drag along an arrow to stretch it into a row of copies (drag the row along another arrow for a wall, then a box; drag back to shrink); Shift+drag slides a single block instead; 3) Power Tool: click a block or prop to open the flowchart editor and program it (On Click / On Touch / Every N seconds / When near... then actions like messages, heal, damage, launch, teleport, resize, recolour, move like a door, vanish, explode, spawn things, make NPCs angry or calm). There are ready-made templates like Door, Jump Pad and Healing Station.
+DEFAULT TOOLS: 1) Life Tool: click a creature/person to make them permanent (they remember you and you can talk to them); 2) Build Tool: click a block, then hold and drag along an arrow to stretch it into a row of copies (drag the row along another arrow for a wall, then a box; drag back to shrink); Shift+drag slides a single block instead; 3) Power Tool: click a block or prop to open the flowchart editor and program it (On Click / On Touch / Every N seconds / When near... then actions like messages, heal, damage, launch, teleport, resize, recolour, move like a door, vanish, explode, spawn things, make NPCs angry or calm). There are ready-made templates like Door, Jump Pad and Healing Station.
 COMMANDS: /limit 1-100 sets how many things you can have spawned at once (oldest disappear). /bye ends nothing important.
 EMOTES: hold H for the emote wheel (sit, lie down, wave, dance, cheer, bow, clap, salute, shrug, meditate, push-ups, flex); move the mouse to pick, let go of H. Moving cancels it.
 ABILITIES: type an ability instead of a thing to spawn: "super jump", "double jump", "front roll" (press C), "dash" (press X), "glide" (hold Space while falling), "wall climb" (hold Space against a wall), "super speed". "remove super jump" takes one away. They survive dying and saved worlds, and reset in a new world.
 MONEY: "£20 note", "10 gold coins", "$100 bill", "a quarter", "cash". INVENTORY: scroll while dragging to split a stack, drop outside the panel to throw it on the floor, Q drops one (Ctrl+Q the stack), the Bin deletes. UNDO: Ctrl+Z / Ctrl+Y.
 WORLD: world types are Villages, City (huge GTA-style city), Desert (dunes, mesas, oases, pyramids), Jungle (dense trees, rivers, temple ruins) and Space (moon craters, low gravity, glass dome colonies, moon base). Pick one in Options before Generate new world, or as host in Server settings (World type + Reset world). Multiplayer from the menu. Things fish, sleep in beds, fight, build. Sea creatures need water nearby.`;
 const GUIDE_FAQ=[[/power ?tool|program|flowchart|logic/,'Hold the Power Tool (slot 3) and click a block or prop. A flowchart window opens: add a trigger like On Touch, then actions like Launch or Heal, and link them up. Try a template first!'],
- [/life ?wand/,'Click a creature or person with the Life Wand and they stay for good. People given life remember you, and you can talk to them.'],[/build ?wand|move (a )?block/,'Click a block with the Build Wand, then hold and drag along an arrow to stretch it into a row of copies. Drag that row along another arrow to make a wall, then a box. Drag back to shrink, or Shift+drag to slide a single block.'],
+ [/life ?wand/,'Click a creature or person with the Life Tool and they stay for good. People given life remember you, and you can talk to them.'],[/build ?wand|move (a )?block/,'Click a block with the Build Tool, then hold and drag along an arrow to stretch it into a row of copies. Drag that row along another arrow to make a wall, then a box. Drag back to shrink, or Shift+drag to slide a single block.'],
  [/fly|flying/,'Double-tap Space to fly. Shift goes faster, Alt goes down.'],[/drive|car|vehicle/,'Spawn one, like "a sports car", then press E next to it to drive. Add "with wings" and it flies!'],[/talk|npc|order|command/,'Press E near someone to talk. Start a chat message with their name to give orders: "Rosa, follow me".'],
  [/point/,'Hold right-click with an empty hand, aim, then let go. Then tell someone "go over there".'],[/limit/,'Type /limit 20 to keep up to 20 spawned things at once.'],[/gun|weapon|sword|bow/,'Try "tommy gun", "freeze ray", "flaming katana", "compound bow", or "a gun that shoots chickens".'],
  [/fish/,'Spawn a fishing rod, cast it into water and click when it bobs.'],[/ride|mount|horse|dragon/,'Spawn a horse or a dragon and press E to ride. Dragons can fly!'],[/die|death|respawn/,'If you fall in battle, click to respawn. Ctrl+K respawns instantly.'],[/inventory|build tab|blocks/,'Press I for your inventory, armour, avatar and the Build tab full of blocks.'],[/spawn|make|create|summon|get/,'Press Enter and type what you want, like "a red dragon" or "5 cows". Add words like giant, flaming or marble to change it.']];
@@ -5907,7 +5929,7 @@ async function askGuide(m,msg){
       if(AI.mode==='ollama'){const r=await fetch(AI.url+'/api/chat',{method:'POST',signal:ctl.signal,body:JSON.stringify({model:AI.model,stream:false,format:'json',options:{temperature:.5,num_predict:200},messages,think:false})});const o=parseJSON(((await r.json()).message||{}).content);if(o&&o.say)return o}
       else if(AI.engine){const r=await AI.engine.chat.completions.create({messages,temperature:.5,max_tokens:200,response_format:{type:'json_object'}});const o=parseJSON(r.choices[0].message.content);if(o&&o.say)return o}}}catch(e){}finally{clearTimeout(to)}
   const t=msg.toLowerCase();for(const[re,a]of GUIDE_FAQ)if(re.test(t))return{say:a,action:'none'};
-  return{say:'Press Enter and type anything you can imagine: creatures, buildings, vehicles, weapons. Ask me about the Life Wand, Build Wand or Power Tool too!',action:'none'};
+  return{say:'Press Enter and type anything you can imagine: creatures, buildings, vehicles, weapons. Ask me about the Life Tool, Build Tool or Power Tool too!',action:'none'};
 }
 
 // ================= POWER TOOL: flowchart programming for blocks and props =================
@@ -6372,7 +6394,7 @@ function paintAt(){const it=inv[sel];if(!it||it.type!=='paint')return;const hex=
 function paintTick(dt){if(sprayHeld&&inv[sel]&&inv[sel].type==='paint'&&!P.dead&&!menuOpen&&!invOpen){sprayT-=dt;if(sprayT<=0){sprayT=.07;paintAt();if(Math.random()<.25)SFX.play('toss',.12)}}else sprayHeld=false;if(tick%15===0)paintHud()}
 addEventListener('mouseup',e=>{if(e.button===0)sprayHeld=false});
 function applyPaintMsg(d){if(typeof d.k!=='string'||!/^#[0-9a-f]{6}$/i.test(d.hex))return;const e=dyn.find(q=>q.pid===d.k);if(e&&paintObject(e.m,d.hex)){e.paint=d.hex;if(e.net)e.net.paint=d.hex}}
-// ================= UNDO / REDO (Ctrl+Z / Ctrl+Y): block edits, Build Wand drags, paint sprays and spawns =================
+// ================= UNDO / REDO (Ctrl+Z / Ctrl+Y): block edits, Build Tool drags, paint sprays and spawns =================
 const UNDO=[],REDO=[];let undoRec=null;
 function undoBegin(label){undoEnd();undoRec={m:new Map(),label}}
 function undoEnd(){if(!undoRec)return;const r=undoRec;undoRec=null;if(r.m.size){UNDO.push({type:'blocks',m:r.m,label:r.label});if(UNDO.length>80)UNDO.shift();REDO.length=0}}
@@ -6606,7 +6628,7 @@ function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!
   const nav=t=>{const n=document.createElement('div');n.className='nav';const bk=document.createElement('button');bk.textContent='‹';bk.onclick=()=>phoneGo(app==='thread'?'messages':'home');n.append(bk,t);b.appendChild(n)};
   const mk=(tag,cls,txt,par)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;(par||b).appendChild(e);return e};
   if(app==='home'){const g=mk('div','home');for(const[k,n,ic,c]of APPS){const a=mk('button','app',null,g);a.type='button';const i=mk('i',null,ic,a);i.style.background=c;mk('span',null,n,a);a.onclick=()=>k==='torch'?phoneTorch():phoneGo(k)}return}
-  if(app==='messages'){nav('Messages');const cs=contacts();if(!cs.length){mk('div',null,'No contacts yet. Give someone life with the Life Wand, or play with friends, and they show up here.').style.cssText='color:#9fb0d6;font-size:13px';return}
+  if(app==='messages'){nav('Messages');const cs=contacts();if(!cs.length){mk('div',null,'No contacts yet. Give someone life with the Life Tool, or play with friends, and they show up here.').style.cssText='color:#9fb0d6;font-size:13px';return}
     for(const c of cs){const r=mk('div','row');const av=mk('div','av',c.name[0],r);av.style.background=c.col;av.style.color='#111';const tx=mk('div',null,null,r);mk('b',null,c.name,tx);const th=PHONE.threads[c.id];mk('small',null,th&&th.length?th[th.length-1].t.slice(0,34):(c.pl?'Player':'Tap to text'),tx);r.onclick=()=>phoneGo('thread',c)}return}
   if(app==='thread'){const c=arg||PHONE.thread;PHONE.thread=c;nav(c.name);const box=mk('div','msgs');for(const q of PHONE.threads[c.id]||[])mk('div','m '+(q.me?'me':'them'),q.t,box);
     const sd=mk('div','send');sd.style.cssText='position:sticky;bottom:0;background:#0b0e16;padding:8px 0 4px';const inp=mk('input',null,null,sd);inp.placeholder='Text '+c.name;inp.maxLength=200;const go=mk('button',null,'Send',sd);go.type='button';
@@ -6688,6 +6710,25 @@ function screenPanel(e){tvInit(e);const old=document.getElementById('scrPanel');
   const close=()=>{p.remove();chatOpen=false;requestLock(false);setTimeout(()=>{if(!locked&&!menuOpen&&!invOpen){cnv.classList.add('nocur');genDone('Click to carry on',false)}},120)};
   const c=tvControls(p,e,()=>close());const cl=c.B('Close');c.bt.insertBefore(cl,c.bt.firstChild);cl.onclick=close;c.inp.addEventListener('keydown',ev=>{if(ev.key==='Escape')close()});
   p.addEventListener('mousedown',ev=>ev.stopPropagation());p.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Escape')close()});document.body.appendChild(p);chatOpen=true;cancelCharge();if(locked)document.exitPointerLock();setTimeout(()=>c.inp.focus(),0)}
+// ================= Broken blocks drop as floating pick-ups (Minecraft-style) =================
+const BDROPS=[];let BID_KEY=null;
+function blockItemForId(id,n){if(!BID_KEY){BID_KEY=new Map();for(const[k,,what]of BLOCK_CAT){if(what==='torch'||(typeof what==='string'&&SHAPE_DEF[what]!=null))continue;try{const i2=typeof what==='number'?what:what[0]==='*'?gglow(what.slice(1)):colorId(what);if(!BID_KEY.has(i2))BID_KEY.set(i2,k)}catch(_){}}}
+  const k=BID_KEY.get(id);if(k){const it=blockItem(k,n);if(it)return it}const hex='#'+(COL[id]!=null&&COL[id].getHexString?COL[id].getHexString():'cccccc');
+  return{name:(FURN.has(id)?'Furniture':'Block'),type:'block',block:id,count:n||1,power:0,model:FURN.has(id)?(furnModel(id)||oneVox(id)):oneVox(id)}}
+function canHold(it){return[...inv,...bag].some(s=>!s||(s.name===it.name&&s.type===it.type&&s.count<64))}
+function dropBlock(id,x,y,z,n){if(!id||id===38||id===39)return;n=n||1;
+  for(const d of BDROPS)if(d.id===id&&d.pos.distanceTo(new THREE.Vector3(x,y,z))<1.2&&d.n<64){d.n=Math.min(64,d.n+n);d.life=Math.max(d.life,300);d.build=true;return}
+  if(BDROPS.length>=160){const o=BDROPS.shift();scene.remove(o.g)}
+  const d={id,n,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3((Math.random()-.5)*2,3.2+Math.random()*1.5,(Math.random()-.5)*2),life:300,age:0,spin:Math.random()*6,g:new THREE.Group(),build:true};scene.add(d.g);BDROPS.push(d)}
+function bdropMesh(d){while(d.g.children.length)d.g.remove(d.g.children[0]);const md=FURN.has(d.id)?(furnModel(d.id)||oneVox(d.id)):oneVox(d.id),mx=Math.max(md.nx,md.ny,md.nz),k=d.n>16?3:d.n>1?2:1;
+  for(let i=0;i<k;i++){const m=modelMesh(md);m.scale.setScalar(.27/mx);m.position.set(i*.07-.05*(k-1),i*.08,i*.05-.03*(k-1));m.traverse(o=>{o.castShadow=true});d.g.add(m)}d.build=false}
+function bSolid(x,y,z){const v=get(Math.floor(x),Math.floor(y),Math.floor(z));return!!v&&!NONSOLID.has(v)}
+function bdropTick(dt){for(let i=BDROPS.length-1;i>=0;i--){const d=BDROPS[i];d.age+=dt;d.life-=dt;if(d.life<=0){scene.remove(d.g);BDROPS.splice(i,1);continue}if(d.build)bdropMesh(d);
+    const p=d.pos,dx=P.pos.x-p.x,dy=P.pos.y+.7-p.y,dz=P.pos.z-p.z,dist=Math.hypot(dx,dy,dz);
+    if(!P.dead&&d.age>.45&&dist<2.4){const it=blockItemForId(d.id,d.n);if(canHold(it)){if(dist<.75){addItem(it);try{afterInv()}catch(_){}SFX.play('uiClick',.35);scene.remove(d.g);BDROPS.splice(i,1);continue}const f=Math.min(1,dt*9);p.x+=dx*f;p.y+=dy*f;p.z+=dz*f;d.vel.set(0,0,0)}}
+    else{d.vel.y-=18*dt;const nx=p.x+d.vel.x*dt,nz=p.z+d.vel.z*dt;if(!bSolid(nx,p.y-.12,p.z))p.x=nx;else d.vel.x*=-.3;if(!bSolid(p.x,p.y-.12,nz))p.z=nz;else d.vel.z*=-.3;
+      const ny=p.y+d.vel.y*dt;if(bSolid(p.x,ny-.14,p.z)){if(d.vel.y<0){p.y=Math.floor(ny-.14)+1.14;d.vel.y=0;d.vel.x*=.6;d.vel.z*=.6}else d.vel.y=0}else p.y=ny;if(p.y<-10){d.life=0}}
+    d.spin+=dt*1.6;d.g.position.set(p.x,p.y+Math.sin(d.age*2.6)*.06,p.z);d.g.rotation.y=d.spin;d.g.visible=d.life>12||Math.floor(d.life*5)%2===0}}
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let best=0,bd=-9;for(let k=0;k<4;k++){const ang=k*Math.PI/2,nx=-Math.sin(ang),nz=-Math.cos(ang),d=nx*-fx+nz*-fz;if(d>bd){bd=d;best=k}}
@@ -7379,7 +7420,7 @@ function primary(){
   const d=raycaster.ray.direction;
   if(aim.e){const b=aim.e.b,f=b.mass*(4+power*3)+3,p=aim.point;b.wakeUp();b.applyImpulse(new CANNON.Vec3(d.x*f,d.y*f+f*.3,d.z*f),new CANNON.Vec3(p.x-b.position.x,p.y-b.position.y,p.z-b.position.z));return}
   if(aim.hit&&get(aim.hit.x,aim.hit.y,aim.hit.z)===62){igniteTNT(aim.hit.x,aim.hit.y,aim.hit.z);swingT=.25;return}
-  if(aim.hit){const bodies=breakAt(aim.hit.x,aim.hit.y,aim.hit.z,power<.6?0:power);for(const e of bodies){const f=e.b.mass*1.2;e.b.applyImpulse(new CANNON.Vec3(d.x*f,0,d.z*f),new CANNON.Vec3(0,1,0))}}
+  if(aim.hit){const bodies=breakAt(aim.hit.x,aim.hit.y,aim.hit.z,power<.6?0:power,true);for(const e of bodies){const f=e.b.mass*1.2;e.b.applyImpulse(new CANNON.Vec3(d.x*f,0,d.z*f),new CANNON.Vec3(0,1,0))}}
 }
 function secondary(){
   if(P.dead)return;
@@ -7788,7 +7829,7 @@ function step(dt){
   // ---- action animations (3rd person body + 1st person rig) ----
   martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
-  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();
+  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);
   if(charging)charge=Math.min(1,charge+dt/chargeTime());
   let jn=0;const ce=charging?sm(charge):0,full=charging&&charge>=1,jit=()=>full?Math.sin(clock.elapsedTime*(9+jn)+(jn++)*1.9)*.009:0;
   armR.rotation.set(armR.rotation.x,0,0);armL.rotation.set(armL.rotation.x,0,0);
@@ -7915,7 +7956,7 @@ function updateWaterFx(dt){
 }
 function frame(){const dt=Math.min(clock.getDelta(),.05);step(dt);if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera);requestAnimationFrame(frame)}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
-window.vv={PHONE,phoneOpen,phoneClose,phoneGo,contacts,applySms,ytId,screenPanel,setScreenVideo,setScreenSize,tvWidthFromText,allTVs,SCREENS,screenFor,secondaryX:()=>secondary(),startEmoteX:k=>startEmote(k),stopEmoteX:()=>stopEmote(),ABILX:()=>[...ABIL],moneyTotalsX:()=>moneyTotals(),bagX:()=>bag.filter(Boolean).map(i=>i.name+' x'+i.count).join(' | '),aimX:()=>({hit:aim.hit,e:!!aim.e,spray:sprayHeld,dir:raycaster.ray.direction.toArray().map(v=>+v.toFixed(2)),org:raycaster.ray.origin.toArray().map(v=>+v.toFixed(1))}),doUndo,doRedo,UNDOX:()=>UNDO,paintObject,paintCycle,bwTickX:()=>bwTick(),bwX:()=>bw,mobSay,martDbg:()=>({mart:P.mart,cd:martCd,on:martialOn(),sel,it:inv[sel]&&inv[sel].name}),primaryX:()=>primary(),equipX:()=>equip,keysX:()=>keys,selX:i=>{sel=i;updateHand&&updateHand()},hostGateTest:(c,d)=>hostGate(c,d),SRV,srvRefresh,hostUI,hostNewCode,hostKick,hostResetWorld,vehEyeLocal,vehCockpit,vehClipOn:()=>!!vehClip,camUp:()=>camera.up.clone(),camNear:()=>camera.near,fpOn:()=>fp,spawnFromNet,applyPtFx,sendUp,mdToNet,mdFromNet,ptTarget,saveWorld,loadWorld,EDITS,IDB,setPlayerSize,PW:()=>[PW,PH],SAVES,applyProgMsg,guide:()=>guideM,PROGS:()=>PROGS,PT,ptExec,ptTrigger,PTEMPL,GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
+window.vv={BDROPS,dropBlock,blockItemForId,phoneOpen,phoneClose,phoneGo,contacts,applySms,ytId,screenPanel,setScreenVideo,setScreenSize,tvWidthFromText,allTVs,SCREENS,screenFor,secondaryX:()=>secondary(),startEmoteX:k=>startEmote(k),stopEmoteX:()=>stopEmote(),ABILX:()=>[...ABIL],moneyTotalsX:()=>moneyTotals(),bagX:()=>bag.filter(Boolean).map(i=>i.name+' x'+i.count).join(' | '),aimX:()=>({hit:aim.hit,e:!!aim.e,spray:sprayHeld,dir:raycaster.ray.direction.toArray().map(v=>+v.toFixed(2)),org:raycaster.ray.origin.toArray().map(v=>+v.toFixed(1))}),doUndo,doRedo,UNDOX:()=>UNDO,paintObject,paintCycle,bwTickX:()=>bwTick(),bwX:()=>bw,mobSay,martDbg:()=>({mart:P.mart,cd:martCd,on:martialOn(),sel,it:inv[sel]&&inv[sel].name}),primaryX:()=>primary(),equipX:()=>equip,keysX:()=>keys,selX:i=>{sel=i;updateHand&&updateHand()},hostGateTest:(c,d)=>hostGate(c,d),SRV,srvRefresh,hostUI,hostNewCode,hostKick,hostResetWorld,vehEyeLocal,vehCockpit,vehClipOn:()=>!!vehClip,camUp:()=>camera.up.clone(),camNear:()=>camera.near,fpOn:()=>fp,spawnFromNet,applyPtFx,sendUp,mdToNet,mdFromNet,ptTarget,saveWorld,loadWorld,EDITS,IDB,setPlayerSize,PW:()=>[PW,PH],SAVES,applyProgMsg,guide:()=>guideM,PROGS:()=>PROGS,PT,ptExec,ptTrigger,PTEMPL,GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
 setTimeout(()=>{buildWorld();makeStarter();select(0);$('loading').classList.add('done');frame();detectAI()},40);
 </script>
 </body>

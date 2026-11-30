@@ -2899,11 +2899,11 @@ function driveStep(dt){
 // ---------- riding creatures ----------
 const RIDE_SPEED={horse:10,unicorn:11,zebra:10,donkey:7,camel:8,llama:7,elephant:6,bison:8,moose:8,cow:6,pig:6,sheep:6,goat:7,wolf:11,husky:10,dog:9,deer:11,bear:8,polarbear:8,panda:5,lion:11,tiger:12,cheetah:17,leopard:13,giraffe:9,rhino:9,hippo:6,kangaroo:12,crocodile:6,alligator:6,komodo:6,dinosaur:10,raptor:14,triceratops:8,stegosaurus:7,brontosaurus:7,gorilla:8,turtle:4,walrus:4,ostrich:13,dragon:7,eagle:7};
 const RIDEABLE=new Set(Object.keys(RIDE_SPEED)),FLYERS=new Set(['dragon','eagle']);
-function nearestMount(){let best=null,bd=3.4;for(const m of mobs){if(m.dead||!m.spec||!RIDEABLE.has(m.spec.a))continue;const d=Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z);if(d<bd&&Math.abs(m.pos.y-P.pos.y)<2.5){bd=d;best=m}}return best}
-function mountUp(m){if(P.dead||P.drive)return;P.mount=m;{if(m.tag)m.g.remove(m.tag);m.g.updateMatrixWorld(true);const b0=new THREE.Box3().setFromObject(m.g),h=b0.max.y-b0.min.y;if(m.tag)m.g.add(m.tag);const need=FLYERS.has(m.spec.a)?2.2:1.35;if(h<need){const k=need/Math.max(.2,h);m.g.scale.multiplyScalar(k);m.r*=k;m.grown=k;phaseIn(m.g,.4)}}P.fly=false;if(hook)hook=null;cancelCharge();m.walk=false;m.vy=0;m.flying=false;if(m.tag)m.g.remove(m.tag);if(m.bubble)m.g.remove(m.bubble);m.g.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(m.g);if(m.tag)m.g.add(m.tag);if(m.bubble)m.g.add(m.bubble);m.saddle=Math.max(.45,(bb.max.y-m.pos.y)*(m.spec.a==='dragon'?.55:m.spec.a==='eagle'?.6:m.spec.a==='giraffe'?.55:.66)-.35);m.rideV=0;SFX.play('place',.6)}
+function nearestMount(){let best=null,bd=3.4;for(const m of mobs){if(m.dead||!m.spec||!(RIDEABLE.has(m.spec.a)||m.winged||m.saddled)||m.spec.k==='person')continue;const d=Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z);if(d<bd&&Math.abs(m.pos.y-P.pos.y)<2.5){bd=d;best=m}}return best}
+function mountUp(m){if(P.dead||P.drive)return;P.mount=m;{if(m.tag)m.g.remove(m.tag);m.g.updateMatrixWorld(true);const b0=new THREE.Box3().setFromObject(m.g),h=b0.max.y-b0.min.y;if(m.tag)m.g.add(m.tag);const need=FLYERS.has(m.spec.a)||m.winged?2.2:1.35;if(h<need){const k=need/Math.max(.2,h);m.g.scale.multiplyScalar(k);m.r*=k;m.grown=k;phaseIn(m.g,.4)}}P.fly=false;if(hook)hook=null;cancelCharge();m.walk=false;m.vy=0;m.flying=false;if(m.tag)m.g.remove(m.tag);if(m.bubble)m.g.remove(m.bubble);m.g.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(m.g);if(m.tag)m.g.add(m.tag);if(m.bubble)m.g.add(m.bubble);m.saddle=Math.max(.45,(bb.max.y-m.pos.y)*(m.spec.a==='dragon'?.55:m.spec.a==='eagle'?.6:m.spec.a==='giraffe'?.55:.66)-.35);m.rideV=0;SFX.play('place',.6)}
 function dismount(){const m=P.mount;if(!m)return;P.mount=null;m.flying=false;if(m.grown){m.g.scale.multiplyScalar(1/m.grown);m.r/=m.grown;m.grown=0}const s=Math.sin(m.yaw+Math.PI/2),c=Math.cos(m.yaw+Math.PI/2);let x=m.pos.x+s*1.4,z=m.pos.z+c*1.4,y=Math.max(m.pos.y,groundAt(Math.floor(x),Math.floor(z)));while(hit(x,y,z)&&y<H)y++;P.pos.set(x,y,z);P.vel.set(0,0,0);m.t=2;m.home.copy(m.pos)}
 function mountMove(m,dt){
-  const p=m.pos,dragon=FLYERS.has(m.spec.a),fx=-Math.sin(yaw),fz=-Math.cos(yaw);let mx=0,mz=0;
+  const p=m.pos,dragon=FLYERS.has(m.spec.a)||!!m.winged,fx=-Math.sin(yaw),fz=-Math.cos(yaw);let mx=0,mz=0;
   if(keys.KeyW){mx+=fx;mz+=fz}if(keys.KeyS){mx-=fx;mz-=fz}if(keys.KeyA){mx+=fz;mz-=fx}if(keys.KeyD){mx-=fz;mz+=fx}
   const ml=Math.hypot(mx,mz),run=keys.ShiftLeft&&!dragon,base=RIDE_SPEED[m.spec.a]||8,top=dragon?(m.flying?(m.spec.a==='eagle'?24:20):base):base*(run?1.5:1);
   if(ml>0){const want=Math.atan2(mx,mz);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*(m.flying?2.2:5))}
@@ -2944,7 +2944,7 @@ function seatPlayer(){
 function nearestWaterHint(){let best=null;for(let r=40;r<=400&&!best;r+=20)for(let a=0;a<6.283;a+=.2){const x=Math.floor(P.pos.x+Math.cos(a)*r),z=Math.floor(P.pos.z+Math.sin(a)*r);if(x<1||z<1||x>=W-1||z>=D-1)continue;if(groundAt(x,z)<WL-1){best={r,a};break}}
   if(!best)return'Needs deep water: find a river, lake or the sea';const fx=-Math.sin(yaw),fz=-Math.cos(yaw),dx=Math.cos(best.a),dz=Math.sin(best.a),rel=Math.atan2(fx*dz-fz*dx,fx*dx+fz*dz),dir=Math.abs(rel)<.5?'straight ahead':Math.abs(rel)>2.6?'behind you':rel>0?(rel<1.6?'ahead to your right':'behind you to the right'):(rel>-1.6?'ahead to your left':'behind you to the left');return'Needs water: nearest is about '+best.r+' m '+dir}
 function singularize(text){return text.replace(/\b([a-z]{2,}?)(ies|xes|ches|shes|ses|s)\b/gi,(w,b,suf)=>/(ss|us|is|ous|glasses|trousers|scissors|pants|shorts|jeans|chips|fries|skis|nunchucks|stocks|presents|crystals|fireworks)$/i.test(w)?w:suf.toLowerCase()==='ies'?b+'y':/^(xes|ches|shes|ses)$/i.test(suf)?b+suf.slice(0,-2):b+suf.slice(0,-1))}
-function tryGenerate(text){{const ab=abilityText(text);if(ab){log('✦ '+ab,'ok');return true}}{const bi=beltItemFor(text);if(bi){giveBelt(bi);log('✦ '+bi.name,'ok');return true}}{const mo=moneyItems(text);if(mo){log('✦ '+giveMoney(mo),'ok');return true}}if(/\bninja ?(swords?|blades?|claws?|stars?|smoke|weapons?)\b|ninjato|kusarigama|tessen|war ?fan|\btonfas?\b|smoke ?bombs?|shuriken|throwing (kunai|stars?)|\bkunais?\b|tekko|shuko/i.test(text)&&!/\b(with|holding|carrying|wielding|armed)\b/i.test(text)){const nm=tryWeapon2(text,parseColors(' '+text.toLowerCase()+' '));if(nm){log('✦ '+nm,'ok');return true}}genMods=parseMods(' '+text.toLowerCase()+' ');try{let r=tryGenerate0(text);if(!r){const s2=singularize(text);if(s2!==text)r=tryGenerate0(s2)}return r}finally{genMods=null}}
+function tryGenerate(text){{const sp=creatureModSplit(text);if(sp){pendingMods=sp.mods;try{if(tryGenerate(sp.head))return true}finally{pendingMods=null}}}{const ab=abilityText(text);if(ab){log('✦ '+ab,'ok');return true}}{const bi=beltItemFor(text);if(bi){giveBelt(bi);log('✦ '+bi.name,'ok');return true}}{const mo=moneyItems(text);if(mo){log('✦ '+giveMoney(mo),'ok');return true}}if(/\bninja ?(swords?|blades?|claws?|stars?|smoke|weapons?)\b|ninjato|kusarigama|tessen|war ?fan|\btonfas?\b|smoke ?bombs?|shuriken|throwing (kunai|stars?)|\bkunais?\b|tekko|shuko/i.test(text)&&!/\b(with|holding|carrying|wielding|armed)\b/i.test(text)){const nm=tryWeapon2(text,parseColors(' '+text.toLowerCase()+' '));if(nm){log('✦ '+nm,'ok');return true}}genMods=parseMods(' '+text.toLowerCase()+' ');try{let r=tryGenerate0(text);if(!r){const s2=singularize(text);if(s2!==text)r=tryGenerate0(s2)}return r}finally{genMods=null}}
 function detectShapeVeh(t){const sm=t.match(/\b([a-z]{3,})[ -]?mobile\b/)||t.match(/\b(?:car|vehicle|kart|buggy|truck) (?:shaped like|that looks like|made (?:out )?of) (?:a |an )?([a-z ]+?)\s*$/)||t.match(/\b(?:a |an )?([a-z ]+?) on wheels\b/);
   if(sm&&!/^(auto|snow|ice ?cream|home|bat|mobile|car)$/.test(sm[1].trim())&&modelForWord(sm[1].trim()))return sm[1].trim();return null}
 function tryGenerate0(text){
@@ -3679,7 +3679,7 @@ function updateMobs(dt){
       if(near&&m.bubbleT>2.6)rig.armR.rotation.set(-2.6+Math.sin(clock.elapsedTime*14)*.3,0,-.2);
       if(m.sit&&!m.walk){rig.legL.rotation.x=rig.legR.rotation.x=-1.45}
       if(m.punchT>0){m.punchT-=dt;rig.armR.rotation.set(-1.7,0,0);rig.armL.rotation.set(-1.2,0,0)}else if(hostile&&dpl<4){rig.armL.rotation.x=-.9;rig.armR.rotation.x=-.9}}
-    else if(rig.quad){const air=!!rig.wings&&(m.flying||p.y-groundAt(Math.floor(p.x),Math.floor(p.z))>1.2),sw=sp>0&&!air?.55:0,[a,b,c2,d]=rig.legs;if(air){a.rotation.x=b.rotation.x=.95;c2.rotation.x=d.rotation.x=1.15}else{a.rotation.x=s*sw;d.rotation.x=s*sw;b.rotation.x=-s*sw;c2.rotation.x=-s*sw}
+    else if(rig.quad){const air=!!(rig.wings||m.winged)&&(m.flying||p.y-groundAt(Math.floor(p.x),Math.floor(p.z))>1.2),sw=sp>0&&!air?.55:0,[a,b,c2,d]=rig.legs;if(air){a.rotation.x=b.rotation.x=.95;c2.rotation.x=d.rotation.x=1.15}else{a.rotation.x=s*sw;d.rotation.x=s*sw;b.rotation.x=-s*sw;c2.rotation.x=-s*sw}
       if(rig.head)rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.06:Math.sin(clock.elapsedTime*.8+p.x)*.1+(m.walk?0:.15*Math.max(0,Math.sin(clock.elapsedTime*.3+p.z)));
       if(rig.tail)rig.tail.rotation.y=Math.sin(clock.elapsedTime*(sp>0?8:3))*.35;
       for(const w of rig.wings)w.rotation.z=(w.position.x>0?-1:1)*(m.flying?.15+Math.sin(clock.elapsedTime*(m.vy>1?9:5))*.75:.3+Math.sin(clock.elapsedTime*3)*.25)}
@@ -6265,7 +6265,7 @@ function npcMartialVsMob(m,tg,d){const r=mStyle(m);if(!r||m.atkT>0)return false;
   if(r==='karate'){m.kc=((m.kc||0)+1)%3;const big=m.kc===2;m.atkT=big?.85:.55;m.punchT=.22;if(big){m.spinT=.32;mobSay(m,'Kiai!')}hurtMob(tg,m.dmg*(big?1.7:1),new THREE.Vector3(m.pos.x,m.pos.y,m.pos.z));if(big&&!tg.dead){tg.pos.x+=fx*1.2;tg.pos.z+=fz*1.2;tg.vy=5}SFX.play('hit',.5);return true}
   if(r==='ninja'){m.atkT=.7;m.punchT=.25;hurtMob(tg,m.dmg*1.25,new THREE.Vector3(m.pos.x,m.pos.y,m.pos.z));SFX.play('slash',.5);return true}
   return false}
-function mobMartialStep(m,dt){if(m.shurT>0)m.shurT-=dt;if(m.spinT>0){m.spinT-=dt;m.yaw+=dt*19}if(m.stunT>0){m.stunT-=dt;m.walk=false}}
+function mobMartialStep(m,dt){if(m.wingsX||m.jetFlame)modsTick(m,dt);if(m.shurT>0)m.shurT-=dt;if(m.spinT>0){m.spinT-=dt;m.yaw+=dt*19}if(m.stunT>0){m.stunT-=dt;m.walk=false}}
 // smoke bombs: a cloud that hides you from enemies; ninjas vanish in one when hurt
 function smokeBurst(p,big){for(let i=0;i<(big?26:16);i++)setTimeout(()=>puff(p.x+(Math.random()-.5)*(big?4:2.4),p.y+.3+Math.random()*1.8,p.z+(Math.random()-.5)*(big?4:2.4),1.3+Math.random()*.8,'#8a8f98'),i*25);SFX.play('toss',.5)}
 function smokeBomb(p){smokeBurst(p,true);if(Math.hypot(P.pos.x-p.x,P.pos.z-p.z)<4.5){P.hiddenT=5;genDone('Hidden in smoke',false)}
@@ -6499,6 +6499,38 @@ addEventListener('keydown',e=>{if(chatOpen||menuOpen||invOpen||P.dead||P.drive||
   if(e.code==='Space'&&!P.ground&&!P.fly&&P.airJumps>0&&ABIL.has('doublejump')){P.airJumps--;P.vel.y=ABIL.has('superjump')?15:9.6;for(let i=0;i<5;i++)puff(P.pos.x+(Math.random()-.5),P.pos.y,P.pos.z+(Math.random()-.5),.6,'#e8f4ff');SFX.play('jump',.5)}
   if(e.code==='KeyC'&&ABIL.has('frontroll')&&P.ground&&!P.roll){const fx=-Math.sin(yaw),fz=-Math.cos(yaw);P.roll={t:0,fx,fz};P.face=Math.atan2(fx,fz);stopEmote();SFX.play('toss',.5)}
   if(e.code==='KeyX'&&ABIL.has('dash')&&dashCd<=0){const fx=-Math.sin(yaw),fz=-Math.cos(yaw);P.vel.x+=fx*18;P.vel.z+=fz*18;P.vel.y=Math.max(P.vel.y,2);dashCd=.8;for(let i=0;i<6;i++)puff(P.pos.x-fx*i*.4,P.pos.y+1,P.pos.z-fz*i*.4,.5,'#e8f4ff');SFX.play('slash',.5)}});
+// ================= CREATURE MODIFIERS: "komodo with wings", "horned pig", "lion wearing a crown", "cow with a jetpack" =================
+function creatureMods(t){t=' '+String(t||'').toLowerCase()+' ';const o={};
+  if(/\b(with|has|having|and)\b[^.]*\bwings?\b|\bwinged\b|\bflying\b(?! (fish|squirrel|fox))/.test(t))o.wings=/\bbat\b[^.]*wings?|bat-?winged/.test(t)?'bat':/angel|feather/.test(t)?'feather':/butterfly|fairy/.test(t)?'butterfly':'dragon';
+  if(/\bhorns?\b|\bhorned\b/.test(t))o.horns=true;
+  if(/\b(crown|crowned|king|queen)\b/.test(t))o.crown=true;
+  if(/\bjet ?pack\b|rocket pack/.test(t))o.jetpack=true;
+  if(/\bsaddle\b|\bsaddled\b|rideable|ridable/.test(t))o.saddle=true;
+  return o}
+function wingModel(kind,hex){const g=G(),span=16,base=kind==='feather'?'#f4f4f4':kind==='bat'?'#3a2d33':kind==='butterfly'?'#ff8ac0':hex||'#7a3a3a',c=pc_(base),cd=sh_(base,.7),bone=sh_(base,.55),c2=kind==='butterfly'?pc_('#7ad0ff'):c;
+  for(let k=0;k<span;k++){const ch=kind==='butterfly'?Math.round(7*Math.sin((k+1)/span*Math.PI)+3):Math.max(2,Math.round(9*(1-k/span*.6)));const lift=Math.round(k*.25);
+    for(let z=0;z<ch;z++){const scal=kind==='dragon'||kind==='bat'?((z===0||k%5===0)?bone:(z>ch-2&&k%5===2?0:cd)):kind==='feather'?((z+k)%3===0?cd:c):((k+z)%4<2?c:c2);if(scal)g.set(k,lift,-z+2,scal)}}
+  return g.pack()}
+function attachMods(m){if(!m||!m.g||m.spec.k==='person')return;const o=creatureMods(m.spec.t);if(!Object.keys(o).length)return;m.mods=o;
+  const g=m.g,sc=g.scale.x||1;g.updateMatrixWorld(true);const bb=new THREE.Box3();g.traverse(q=>{if(q.isMesh&&!q.isSprite&&q.geometry&&!q.userData.isTag)bb.expandByObject(q)});if(bb.isEmpty())return;
+  const lo=g.worldToLocal(bb.min.clone()),hi=g.worldToLocal(bb.max.clone()),mn=lo.clone().min(hi),mx=lo.clone().max(hi),size=mx.clone().sub(mn),cx=(mn.x+mx.x)/2,cz=(mn.z+mx.z)/2;
+  const bodyCol=(()=>{let c=null;g.traverse(q=>{if(!c&&q.isMesh&&q.geometry&&q.geometry.attributes.color){const a=q.geometry.attributes.color.array;c='#'+new THREE.Color(a[0],a[1],a[2]).getHexString()}});return c})();
+  if(o.wings){const md=wingModel(o.wings,o.wings==='dragon'?tone(bodyCol||'#7a3a3a',.8):null),len=Math.max(size.x,size.z),k=Math.max(.6,len*.75)/16;m.wingsX=[];
+    for(const s of[-1,1]){const piv=new THREE.Group(),w=modelMesh(md);w.scale.set(k*s,k,k);w.position.set(s*md.nx*k/2,0,0);piv.add(w);piv.position.set(cx+s*size.x*.18,mx.y-size.y*.12,cz);piv.userData.side=s;g.add(piv);m.wingsX.push(piv)}
+    m.winged=true}
+  if(o.horns){const hz=size.z>size.x?(mx.z-size.z*.12):cz,hx=size.z>size.x?cx:(mx.x-size.x*.12);for(const s of[-1,1]){const h=new THREE.Mesh(new THREE.ConeGeometry(.07*sc+.04,.38*Math.max(1,size.y*.4),8),new THREE.MeshLambertMaterial({color:0xe8e0c8}));h.position.set(hx+(size.z>size.x?s*.14:0),mx.y+.12,hz+(size.z>size.x?0:s*.14));h.rotation.z=-s*.35;g.add(h)}}
+  if(o.crown){const cg=new THREE.Group(),mat=new THREE.MeshLambertMaterial({color:0xe0b13a,emissive:0x3a2a00});const ring=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.1,10,1,true),mat);ring.material.side=THREE.DoubleSide;cg.add(ring);for(let i=0;i<5;i++){const a=i/5*Math.PI*2,sp=new THREE.Mesh(new THREE.ConeGeometry(.04,.12,4),mat);sp.position.set(Math.cos(a)*.17,.1,Math.sin(a)*.17);cg.add(sp)}
+    const hz=size.z>size.x?(mx.z-size.z*.1):cz;cg.position.set(cx,mx.y+.04,hz);g.add(cg)}
+  if(o.jetpack){const jp=new THREE.Group(),bd=new THREE.MeshLambertMaterial({color:0x8a919c}),fl=new THREE.MeshBasicMaterial({color:0xffa53a});for(const s of[-1,1]){const c=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.42,10),bd);c.position.x=s*.13;jp.add(c);const f=new THREE.Mesh(new THREE.ConeGeometry(.08,.3,8),fl);f.rotation.x=Math.PI;f.position.set(s*.13,-.36,0);jp.add(f)}jp.position.set(cx,mx.y+.15,cz);g.add(jp);m.jetFlame=jp.children.filter(c=>c.material===fl);m.winged=true}
+  if(o.saddle)m.saddled=true}
+const _spawnMob0=spawnMob;spawnMob=function(spec,at){if(pendingMods&&spec&&spec.k!=='person'&&!/\bwith\b/.test(spec.t||''))spec.t=(spec.t||'')+' with '+pendingMods;const m=_spawnMob0(spec,at);try{attachMods(m)}catch(e){console.error(e)}return m};
+function modsTick(m,dt){if(m.wingsX){const fly=m.flying||m===P.mount&&!P.mount.grounded,f=fly?Math.sin(clock.elapsedTime*(m.vy>1?10:6))*.75+.1:.35+Math.sin(clock.elapsedTime*2.5)*.18;for(const w of m.wingsX)w.rotation.z=w.userData.side*f*(m.mods.wings==='butterfly'?1.3:1)}
+  if(m.jetFlame)for(const f of m.jetFlame){f.visible=!!m.flying;f.scale.y=.8+Math.random()*.5}}
+let pendingMods=null;
+function creatureModSplit(text){let t=' '+String(text||'').toLowerCase().trim()+' ';const MW='(?:(?:bat|angel|feathered|dragon|butterfly|fairy|golden|gold|giant|big|huge|tiny|metal|silver)\\s+)?(?:wings?|horns?|crown|jet ?pack|rocket pack|saddle)';
+  const tailRe=new RegExp('\\s(?:with|wearing|having|and)\\s+(?:a |an |some |two |big |its own )?('+MW+'(?:\\s*(?:,|and)\\s*(?:a |an |some |two )?'+MW+')*)\\s*$');let mods='',m=t.match(tailRe);if(m){mods=m[1];t=t.slice(0,m.index)+' '}
+  const adj=/\b(winged|horned|crowned|saddled|flying)\s+/g;let a;while((a=adj.exec(t)))mods+=' '+a[1];t=t.replace(adj,'');if(!mods.trim())return null;
+  const head=t.trim();if(!head||!AN_RE.some(([k,re])=>re.test(' '+head+' '))||ROLE_RE.some(([k,re])=>k!=='villager'&&re.test(head)))return null;return{head,mods:mods.trim()}}
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let best=0,bd=-9;for(let k=0;k<4;k++){const ang=k*Math.PI/2,nx=-Math.sin(ang),nz=-Math.cos(ang),d=nx*-fx+nz*-fz;if(d>bd){bd=d;best=k}}

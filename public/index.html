@@ -2673,7 +2673,7 @@ function nearestVehicle(){let best=null,bd=1e9;for(const e of dyn){if(!e.veh)con
 function enterVehicle(e){
   if(P.dead||P.drive||e.veh.dead)return;P.drive=e;P.fly=false;if(hook)hook=null;cancelCharge();e.veh.v=0;e.veh.hd=vehHeading(e.b);
   if(e.veh.info.air||!e.veh.info.water){e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0)}
-  wasFp=fp;fp=false;SFX.play('draw',.6);
+  wasFp=fp;vehCamEnter(e);SFX.play('draw',.6);
 }
 let wasFp=false;
 function exitVehicle(){
@@ -2682,7 +2682,7 @@ function exitVehicle(){
   e.b.wakeUp();const hd=e.veh.hd||0,side=e.veh.half.x+.9;
   let x=e.b.position.x+Math.cos(hd)*side,z=e.b.position.z-Math.sin(hd)*side;
   let y=Math.max(groundAt(Math.floor(x),Math.floor(z)),e.b.position.y-e.veh.half.y);while(hit(x,y,z)&&y<H)y++;
-  P.pos.set(x,y+.05,z);P.vel.set(0,0,0);fp=wasFp;player.visible=true;
+  P.pos.set(x,y+.05,z);P.vel.set(0,0,0);player.visible=true;
   legL.rotation.set(0,0,0);legR.rotation.set(0,0,0);
 }
 function damageVehicle(e,n,from){
@@ -5958,6 +5958,38 @@ function applyPtFx(d){if(typeof d.k!=='string'||!PID_RE.test(d.k))return;const T
     else if(d.op==='vn')ptVanish(d.k,T,Math.min(600,+d.sec||0));
     else if(d.op==='rc')ptRecolour(d.k,T,/^#[0-9a-f]{6}$/i.test(d.hex)?d.hex:'#ffffff',!!d.glow)}finally{ptRemote=false}}
 function allProgs(){const o={};for(const k in PROGS)o[k]=PROGS[k];return o}
+// ================= FIRST-PERSON IN VEHICLES: cockpit eye inside the cabin, never inside a wall =================
+const _cq=new THREE.Quaternion(),_cl=new THREE.Vector3(),_cupT=new THREE.Vector3(0,1,0);let fpNear=false;
+function vehRideOff(v){return(v.st.type==='bike'&&v.st.variant!=='scooter'&&v.st.variant!=='skateboard')?.62:v.st.type==='bike'?0:.55}
+function vehSolid(v,x,y,z){const md=v.md,sc=v.sc,X=Math.floor(x/sc+md.nx/2),Y=Math.floor(y/sc+md.ny/2),Z=Math.floor(z/sc+md.nz/2);if(X<0||Y<0||Z<0||X>=md.nx||Y>=md.ny||Z>=md.nz)return false;const id=md.grid[X+md.nx*(Z+md.nz*Y)];return id>0&&id!==CARVE}
+function vehEyeClear(v,l){const r=Math.max(.1,v.sc*.9);for(const[a,b,c]of[[0,0,0],[r,0,0],[-r,0,0],[0,r,0],[0,-r*.6,0],[0,0,r],[0,0,-r*.6]])if(vehSolid(v,l.x+a,l.y+b,l.z+c))return false;return true}
+// where the driver's eyes go, in the vehicle's own frame (cached per vehicle and player size)
+function vehEyeLocal(v){const k=P.sizeK||1;if(v._eye&&v._eyeK===k)return v._eye;const s=v.seat,base=new THREE.Vector3(s.x,s.y-vehRideOff(v)+1.5*k,s.z+.08);let best=null;
+  const floorY=s.y+.25;
+  for(let dz=0;dz<=1.2&&!best;dz+=.1)for(let y=base.y;y>=floorY;y-=.05){const l=new THREE.Vector3(base.x,y,base.z+dz);if(vehEyeClear(v,l)){best=l;break}}
+  if(!best)for(let y=base.y;y<=base.y+1.5;y+=.1){const l=new THREE.Vector3(base.x,y,base.z);if(vehEyeClear(v,l)){best=l;break}}
+  v._eye=best||base;v._eyeK=k;return v._eye}
+function vehUsesMouseSteer(v){return v.info.air==='plane'||v.info.air==='rocket'}
+// cockpit: eye at the driver's head; everything of your own vehicle above dashboard height is clipped away (open-top view)
+const _clipPlane=new THREE.Plane(),_cn=new THREE.Vector3(),_cc=new THREE.Vector3();let vehClip=null;renderer.localClippingEnabled=true;
+function vehCockpit(v){const k=P.sizeK||1;if(v._ck&&v._ckK===k)return v._ck;const md=v.md,sc=v.sc,s=v.seat,eye=new THREE.Vector3(s.x,s.y-vehRideOff(v)+1.5*k,s.z+.08);
+  const tops=[],cx=Math.floor(s.x/sc+md.nx/2),bw=Math.max(1,Math.floor(md.nx*.2));
+  for(let z=Math.floor(md.nz*.65);z<md.nz;z++){let top=-1;for(let x=Math.max(0,cx-bw);x<=Math.min(md.nx-1,cx+bw);x++)for(let y=md.ny-1;y>top;y--){const id=md.grid[x+md.nx*(z+md.nz*y)];if(id&&id!==CARVE){top=y;break}}if(top>=0)tops.push(top)}
+  tops.sort((a,b)=>a-b);const hoodY=tops.length?(tops[Math.floor(tops.length*.75)]+1-md.ny/2)*sc:s.y;
+  const clip=Math.max(s.y+.25,Math.min(eye.y-.22,hoodY+.04));if(eye.y<clip+.2)eye.y=clip+.2;
+  v._ck={eye,clip};v._ckK=k;return v._ck}
+function vehClipOn(e){if(vehClip&&vehClip.e===e)return;vehClipOff();const saved=[],mats=new Map();
+  e.m.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;const om=o.material;let cm=mats.get(om);
+    if(!cm){cm=om===worldMat?voxelMaterial({side:THREE.DoubleSide}):om.clone();cm.clippingPlanes=[_clipPlane];cm.side=THREE.DoubleSide;mats.set(om,cm)}saved.push([o,om]);o.material=cm});vehClip={e,saved,mats}}
+function vehClipOff(){if(!vehClip)return;for(const[o,om]of vehClip.saved)o.material=om;for(const m of vehClip.mats.values())m.dispose();vehClip=null}
+function vehCam(dt){const e=P.drive,v=e.veh,b=e.b,rocket=v.info.air==='rocket';_cq.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
+  const ck=rocket?null:vehCockpit(v);_cl.copy(rocket?vehEyeLocal(v):ck.eye).applyQuaternion(_cq);camPos.set(b.position.x+_cl.x,b.position.y+_cl.y,b.position.z+_cl.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want);
+  if(rocket)vehClipOff();else{vehClipOn(e);_cn.set(0,-1,0).applyQuaternion(_cq);_cc.set(v.seat.x,ck.clip,v.seat.z).applyQuaternion(_cq).add(b.position);_clipPlane.setFromNormalAndCoplanarPoint(_cn,_cc)}
+  // turn with the vehicle when it's steered with A/D (planes and rockets already steer where you look)
+  if(v._fpHd==null||tick-(v._fpT||0)>2)v._fpHd=v.hd;v._fpT=tick;const dh=Math.atan2(Math.sin(v.hd-v._fpHd),Math.cos(v.hd-v._fpHd));v._fpHd=v.hd;if(!vehUsesMouseSteer(v))yaw+=dh;
+  // the horizon tilts with the cabin (bumps, hills, banking) — rockets are built nose-up, so they keep world up
+  if(rocket)_cupT.set(0,1,0);else{_cupT.set(0,1,0).applyQuaternion(_cq);if(_cupT.y<.2)_cupT.set(0,1,0);const f=v.info.air?.7:.3;_cupT.set(_cupT.x*f,1-(1-_cupT.y)*f,_cupT.z*f).normalize()}}
+function vehCamEnter(e){const v=e.veh;v._fpHd=v.hd;v._eye=null;v._ck=null;if(fp){yaw=v.hd+Math.PI;pitch=-.06}}
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let best=0,bd=-9;for(let k=0;k<4;k++){const ang=k*Math.PI/2,nx=-Math.sin(ang),nz=-Math.cos(ang),d=nx*-fx+nz*-fz;if(d>bd){bd=d;best=k}}
@@ -6998,7 +7030,7 @@ function step(dt){
   if(!sleep){player.rotation.y=P.face+twist;if(lean!==null&&!P.fly&&!(inWater&&!P.ground))player.rotation.x=lean}
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(trailT>0){trailT-=dt;trailMat.opacity=Math.max(0,trailMat.opacity-dt*3);trailPivot.scale.multiplyScalar(1+dt*.8);if(trailT<=0)trailMat.opacity=0}
-  fpRig.visible=fp&&!P.dead;updateTorchLights(dt);updateGrappleAim(dt);
+  fpRig.visible=fp&&!P.dead&&!P.drive;updateTorchLights(dt);updateGrappleAim(dt);
   if(fp){
     const bob=(P.ground?Math.sin(P.phase)*Math.min(1,hs/5):0);
     if(!F){const sw2=swingT>0?Math.sin((1-swingT/.25)*Math.PI):0;F=[-sw2*1.1,sw2*.25,0,.34,-.34-sw2*.05,-.58-sw2*.08]}
@@ -7011,7 +7043,8 @@ function step(dt){
   const cp=Math.cos(pitch);want.set(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
   player.visible=!fp&&!P.dead&&!(P.drive&&!P.drive.veh.show);
   if(P.dead&&rag){const tp=rag.torso.position;tgt.set(tp.x,tp.y+.4,tp.z);want.multiplyScalar(7).add(tgt);camPos.lerp(want,Math.min(1,dt*4));camera.position.copy(camPos)}
-  else if(fp){camPos.set(P.pos.x,P.pos.y+1.62*(P.sizeK||1)+P.stepOff,P.pos.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
+  else if(fp&&P.drive)vehCam(dt);
+  else if(fp){camPos.set(P.pos.x,P.pos.y+1.62*(P.sizeK||1)+(P.mount?.15:P.stepOff),P.pos.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
   else{
     tgt.set(P.pos.x,P.pos.y+1.6*(P.sizeK||1)+P.stepOff*.85,P.pos.z);
     const dist0=P.mount?Math.max(dist,P.mount.spec.a==='dragon'?13:7):P.drive?Math.max(dist,P.drive.veh.info.camD):dist+(2.3-dist)*adsK;if(adsK>.01){tgt.x+=Math.cos(yaw)*.65*adsK;tgt.z-=Math.sin(yaw)*.65*adsK;tgt.y+=.1*adsK}let dd=dist0;for(let t=.3;t<dist0;t+=.15){if(get(Math.floor(tgt.x+want.x*t),Math.floor(tgt.y+want.y*t),Math.floor(tgt.z+want.z*t))){dd=Math.max(1.2,t-.35);break}}
@@ -7021,6 +7054,7 @@ function step(dt){
   const gIt=inv[sel],isGun=gIt&&gIt.type==='gun';if(!isGun||P.dead||P.drive)ads=false;adsK+=((ads?1:0)-adsK)*Math.min(1,dt*12);const scoped=isGun&&gIt.gclass==='sniper'&&adsK>.85;$('scope').hidden=!scoped;$('cross').style.opacity=scoped?0:1-adsK*.7;
   const fov0=60+(running&&hs>6?8:0)+(P.fly&&hs>8?(hs>18?14:6):0)+((hook||P.momentum)&&!P.ground?Math.min(16,Math.hypot(P.vel.x,P.vel.y,P.vel.z)*.45):0),fov=fov0+((isGun&&gIt.gclass==='sniper'?14:42)-fov0)*adsK;if(Math.abs(camera.fov-fov)>.05){camera.fov+=(fov-camera.fov)*Math.min(1,dt*6);camera.updateProjectionMatrix()}
   if(shake>0){shake=Math.max(0,shake-dt*1.2);const tt=clock.elapsedTime,a=shake*shake*.35;camera.position.x+=Math.sin(tt*21)*a;camera.position.y+=Math.sin(tt*27+1.3)*a*.8;camera.position.z+=Math.sin(tt*17+2.1)*a*.5}
+  if(!(fp&&P.drive&&!P.dead)){_cupT.set(0,1,0);if(vehClip)vehClipOff()}camera.up.lerp(_cupT,Math.min(1,dt*4)).normalize();{const nearW=fp&&!!P.drive&&!P.dead;if(nearW!==fpNear){fpNear=nearW;camera.near=nearW?.04:.1;camera.updateProjectionMatrix()}}
   camera.lookAt(tgt);
   updateBowString(ce);updateFx(dt);updateFish(dt);updateMobs(dt);updateAppear(dt);vehicleFx(dt);
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
@@ -7084,7 +7118,7 @@ function updateWaterFx(dt){
 }
 function frame(){const dt=Math.min(clock.getDelta(),.05);step(dt);if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera);requestAnimationFrame(frame)}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
-window.vv={netPropsList,spawnFromNet,applyPtFx,sendUp,mdToNet,mdFromNet,ptTarget,saveWorld,loadWorld,EDITS,IDB,setPlayerSize,PW:()=>[PW,PH],SAVES,applyProgMsg,guide:()=>guideM,PROGS:()=>PROGS,PT,ptExec,ptTrigger,PTEMPL,GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
+window.vv={vehEyeLocal,vehCockpit,vehClipOn:()=>!!vehClip,camUp:()=>camera.up.clone(),camNear:()=>camera.near,fpOn:()=>fp,spawnFromNet,applyPtFx,sendUp,mdToNet,mdFromNet,ptTarget,saveWorld,loadWorld,EDITS,IDB,setPlayerSize,PW:()=>[PW,PH],SAVES,applyProgMsg,guide:()=>guideM,PROGS:()=>PROGS,PT,ptExec,ptTrigger,PTEMPL,GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
 setTimeout(()=>{buildWorld();makeStarter();select(0);$('loading').classList.add('done');frame();detectAI()},40);
 </script>
 </body>

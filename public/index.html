@@ -1795,7 +1795,9 @@ function genDone(text,bad){
 async function handleChat(text){
   text=text.trim();if(!text)return;
   {const lm=text.match(/^\/limit(?:\s+(\d+))?\s*$/i);if(lm){if(!lm[1]){log('Spawn limit is '+SPAWN_LIMIT+' (use /limit 1–100)','chat');return}SPAWN_LIMIT=Math.max(1,Math.min(100,+lm[1]));try{localStorage.setItem('vv-limit',SPAWN_LIMIT)}catch(e){}while(spawned.length>SPAWN_LIMIT)fizzle(spawned.shift());log('Spawn limit set to '+SPAWN_LIMIT,'chat');return}
+   if(/^\/bye/.test(text)){talkTo=null;talkT=0;try{chat.placeholder=''}catch(e){}return}
    if(/^\//.test(text)){log('Unknown command. Try /limit 10','chat');return}}
+  {const tg=npcForText(text);if(tg){talkToNPC(tg.m,tg.msg);return}}
   if(MP.role)sendUp({t:'chat',n:MP.name,text:text.slice(0,200)});
   const batch={kind:null,list:[]};curSpawn=batch;const finish=()=>{if(curSpawn===batch)curSpawn=null;if(batch.list.length)trackSpawn(batch)};
   try{if(tryGenerate(text)){finish();return}}catch(e){console.error(e)}
@@ -2777,6 +2779,7 @@ function tryGenerate0(text){
   let creatureAt=1e9;for(const[k,re]of AN_RE)creatureAt=Math.min(creatureAt,firstIdx(re));for(const[k,re]of ROLE_RE)if(k!=='villager')creatureAt=Math.min(creatureAt,firstIdx(re));for(const[k,re]of SEA_RE)creatureAt=Math.min(creatureAt,firstIdx(re)-.5);
   const itemAt=firstIdx(/sword|dagger|knife|katana|axe|hammer|mace|spear|scythe|staff|gun|rifle|pistol|blaster|laser|launcher|wand|\brod\b|\bnet\b/);
   const shapeOf0=detectShapeVeh(t),vehicleFirst=detectVehicle(t)||(shapeOf0?{type:'car'}:null),creatureFirst=creatureAt<itemAt&&!(()=>{const m=t.match(/\b([a-z]+) (gun|cannon|blaster|launcher|bazooka|shooter)\b/);return m&&AN_RE.some(([k,re])=>re.test(' '+m[1]+' '))})();
+  if(/\b(life|build(er|ing)?|move) ?wand\b|wand of life|staff of life|block ?mover/.test(t)){const nm=tryPrefab(text);if(nm){log('✦ '+nm,'ok');return true}}
   {const bi=parseBlockReq(text);if(bi){addItem(bi);log('✦ '+(bi.count>1?bi.count+'× ':'')+bi.name,'ok');return true}}
   if(/\btnt\b|dynamite/.test(t)){const n=Math.min(64,parseInt((t.match(/\b(\d+)\b/)||[])[1])||1);addItem(blockItem('tnt',n));log('✦ '+(n>1?n+'× ':'')+'TNT','ok');return true}
   if(!creatureFirst&&/grappl|hook ?shot|web ?shoot|zip ?line gun/.test(t)){addItem({name:'Grappling Hook',type:'grapple',count:1,power:0,model:genGrappleItem(cols)});log('✦ Grappling Hook','ok');return true}
@@ -3464,7 +3467,8 @@ function updateMobs(dt){
     if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);
       if(m.lines&&clock.elapsedTime-m.said>25){m.said=clock.elapsedTime;mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)])}}
     else if(m.t<=0){m.walk=m.flee>0||!m.walk||Math.random()<.25;m.t=m.walk?2+Math.random()*3:1.5+Math.random()*3;if(m.walk){m.yaw+=(Math.random()-.5)*2.4;const hd=Math.hypot(p.x-m.home.x,p.z-m.home.z);if(hd>18)m.yaw=Math.atan2(m.home.x-p.x,m.home.z-p.z)}}
-    sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile?1.75:1):0;
+    if(m.alive&&!hostile&&m!==P.mount)lifeTick(m,dt,dpl);
+    sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.alive&&m.hurry)?1.75:1):0;
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
     if(rig.frog){m.hop-=dt;if(m.walk&&m.hop<=0&&m.vy===0){m.hop=.9;m.vy=4.5}sp=m.vy!==0?m.speed*1.6:0}
     if(sp>0){const nx=p.x+Math.sin(m.yaw)*sp*dt,nz=p.z+Math.cos(m.yaw)*sp*dt,g2=groundAt(Math.floor(nx),Math.floor(nz));
@@ -3847,7 +3851,7 @@ const spawned=[],fizzles=[];
 function trackSpawn(entry){spawned.push(entry);while(spawned.length>SPAWN_LIMIT)fizzle(spawned.shift())}
 function fizzle(en){
   if(en.kind==='dyn'){for(const e of en.list){if(!dyn.includes(e))continue;if(P.drive===e)exitVehicle();const p=e.b.position;for(let i=0;i<5;i++)puff(p.x+(Math.random()-.5)*2,p.y+Math.random(),p.z+(Math.random()-.5)*2,1.2,'#cfc6b8');fizzles.push({obj:e.m,t:0,done:()=>removeDyn(e)});world.removeBody(e.b);e.b.position.y=-500}}
-  else if(en.kind==='mob'){for(const m of en.list){if(!mobs.includes(m))continue;mobs.splice(mobs.indexOf(m),1);for(let i=0;i<4;i++)puff(m.pos.x+(Math.random()-.5),m.pos.y+Math.random()*1.5,m.pos.z+(Math.random()-.5),1,'#cfc6b8');fizzles.push({obj:m.g,t:0,done:()=>scene.remove(m.g)})}}
+  else if(en.kind==='mob'){for(const m of en.list){if(!mobs.includes(m)||m.alive)continue;mobs.splice(mobs.indexOf(m),1);for(let i=0;i<4;i++)puff(m.pos.x+(Math.random()-.5),m.pos.y+Math.random()*1.5,m.pos.z+(Math.random()-.5),1,'#cfc6b8');fizzles.push({obj:m.g,t:0,done:()=>scene.remove(m.g)})}}
   else if(en.kind==='fish'){for(const f of en.list){if(!fishes.includes(f))continue;puff(f.pos.x,WLS,f.pos.z,1.4,'#e8f4ff');fizzles.push({obj:f.m,t:0,done:()=>removeFish(f)})}}
   else if(en.kind==='struct'){const v=en.list.slice().sort((a,b)=>b[1]-a[1]);let i=0;const step=()=>{const end=Math.min(v.length,i+Math.max(30,Math.ceil(v.length/40)));for(;i<end;i++){const[x,y,z,id]=v[i];if(getRaw(x,y,z)===id){setV(x,y,z,0);if(i%9===0)puff(x+.5,y+.5,z+.5,.8,'#cfc6b8')}}if(i<v.length)requestAnimationFrame(step);else wakeNear(v[0][0],v[0][1],v[0][2],24)};step()}
   SFX.play('toss',.5);
@@ -5173,6 +5177,7 @@ function fxTick(dt){
     if(m.burn>0){m.burn-=dt;if(pulse){puff(m.pos.x+(Math.random()-.5)*.5,m.pos.y+.6+Math.random()*(m.rig.height||1.6),m.pos.z+(Math.random()-.5)*.5,.6,Math.random()<.5?'#ff7a1a':'#ffd23f');m.hp-=1.2;if(m.hp<=0){killMob(m,m.pos.clone().add(new THREE.Vector3(0,0,1)));continue}}}
     if(m.poison>0){m.poison-=dt;if(pulse){puff(m.pos.x,m.pos.y+1,m.pos.z,.4,'#7aff3a');m.hp-=.7;if(m.hp<=0){killMob(m,m.pos.clone().add(new THREE.Vector3(0,0,1)));continue}}}
     if(m.frozen>0){m.frozen-=dt;if(pulse&&Math.random()<.4)sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#e8f8ff',2,1);if(m.frozen<=0&&m._spd!=null){m.speed=m._spd;m._spd=null}}}
+  if(talkT>0)talkT-=dt;
   if(pulse){for(const m of mobs)if(m.elem&&!m.dead&&Math.random()<.5){const c=ELEM_COL[m.elem],h=(m.rig.height||1.5)*(m.g.scale.x||1);if(m.elem==='fire')puff(m.pos.x+(Math.random()-.5)*m.r,m.pos.y+h*Math.random(),m.pos.z+(Math.random()-.5)*m.r,.5,Math.random()<.5?'#ff7a1a':'#ffd23f');else if(m.elem==='lightning'&&Math.random()<.3){const a=new THREE.Vector3(m.pos.x,m.pos.y+h*.6,m.pos.z);bolt(a,a.clone().add(new THREE.Vector3((Math.random()-.5)*2,Math.random()*1.2,(Math.random()-.5)*2)),c)}else sparkBurst(m.pos.x,m.pos.y+h*Math.random(),m.pos.z,c,2,1.5)}
     for(const e of dyn)if(e.elem&&Math.random()<.4){const p=e.b.position;if(e.elem==='fire')puff(p.x+(Math.random()-.5)*.6,p.y+.4,p.z+(Math.random()-.5)*.6,.4,Math.random()<.5?'#ff7a1a':'#ffd23f');else if(e.elem==='lightning'&&Math.random()<.25)bolt(new THREE.Vector3(p.x,p.y,p.z),new THREE.Vector3(p.x+(Math.random()-.5)*1.5,p.y+Math.random(),p.z+(Math.random()-.5)*1.5),ELEM_COL.lightning);else sparkBurst(p.x,p.y+.3,p.z,ELEM_COL[e.elem]||'#fff',1,1.2)}}
   // held elemental weapons give off particles
@@ -5197,6 +5202,94 @@ function swingFx(it,a,hits){
   else for(const m of targets){applyElem(m,e,P.pos,1);if(!hits.includes(m))hurtMob(m,8,P.pos)}
   if(e==='fire'||e==='lightning')shake=Math.max(shake,.12);
 }
+
+// ================= LIFE WAND (permanent, talking NPCs with memory) & BUILD WAND (drag blocks along X/Y/Z) =================
+IT.lifewand=t=>{const g=G();for(let y=0;y<14;y++)g.set(0,y,0,y<4?pc_('#e8d8a8'):y%3===0?gglow('#ffe27a'):pc_('#f4ecd8'));g.sph(0,16,0,1.6,1.6,1.6,gglow('#7affb0'));for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])g.set(a*2,15,b*2,gglow('#ffe27a'));return{g,type:'lifewand',name:'Life Wand'}};
+IT.buildwand=t=>{const g=G();for(let y=0;y<13;y++)g.set(0,y,0,y<4?pc_('#3a3e46'):pc_('#c9ced6'));g.box(-1,13,-1,3,3,3,(x,y,z)=>x===1?gglow('#ff4a4a'):y===15?gglow('#4aff6a'):z===1?gglow('#4a8aff'):pc_('#f4f4f4'));return{g,type:'buildwand',name:'Build Wand'}};
+ITEM_RE.unshift(['lifewand',/life ?wand|wand of life|staff of life|life staff/],['buildwand',/build(er|ing)?'?s? ?wand|move ?wand|block ?mover|gizmo wand/]);
+// ---- which creature is under the crosshair ----
+function aimMob(maxD=12){const o=raycaster.ray.origin,d=raycaster.ray.direction;let best=null,bt=1e9;
+  for(const m of mobs){if(m.dead)continue;const hgt=(m.rig&&m.rig.height||1.6)*(m.g.scale.x||1),c=new THREE.Vector3(m.pos.x,m.pos.y+hgt*.5,m.pos.z),t=c.clone().sub(o).dot(d);if(t<0)continue;const dd=o.clone().addScaledVector(d,t).distanceTo(c),rr=Math.max(.6,m.r*1.2,hgt*.5);
+    if(dd<rr&&t<bt&&new THREE.Vector3(m.pos.x,m.pos.y,m.pos.z).distanceTo(P.pos)<maxD){bt=t;best=m}}return best}
+// ---- life ----
+let talkTo=null,talkT=0;const LIFE_KEY=()=>'vv-life-'+seed+'-'+(worldMode||'');
+function giveLife(m,quiet){
+  m.alive=true;m.mood=m.mood==='aggressive'?'neutral':m.mood||'neutral';m.angry=0;m.mem=m.mem||{facts:[],opinions:{},log:[]};m.cmd=m.cmd||{type:'wander'};m.lifeId=m.lifeId||('L'+Date.now().toString(36)+Math.floor(Math.random()*1e4));
+  for(const en of spawned)if(en.kind==='mob'){const i=en.list.indexOf(m);if(i>=0)en.list.splice(i,1)}
+  if(m.tag){m.g.remove(m.tag);const tag=nameTag('✦ '+m.name,'#7affb0');tag.position.copy(m.tag.position);tag.scale.copy(m.tag.scale);m.g.add(tag);m.tag=tag}
+  if(!quiet){for(let k=0;k<3;k++)setTimeout(()=>sparkBurst(m.pos.x,m.pos.y+1+k*.3,m.pos.z,k%2?'#ffe27a':'#7affb0',18,5),k*120);SFX.play('magic',1);mobSay(m,m.spec.k==='person'?['I... I feel alive!','Where am I? Who are you?','Thank you. I remember everything now.'][Math.floor(Math.random()*3)]:'✦');
+    log('✦ '+m.name+' has been given life. Talk to them by name, or click them with the Life Wand.','ok')}
+  saveLife();
+}
+function useLifeWand(){const m=aimMob(14);if(!m){genDone('Point the Life Wand at a creature or person',true);return}
+  if(m.alive){talkTo=m;talkT=90;openTalk(m);return}giveLife(m)}
+function openTalk(m){mobSay(m,['Yes?','What is it?','Hey!','I\'m listening.'][Math.floor(Math.random()*4)]);try{openChat();chat.placeholder='Say something to '+m.name+'…'}catch(e){}}
+function saveLife(){try{const arr=mobs.filter(m=>m.alive).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&m.cmd.type==='follow'?{type:'wander'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));localStorage.setItem(LIFE_KEY(),JSON.stringify(arr))}catch(e){}}
+function restoreLife(){let arr=[];try{arr=JSON.parse(localStorage.getItem(LIFE_KEY())||'[]')}catch(e){}
+  const cs=curSpawn;curSpawn=null;for(const d of arr){try{if(d.x<1||d.z<1||d.x>W-2||d.z>D-2)continue;const m=spawnMob(d.spec,{x:d.x,z:d.z,f:0});m.name=d.name||m.name;m.lifeId=d.id;m.mem=d.mem;m.cmd=d.cmd||{type:'wander'};m.home.set(d.hx||d.x,m.home.y,d.hz||d.z);giveLife(m,true);m.mood=d.mood||'neutral'}catch(e){}}curSpawn=cs}
+setInterval(()=>{if(mobs.some(m=>m.alive))saveLife()},6000);
+function npcForText(text){
+  const lt=text.toLowerCase();for(const m of mobs){if(!m.alive||m.dead)continue;const full=m.name.toLowerCase().replace(/^(angry |sir |sensei |doctor |dr |captain )/,''),first=full.split(' ').pop();
+    for(const n of[m.name.toLowerCase(),full,first])if(n&&n.length>1&&(lt.startsWith(n+',')||lt.startsWith(n+':')||lt.startsWith(n+' ')||lt.startsWith('hey '+n)||lt.startsWith('hi '+n)||lt.startsWith('@'+n)))return{m,msg:text}}
+  if(talkTo&&talkTo.alive&&!talkTo.dead&&talkT>0&&talkTo.pos.distanceTo(P.pos)<18)return{m:talkTo,msg:text};
+  return null}
+function npcContext(m){const near=mobs.filter(o=>o!==m&&!o.dead&&o.pos.distanceTo(m.pos)<18).slice(0,6).map(o=>o.name);const it=inv[sel];
+  return{name:m.name,what:m.spec.k==='person'?(m.look&&ROLE_TITLE(m.look.role)||'person'):m.spec.a,description:m.spec.t,mood:m.mood,current_task:m.cmd&&m.cmd.type,memories:(m.mem.facts||[]).slice(-20),opinions:m.mem.opinions||{},
+    recent_conversation:(m.mem.log||[]).slice(-8),time_of_day:dayT<.22||dayT>.78?'night':dayT<.35?'morning':dayT<.65?'afternoon':'evening',player_holding:it?it.name:'nothing',player_distance:Math.round(m.pos.distanceTo(P.pos)),nearby:near,world:worldMode==='city'?'a huge city':'a countryside of villages'}}
+const NPC_SCHEMA={type:'object',properties:{say:{type:'string'},action:{type:'string',enum:['none','follow','stay','goto_there','goto_here','go_home','wander','dance','attack_player','calm_down']},remember:{type:'string'},opinion_about:{type:'string'},opinion:{type:'string'},mood:{type:'string',enum:['friendly','neutral','defensive','aggressive']}},required:['say','action']};
+async function askNPC(m,msg){
+  const ctx=npcContext(m),ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),16000);
+  try{
+    if(AI.mode==='cloud'){const r=await fetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:msg.slice(0,300),mode:'npc',npc:ctx}),signal:ctl.signal});const j=await r.json().catch(()=>({}));return j.npc||null}
+    const messages=[{role:'system',content:NPC_SYS},{role:'user',content:'CHARACTER: '+JSON.stringify(ctx)+'\nPLAYER SAYS: '+msg}];
+    if(AI.mode==='ollama'){const r=await fetch(AI.url+'/api/chat',{method:'POST',signal:ctl.signal,body:JSON.stringify({model:AI.model,stream:false,format:NPC_SCHEMA,options:{temperature:.8,num_predict:250},messages,think:false})});return parseJSON(((await r.json()).message||{}).content)}
+    if(AI.engine){const r=await AI.engine.chat.completions.create({messages,temperature:.8,max_tokens:250,response_format:{type:'json_object',schema:JSON.stringify(NPC_SCHEMA)}});return parseJSON(r.choices[0].message.content)}
+  }catch(e){}finally{clearTimeout(to)}return null}
+const NPC_SYS=`You are a character living inside Bimajin, a cheerful voxel sandbox game. You will get your CHARACTER sheet (name, what you are, mood, memories, opinions, recent conversation) and what the PLAYER SAYS. Stay fully in character: talk like that kind of person or creature would, with a distinct personality, short and natural (1-2 sentences, max 30 words). Animals can talk but keep their animal flavour. Use your memories and opinions; be consistent with them. You can agree or refuse requests depending on your mood and opinion of the player.
+Reply with JSON: say (your spoken reply), action (what you physically do now: follow = walk with the player, stay = stop here, goto_there = walk to the spot the player is pointing at, goto_here = come to the player, go_home, wander, dance, attack_player only if truly provoked, calm_down, none), remember (one short new fact worth remembering about the player or the world, or ""), opinion_about + opinion (a short updated opinion, optional), mood.`;
+const OFFLINE_SAY={follow:['Lead the way!','Right behind you.'],stay:['I\'ll wait here.','Staying put.'],goto_there:['On my way!','Heading over there.'],goto_here:['Coming!'],dance:['Watch these moves!'],wander:['I\'ll have a look around.'],none:['Hmm?','Interesting...','Tell me more.','Nice to see you.']};
+function offlineNPC(m,msg){const t=msg.toLowerCase();const a=/follow|come with|with me/.test(t)?'follow':/\b(stay|wait|stop|halt)\b/.test(t)?'stay':/go (over )?there|go to that|over there/.test(t)?'goto_there':/come (here|to me)|over here/.test(t)?'goto_here':/dance/.test(t)?'dance':/wander|explore|free|go away/.test(t)?'wander':/home/.test(t)?'go_home':'none';
+  const remember=(t.match(/\bmy name is (\w+)/)||[])[1];return{say:OFFLINE_SAY[a]?OFFLINE_SAY[a][Math.floor(Math.random()*OFFLINE_SAY[a].length)]:'Okay.',action:a,remember:remember?'The player is called '+remember:''}}
+async function talkToNPC(m,msg){
+  talkTo=m;talkT=90;log('You → '+m.name+': '+msg,'chat');m.yaw=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);mobSay(m,'…');
+  let r=AI.ok?await askNPC(m,msg):null;if(!r||!r.say)r=offlineNPC(m,msg);
+  const say=String(r.say).slice(0,200);mobSay(m,say);m.bubbleT=6;log(m.name+': '+say,'chat');
+  m.mem.log=(m.mem.log||[]).concat([{player:msg.slice(0,140),me:say.slice(0,140)}]).slice(-12);
+  if(r.remember&&String(r.remember).trim().length>2){m.mem.facts=(m.mem.facts||[]).concat([String(r.remember).slice(0,140)]).slice(-30)}
+  if(r.opinion_about&&r.opinion){m.mem.opinions=m.mem.opinions||{};m.mem.opinions[String(r.opinion_about).slice(0,40)]=String(r.opinion).slice(0,100);const ks=Object.keys(m.mem.opinions);if(ks.length>20)delete m.mem.opinions[ks[0]]}
+  if(r.mood&&['friendly','neutral','defensive','aggressive'].includes(r.mood))m.mood=r.mood;
+  const a=r.action;if(a==='follow')m.cmd={type:'follow'};else if(a==='stay')m.cmd={type:'stay'};else if(a==='goto_there'){const pt=aim.point||(aim.hit?new THREE.Vector3(aim.hit.x+.5,aim.hit.y+1,aim.hit.z+.5):null);if(pt)m.cmd={type:'goto',x:pt.x,z:pt.z}}
+  else if(a==='goto_here')m.cmd={type:'goto',x:P.pos.x,z:P.pos.z};else if(a==='go_home'){m.cmd={type:'goto',x:m.home.x,z:m.home.z}}else if(a==='wander')m.cmd={type:'wander'};else if(a==='dance')m.cmd={type:'dance',t:8};else if(a==='attack_player'){m.angry=20}else if(a==='calm_down'){m.angry=0;m.mood='neutral'}
+  saveLife();
+}
+function lifeTick(m,dt,dpl){
+  // returns true when a command is steering this creature
+  const c=m.cmd;if(!c||c.type==='wander'){m.hurry=false;return false}
+  const p=m.pos;let tx=null,tz=null,stop=2.6;
+  if(c.type==='follow'){tx=P.pos.x;tz=P.pos.z;stop=3;if(dpl>40&&!P.drive){const a=Math.random()*6.28;p.set(P.pos.x+Math.cos(a)*3,groundAt(Math.floor(P.pos.x+Math.cos(a)*3),Math.floor(P.pos.z+Math.sin(a)*3)),P.pos.z+Math.sin(a)*3);puff(p.x,p.y+.5,p.z,1)}}
+  else if(c.type==='goto'){tx=c.x;tz=c.z;stop=1.3}
+  else if(c.type==='stay'){m.walk=false;m.t=1;m.hurry=false;return true}
+  else if(c.type==='dance'){m.walk=false;m.t=1;m.yaw+=dt*5;if(m.vy===0&&Math.random()<dt*2.5)m.vy=4;c.t-=dt;if(c.t<=0)m.cmd={type:'stay'};return true}
+  if(tx==null)return false;const d=Math.hypot(tx-p.x,tz-p.z);m.flee=0;m.t=1;m.hurry=d>8;
+  if(d>stop){m.walk=true;const want=Math.atan2(tx-p.x,tz-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*6)}
+  else{m.walk=false;if(c.type==='goto'){m.home.set(p.x,p.y,p.z);m.cmd={type:'stay'};if(Math.random()<.6)mobSay(m,['Here!','Made it.','This spot?'][Math.floor(Math.random()*3)]);saveLife()}}
+  return true}
+// ---- build wand: click a block, then hold and drag to slide it along an axis ----
+let bw=null;const bwGizmo=(()=>{const g=new THREE.Group();const mk=(col,rot)=>{const a=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95});
+  const s=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,1.1,8),mat);s.position.y=.55;const c=new THREE.Mesh(new THREE.ConeGeometry(.14,.32,10),mat);c.position.y=1.25;a.add(s,c);a.rotation.set(...rot);a.renderOrder=999;s.renderOrder=c.renderOrder=999;return a};
+  g.add(mk(0xff4a4a,[0,0,-Math.PI/2]),mk(0x4aff6a,[0,0,0]),mk(0x4a8aff,[Math.PI/2,0,0]));
+  const box=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.04,1.04,1.04)),new THREE.LineBasicMaterial({color:0xffe27a,depthTest:false}));box.renderOrder=999;g.add(box);g.visible=false;scene.add(g);return g})();
+function bwSelect(x,y,z){const id=getRaw(x,y,z);if(!id||id===38){bwClear();return}bw={x,y,z,id,rot:furnRot.get(I(x,y,z)),drag:false,acc:[0,0],axis:null,moved:0};bwGizmo.position.set(x+.5,y+.5,z+.5);bwGizmo.visible=true;SFX.play('place',.4)}
+function bwClear(){bw=null;bwGizmo.visible=false}
+function buildWandDown(){if(!aim.hit){bwClear();return}const h=aim.hit;if(!bw||bw.x!==h.x||bw.y!==h.y||bw.z!==h.z)bwSelect(h.x,h.y,h.z);if(bw){bw.drag=true;bw.acc=[0,0];bw.axis=null;bw.moved=0}}
+function bwScreenDir(axis){const c=new THREE.Vector3(bw.x+.5,bw.y+.5,bw.z+.5),e=c.clone();e.setComponent(axis,e.getComponent(axis)+1);const a=c.project(camera),b=e.project(camera);return[(b.x-a.x)*innerWidth/2,-(b.y-a.y)*innerHeight/2]}
+function bwMouse(dx,dy){if(!bw||!bw.drag)return false;bw.acc[0]+=dx;bw.acc[1]+=dy;
+  if(bw.axis==null){if(Math.hypot(bw.acc[0],bw.acc[1])<8)return true;let best=0,bs=-1;for(let a=0;a<3;a++){const s=bwScreenDir(a),L=Math.hypot(s[0],s[1])||1e-6,sc=Math.abs((s[0]*bw.acc[0]+s[1]*bw.acc[1])/L)/Math.hypot(bw.acc[0],bw.acc[1]);if(sc>bs){bs=sc;best=a}}bw.axis=best;bw.sdir=bwScreenDir(best)}
+  const s=bw.sdir,L=Math.max(14,Math.hypot(s[0],s[1])),proj=(s[0]*bw.acc[0]+s[1]*bw.acc[1])/Math.hypot(s[0],s[1])/L,want=Math.trunc(proj);
+  while(bw.moved!==want){const st=Math.sign(want-bw.moved),n=[bw.x,bw.y,bw.z];n[bw.axis]+=st;const occ2=getRaw(n[0],n[1],n[2]);if(!inB(n[0],n[1],n[2])||(occ2&&occ2!==38)){bw.acc[0]-=st*s[0]/Math.hypot(s[0],s[1])*L;bw.acc[1]-=st*s[1]/Math.hypot(s[0],s[1])*L;break}
+    setV(bw.x,bw.y,bw.z,0);setV(n[0],n[1],n[2],bw.id);if(bw.rot!=null)furnRot.set(I(n[0],n[1],n[2]),bw.rot);bw.x=n[0];bw.y=n[1];bw.z=n[2];bw.moved+=st;bwGizmo.position.set(bw.x+.5,bw.y+.5,bw.z+.5);SFX.play('place',.25)}
+  for(let a=0;a<3;a++)bwGizmo.children[a].scale.setScalar(bw.axis===a?1.25:.8);return true}
+function bwUp(){if(bw&&bw.drag){bw.drag=false;for(let a=0;a<3;a++)bwGizmo.children[a].scale.setScalar(1)}}
 
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
@@ -5556,6 +5649,7 @@ cnv.addEventListener('mousedown',e=>{
   else dragging=true;
 });
 addEventListener('mouseup',e=>{
+  if(e.button===0)bwUp();
   if(e.button===2)ads=false;
   if(charging&&e.button===0){releaseCharge();dragging=false;holdBtn=-1;return}
   if(e.button===2&&hook&&locked&&inv[sel]&&inv[sel].type==='grapple'){releaseHook();holdBtn=-1;return}
@@ -5567,6 +5661,7 @@ addEventListener('mouseup',e=>{
 });
 addEventListener('mousemove',e=>{
   mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
+  if(locked&&bw&&bw.drag&&bwMouse(e.movementX,e.movementY))return;
   if(locked||dragging){if(dragging&&Math.hypot(e.clientX-downX,e.clientY-downY)>4)moved=true;if(locked||moved){lastLook=performance.now();const zs=adsK>.05?Math.min(1,camera.fov/62):1,k=.0032*sens*zs;yaw-=e.movementX*k;pitch=Math.min(fp?1.5:1.4,Math.max(fp?-1.5:-.35,pitch+e.movementY*k))}}
 });
 cnv.addEventListener('wheel',e=>{
@@ -5861,6 +5956,8 @@ function primary(){
   if(it&&it.type==='sub'){toggleSub(it);return}
   if(it&&it.type==='fish')return;
   if(it&&it.type==='gun'){fireGun(it);return}
+  if(it&&it.type==='lifewand'){useLifeWand();return}
+  if(it&&it.type==='buildwand'){buildWandDown();return}
   if(it&&it.type==='fly'){P.fly=!P.fly;P.vel.y=P.fly?4:0;return}
   if(it&&(it.type==='sword'||it.type==='dagger')){melee(MCLASS_ANIM[it.mclass]||it.type,it);return}
   swingT=.25;
@@ -5872,6 +5969,8 @@ function primary(){
 }
 function secondary(){
   if(P.dead)return;
+  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();return}
+  if(inv[sel]&&inv[sel].type==='lifewand'){const m=aimMob(14);if(m&&m.alive){talkTo=m;talkT=90;openTalk(m)}return}
   if(aim.e&&aim.e.bed){trySleepProp(aim.e);return}
   if(aim.hit&&BED.has(get(aim.hit.x,aim.hit.y,aim.hit.z))){trySleep(aim.hit);return}
   if(aim.hit&&[58,59,60,61].includes(get(aim.hit.x,aim.hit.y,aim.hit.z))&&!(inv[sel]&&/block|placeable|torch/.test(inv[sel].type)&&keys.ShiftLeft)){toggleDoor(aim.hit.x,aim.hit.y,aim.hit.z);return}
@@ -5918,7 +6017,7 @@ function buildWorld(){
   worldGroup=new THREE.Group();scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;furnRot.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
   {const mode=forcedMode||(mulberry(seed*7+13)()<.5?'city':'village'),sz=mode==='city'?CITY_W:512;if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
    water.position.set(W/2,WL+.82,D/2);seabed.position.set(W/2,4.55,D/2);cityInfo=null}
-  generate();computeChunkTops();buildHorizon(seed);try{buildCityLOD()}catch(e){console.error(e)}
+  generate();computeChunkTops();buildHorizon(seed);try{buildCityLOD()}catch(e){console.error(e)}setTimeout(()=>{try{restoreLife()}catch(e){console.error(e)}},800);
   clouds.length=0;
   for(let i=0;i<22;i++){
     const cw=10+Math.floor(rand()*14),cd=7+Math.floor(rand()*9),ch=4,g=new Uint8Array(cw*ch*cd),blobs=[];
@@ -6298,7 +6397,7 @@ function updateWaterFx(dt){
 }
 function frame(){const dt=Math.min(clock.getDelta(),.05);step(dt);if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera);requestAnimationFrame(frame)}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
-window.vv={cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
+window.vv={giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
 setTimeout(()=>{buildWorld();makeStarter();select(0);$('loading').classList.add('done');frame();detectAI()},40);
 </script>
 </body>

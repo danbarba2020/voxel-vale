@@ -2789,6 +2789,8 @@ function tryGenerate0(text){
   if(/\btnt\b|dynamite/.test(t)){const n=Math.min(64,parseInt((t.match(/\b(\d+)\b/)||[])[1])||1);addItem(blockItem('tnt',n));log('✦ '+(n>1?n+'× ':'')+'TNT','ok');return true}
   if(!creatureFirst&&/grappl|hook ?shot|web ?shoot|zip ?line gun/.test(t)){addItem({name:'Grappling Hook',type:'grapple',count:1,power:0,model:genGrappleItem(cols)});log('✦ Grappling Hook','ok');return true}
   if(!creatureFirst&&!vehicleFirst&&/jet ?pack|rocket pack|\bwings\b|broom ?stick|\bbroom\b/.test(t)){realize(builtinSpec(text),text);return true}
+  {const gv=GUN2.find(g=>g[1].test(t));if(gv&&!(creatureAt<firstIdx(gv[1])&&/\b(with|holding|carrying|wielding|armed)\b/.test(t))){const S2=gv[4],proj=mkProj(Object.assign({color:'#ffd23f',breaks:true,count:1,gravity:0,explode:0},GUN_CLASS[gv[2]],S2));proj.dmg=S2.dmg!=null?S2.dmg:(GUN_DMG[gv[2]]||20);if(S2.fx)proj.fx=S2.fx;if(S2.special)proj.special=S2.special;if(S2.gravity<0)proj.gravity=S2.gravity;if(cols[0]&&!S2.fx&&!S2.special)proj.color=cols[0];
+    const gtag=gunMods(t,proj),nm=(cols[0]?cap(Object.keys(COLOR_WORDS).find(k=>COLOR_WORDS[k]===cols[0]))+' ':'')+(gtag?gtag+' ':'')+(proj.ammo?cap(proj.ammo.word)+' ':'')+gv[3];addItem({proj,name:nm,type:'gun',count:1,power:0,gclass:gv[2],model:genGunP(gv[5],cols)});log('✦ '+nm,'ok');return true}}
   if(!vehicleFirst){const nm=tryWeapon2(text,cols);if(nm){log('✦ '+nm,'ok');return true}}
   // items
   if(!vehicleFirst&&!creatureFirst&&/\b(fishing )?rod\b|fishing pole/.test(t)){addItem({name:'Fishing Rod',type:'rod',count:1,power:0,model:genRodItem(cols)});log('✦ Fishing Rod','ok');return true}
@@ -3464,7 +3466,8 @@ function updateMobs(dt){
     const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
-    const hostile=!P.dead&&!P.drive&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&dpl<26;
+    if(m.sleepT>0){m.sleepT-=dt;m.walk=false;m.t=1;m.flee=0;m.g.rotation.z+=(1.45-m.g.rotation.z)*Math.min(1,dt*4);if(Math.random()<dt*.3)mobSay(m,'Zzz...');if(m.sleepT<=0)m.g.rotation.z=0}
+    const hostile=!(m.sleepT>0)&&!P.dead&&!P.drive&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&dpl<26;
     if(hostile){m.flee=0;m.t=1;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*8);m.walk=dpl>1.45;
       m.atkT=(m.atkT||0)-dt;const w0=m.spec.k==='person'?npcWeapon(m):null;if(w0&&w0.kind==='gun'&&dpl>3&&dpl<24){m.walk=false;if(m.atkT<=0){m.atkT=1/Math.max(.6,Math.min(5,w0.q.rate||2));npcShoot(m,P.pos.x,P.pos.y+1.2,P.pos.z,w0.q)}}
       else if(dpl<1.9+m.r*.5&&Math.abs(P.pos.y-p.y)<2&&m.atkT<=0){m.atkT=1.05;m.punchT=.28;
@@ -5124,7 +5127,7 @@ function gunMods(t,q){
   let w=null,size='';
   const m1=t.match(/\b(?:shoots?|shooting|fir(?:es|ing)|launch(?:es|ing)?|spits?|throws?|blasts?|spews?) (?:out )?(?:lots of |loads of |many |\d+ )?((?:(?:tiny|small|little|mini|baby|big|giant|huge|exploding|explosive|flaming|frozen|angry|screaming|rainbow|glowing|golden)\s)*)([a-z]+(?: [a-z]+)?)/);
   if(m1){size=m1[1]||'';w=m1[2]}
-  if(!w){const m2=t.match(/\b((?:(?:tiny|small|little|mini|baby|big|giant)\s)*)([a-z]+) (?:gun|cannon|blaster|launcher|bazooka|shooter|rifle|pistol)\b/);if(m2&&!/^(a|an|the|ray|laser|water|nail|paint|ball|machine|hand|arm|plasma|ion|rocket|sniper|assault|space|toy|big|super|confetti|flare|staple|glue|harpoon|potato|t-?shirt|snow|bubble|death|freeze|fire|lightning|ice|poison|shot|my|fast|rapid|auto|automatic|heavy|light)$/.test(m2[2])){w=m2[2];size=m2[1]||''}}
+  if(!w){const m2=t.match(/\b((?:(?:tiny|small|little|mini|baby|big|giant)\s)*)([a-z]+) (?:gun|cannon|blaster|launcher|bazooka|shooter|rifle|pistol)\b/);if(m2&&!/^(bullpup|pump|combat|sawn|sawed|battle|marksman|hunting|lever|action|bolt|assault|machine|heavy|tommy|pulse|ion|shrink|grow|growth|tesla|sonic|gravity|bubble|slime|healing|heal|glitter|net|flare|tranq|tranquilizer|tranquiliser|dart|foam|grenade|pistol|sniper|anti|materiel|drum|compact|semi|full|double|single|old|new|cool|epic|dual|twin|my|his|her|cowboy|space|alien|pirate|police|army|nerf|lmg|hmg|smg|pdw|dmr|carbine|derringer|blunderbuss|ray|laser|water|nail|paint|ball|machine|hand|arm|plasma|ion|rocket|sniper|assault|space|toy|big|super|confetti|flare|staple|glue|harpoon|potato|t-?shirt|snow|bubble|death|freeze|fire|lightning|ice|poison|shot|my|fast|rapid|auto|automatic|heavy|light)$/.test(m2[2])){w=m2[2];size=m2[1]||''}}
   if(w){w=w.replace(/\b(really|very|extremely|super|quickly|fast|at|that|which|and|with|everywhere|people)\b.*$/,'').trim();
     const sing=w.replace(/(ies)$/,'y').replace(/(es)$/,(a)=>/(sh|ch|x|s)es$/.test(w)?'':'es').replace(/([^s])s$/,'$1');
     const tw=' '+sing+' ',scale=/tiny|baby|mini/.test(size)?.3:/small|little/.test(size)?.45:/giant|huge/.test(size)?1.3:/big/.test(size)?1:.55;
@@ -5286,6 +5289,7 @@ async function talkToNPC(m,msg,opts={}){
 }
 function lifeTick(m,dt,dpl){
   // returns true when a command is steering this creature
+  if(m.sleepT>0){m.walk=false;return true}
   if(m.talking){m.walk=false;m.t=1;m.hurry=false;const want=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);return true}
   if(m.cmd&&m.cmd.type==='fight'){if(m.conv){if(m.conv.other)m.conv.other.conv=null;m.conv=null}if(fightTick(m,dt))return true}
   else if(m.conv){m.walk=false;m.t=1;return true}
@@ -5533,6 +5537,90 @@ function genCrossbow2(k,t){const g=G(),wc=propCols(t,['#7a4a2a']),W=pc_(wc.a),Wd
   for(let x=-arm;x<=arm;x++){const zz=(L/2|0)-2-Math.round(Math.abs(x)*.35);g.set(x,4,zz,k==='arbalest'||k==='ballista'?M:Wd);if(Math.abs(x)===arm)for(let s=0;s<Math.abs(x);s++)g.set(Math.sign(x)*(arm-s),4,zz-Math.round(s*.6)-1,str)}
   if(k==='repeatingcrossbow')g.box(-1,5,-2,3,5,7,(x,y)=>y===9?Wd:W);if(k==='arbalest')for(let a=0;a<10;a++){const an=a/10*Math.PI*2;g.set(-2,4+Math.round(Math.sin(an)*1.5),-(L/2|0)+3+Math.round(Math.cos(an)*1.5),M)}
   if(k==='ballista'){g.box(-3,0,-4,7,3,8,Wd);for(const x of[-3,3])g.box(x,-6,-1,1,6,1,Wd)}g.box(0,5,(L/2|0)-6,1,1,4,pc_('#c9ced6'));return g.pack()}
+
+// ================= GUN VARIETY: parametric models + distinct handling + special effects =================
+function genGunP(o,cols){const g=G(),c1=cols[0]||o.c1||'#3a3e46',c2=o.c2||'#22252b',M=gcol(c1),Md=gcol(tone(c1,.7)),Ml=gcol(tone(c1,1.3)),D=gcol(c2),Wo=gcol(o.wood||'#7a4a2a'),WoD=gcol(tone(o.wood||'#7a4a2a',.72)),GL=o.glow?gglow(o.glow):null,TIP=o.tip?gglow(o.tip):null;
+  const R=o.R||10,L=o.L||10,bodyY=5,H=o.H||3,z0=o.bull?-4:0,fore=o.fore||'none',W=o.W||1;
+  // receiver
+  for(let z=z0;z<z0+R;z++)for(let y=bodyY;y<bodyY+H;y++)for(let x=-W;x<=W;x++){const edge=y===bodyY+H-1;g.set(x,y,z,o.body==='wood'&&y<bodyY+1?Wo:edge?Ml:(x===0?M:Md));if(GL&&x===W&&y===bodyY+1&&z%3===0)g.set(x,y,z,GL)}
+  // grip
+  const gz=o.bull?z0+R-3:z0+2;for(let y=0;y<bodyY;y++)for(let x=-1;x<=1;x++)g.set(x,y,gz-Math.round(y*.35),o.grip==='wood'?(x===0?Wo:WoD):(x===0?D:Md));g.set(0,bodyY-1,gz+2,D);g.set(0,bodyY-2,gz+2,D);
+  // barrel(s)
+  const by=bodyY+H-2,nb=o.bars||1;for(let b=0;b<nb;b++)for(let z=z0+R;z<z0+R+L;z++){const yy=by-b*(o.bore>1?2:1);g.set(0,yy,z,D);if(o.bore>1){g.set(1,yy,z,D);g.set(0,yy+1,z,D);g.set(1,yy+1,z,D)}if(o.coil&&z%3===0){for(const[a,c]of[[-1,0],[1,0],[0,-1],[0,1]])g.set(a,yy+c,z,GL||Ml)}}
+  const mz=z0+R+L-1;
+  if(o.muzzle==='brake')g.box(-1,by-1,mz-1,3,3,2,Md);else if(o.muzzle==='bell'){for(let k=0;k<4;k++)for(let a=-k;a<=k;a++)for(let b=-k;b<=k;b++)if(Math.abs(a)===k||Math.abs(b)===k)g.set(a,by+b,mz+k,o.c2?D:gcol('#b8862a'))}else if(o.muzzle==='dish'){for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)if(a*a+b*b<=10)g.set(a,by+b,mz+1+Math.round((a*a+b*b)*.15),Ml);g.set(0,by,mz+1,TIP||GL||D)}
+  if(TIP)g.set(0,by,mz+1,TIP);
+  // fore end
+  if(fore==='wood')for(let z=z0+R;z<z0+R+Math.round(L*.6);z++){g.set(0,by-1,z,Wo);g.set(-1,by-1,z,WoD);g.set(1,by-1,z,WoD)}
+  else if(fore==='rail')for(let z=z0+R;z<z0+R+Math.round(L*.55);z++){for(let x=-1;x<=1;x++)g.set(x,by-1,z,Md);if(z%2===0)g.set(0,by+1,z,Ml)}
+  if(o.pump)g.box(-1,by-2,z0+R+2,3,2,4,o.grip==='wood'?Wo:D);
+  if(o.tube)for(let z=z0+R;z<z0+R+L-2;z++)g.set(0,by-1-(o.pump?0:0),z,Md);
+  // magazine
+  const mzz=o.bull?z0+1:z0+R-4;
+  if(o.mag==='box')for(let y=1;y<bodyY;y++)for(let z=0;z<2;z++)g.set(0,y,mzz+z,D);
+  else if(o.mag==='curve')for(let y=0;y<bodyY;y++)for(let z=0;z<2;z++)g.set(0,y,mzz+z+Math.round((bodyY-y)*.45),D);
+  else if(o.mag==='long')for(let y=-3;y<bodyY;y++)for(let z=0;z<2;z++)g.set(0,y,mzz+z,D);
+  else if(o.mag==='drum')for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)if(a*a+b*b<=9.5)for(let x=-1;x<=1;x++)g.set(x,2+b,mzz+1+a,a*a+b*b<2?Ml:D);
+  else if(o.mag==='cyl')for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)if(a*a+b*b<=4.5)for(let x=-1;x<=1;x++)g.set(x,by+b,z0+R-3+a,(a+b)%2?Md:D);
+  else if(o.mag==='top')g.box(-1,bodyY+H,z0+3,3,2,5,D);
+  else if(o.mag==='canister'){for(let z=0;z<5;z++)for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)g.set(a,bodyY-2+b,z0+3+z,GL||Md)}
+  // stock
+  const S=o.stock||'none',sl=o.stockL||7;
+  if(S==='solid'||S==='wood'){for(let z=z0-sl;z<z0;z++){const t=(z0-z)/sl;for(let y=Math.round(3+t*1.5);y<bodyY+H-1;y++)g.set(0,y,z,S==='wood'?((y+z)%5?Wo:WoD):(y===bodyY+H-2?Ml:M))}}
+  else if(S==='skel'){for(let z=z0-sl;z<z0;z++){g.set(0,bodyY+H-2,z,D);if(z===z0-sl)for(let y=3;y<bodyY+H-1;y++)g.set(0,y,z,D)}for(let k=0;k<sl;k++)g.set(0,3+Math.round(k*.15),z0-sl+k,D)}
+  // optics
+  if(o.scope==='long'){for(let z=z0+1;z<z0+R+2;z++)for(let a=-1;a<=1;a++)g.set(a,bodyY+H+1,z,a===0?D:Md);g.set(0,bodyY+H,z0+3,D);g.set(0,bodyY+H,z0+R-1,D);g.set(0,bodyY+H+1,z0+R+2,gglow('#8fd8ff'))}
+  else if(o.scope==='dot'){g.box(0,bodyY+H,z0+R-4,1,2,2,D);g.set(0,bodyY+H+1,z0+R-3,gglow('#ff3a3a'))}
+  else if(o.scope==='iron'){g.set(0,bodyY+H,z0+1,D);g.set(0,bodyY+H,mz-1,D)}
+  if(o.fins)for(let z=z0;z<z0+R;z+=2){g.set(-W-1,bodyY+1,z,GL||Ml);g.set(W+1,bodyY+1,z,GL||Ml)}
+  if(o.orb){g.sph(0,bodyY+H+2,z0+R/2,2,2,2,GL||Ml)}
+  if(o.toy)for(let z=z0;z<z0+R;z+=3)g.set(0,bodyY+H-1,z,gcol(o.toy));
+  return g.pack()}
+const GUN2=[
+ ['grenadelauncher',/grenade launcher|\bm79\b|noob tube/,'launcher','Grenade Launcher',{rate:.9,speed:30,gravity:9,size:.3,explode:3,knockback:8,dmg:30,color:'#4a5a2a'},{R:9,L:7,bore:2,mag:'cyl',stock:'solid',fore:'rail',c1:'#4a5a3a'}],
+ ['handcannon',/hand ?cannon|magnum pistol|desert eagle|deagle|big pistol|\.50 pistol/,'pistol','Hand Cannon',{rate:1.4,speed:80,size:.18,knockback:12,dmg:48},{R:11,L:6,H:4,bore:2,mag:'box',c1:'#c9ced6'}],
+ ['machinepistol',/machine pistol|auto(matic)? pistol|full.?auto pistol/,'pistol','Machine Pistol',{rate:14,automatic:true,spread:.06,dmg:9},{R:8,L:4,mag:'long',c1:'#2a2d33'}],
+ ['derringer',/derringer|pocket pistol|tiny pistol/,'pistol','Derringer',{rate:2,dmg:24,speed:55,count:1},{R:5,L:3,bars:2,grip:'wood',c1:'#c9a23a'}],
+ ['flaregun',/flare gun|flare pistol/,'pistol','Flare Gun',{rate:1,speed:34,gravity:6,size:.24,color:'#ff6a1a',fx:'fire',dmg:12},{R:6,L:5,bore:2,c1:'#f08a24',c2:'#d8352a'}],
+ ['tranq',/tranq(uili[sz]er)?( gun| rifle| dart)?|dart gun|sleep gun/,'rifle','Tranquiliser Gun',{rate:1.2,automatic:false,speed:60,size:.1,color:'#5ad1ff',dmg:2,special:'tranq'},{R:9,L:12,stock:'skel',scope:'dot',c1:'#5a6a7a'}],
+ ['tommygun',/tommy ?gun|drum (smg|gun)|gangster gun|chicago typewriter/,'smg','Tommy Gun',{rate:11,dmg:12,spread:.05},{R:9,L:9,mag:'drum',stock:'wood',fore:'wood',grip:'wood',muzzle:'brake',c1:'#2a2d33'}],
+ ['pdw',/\bpdw\b|compact smg|personal defen[cs]e weapon/,'smg','PDW',{rate:16,dmg:9,spread:.055},{R:9,L:5,mag:'top',stock:'fold',scope:'dot',c1:'#3a3e46'}],
+ ['carbine',/carbine/,'rifle','Carbine',{rate:6,dmg:20},{R:10,L:10,mag:'box',stock:'skel',fore:'rail',scope:'dot'}],
+ ['battlerifle',/battle rifle/,'rifle','Battle Rifle',{rate:4.5,dmg:32,knockback:6},{R:12,L:12,mag:'box',stock:'solid',fore:'wood',muzzle:'brake',c1:'#4a4e44'}],
+ ['bullpup',/bull ?pup/,'rifle','Bullpup Rifle',{rate:9,dmg:21},{R:12,L:8,bull:true,mag:'curve',scope:'dot',c1:'#5a5a4a'}],
+ ['dmr',/\bdmr\b|marksman rifle|designated marksman/,'sniper','Marksman Rifle',{rate:2.2,dmg:55,knockback:9},{R:12,L:16,mag:'box',stock:'solid',scope:'long',fore:'rail'}],
+ ['leveraction',/lever.?action|cowboy rifle/,'rifle','Lever-action Rifle',{rate:1.5,automatic:false,dmg:40,knockback:7,spread:.004},{R:10,L:16,tube:true,stock:'wood',grip:'wood',fore:'wood',scope:'iron',c1:'#5a5f66'}],
+ ['boltaction',/bolt.?action|hunting rifle/,'sniper','Bolt-action Rifle',{rate:.8,dmg:75},{R:11,L:18,stock:'wood',grip:'wood',fore:'wood',scope:'long'}],
+ ['antimateriel',/anti.?materi[ae]l|\.?50 cal(iber)?|barrett|elephant gun/,'sniper','Anti-materiel Rifle',{rate:.4,dmg:170,knockback:24,speed:120,size:.18},{R:14,L:22,bore:2,mag:'box',stock:'solid',scope:'long',muzzle:'brake',W:1}],
+ ['lmg',/\blmg\b|light machine gun|squad (automatic|gun)/,'minigun','Light Machine Gun',{rate:12,dmg:14,spread:.05},{R:13,L:14,mag:'drum',stock:'solid',fore:'rail',scope:'dot',c1:'#3a3e46'}],
+ ['hmg',/\bhmg\b|heavy machine gun/,'minigun','Heavy Machine Gun',{rate:9,dmg:24,knockback:6,spread:.04},{R:14,L:18,bore:2,mag:'box',muzzle:'brake',H:4,W:1}],
+ ['pumpshotgun',/pump(.?action)? shotgun|pump gun/,'shotgun','Pump Shotgun',{rate:1.1,count:9},{R:10,L:12,pump:true,tube:true,stock:'solid'}],
+ ['autoshotgun',/auto(matic)? shotgun|combat shotgun|drum shotgun/,'shotgun','Combat Shotgun',{rate:4,automatic:true,count:7,spread:.13},{R:11,L:10,mag:'drum',stock:'solid',fore:'rail',c1:'#2a2d33'}],
+ ['sawnoff',/sawn.?off|sawed.?off/,'shotgun','Sawn-off Shotgun',{rate:2,count:12,spread:.2,speed:40},{R:8,L:5,bars:2,grip:'wood',fore:'wood'}],
+ ['blunderbuss',/blunderbuss/,'shotgun','Blunderbuss',{rate:.7,count:14,spread:.24,speed:38,knockback:9},{R:9,L:12,muzzle:'bell',stock:'wood',grip:'wood',fore:'wood',c1:'#8a6a3a'}],
+ ['laserpistol',/laser pistol|phaser|ray pistol/,'laser','Laser Pistol',{rate:4,automatic:false,dmg:16,color:'#ff3a5a'},{R:8,L:5,glow:'#ff3a5a',tip:'#ff3a5a',fins:true,c1:'#e8ecef'}],
+ ['pulserifle',/pulse rifle|pulse gun/,'blaster','Pulse Rifle',{rate:8,automatic:true,dmg:18,color:'#3ab8ff'},{R:13,L:9,glow:'#3ab8ff',tip:'#3ab8ff',stock:'solid',mag:'canister',c1:'#5a6070'}],
+ ['ioncannon',/ion cannon|ion gun|ion blaster/,'laser','Ion Cannon',{rate:.6,dmg:60,size:.45,knockback:20,explode:1.6,color:'#8a5aff'},{R:14,L:10,bore:2,coil:true,glow:'#8a5aff',tip:'#c8a8ff',H:4,mag:'canister',c1:'#2a2d40'}],
+ ['freezeray',/freeze ray|freeze gun|ice ray|cryo (gun|ray)|frost gun/,'laser','Freeze Ray',{rate:5,automatic:true,dmg:4,color:'#bfeaff',fx:'ice'},{R:10,L:6,muzzle:'dish',glow:'#9fe8ff',tip:'#e8f8ff',orb:true,c1:'#d8ecf8'}],
+ ['shrinkray',/shrink ?ray|shrink gun|shrinking (ray|gun)/,'laser','Shrink Ray',{rate:2,dmg:0,color:'#ff8ad8',special:'shrink'},{R:9,L:6,muzzle:'dish',glow:'#ff8ad8',tip:'#ffffff',orb:true,c1:'#7a3aa8'}],
+ ['growray',/grow(th)? ?ray|enlarge(ment)? ray|embiggen|growing (ray|gun)|grow gun/,'laser','Growth Ray',{rate:2,dmg:0,color:'#7aff7a',special:'grow'},{R:9,L:6,muzzle:'dish',glow:'#7aff7a',tip:'#ffffff',orb:true,c1:'#2f7a3a'}],
+ ['teslagun',/tesla (gun|rifle)|lightning gun|zapper|zap gun|shock gun|taser/,'laser','Tesla Gun',{rate:3,dmg:14,color:'#9fe8ff',fx:'lightning'},{R:10,L:7,coil:true,glow:'#9fe8ff',tip:'#ffffff',orb:true,c1:'#8a5a33'}],
+ ['sonic',/sonic (blaster|gun|cannon)|sound cannon|sound gun|shockwave gun|concussion gun/,'blaster','Sonic Blaster',{rate:1.2,dmg:6,size:.5,speed:45,color:'#e8f4ff',special:'sonic',knockback:20},{R:9,L:5,muzzle:'dish',glow:'#e8f4ff',c1:'#5a5f66'}],
+ ['gravitygun',/gravity gun|tractor beam|pull gun|magnet gun/,'blaster','Gravity Gun',{rate:1.5,dmg:0,color:'#ffb43a',special:'pull'},{R:12,L:5,bore:2,fins:true,glow:'#ffb43a',tip:'#ffe27a',c1:'#e07a2a'}],
+ ['bubblegun',/bubble (gun|blaster|machine)/,'blaster','Bubble Gun',{rate:6,automatic:true,dmg:1,size:.42,speed:12,gravity:-.6,color:'#bfe8ff',spread:.12},{R:7,L:4,toy:'#ff8ad8',c1:'#5ad1ff',tip:'#bfe8ff'}],
+ ['slimegun',/slime (gun|blaster|launcher)|goo gun|gunk gun/,'blaster','Slime Gun',{rate:3,dmg:6,size:.3,speed:30,gravity:8,color:'#7aff3a',fx:'poison'},{R:9,L:5,mag:'canister',glow:'#7aff3a',tip:'#7aff3a',c1:'#3a5a2a'}],
+ ['dartblaster',/foam dart|dart blaster|toy blaster|nerf/,'pistol','Foam Dart Blaster',{rate:4,dmg:1,size:.14,speed:30,gravity:4,color:'#ff7a1a',knockback:1},{R:9,L:4,mag:'top',toy:'#f5d33f',c1:'#2a6bd1',tip:'#ff7a1a'}],
+ ['healgun',/heal(ing)? (gun|ray|beam)|medi(c)? gun|medic beam/,'laser','Healing Gun',{rate:4,automatic:true,dmg:0,color:'#7affb0',special:'heal'},{R:10,L:5,glow:'#7affb0',tip:'#ffffff',orb:true,c1:'#f4f4f4'}],
+ ['glittergun',/glitter (gun|cannon|blaster)|sparkle gun/,'shotgun','Glitter Cannon',{rate:2,count:10,spread:.2,dmg:1,size:.12,color:'#ff8ad8',knockback:1},{R:8,L:6,bore:2,muzzle:'bell',toy:'#ffe27a',c1:'#ff8ad8',c2:'#b57bff'}],
+ ['netgun',/net (gun|launcher)/,'launcher','Net Launcher',{rate:.8,dmg:2,size:.5,speed:28,gravity:5,color:'#d8c8a0',special:'tranq'},{R:9,L:6,bore:2,stock:'solid',c1:'#5a6a4a'}],
+];
+function gunSpecial(m,sp,o){
+  if(sp==='tranq'){m.sleepT=Math.max(m.sleepT||0,10);m.angry=0;if(m.cmd&&m.cmd.type==='fight')m.cmd={type:'stay'};mobSay(m,'Zzz...');return true}
+  if(sp==='shrink'||sp==='grow'){const f=sp==='shrink'?.7:1.35,cur=m.g.scale.x,nx=Math.max(.2,Math.min(4,cur*f)),k=nx/cur;m.g.scale.setScalar(nx);m.r*=k;m.spec.scale=nx;m.speed*=Math.sqrt(k);sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,sp==='shrink'?'#ff8ad8':'#7aff7a',14,4);SFX.play('magic',.6);return false}
+  if(sp==='pull'){const d=new THREE.Vector3(P.pos.x-m.pos.x,0,P.pos.z-m.pos.z),L=d.length();if(L>2.5)m.pos.addScaledVector(d.normalize(),Math.min(L-2,4));m.vy=5;return false}
+  if(sp==='sonic'){const d=new THREE.Vector3(m.pos.x-P.pos.x,0,m.pos.z-P.pos.z).normalize();m.pos.addScaledVector(d,3.5);m.vy=11;for(let k=0;k<3;k++)setTimeout(()=>sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#e8f4ff',10,6),k*60);return true}
+  if(sp==='heal'){m.hp=Math.min(m.spec.k==='person'?60:(m.hpMax||80),m.hp+12);sparkBurst(m.pos.x,m.pos.y+1.2,m.pos.z,'#7affb0',10,3);return false}
+  return true}
 
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
@@ -6145,7 +6233,7 @@ function updateOrbs(dt){
     if(o.owner&&!P.dead){const dx=o.pos.x-p0.x,dy=o.pos.y-p0.y,dz=o.pos.z-p0.z,L2=dx*dx+dy*dy+dz*dz||1e-6,c=new THREE.Vector3(P.pos.x,P.pos.y+.9,P.pos.z),t=Math.max(0,Math.min(1,((c.x-p0.x)*dx+(c.y-p0.y)*dy+(c.z-p0.z)*dz)/L2)),q2=new THREE.Vector3(p0.x+dx*t,p0.y+dy*t,p0.z+dz*t);
       if(Math.hypot(q2.x-c.x,q2.z-c.z)<.5+o.q.size*.5&&Math.abs(q2.y-c.y)<1){hurt((o.q.dmg||10)*(o.q.dmgMul||1),'Shot by '+o.owner.name,p0);if(o.q.fx)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,ELEM_COL[o.q.fx]||'#fff');scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
     if(!done||true)for(const m of mobs){if(m===o.owner)continue;const dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((m.pos.x-p0.x)*dx+(m.pos.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t,hh=(m.rig.height||1.9)*(m.spec.scale||1);
-      if(Math.hypot(m.pos.x-cx,m.pos.z-cz)<m.r+o.q.size*.5+.08&&cy>m.pos.y-.15&&cy<m.pos.y+hh){if(o.owner)m.lastAttacker=o.owner;hurtMob(m,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1),p0);if(o.q.fx)applyElem(m,o.q.fx,p0);if(o.q.fling&&!m.dead)m.vy=10;hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);o.pos.set(cx,cy,cz);if(!o.q.explode){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);done='mob';}else done=true;break}}
+      if(Math.hypot(m.pos.x-cx,m.pos.z-cz)<m.r+o.q.size*.5+.08&&cy>m.pos.y-.15&&cy<m.pos.y+hh){if(o.owner)m.lastAttacker=o.owner;if(!o.q.special||gunSpecial(m,o.q.special,o))hurtMob(m,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1),p0);if(o.q.fx)applyElem(m,o.q.fx,p0);if(o.q.fling&&!m.dead)m.vy=10;hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);o.pos.set(cx,cy,cz);if(!o.q.explode){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);done='mob';}else done=true;break}}
     if(done==='mob'){ammoLand(o);continue}
     if(o.pos.y<WLS&&o.vel.y<0&&!o.wet){o.wet=true;splash(o.pos.x,o.pos.z,.5)}
     if(o.m.userData.model){if(o.q.returns)o.m.rotation.y+=dt*22;else o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}else{o.m.scale.set(o.q.size,o.q.size,o.q.size+Math.min(2.5,o.vel.length()*.025));o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}
@@ -6650,7 +6738,7 @@ function updateWaterFx(dt){
 }
 function frame(){const dt=Math.min(clock.getDelta(),.05);step(dt);if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera);requestAnimationFrame(frame)}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
-window.vv={setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
+window.vv={GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
 setTimeout(()=>{buildWorld();makeStarter();select(0);$('loading').classList.add('done');frame();detectAI()},40);
 </script>
 </body>

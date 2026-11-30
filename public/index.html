@@ -309,7 +309,7 @@ kbd{display:inline-block;background:#2b3552;color:#fff;border:1px solid #0a0e18;
         <div class="prow" id="hsPwRevealRow" hidden><label></label><span id="hsPwReveal" class="pwreveal"></span></div>
         <div class="prow"><label for="hsMax">Player limit</label><input id="hsMax" type="range" min="2" max="16" value="8"><b id="hsMaxV">8</b></div>
         <div class="prow" id="hsCodeRow"><label>Invite code</label><span class="code" id="hsCode">—</span><span class="btnpair"><button class="btn" id="hsCopy" type="button">Copy</button><button class="btn" id="hsNewCode" type="button" title="Old code stops working; players already here stay">New code</button></span></div>
-        <div class="prow"><label for="hsMode">World type</label><select id="hsMode"><option value="village">Villages</option><option value="city">City</option></select><button class="btn danger" id="hsReset" type="button">Reset world</button></div>
+        <div class="prow"><label for="hsMode">World type</label><select id="hsMode"><option value="village">Villages</option><option value="city">City</option><option value="desert">Desert</option><option value="jungle">Jungle</option><option value="space">Space</option></select><button class="btn danger" id="hsReset" type="button">Reset world</button></div>
         <div class="prow" id="hsPlayersRow"><label>Players</label><div id="hsPlayers" class="plist"></div></div>
         <div class="prow"><span class="plabel" id="hsNote"></span></div>
         <div class="prow"><button class="btn go" id="hsStart" type="button">Start hosting</button><button class="btn danger" id="hsStop" type="button">Stop hosting</button></div>
@@ -326,7 +326,7 @@ kbd{display:inline-block;background:#2b3552;color:#fff;border:1px solid #0a0e18;
         <div class="prow"><label for="timeLock">Freeze time</label><input type="checkbox" id="timeLock"></div>
       </div>
       <button class="mb" id="savesBtn" type="button">Save / load world</button>
-      <div class="panel" id="nwRow"><div class="prow"><label for="nwMode">New world type</label><select id="nwMode"><option value="">Random</option><option value="village">Villages</option><option value="city">City</option></select></div></div>
+      <div class="panel" id="nwRow"><div class="prow"><label for="nwMode">New world type</label><select id="nwMode"><option value="">Random</option><option value="village">Villages</option><option value="city">City</option><option value="desert">Desert</option><option value="jungle">Jungle</option><option value="space">Space</option></select></div></div>
       <button class="mb danger" id="newWorld" type="button">Generate new world</button>
       <button class="mb back" type="button" data-go="main">Back</button>
     </div>
@@ -415,7 +415,10 @@ import * as CANNON from 'https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cann
 const $=id=>document.getElementById(id);
 let W=512,D=512,NCX=32,NCZ=32;const H=96,WL=9,CS=16;
 let seed=Math.floor(Math.random()*1e9),forcedMode=null;
-try{const s=localStorage.getItem('vv-seed');if(s)seed=+s;const md0=localStorage.getItem('vv-mode');if(md0==='city'||md0==='village')forcedMode=md0}catch(e){}
+const WORLD_TYPES=[['village','Villages'],['city','City'],['desert','Desert'],['jungle','Jungle'],['space','Space']],WT_SET=new Set(WORLD_TYPES.map(w=>w[0])),modeLabel=m=>(WORLD_TYPES.find(w=>w[0]===m)||WORLD_TYPES[0])[1];
+try{const s=localStorage.getItem('vv-seed');if(s)seed=+s;const md0=localStorage.getItem('vv-mode');if(WT_SET.has(md0))forcedMode=md0}catch(e){}
+function pickMode(sd){if(forcedModeOnce&&WT_SET.has(forcedModeOnce))return forcedModeOnce;if(forcedMode&&WT_SET.has(forcedMode))return forcedMode;const r=mulberry(sd*7+13)();return r<.3?'city':r<.6?'village':r<.75?'desert':r<.9?'jungle':'space'}
+let GRAVK=1;
 let occ=new Uint8Array(1),worldMode='village',hub=null,villages=[],own=new Uint16Array(1),vox=new Uint8Array(1),rand=Math.random,houses=[],chimneys=[];
 const I=(x,y,z)=>x+W*(z+D*y);
 const inB=(x,y,z)=>x>=0&&z>=0&&x<W&&z<D&&y>=0&&y<H;
@@ -701,8 +704,12 @@ function sparseOwn(){const m=new Map();return new Proxy(m,{get:(t,k)=>{const v=t
 function generate(){places=[];
   biome=new Uint8Array(W*D);bioTint=new Float32Array(W*D*2);occ=new Uint8Array(W*D);
   vox=null;own=null;vox=new Uint8Array(W*H*D);own=W>600?sparseOwn():new Uint16Array(W*H*D);rand=mulberry(seed);houses=[];chimneys=[];decorSpots=[];
-  const hm=new Int16Array(W*D),S=seed%9973;worldMode=forcedModeOnce||forcedMode||(mulberry(seed*7+13)()<.5?'city':'village');
+  const hm=new Int16Array(W*D),S=seed%9973;worldMode=pickMode(seed);
   let CT=null;if(worldMode==='city')CT=cityTerrain(hm,S);
+  const SPACE=worldMode==='space',DES=worldMode==='desert',JUN=worldMode==='jungle';
+  const TH={ground:SPACE?colorId('#b9bac0'):DES?5:1,fill:SPACE?colorId('#8c8e95'):DES?49:2,r1:colorId('#b9bac0'),r2:colorId('#8c8e95'),r3:colorId('#6c6e75'),sb:colorId('#cfae72'),m1:colorId('#d7dbe2'),m2:colorId('#8a919c'),cy:colorIdGlow('#7ae8ff'),
+    bands:[colorId('#d9a066'),colorId('#c8743a'),colorId('#e6c08a'),colorId('#b85a32')],cr:[colorIdGlow('#b07aff'),colorIdGlow('#7ae8ff'),colorIdGlow('#ff7ad1')]};
+  const CRAT=[];if(SPACE)for(let i=0;i<110;i++){const r=4+Math.pow(rand(),2.4)*32,x=rand()*W,z=rand()*D;if(Math.hypot(x-W/2,z-D/2)<46+r)continue;CRAT.push([x,z,r])}
   if(!CT){
   const peaks=[];
   const mkPeak=(px,pz,r,hs)=>{const a=rand()*Math.PI,asp=1+rand()*1.3;peaks.push([px,pz,r,Math.cos(a),Math.sin(a),asp,hs])};
@@ -711,6 +718,10 @@ function generate(){places=[];
   const near=(x,z)=>peaks.filter(p=>Math.abs(p[0]-x)<110&&Math.abs(p[1]-z)<110);let nearCache=null,nearKey=-1;
   for(let x=0;x<W;x++)for(let z=0;z<D;z++){
     const dc=Math.hypot(x-W/2,z-D/2);
+    if(SPACE){let h=21+(fbm(x*.008,z*.008,S+11)-.5)*16+(fbm(x*.035,z*.035,S+12)-.5)*5;const hl=smooth(.58,.82,fbm(x*.0045,z*.0045,S+13));h+=hl*(8+fbm(x*.025,z*.025,S+14)*28);
+      for(const[cx,cz,r]of CRAT){const dx=x-cx,dz=z-cz;if(dx>r*1.4||dx<-r*1.4||dz>r*1.4||dz<-r*1.4)continue;const d=Math.hypot(dx,dz)/r;if(d<1)h+=-r*.38*(1-d*d)+r*.14*smooth(.7,1,d);else if(d<1.4)h+=r*.14*(1-(d-1)/.4)}
+      if(dc<46)h+=(22-h)*smooth(46,24,dc);const ed=dc/(W/2),e=smooth(.86,1,ed);h=h*(1-e)+(WL+4)*e;
+      hm[x+W*z]=Math.min(H-8,Math.max(WL+2,Math.round(h)));continue}
     // warp the coordinates so nothing comes out round, straight or symmetric
     const wx=x+(fbm(x*.006,z*.006,S+900)-.5)*70,wz=z+(fbm(x*.006,z*.006,S+930)-.5)*70;
     const hill=smooth(.5,.78,fbm(wx*.012,wz*.012,S+7))*smooth(56,100,dc);
@@ -725,13 +736,15 @@ function generate(){places=[];
     h+=Math.pow(m,1.25)*(24+18*ridge)*(.65+.6*gully);
     // biomes: hot & dry desert, cold snowfields, hot & wet jungle; the centre stays temperate
     const Tm=fbm(x*.0032,z*.0032,S+2000)+(dc<120?(.5-fbm(x*.0032,z*.0032,S+2000))*smooth(120,60,dc):0),Mo=fbm(x*.0036,z*.0036,S+2100);
-    const wD=smooth(.54,.64,Tm)*smooth(.52,.42,Mo),wS=smooth(.44,.34,Tm),wJ=smooth(.54,.64,Tm)*smooth(.48,.58,Mo);
+    let wD=smooth(.54,.64,Tm)*smooth(.52,.42,Mo),wS=smooth(.44,.34,Tm),wJ=smooth(.54,.64,Tm)*smooth(.48,.58,Mo),oaV=0;
+    if(DES){oaV=smooth(.7,.8,fbm(x*.018,z*.018,S+2500))*smooth(40,70,dc);wD=1-oaV;wS=0;wJ=0}else if(JUN){wD=0;wS=0;wJ=1}
     if(wD>0){const dune=(Math.sin(wx*.09+fbm(x*.02,z*.02,S+2200)*6)*.5+.5)*4+fbm(x*.05,z*.05,S+2300)*3;h=h*(1-wD*.75)+(13+dune)*wD*.75+ (h>40?(h-40)*wD*.3:0)}
     if(wJ>0)h+=wJ*(fbm(x*.04,z*.04,S+2400)-.4)*10;
+    if(DES&&oaV>.45)h=Math.min(h,WL+2-(oaV-.45)*18);
     {const r2=hash2(x,z,S+77)*.28-.14,cand=[[0,1-Math.max(wD,wS,wJ)],[1,wD],[2,wS],[3,wJ]];let best=0,bv=-9;for(const[k,w]of cand){const v=w+(k?r2:0);if(v>bv){bv=v;best=k}}biome[x+W*z]=best;bioTint[(x+W*z)*2]=wJ-wD*.8;bioTint[(x+W*z)*2+1]=wS}
     // some highlands break into stepped cliffs and mesas
     if(h>WL+8){const tm=smooth(.5,.72,fbm(x*.008,z*.008,S+950));if(tm>0){const st=6,q=h/st,f=q-Math.floor(q),th=(Math.floor(q)+smooth(.3,.7,f))*st;h+=(th-h)*tm*.8}}
-    if(m<.25){
+    if(m<.25&&!DES){
       const rv=Math.abs(fbm(x*.011,z*.011,S+300)-.5);
       if(rv<.11&&dc>64){const t=rv/.11,bed=WL-1.5;h=Math.min(h,bed+(h-bed)*Math.pow(smooth(.22,1,t),1.25))}
       const pd=fbm(x*.05,z*.05,S+400);if(pd>.75&&hill<.5&&dc>64)h=Math.min(h,WL+1-(pd-.7)*32);
@@ -744,13 +757,14 @@ function generate(){places=[];
   for(let x=0;x<W;x++)for(let z=0;z<D;z++){
     const h=hm[x+W*z];let slope=0;
     for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,nz=z+dz;if(nx>=0&&nz>=0&&nx<W&&nz<D)slope=Math.max(slope,Math.abs(hm[nx+W*nz]-h))}
+    if(SPACE){for(let y=0;y<=h;y++)put(x,y,z,y===h?TH.r1:y>h-3?TH.r2:(y%5===0?TH.r3:3));continue}
     let top=1,sub=2;const bm=biome[x+W*z];
     if(h<=WL+1){top=5;sub=5}
     else if(bm===1){top=5;sub=5}
     else if(bm===2&&h<50){top=4;sub=2}
     else if(h>=58||(h>=50&&slope<2)){top=4;sub=3}
     else if(h>=38||(slope>2&&h>18)){top=3;sub=3}
-    for(let y=0;y<=h;y++){let id=y===h?top:(y>h-3?sub:3);if(id===3)id=bm===1&&y>h-9?49:strata(x,y,z);put(x,y,z,id)}
+    for(let y=0;y<=h;y++){let id=y===h?top:(y>h-3?sub:3);if(id===3)id=bm===1&&y>h-9?49:strata(x,y,z);if(DES&&h>WL+9&&y>WL+3&&y<h&&(id===49||id===3||id===25||id===5))id=TH.bands[Math.floor(y/2)%4];put(x,y,z,id)}
     if(bm===2&&h<WL&&hash2(x,z,5)<.92)put(x,WL,z,50);
     if(top===4)put(x,h-1,z,4);
     if(top===3&&h<34&&rand()<.35)put(x,h,z,26);
@@ -780,7 +794,7 @@ function generate(){places=[];
     const b=flatBase(cx-18,cz-18,cx+18,cz+18,t<300?5:t<550?9:15);if(b==null)continue;
     villages.push({x:cx,z:cz,base:b});addPlace('village square',cx,cz,b+1,6);addPlace('well',cx,cz,b+1,4);
   }
-  const level=(x,z,b,top=1)=>{if(x<1||z<1||x>=W-1||z>=D-1)return;const h=hm[x+W*z];for(let y=Math.min(h,b)+1;y<b;y++)put(x,y,z,2);for(let y=b+1;y<H;y++)put(x,y,z,0);if(top)put(x,b,z,top);hm[x+W*z]=b;reserved[x+W*z]=1};
+  const level=(x,z,b,top=TH.ground)=>{if(x<1||z<1||x>=W-1||z>=D-1)return;const h=hm[x+W*z];for(let y=Math.min(h,b)+1;y<b;y++)put(x,y,z,TH.fill);for(let y=b+1;y<H;y++)put(x,y,z,0);if(top)put(x,b,z,top);hm[x+W*z]=b;reserved[x+W*z]=1};
   // building placer with rotation; door at local front (lz=0), centred on lx
   function building(kind,fx,fz,rot,b,n){
     const S={hut:[5,5],house:[7,7],large:[9,8],hall:[13,10],shop:[7,6]}[kind],w=S[0],d=S[1];
@@ -792,7 +806,8 @@ function generate(){places=[];
     for(let lx=-2;lx<w+2+extra;lx++)for(let lz=-3;lz<d+2;lz++){const[x,z]=W2(lx,lz);if(x<3||z<3||x>=W-3||z>=D-3||(foot[x+W*z]&&!road[x+W*z])||(lz>=0&&road[x+W*z])||hm[x+W*z]<=WL+1)return false}
     for(let lx=-2;lx<w+2+extra;lx++)for(let lz=-3;lz<d+2;lz++){const[x,z]=W2(lx,lz);if(!road[x+W*z])level(x,z,b);foot[x+W*z]=1}
     const lp=(lx,y,lz,id)=>{const[x,z]=W2(lx,lz);put(x,y,z,id)};
-    const style=n%4,roof=[9,10,18,14][style],wall=kind==='hall'?29:[8,29,8,29][style];
+    const style=n%4;let roof=[9,10,18,14][style],wall=kind==='hall'?29:[8,29,8,29][style];const flat=DES||SPACE;
+    if(DES){wall=n%3?49:TH.sb;roof=TH.sb}else if(JUN){wall=n%2?6:8;roof=7}else if(SPACE){wall=kind==='hall'?TH.m2:TH.m1;roof=TH.m2}
     const wallH=kind==='large'?6:kind==='hall'?5:3,dx=w>>1;
     // floor
     for(let lx=0;lx<w;lx++)for(let lz=0;lz<d;lz++)lp(lx,b,lz,(lx===0||lz===0||lx===w-1||lz===d-1)?13:8);
@@ -814,7 +829,8 @@ function generate(){places=[];
     if(kind!=='shop')for(let k=-dw;k<=dw;k++)for(let y=b+1;y<=b+dh;y++)lp(dx+k,y,0,0);
     // gable roof along local x
     const top=b+wallH+1;let ridge=top;
-    for(let i=0;;i++){
+    if(flat){for(let lx=-1;lx<=w;lx++)for(let lz=-1;lz<=d;lz++){lp(lx,top,lz,roof);if((lx===-1||lx===w||lz===-1||lz===d)&&((lx+lz)&1)===0)lp(lx,top+1,lz,SPACE?TH.cy:wall)}}
+    else for(let i=0;;i++){
       const y=top+i,zl=-1+i,zh=d-i;if(zl>zh)break;ridge=y;
       for(let lx=-1;lx<=w;lx++){lp(lx,y,zl,roof);lp(lx,y,zh,roof)}
       for(let lz=Math.max(zl+1,0);lz<=Math.min(zh-1,d-1);lz++){lp(0,y,lz,wall);lp(w-1,y,lz,wall)}
@@ -824,8 +840,8 @@ function generate(){places=[];
     if(kind==='house'||kind==='large'){
       lp(1,b+1,d-3,36);lp(1,b+1,d-2,37);lp(w-2,b+1,d-2,41);lp(w-2,b+2,d-2,23);lp(w-3,b+1,d-2,42);lp(w-3,b+2,d-2,42);{const cx2=w>>1;lp(cx2,b+1,d-3,39);lp(cx2-1,b+1,d-3,40);lp(cx2+1,b+1,d-3,40)}lp(w-2,b+1,1,48);
       for(let lx=2;lx<=w-3;lx++)for(let lz=2;lz<=3;lz++)lp(lx,b,lz,20);
-      for(let y=b+wallH+1;y<=ridge+2;y++)lp(w-2,y,1,14);
-      chimneys.push(W2(w-2,1).length&&(()=>{const[x,z]=W2(w-2,1);return[x,ridge+2,z]})());
+      if(!SPACE)for(let y=b+wallH+1;y<=ridge+2;y++)lp(w-2,y,1,14);
+      if(!SPACE)chimneys.push(W2(w-2,1).length&&(()=>{const[x,z]=W2(w-2,1);return[x,ridge+2,z]})());
     }
     if(kind==='large'){
       for(let lx=1;lx<w-1;lx++)for(let lz=1;lz<d-1;lz++)if(!(lx===w-2&&lz<=4))lp(lx,b+3,lz,8);
@@ -853,9 +869,9 @@ function generate(){places=[];
     }
     // front path + lantern post
     for(let lz=-3;lz<0;lz++){lp(dx,b,lz,24);if(kind==='hall'){lp(dx-1,b,lz,24);lp(dx+1,b,lz,24)}}
-    if(kind!=='shop'){lp(dx-2,b+1,-2,32);lp(dx-2,b+2,-2,32);lp(dx-2,b+3,-2,23)}
+    if(kind!=='shop'){lp(dx-2,b+1,-2,SPACE?TH.m2:32);lp(dx-2,b+2,-2,SPACE?TH.m2:32);lp(dx-2,b+3,-2,SPACE?TH.cy:23)}
     // garden
-    if(extra&&rand()<.7){
+    if(extra&&!SPACE&&rand()<.7){
       const gx=w+1;
       for(let lx=gx;lx<=gx+3;lx++)for(let lz=1;lz<=5;lz++){
         const edge=lx===gx||lx===gx+3||lz===1||lz===5;
@@ -869,16 +885,18 @@ function generate(){places=[];
   villages.forEach((v,vi)=>{
     const{x:cx,z:cz,base:b}=v,L=24+Math.floor(rand()*10);
     // plaza and roads
-    for(let a=-6;a<=6;a++)for(let c=-6;c<=6;c++){level(cx+a,cz+c,b,(Math.abs(a)+Math.abs(c))%3?13:24);foot[cx+a+W*(cz+c)]=1;road[cx+a+W*(cz+c)]=1}
-    for(let k=7;k<=L;k++)for(let o=-1;o<=1;o++){for(const[x,z]of[[cx+k,cz+o],[cx-k,cz+o],[cx+o,cz+k]]){level(x,z,b,24);road[x+W*z]=1}}
-    // well
-    for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){put(cx+a,b+1,cz+c,a||c?13:0)}
+    const PZ=SPACE?[TH.m1,TH.m2]:[13,24],RD=SPACE?TH.m2:24;
+    for(let a=-6;a<=6;a++)for(let c=-6;c<=6;c++){level(cx+a,cz+c,b,(Math.abs(a)+Math.abs(c))%3?PZ[0]:PZ[1]);foot[cx+a+W*(cz+c)]=1;road[cx+a+W*(cz+c)]=1}
+    for(let k=7;k<=L;k++)for(let o=-1;o<=1;o++){for(const[x,z]of[[cx+k,cz+o],[cx-k,cz+o],[cx+o,cz+k]]){level(x,z,b,RD);road[x+W*z]=1}}
+    // well (a beacon on the moon)
+    if(SPACE){for(let y=1;y<=4;y++)put(cx,b+y,cz,y===4?TH.cy:TH.m2);for(const[a,c]of[[-5,-5],[5,-5],[-5,5],[5,5]]){put(cx+a,b+1,cz+c,TH.m2);put(cx+a,b+2,cz+c,TH.cy)}}
+    else{for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){put(cx+a,b+1,cz+c,a||c?13:0)}
     put(cx,b,cz,11);put(cx,b-1,cz,11);
     for(const sx of[-1,1]){put(cx+sx,b+2,cz,6);put(cx+sx,b+3,cz,6)}
     for(let a=-1;a<=1;a++){put(cx+a,b+4,cz,6);for(let c=-1;c<=1;c++)put(cx+a,b+5,cz+c,9)}
     put(cx,b+6,cz,9);
     // lamp posts at plaza corners
-    for(const[a,c]of[[-5,-5],[5,-5],[-5,5],[5,5]]){put(cx+a,b+1,cz+c,32);put(cx+a,b+2,cz+c,32);put(cx+a,b+3,cz+c,23)}
+    for(const[a,c]of[[-5,-5],[5,-5],[-5,5],[5,5]]){put(cx+a,b+1,cz+c,32);put(cx+a,b+2,cz+c,32);put(cx+a,b+3,cz+c,23)}}
     let n=vi*7;
     building('hall',cx,cz-8,2,b,n++);
     building('shop',cx+12,cz-3,2,b,n++);
@@ -895,9 +913,9 @@ function generate(){places=[];
   });
   // ===== the spawn hub: a different landmark per seed =====
   {
-    const themes=['courtyard','library','market'],theme=worldMode==='city'?'city':themes[seed%themes.length],hx=W>>1,hz=D>>1,R=26;
+    const themes=['courtyard','library','market'],theme=worldMode==='city'?'city':DES?'market':JUN?'temple':SPACE?'base':themes[seed%themes.length],hx=W>>1,hz=D>>1,R=26;
     let sum=0,n=0;for(let x=hx-R;x<=hx+R;x+=3)for(let z=hz-R;z<=hz+R;z+=3){sum+=hm[x+W*z];n++}const b=Math.max(WL+2,Math.min(22,Math.round(sum/n)));
-    for(let x=hx-R-4;x<=hx+R+4;x++)for(let z=hz-R-4;z<=hz+R+4;z++){const e=Math.max(Math.abs(x-hx),Math.abs(z-hz))-R;if(e<=0)level(x,z,b,13);else{const h0=hm[x+W*z],t=e/5,bh=Math.round(b+(h0-b)*t);level(x,z,bh,h0<=WL?5:1)}}
+    for(let x=hx-R-4;x<=hx+R+4;x++)for(let z=hz-R-4;z<=hz+R+4;z++){const e=Math.max(Math.abs(x-hx),Math.abs(z-hz))-R;if(e<=0)level(x,z,b,13);else{const h0=hm[x+W*z],t=e/5,bh=Math.round(b+(h0-b)*t);level(x,z,bh,h0<=WL?5:TH.ground)}}
     const B=(x0,y0,z0,w,h,d,id)=>{for(let x=x0;x<x0+w;x++)for(let y=y0;y<y0+h;y++)for(let z=z0;z<z0+d;z++)put(x,y,z,typeof id==='function'?id(x,y,z):id)};
     const F=(x,y,z,id,rot=0)=>{put(x,y,z,id);if(inB(x,y,z))furnRot.set(I(x,y,z),rot)};
     const lamp=(x,z,hgt=4,glow=23,pole=31)=>{for(let y=1;y<=hgt;y++)put(x,b+y,z,pole);put(x,b+hgt+1,z,glow)};
@@ -954,6 +972,29 @@ function generate(){places=[];
       for(const[a,c]of[[-3,-3],[2,-3],[-3,2],[2,2]]){F(hx+a,y1,hz+c,48)}F(hx-3,y1,hz,44,1);F(hx+2,y1,hz,44,3);
       hub.spawn=[hx+.5,hz+3.5];
     }
+    if(theme==='base'){ // moon base: metal deck, glass dome, landing pad, antenna, solar arrays
+      const M1=colorId('#c9ced6'),M2=colorId('#8a919c'),GLs=colorId('#a9dcf5'),RIB=colorId('#eef1f5'),CY=colorIdGlow('#7ae8ff'),RD=colorIdGlow('#ff4a4a'),YL=colorIdGlow('#ffd23f'),PAN=colorId('#1d3a7a');
+      for(let x=hx-R;x<=hx+R;x++)for(let z=hz-R;z<=hz+R;z++)put(x,b,z,((x>>1)+(z>>1))%2?M1:M2);
+      for(let z=hz+9;z<=hz+R;z++)for(let x=hx-1;x<=hx+1;x++)put(x,b,z,x===hx&&z%3===0?CY:RIB);
+      // dome
+      const r=10;for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++)for(let dy=0;dy<=r;dy++){const d=Math.hypot(dx,dy,dz);if(d>r||d<=r-1)continue;const lat=Math.round(Math.asin(Math.min(1,dy/r))*8),lon=Math.round((Math.atan2(dz,dx)+Math.PI)*4);
+        put(hx+dx,b+1+dy,hz+dz,dy===0||lat%3===0&&dy>0||lon%4===0?RIB:GLs)}
+      for(let dx=-r+1;dx<r;dx++)for(let dz=-r+1;dz<r;dz++)if(Math.hypot(dx,dz)<r-1)put(hx+dx,b,hz+dz,dx%4===0||dz%4===0?M2:M1);
+      for(let dx=-1;dx<=1;dx++)for(let dy=1;dy<=3;dy++)for(let dz=r-2;dz<=r+1;dz++)put(hx+dx,b+dy,hz+dz,0);
+      for(const s of[-2,2])for(let dy=1;dy<=4;dy++)put(hx+s,b+dy,hz+r,M2);for(let dx=-2;dx<=2;dx++)put(hx+dx,b+4,hz+r,M2);put(hx,b+4,hz+r,CY);
+      put(hx,b+r,hz,CY);for(const[a,c]of[[-5,-5],[5,-5],[-5,5],[5,5]])put(hx+a,b+r-3,hz+c,CY);
+      // inside: bunks, tables, lab benches
+      for(const s of[-1,1]){F(hx+s*6,y1,hz-4,36);F(hx+s*6,y1,hz-3,37);F(hx+s*6,y1,hz+1,36);F(hx+s*6,y1,hz+2,37)}
+      F(hx,y1,hz-2,39);F(hx-1,y1,hz-2,40);F(hx+1,y1,hz-2,40);F(hx,y1,hz-6,41);put(hx,y1+1,hz-6,CY);
+      // landing pad to the west, antenna and solar arrays
+      const px=hx-17,pz=hz-6;for(let dx=-6;dx<=6;dx++)for(let dz=-6;dz<=6;dz++){const d=Math.hypot(dx,dz);if(d>6.4)continue;put(px+dx,b+1,pz+dz,d>5.5?YL:(Math.abs(dx)<=2&&Math.abs(dz)<=3&&(Math.abs(dx)===2||dz===0))?YL:M2)}
+      addPlace('landing pad',px,pz,b+2,6);
+      const ax=hx+18,az=hz-15;for(let y=1;y<=16;y++)put(ax,b+y,az,M2);for(let k=-2;k<=2;k++){put(ax+k,b+12,az,RIB);put(ax,b+14,az+k,RIB)}put(ax,b+17,az,RD);addPlace('antenna',ax,az,b+1,3);
+      for(const sz of[hz+4,hz+10])for(let x=hx+13;x<=hx+R-2;x++){put(x,b+1,sz,M2);for(let k=-1;k<=1;k++)put(x,b+2,sz+k,PAN)}
+      addPlace('solar panels',hx+18,hz+7,b+1,5);
+      for(let i=-R;i<=R;i+=6)for(const[x,z]of[[hx+i,hz-R],[hx-R,hz+i],[hx+R,hz+i]]){put(x,b+1,z,M2);put(x,b+2,z,M2);put(x,b+3,z,CY)}
+      addPlace('moon base',hx,hz,b+1,12);addPlace('dome',hx,hz,b+1,8);
+    }
     if(theme==='temple'){
       for(let x=hx-R;x<=hx+R;x++)for(let z=hz-R;z<=hz+R;z++)put(x,b,z,13);for(let z=hz-12;z<=hz+R;z++)for(let x=hx-1;x<=hx+1;x++)put(x,b,z,54);
       for(let i=-R;i<=R;i++)for(const[ax,az]of[[i,-R],[i,R],[-R,i],[R,i]]){const x=hx+ax,z=hz+az;if(az===R&&Math.abs(i)<=3)continue;B(x,y1,z,1,3,1,20);put(x,b+4,z,18)}
@@ -976,6 +1017,36 @@ function generate(){places=[];
     for(let x=hx-R-4;x<=hx+R+4;x++)for(let z=hz-R-4;z<=hz+R+4;z++)reserved[x+W*z]=1;
   }
 
+  const LMK=[];const F0=(x,y,z,id)=>{put(x,y,z,id);if(inB(x,y,z))furnRot.set(I(x,y,z),0)},topAtG=(x,z)=>{let y=H-1;while(y>0&&!get(x,y,z))y--;return y};
+  // ===== landmarks for the themed worlds: pyramids, jungle temples, crystal spires =====
+  if(worldMode==='desert'||worldMode==='jungle'||worldMode==='space'){
+    const spots=LMK,want=worldMode==='desert'?4:worldMode==='jungle'?5:5,half=worldMode==='desert'?13:worldMode==='jungle'?10:4;
+    for(let t=0;t<900&&spots.length<want;t++){const x=40+Math.floor(rand()*(W-80)),z=40+Math.floor(rand()*(D-80));
+      if(Math.hypot(x-W/2,z-D/2)<70+half||villages.some(v=>Math.hypot(v.x-x,v.z-z)<half+46)||spots.some(o=>Math.hypot(o[0]-x,o[1]-z)<half*2+40))continue;
+      const b=flatBase(x-half,z-half,x+half,z+half,t<500?6:12);if(b==null)continue;spots.push([x,z,b])}
+    if(worldMode==='desert'){const SA=49,SB=colorId('#cfae72'),GD=colorId('#e0b13a'),TC=colorIdGlow('#ffb347');
+      spots.forEach(([cx,cz,b],i)=>{const s=9+Math.floor(rand()*6);
+        for(let x=cx-s-2;x<=cx+s+2;x++)for(let z=cz-s-2;z<=cz+s+2;z++){level(x,z,b,5);foot[x+W*z]=1}
+        for(let k=0;k<=s;k++)for(let x=cx-s+k;x<=cx+s-k;x++)for(let z=cz-s+k;z<=cz+s-k;z++)put(x,b+1+k,z,k===s?GD:(k%2?SB:SA));
+        // entrance tunnel and burial chamber
+        for(let z=cz;z<=cz+s+1;z++)for(let dx=-1;dx<=1;dx++)for(let y=b+1;y<=b+3;y++)put(cx+dx,y,z,0);
+        for(let x=cx-3;x<=cx+3;x++)for(let z=cz-3;z<=cz+1;z++)for(let y=b+1;y<=b+4;y++)put(x,y,z,0);
+        put(cx-3,b+3,cz-3,TC);put(cx+3,b+3,cz-3,TC);F0(cx,b+1,cz-2,45);for(const s2 of[-1,1])put(cx+s2*2,b+1,cz+s+1,GD);
+        addPlace(i?'pyramid '+(i+1):'pyramid',cx,cz+s+2,b+1,s);addPlace('tomb',cx,cz-1,b+1,3)})}
+    if(worldMode==='jungle'){const ST=13,MS=colorId('#6f7d5a'),MD=colorId('#55663f'),GL=colorIdGlow('#7affb0');
+      spots.forEach(([cx,cz,b],i)=>{const tiers=[9,7,5,3],th=3;
+        for(let x=cx-11;x<=cx+11;x++)for(let z=cz-11;z<=cz+12;z++){level(x,z,b,1);foot[x+W*z]=1}
+        let y=b;tiers.forEach((t,ti)=>{for(let k=1;k<=th;k++){y++;for(let x=cx-t;x<=cx+t;x++)for(let z=cz-t;z<=cz+t;z++){const r=hash2(x*3+y,z,S+ti);put(x,y,z,r<.4?MS:r<.6?MD:ST)}}
+          for(let x=cx-t;x<=cx+t;x++)for(const z of[cz-t,cz+t])if(rand()<.18){const L=1+Math.floor(rand()*3);for(let q=1;q<=L;q++)if(!get(x,y-q,z+(z>cz?1:-1)))put(x,y-q,z+(z>cz?1:-1),7)}});
+        // front stairs and a small shrine on top
+        for(let k=0;k<=tiers.length*th;k++)for(let dx=-1;dx<=1;dx++){const z=cz+tiers[0]+1-Math.floor(k*(tiers[0]-tiers[3])/(tiers.length*th));for(let q=b+1;q<=b+k;q++)put(cx+dx,q,z,ST)}
+        const ty=y;for(let x=cx-2;x<=cx+2;x++)for(let z=cz-2;z<=cz+2;z++){const edge=Math.abs(x-cx)===2||Math.abs(z-cz)===2;for(let q=1;q<=3;q++)put(x,ty+q,z,edge&&!(z===cz+2&&x===cx)?MS:0);put(x,ty+4,z,MD)}
+        put(cx,ty+1,cz-1,GL);addPlace(i?'temple '+(i+1):'jungle temple',cx,cz+tiers[0]+2,b+1,10);addPlace('ruins',cx,cz,b+1,12)})}
+    if(worldMode==='space'){const C1=colorIdGlow('#b07aff'),C2=colorIdGlow('#7ae8ff'),C3=colorIdGlow('#ff7ad1');
+      spots.forEach(([cx,cz,b],i)=>{const col=[C1,C2,C3][i%3];for(let k=0;k<9;k++){const a=rand()*6.283,d=k?1+rand()*3.5:0,x=Math.round(cx+Math.cos(a)*d),z=Math.round(cz+Math.sin(a)*d),hgt=k?4+Math.floor(rand()*6):12+Math.floor(rand()*5),lean=(rand()-.5)*.5,lz=(rand()-.5)*.5;
+          const g0=topAtG(x,z);for(let y=1;y<=hgt;y++){const ox=Math.round(lean*y),oz=Math.round(lz*y),w=y<hgt-2&&!k?1:0;for(let a2=-w;a2<=w;a2++)for(let c2=-w;c2<=w;c2++)put(x+ox+a2,g0+y,z+oz+c2,col)}}
+        addPlace(i?'crystal spire '+(i+1):'crystal spire',cx,cz+4,b+1,5)})}
+  }
   // ===== city worlds: the whole land is a street grid of districts =====
   if(worldMode==='city'&&CT)genCityLayout(hm,reserved,CT,S);
   for(let i=0;i<W*D;i++)if(foot[i]&&!road[i])occ[i]=1;
@@ -986,6 +1057,12 @@ function generate(){places=[];
   for(let x=3;x<W-3;x++)for(let z=3;z<D-3;z++){
     if(reserved[x+W*z])continue;
     if(villages.some(v=>Math.abs(v.x-x)<48&&Math.abs(v.z-z)<48&&Math.hypot(v.x-x,v.z-z)<48))continue;
+    if(hub&&Math.abs(x-hub.x)<(JUN?42:36)&&Math.abs(z-hub.z)<(JUN?42:36))continue;
+    if(LMK.length&&LMK.some(l=>Math.abs(l[0]-x)<(JUN?20:16)&&Math.abs(l[1]-z)<(JUN?22:18)))continue;
+    if(SPACE){if(foot[x+W*z])continue;const h=topAt(x,z),r=rand();if(get(x,h,z)!==TH.r1)continue;
+      if(r<.0025){const big=rand()<.4,R2=big?2:1;for(let a=1-R2;a<R2;a++)for(let c=1-R2;c<R2;c++){put(x+a,h+1,z+c,rand()<.5?TH.r3:3);if(big&&rand()<.5)put(x+a,h+2,z+c,TH.r2)}}
+      else if(r<.0031){const col=TH.cr[Math.floor(rand()*3)],n=2+Math.floor(rand()*4);for(let k=0;k<n;k++){const ox=Math.round((rand()-.5)*3),oz=Math.round((rand()-.5)*3),hh=1+Math.floor(rand()*4),g0=topAt(x+ox,z+oz);for(let y=1;y<=hh;y++)put(x+ox,g0+y,z+oz,col)}}
+      continue}
     const h=topAt(x,z),top=get(x,h,z);
     if(top!==1&&top!==3&&top!==26&&top!==5&&top!==4)continue;
     if(h<WL+2)continue;
@@ -1003,7 +1080,7 @@ function generate(){places=[];
     if(bm===3){ // jungle: tall broad trees, vines and undergrowth
       const r1=rand();if(top!==1)continue;
       if(r1<.05){put(x,h+1,z,rand()<.5?7:15);if(rand()<.5)put(x,h+2,z,7);continue}
-      if(r1>.06)continue;let near=false;for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++)if(tree[x+dx+W*(z+dz)])near=true;if(near)continue;tree[x+W*z]=1;const tid=++treeId,tp=(X,Y,Z,v)=>{put(X,Y,Z,v);if(inB(X,Y,Z))own[I(X,Y,Z)]=tid};
+      if(r1>(JUN?.078:.06))continue;let near=false;for(let dx=-3;dx<=3;dx++)for(let dz=-3;dz<=3;dz++)if(tree[x+dx+W*(z+dz)])near=true;if(near)continue;tree[x+W*z]=1;const tid=++treeId,tp=(X,Y,Z,v)=>{put(X,Y,Z,v);if(inB(X,Y,Z))own[I(X,Y,Z)]=tid};
       const t=9+Math.floor(rand()*6),r=3.2+rand()*1.6,cy=h+t,R=Math.ceil(r);
       for(let dx=-R;dx<=R;dx++)for(let dy=-1;dy<=2;dy++)for(let dz=-R;dz<=R;dz++)if(dx*dx+dz*dz+dy*dy*3<r*r+rand()&&!get(x+dx,cy+dy,z+dz)){tp(x+dx,cy+dy,z+dz,7);if(dy===-1&&rand()<.12){const L=2+Math.floor(rand()*5);for(let k=1;k<=L;k++)if(!get(x+dx,cy-1-k,z+dz))tp(x+dx,cy-1-k,z+dz,15)}}
       for(let y=h+1;y<=h+t;y++)tp(x,y,z,6);for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(rand()<.7)tp(x+a,h+1,z+c,6);continue}
@@ -1121,6 +1198,12 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.ShaderMat
 sky.renderOrder=-1;scene.add(sky);
 // far-off islands and mountains out at sea, so the horizon is never empty water
 const horizon=new THREE.Group();scene.add(horizon);
+// a blue planet hanging in the sky of space worlds
+const PLDIR=new THREE.Vector3(-.45,.42,-.79).normalize();const planet=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');const R=(a)=>{let t=a;return()=>{t=(t*16807)%2147483647;return t/2147483647}},rr=R(7);
+  x.fillStyle='#1f5fbf';x.fillRect(0,0,256,256);for(let i=0;i<46;i++){x.fillStyle=rr()<.6?'#3f8f4a':'#a8925a';x.beginPath();x.ellipse(rr()*256,40+rr()*176,8+rr()*26,6+rr()*16,rr()*3,0,7);x.fill()}
+  x.globalAlpha=.75;x.fillStyle='#ffffff';for(let i=0;i<60;i++){x.beginPath();x.ellipse(rr()*256,rr()*256,6+rr()*22,2+rr()*5,rr()*.6,0,7);x.fill()}x.globalAlpha=1;x.fillStyle='#f2f6ff';x.fillRect(0,0,256,14);x.fillRect(0,242,256,14);
+  const tex=new THREE.CanvasTexture(c);const g=new THREE.Group();const m=new THREE.Mesh(new THREE.SphereGeometry(34,40,24),new THREE.MeshBasicMaterial({map:tex,fog:false}));m.rotation.z=.35;g.add(m);
+  const halo=new THREE.Mesh(new THREE.SphereGeometry(36.5,32,20),new THREE.MeshBasicMaterial({color:0x6ab8ff,transparent:true,opacity:.18,fog:false,side:THREE.BackSide,depthWrite:false}));g.add(halo);g.visible=false;g.userData.m=m;scene.add(g);return g})();
 function farHeight(x,z,S){
   const ox=Math.max(0,-x,x-W),oz=Math.max(0,-z,z-D),db=Math.hypot(ox,oz);if(db<110)return -1;
   const wx=x+(fbm(x*.004,z*.004,S+900)-.5)*160,wz=z+(fbm(x*.004,z*.004,S+930)-.5)*160;
@@ -1443,10 +1526,11 @@ function updateSky(dt){
   const ang=(dayT-.25)*Math.PI*2;SUNDIR.set(Math.cos(ang)*.8,Math.sin(ang),.45).normalize();
   const e=SUNDIR.y,day=smooth(-.12,.22,e),dusk=Math.max(0,1-Math.abs(e+.02)/.22)*.85,night=1-smooth(-.2,.02,e);
   const u=sky.material.uniforms;mix3(0,day,dusk,u.uTop.value);mix3(1,day,dusk,u.uMid.value);mix3(2,day,dusk,u.uHor.value);u.uNight.value=night;
+  if(worldMode==='space'){u.uTop.value.setHex(0x000003);u.uMid.value.setHex(0x01020a);u.uHor.value.setHex(0x06080f);u.uNight.value=1;if(planet.visible){planet.position.copy(camera.position).addScaledVector(PLDIR,380);planet.userData.m.rotation.y+=dt*.01}}
   scene.fog.color.copy(u.uHor.value);renderer.setClearColor(u.uHor.value);if(horizon.children[0])horizon.children[0].material.color.setRGB(.35+.65*day,.38+.62*day,.5+.5*day);
   if(e>0){LIGHTDIR.copy(SUNDIR);sun.intensity=.72*smooth(0,.22,e);sun.color.setHex(0xffb070).lerp(cW,smooth(.05,.35,e))}
   else{LIGHTDIR.copy(SUNDIR).negate();sun.intensity=.3*smooth(0,.2,-e);sun.color.setHex(0x9db4ff)}
-  hemi.intensity=.24+.3*day;hemi.color.setHex(0x3a4a80).lerp(cHd,day);hemi.groundColor.setHex(0x1a1c2a).lerp(cHg,day);
+  hemi.intensity=.24+.3*day;hemi.color.setHex(0x3a4a80).lerp(cHd,day);hemi.groundColor.setHex(0x1a1c2a).lerp(cHg,day);if(worldMode==='space'){hemi.intensity=.2+.14*day;hemi.groundColor.setHex(0x2a2b30)}
   cloudMat.emissive.setHex(0x0c1020).lerp(cCl,day);
   if(bloom)bloom.strength=.5+.45*night;
   water.material.color.setHex(0x0d2a55).lerp(cWa,day);
@@ -5710,7 +5794,7 @@ VEHICLES & MOUNTS: cars, buses, lorries, tanks, trains, boats, planes, helicopte
 NPCS: spawn people by job ("doctor", "firefighter with a hose"). Press E to talk. They live their own day (work, breaks, home at night) and chat to each other. Start a chat message with their name to give orders: "Julio, go into the house", "Rosa, follow me", "knight, fight the chef", "carry on". Hold right click with an empty hand to point, release to set the spot, then say "go over there".
 DEFAULT TOOLS: 1) Life Wand: click a creature/person to make them permanent (they remember you and you can talk to them); 2) Build Wand: click a block, then hold and drag to slide it along X/Y/Z; 3) Power Tool: click a block or prop to open the flowchart editor and program it (On Click / On Touch / Every N seconds / When near... then actions like messages, heal, damage, launch, teleport, resize, recolour, move like a door, vanish, explode, spawn things, make NPCs angry or calm). There are ready-made templates like Door, Jump Pad and Healing Station.
 COMMANDS: /limit 1-100 sets how many things you can have spawned at once (oldest disappear). /bye ends nothing important.
-WORLD: each seed is either a village world or a huge city. Multiplayer from the menu. Things fish, sleep in beds, fight, build. Sea creatures need water nearby.`;
+WORLD: world types are Villages, City (huge GTA-style city), Desert (dunes, mesas, oases, pyramids), Jungle (dense trees, rivers, temple ruins) and Space (moon craters, low gravity, crystal spires, moon base). Pick one in Options before Generate new world, or as host in Server settings (World type + Reset world). Multiplayer from the menu. Things fish, sleep in beds, fight, build. Sea creatures need water nearby.`;
 const GUIDE_FAQ=[[/power ?tool|program|flowchart|logic/,'Hold the Power Tool (slot 3) and click a block or prop. A flowchart window opens: add a trigger like On Touch, then actions like Launch or Heal, and link them up. Try a template first!'],
  [/life ?wand/,'Click a creature or person with the Life Wand and they stay for good. People given life remember you, and you can talk to them.'],[/build ?wand|move (a )?block/,'Click a block with the Build Wand, then hold the mouse and drag. It slides along whichever axis you drag towards.'],
  [/fly|flying/,'Double-tap Space to fly. Shift goes faster, Alt goes down.'],[/drive|car|vehicle/,'Spawn one, like "a sports car", then press E next to it to drive. Add "with wings" and it flies!'],[/talk|npc|order|command/,'Press E near someone to talk. Start a chat message with their name to give orders: "Rosa, follow me".'],
@@ -5723,12 +5807,12 @@ let guideM=null;
 function spawnGuide(){
   if(guideM&&mobs.includes(guideM)){mobs.splice(mobs.indexOf(guideM),1);scene.remove(guideM.g)}guideM=null;
   if(!hub||!hub.spawn)return;const city=worldMode==='city',sx=hub.spawn[0]+3,sz=hub.spawn[1]-2;
-  const spec=city?{k:'person',t:'businessman in a double breasted suit',seed:777,guide:1}:{k:'person',t:'monk',seed:777,robe:'#f4b27a',guide:1};
+  const space=worldMode==='space',spec=city?{k:'person',t:'businessman in a double breasted suit',seed:777,guide:1}:space?{k:'person',t:'astronaut',seed:777,guide:1}:{k:'person',t:'monk',seed:777,robe:'#f4b27a',guide:1};
   const cs=curSpawn;curSpawn=null;let m=null;try{m=spawnMob(spec,{x:sx,z:sz,f:Math.PI})}catch(e){console.error(e)}curSpawn=cs;if(!m)return;
   for(const en of spawned)if(en.kind==='mob'){const i=en.list.indexOf(m);if(i>=0)en.list.splice(i,1)}
-  m.guide=true;m.smart=true;m.routine=false;m.cmd={type:'stay'};m.mood='friendly';m.mem={facts:[],opinions:{},log:[]};m.name=city?'Mr. Sterling':'Brother Kai';
+  m.guide=true;m.smart=true;m.routine=false;m.cmd={type:'stay'};m.mood='friendly';m.mem={facts:[],opinions:{},log:[]};m.name=city?'Mr. Sterling':space?'Commander Vega':'Brother Kai';
   if(m.tag){const t2=nameTag('✦ '+m.name+' · Guide','#7affb0');t2.position.copy(m.tag.position);t2.scale.copy(m.tag.scale);m.g.remove(m.tag);m.g.add(t2);m.tag=t2}
-  m.lines=city?['Need a hand? Press E and ask me anything.','Welcome to the city! Ask me how things work.']:['Welcome, traveller! Press E and ask me anything.','Peace be with you. Need help? Press E.'];
+  m.lines=city?['Need a hand? Press E and ask me anything.','Welcome to the city! Ask me how things work.']:space?['Welcome to the moon base! Press E if you need anything.','Low gravity out here. Jump and see!']:['Welcome, traveller! Press E and ask me anything.','Peace be with you. Need help? Press E.'];
   guideM=m;
 }
 async function askGuide(m,msg){
@@ -5963,7 +6047,7 @@ const SAVES=(()=>{const el=document.createElement('div');el.id='saves';el.style.
   const q=s=>el.querySelector(s),L=q('[data-l]');
   async function list(){L.innerHTML='<div style="opacity:.6">Loading…</div>';let keys=[];try{keys=await IDB.keys()}catch(e){}const rows=[];for(const k of keys){try{const s=await IDB.get(k);if(s)rows.push([k,s])}catch(e){}}rows.sort((a,b)=>b[1].time-a[1].time);
     L.innerHTML=rows.length?'':'<div style="opacity:.6">No saves yet.</div>';for(const[k,s]of rows){const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;align-items:center;background:#1a2238;border-radius:4px;padding:8px 10px';
-      r.innerHTML=`<div style="flex:1"><div style="font-weight:700">${String(s.name).replace(/[<>&]/g,'')}</div><div style="font-size:12px;opacity:.6">${new Date(s.time).toLocaleString()} · ${s.mode==='city'?'City':'Villages'} · ${s.edits.length} changes · ${Object.keys(s.progs||{}).length} program${Object.keys(s.progs||{}).length===1?'':'s'}</div></div><button data-ld style="font:700 14px 'Pixelify Sans',sans-serif;background:#26304a;color:#fff;border:1px solid #3a4666;border-radius:3px;padding:6px 10px;cursor:pointer">Load</button><button data-dl style="font:700 14px 'Pixelify Sans',sans-serif;background:#3a1d24;color:#fff;border:1px solid #6a2a34;border-radius:3px;padding:6px 10px;cursor:pointer">Delete</button>`;
+      r.innerHTML=`<div style="flex:1"><div style="font-weight:700">${String(s.name).replace(/[<>&]/g,'')}</div><div style="font-size:12px;opacity:.6">${new Date(s.time).toLocaleString()} · ${modeLabel(s.mode)} · ${s.edits.length} changes · ${Object.keys(s.progs||{}).length} program${Object.keys(s.progs||{}).length===1?'':'s'}</div></div><button data-ld style="font:700 14px 'Pixelify Sans',sans-serif;background:#26304a;color:#fff;border:1px solid #3a4666;border-radius:3px;padding:6px 10px;cursor:pointer">Load</button><button data-dl style="font:700 14px 'Pixelify Sans',sans-serif;background:#3a1d24;color:#fff;border:1px solid #6a2a34;border-radius:3px;padding:6px 10px;cursor:pointer">Delete</button>`;
       if(MP.role==='client')r.querySelector('[data-ld]').remove();else r.querySelector('[data-ld]').onclick=()=>{close();loadWorld(k)};r.querySelector('[data-dl]').onclick=async()=>{if(r.dataset.arm){await IDB.del(k);list()}else{r.dataset.arm=1;r.querySelector('[data-dl]').textContent='Sure?'}};L.appendChild(r)}}
   function open(){el.style.display='flex';q('[data-n]').value='';const cl=MP.role==='client';q('[data-s]').disabled=cl;q('[data-row]').style.display=cl?'none':'flex';q('[data-cn]').style.display=cl?'block':'none';list()}
   function close(){el.style.display='none'}
@@ -6756,11 +6840,11 @@ function buildWorld(){
   scene.remove(worldGroup);worldGroup.traverse(o=>{if(o.geometry)o.geometry.dispose()});
   worldGroup=new THREE.Group();scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;furnRot.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
   editsOn=false;EDITS.clear();
-  {const mode=forcedModeOnce||forcedMode||(mulberry(seed*7+13)()<.5?'city':'village'),sz=mode==='city'?CITY_W:512;if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
+  {const mode=pickMode(seed),sz=mode==='city'?CITY_W:512;if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
    water.position.set(W/2,WL+.82,D/2);seabed.position.set(W/2,4.55,D/2);cityInfo=null}
-  generate();computeChunkTops();buildHorizon(seed);try{buildCityLOD()}catch(e){console.error(e)}editsOn=true;setTimeout(()=>{try{restoreLife()}catch(e){console.error(e)}try{spawnGuide()}catch(e){console.error(e)}try{loadProgs()}catch(e){console.error(e)}},800);
+  generate();computeChunkTops();{const sp=worldMode==='space';water.visible=seabed.visible=!sp;planet.visible=sp;GRAVK=sp?.32:1;world.gravity.set(0,-24*GRAVK,0)}buildHorizon(seed);horizon.visible=worldMode!=='space';try{buildCityLOD()}catch(e){console.error(e)}editsOn=true;setTimeout(()=>{try{restoreLife()}catch(e){console.error(e)}try{spawnGuide()}catch(e){console.error(e)}try{loadProgs()}catch(e){console.error(e)}},800);
   clouds.length=0;
-  for(let i=0;i<22;i++){
+  for(let i=0;i<(worldMode==='space'?0:22);i++){
     const cw=10+Math.floor(rand()*14),cd=7+Math.floor(rand()*9),ch=4,g=new Uint8Array(cw*ch*cd),blobs=[];
     for(let b=0;b<4;b++)blobs.push([2+rand()*(cw-4),1+rand()*1.2,2+rand()*(cd-4),2+rand()*3.2]);
     for(let x=0;x<cw;x++)for(let y=0;y<ch;y++)for(let z=0;z<cd;z++)for(const[bx,by,bz,r]of blobs)if((x-bx)**2+((y-by)*2.2)**2+(z-bz)**2<r*r){g[x+cw*(z+cd*y)]=19;break}
@@ -6893,7 +6977,7 @@ async function srvRefresh(quiet){const L=$('srvList');if(!quiet){L.textContent='
   try{j=await srvApi()}catch(e){$('srvNote').textContent=e.message==='no-db'?"The server list isn't switched on for this site yet.":"Couldn't load the server list ("+e.message+')';return}
   L.textContent='';const rows=Array.isArray(j.servers)?j.servers:[];$('srvNote').textContent=rows.length?rows.length+' world'+(rows.length===1?'':'s')+' online':'No public worlds right now. Host one and make it public.';
   for(const s of rows){const r=document.createElement('div');r.className='srow';const n=document.createElement('div');n.className='sn';const b=document.createElement('b');b.textContent=(s.locked?'🔒 ':'')+srvClean(s.name,32);const sm=document.createElement('small');
-    sm.textContent=`${srvClean(s.host,16)} · ${s.mode==='city'?'City':'Villages'} · ${s.players|0}/${s.max|0} players`;n.append(b,sm);r.appendChild(n);
+    sm.textContent=`${srvClean(s.host,16)} · ${modeLabel(s.mode)} · ${s.players|0}/${s.max|0} players`;n.append(b,sm);r.appendChild(n);
     let pw=null;if(s.locked){pw=document.createElement('input');pw.type='password';pw.placeholder='Password';pw.maxLength=32;pw.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();if(e.key==='Enter')go.click()});r.appendChild(pw)}
     const go=document.createElement('button');go.className='btn go';go.type='button';const full=(s.players|0)>=(s.max|0);go.textContent=full?'Full':'Join';const mine=MP.role&&MP.code===s.code;if(mine)go.textContent=MP.role==='host'?'Yours':'Joined';go.disabled=full||!!mine;
     go.onclick=()=>{if(pw&&!pw.value){pw.focus();return}$('srvNote').textContent='Joining '+srvClean(s.name,32)+'…';joinWithPw(s.code,pw?pw.value:'')};r.appendChild(go);L.appendChild(r)}}
@@ -6912,7 +6996,7 @@ function wireServerMenu(){
   $('hsCopy').onclick=()=>copyText(MP.code,$('hsCopy'),$('hsCode'));
   $('hsNewCode').onclick=()=>hostNewCode();
   $('hsMode').onchange=e=>{SRV.pickMode=e.target.value;SRV.resetArm=false;hostUI()};
-  $('hsReset').onclick=()=>{if(MP.role==='client')return;const m=$('hsMode').value;if(!SRV.resetArm){SRV.resetArm=true;$('hsReset').textContent='Confirm reset?';$('hsNote').textContent='This replaces the world with a brand-new '+(m==='city'?'city':'village')+' world for everyone. Click again to confirm.';return}SRV.resetArm=false;SRV.pickMode=null;hostResetWorld(m)}}
+  $('hsReset').onclick=()=>{if(MP.role==='client')return;const m=$('hsMode').value;if(!SRV.resetArm){SRV.resetArm=true;$('hsReset').textContent='Confirm reset?';$('hsNote').textContent='This replaces the world with a brand-new '+modeLabel(m).toLowerCase()+' world for everyone. Click again to confirm.';return}SRV.resetArm=false;SRV.pickMode=null;hostResetWorld(m)}}
 function applyEdits(list){
   MP.applying=true;
   for(const[k,v]of list){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));setV(x,y,z,decV(v))}
@@ -6954,9 +7038,9 @@ function dropConn(conn){
 function clientRecv(d){
   if(!d||typeof d!=='object')return;
   switch(d.t){
-    case'w':MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;forcedModeOnce=d.mode||null;
+    case'w':MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;forcedModeOnce=WT_SET.has(d.mode)?d.mode:null;
       rebuildFor(d.seed,()=>{forcedModeOnce=null;applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok')});break;
-    case'world':MP.players.forEach(r=>r.target.set(0,-50,0));forcedModeOnce=d.mode||null;rebuildFor(d.seed,()=>{forcedModeOnce=null;if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)});break;
+    case'world':MP.players.forEach(r=>r.target.set(0,-50,0));forcedModeOnce=WT_SET.has(d.mode)?d.mode:null;rebuildFor(d.seed,()=>{forcedModeOnce=null;if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)});break;
     case'e':if(Array.isArray(d.e))applyEdits(d.e);break;
     case's':if(d.i!==MP.id)updRemote(d);break;
     case'j':if(d.i!==MP.id&&!MP.players.has(d.i)){MP.players.set(d.i,makeRemote(d.i,d.n,d.c));log(d.n+' joined');mpUI()}break;
@@ -7050,7 +7134,7 @@ function step(dt){
     P.vel.y+=acc*dt;P.vel.y*=Math.exp(-dt*3.2);
     if(keys.Space&&depth<1.4&&P.vel.y<6&&P.ground===false&&touchesWall())P.vel.y=7.5;
   }
-  else{P.vel.y-=30*dt;if(keys.Space&&P.ground&&!hook)P.vel.y=9.6}
+  else{P.vel.y-=30*GRAVK*dt;if(keys.Space&&P.ground&&!hook)P.vel.y=9.6}
   if(hook){hook.t+=dt;const cx=hook.anchor.x-P.pos.x,cy=hook.anchor.y-(P.pos.y+1.2),cz=hook.anchor.z-P.pos.z,dd=Math.hypot(cx,cy,cz)||1;
     // the rope reels itself in (faster holding Space), pulling you along with real momentum; Shift lets rope out
     const reel=shift?-10:keys.Space?30:16;hook.len=Math.max(1.6,Math.min(85,Math.min(hook.len,dd+.05)-reel*dt));
@@ -7168,7 +7252,7 @@ function step(dt){
   updateBowString(ce);updateFx(dt);updateFish(dt);updateMobs(dt);updateAppear(dt);vehicleFx(dt);
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
   const under=camera.position.y<WLS||getRaw(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z))===38;document.body.classList.toggle('underwater',under);
-  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='city'){scene.fog.near=120;scene.fog.far=700;cityLODNear.value.set(camera.position.x,camera.position.z,138)}else{scene.fog.near=80;scene.fog.far=165}
+  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=100;scene.fog.far=235}else if(worldMode==='city'){scene.fog.near=120;scene.fog.far=700;cityLODNear.value.set(camera.position.x,camera.position.z,138)}else{scene.fog.near=80;scene.fog.far=165}
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   updateAim();if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false;updateArrows(dt);updateOrbs(dt);updateRope(dt);

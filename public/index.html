@@ -3955,37 +3955,54 @@ function mobSay(m,text){text=noEmoji(text);
 
 // ragdoll with a skeleton: limited cone-twist joints at shoulders/hips/neck, and limbs that collide with each other so the body can't fold through itself
 class NoCollide extends CANNON.Constraint{constructor(a,b){super(a,b,{collideConnected:false})}update(){}}
-const RAG_JOINTS=[['hips','torso',.45,.35],['torso','neck',.35,.3],['neck','head',.55,.5],['hips','legL',1.05,.3],['hips','legR',1.05,.3],['torso','armL',1.5,.6],['torso','armR',1.5,.6]];
+const RAG_JOINTS=[['torso','head',.5,.5],['torso','legL',.9,.3],['torso','legR',.9,.3],['torso','armL',1.35,.6],['torso','armR',1.35,.6]];
 const _ragQ=new THREE.Quaternion();
-function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.9}={}){
+const ragMat=new CANNON.Material('rag');world.addContactMaterial(new CANNON.ContactMaterial(ragMat,world.defaultMaterial,{friction:.9,restitution:0}));world.addContactMaterial(new CANNON.ContactMaterial(ragMat,ragMat,{friction:.6,restitution:0}));
+function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84}={}){
   const pieces={},list=[],cons=[];let neckGrp=null;
   for(const k in R){
-    if(k==='neck'&&R.torso){neckGrp=R[k];continue} // the neck rides on the torso: a tiny body between two big ones only jitters
+    if((k==='neck'||k==='hips')&&R.torso){(neckGrp||(neckGrp=[])).push(R[k]);continue} // neck and hips ride rigidly on the torso: a stiff spine can't cave in or wobble
     const grp=R[k],clone=grp.clone(true),ws=new THREE.Vector3();grp.getWorldScale(ws);clone.position.set(0,0,0);clone.rotation.set(0,0,0);clone.scale.copy(ws);clone.updateMatrixWorld(true);
     const bb=new THREE.Box3().setFromObject(clone);if(bb.isEmpty())continue;const c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3());
     clone.position.copy(c).negate();const holder=new THREE.Group();holder.add(clone);scene.add(holder);
     const wq=new THREE.Quaternion(),wp=new THREE.Vector3();grp.getWorldQuaternion(wq);grp.getWorldPosition(wp);const cw=c.clone().applyQuaternion(wq).add(wp);
-    const b=new CANNON.Body({mass:mass[k]||(k==='torso'||k==='hips'?3:k==='head'?1.6:1),shape:new CANNON.Box(new CANNON.Vec3(Math.max(.05,sz.x/2*shrink),Math.max(.05,sz.y/2*shrink),Math.max(.05,sz.z/2*shrink))),position:new CANNON.Vec3(cw.x,cw.y,cw.z),linearDamping:.3,angularDamping:.85,allowSleep:true,sleepSpeedLimit:.35,sleepTimeLimit:.4,collisionFilterGroup:G_RAG,collisionFilterMask:G_STATIC|G_BODY});
+    const b=new CANNON.Body({mass:mass[k]||(k==='torso'||k==='hips'?3:k==='head'?1.6:1),shape:new CANNON.Box(new CANNON.Vec3(Math.max(.05,sz.x/2*shrink),Math.max(.05,sz.y/2*shrink),Math.max(.05,sz.z/2*shrink))),position:new CANNON.Vec3(cw.x,cw.y,cw.z),linearDamping:.05,angularDamping:.6,allowSleep:true,sleepSpeedLimit:.35,sleepTimeLimit:.4,material:ragMat,collisionFilterGroup:G_RAG,collisionFilterMask:G_STATIC|G_BODY|G_RAG});
     b.quaternion.set(wq.x,wq.y,wq.z,wq.w);const v=vel(k);b.velocity.set(v[0],v[1],v[2]);
     world.addBody(b);const e={b,m:holder,kind:'rag',t:0};dyn.push(e);list.push(e);pieces[k]={b,wp:wp.clone(),cw,holder,wq:wq.clone()};
   }
-  if(neckGrp&&pieces.torso){const T=pieces.torso,tm=new THREE.Matrix4().compose(T.cw,T.wq,new THREE.Vector3(1,1,1)),nc=neckGrp.clone(true);neckGrp.updateMatrixWorld(true);
-    const rel=tm.clone().invert().multiply(neckGrp.matrixWorld);rel.decompose(nc.position,nc.quaternion,nc.scale);T.holder.add(nc)}
+  if(neckGrp&&pieces.torso){const T=pieces.torso,tm=new THREE.Matrix4().compose(T.cw,T.wq,new THREE.Vector3(1,1,1));for(const ng of neckGrp){const nc=ng.clone(true);ng.updateMatrixWorld(true);
+    const rel=tm.clone().invert().multiply(ng.matrixWorld);rel.decompose(nc.position,nc.quaternion,nc.scale);T.holder.add(nc);
+    // give the spine its full length for collisions: stretch the torso box over the hips
+    if(ng===R.hips){const bb=new THREE.Box3().setFromObject(ng),hs=bb.getSize(new THREE.Vector3()),hc=bb.getCenter(new THREE.Vector3());const lc=T.b.pointToLocalFrame(new CANNON.Vec3(hc.x,hc.y,hc.z));T.b.addShape(new CANNON.Box(new CANNON.Vec3(Math.max(.05,hs.x/2*.84),Math.max(.05,hs.y/2*.84),Math.max(.05,hs.z/2*.84))),lc);T.b.mass+=2;T.b.updateMassProperties()}}}
+
   const loc=(B,w)=>B.pointToLocalFrame(new CANNON.Vec3(w.x,w.y,w.z)),dirLoc=(B,d)=>{const q=B.quaternion.conjugate();const r=q.vmult(new CANNON.Vec3(d.x,d.y,d.z));r.normalize();return r};
   const linked=new Set(),joints=[];
-  const JL=pieces.neck?RAG_JOINTS:RAG_JOINTS.filter(j=>j[0]!=='neck'&&j[1]!=='neck').concat([['torso','head',.6,.5]]);
+  const JL=RAG_JOINTS;
   for(const [a,b2,ang,tw] of JL){const A=pieces[a]&&pieces[a].b,B=pieces[b2]&&pieces[b2].b;if(!A||!B)continue;
     const w=pieces[b2].wp,d=pieces[b2].cw.clone().sub(w);if(d.lengthSq()<1e-6)d.set(0,-1,0);
-    const c2=new CANNON.ConeTwistConstraint(A,B,{pivotA:loc(A,w),pivotB:loc(B,w),axisA:dirLoc(A,d),axisB:dirLoc(B,d),angle:ang,twistAngle:tw,collideConnected:false,maxForce:400});
-    c2.equations=c2.equations.filter(q=>q!==c2.twistEquation); // the twist limit fights the solver and makes bodies shake; the cone limit alone stops folding
-    world.addConstraint(c2);cons.push(c2);linked.add(a+'|'+b2);linked.add(b2+'|'+a);
-    // a stiff ball joint on top of the cone limit so limbs never pull apart, however hard the hit
-    const pa=loc(A,w),pb=loc(B,w),pp=new CANNON.PointToPointConstraint(A,pa,B,pb,2e4);pp.collideConnected=false;world.addConstraint(pp);cons.push(pp);joints.push({A,B,pa,pb})}
+    // one joint per bone: a rigid ball socket (the limb can never leave it) with a cone limit on how far it bends.
+    // The socket must be stiff (high maxForce) or limbs drift off; the twist limit is dropped because it fights the cone and shakes.
+    const pa=loc(A,w),pb=loc(B,w),c2=new CANNON.ConeTwistConstraint(A,B,{pivotA:pa,pivotB:pb,axisA:dirLoc(A,d),axisB:dirLoc(B,d),angle:ang,twistAngle:tw,collideConnected:false,maxForce:1e6});
+    c2.equations=c2.equations.filter(q=>q!==c2.twistEquation);
+    world.addConstraint(c2);cons.push(c2);linked.add(a+'|'+b2);linked.add(b2+'|'+a);joints.push({A,B,pa,pb,axA:c2.coneEquation&&c2.axisA?c2.axisA.clone():dirLoc(A,d),axB:c2.axisB?c2.axisB.clone():dirLoc(B,d),lim:ang})}
   const out={bodies:list,cons,pieces,joints,torso:pieces.torso&&pieces.torso.b};for(const e of list)e.rag=out;RAGS.add(out);return out;
 }
-const RAGS=new Set(),_rwa=new CANNON.Vec3(),_rwb=new CANNON.Vec3();
-// last line of defence: if the solver lets a joint stretch, pull the limb back onto its socket
-function ragFixAll(){for(const r of RAGS)for(const j of r.joints){j.A.pointToWorldFrame(j.pa,_rwa);j.B.pointToWorldFrame(j.pb,_rwb);const dx=_rwa.x-_rwb.x,dy=_rwa.y-_rwb.y,dz=_rwa.z-_rwb.z,d2=dx*dx+dy*dy+dz*dz;if(d2>.0036){const k=d2>.09?1:.6;j.B.position.x+=dx*k;j.B.position.y+=dy*k;j.B.position.z+=dz*k;j.B.velocity.x=j.B.velocity.x*.6+j.A.velocity.x*.4;j.B.velocity.y=j.B.velocity.y*.6+j.A.velocity.y*.4;j.B.velocity.z=j.B.velocity.z*.6+j.A.velocity.z*.4}}}
+const RAGS=new Set(),_rwa=new CANNON.Vec3(),_rwb=new CANNON.Vec3(),_rwr=new CANNON.Vec3();
+// every physics step: no body part may spin wildly (big impacts otherwise fling limbs past their joint limits)
+world.addEventListener('preStep',()=>{if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;
+  for(const e of r.bodies){const w=e.b.angularVelocity,l=w.length();if(l>9)w.scale(9/l,w)}
+}});
+// joint projection after every physics step: the solver's cone limits are soft, so a hard hit can bend a knee-less leg
+// or the neck far past what a body can do. If a limb ends up outside its cone, rotate it back about its socket onto the
+// limit and cancel the part of its spin that was pushing it further out. Only runs when a limit is broken, so nothing jitters.
+const _pjA=new CANNON.Vec3(),_pjB=new CANNON.Vec3(),_pjX=new CANNON.Vec3(),_pjP=new CANNON.Vec3(),_pjD=new CANNON.Vec3(),_pjQ=new CANNON.Quaternion(),_pjR=new CANNON.Vec3();
+world.addEventListener('postStep',()=>{if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;for(const j of r.joints){
+  j.A.quaternion.vmult(j.axA,_pjA);j.B.quaternion.vmult(j.axB,_pjB);const dt2=Math.max(-1,Math.min(1,_pjA.dot(_pjB))),ang=Math.acos(dt2),over=ang-j.lim;if(over<=.002)continue;
+  _pjB.cross(_pjA,_pjX);const xl=_pjX.length();if(xl<1e-6)continue;_pjX.scale(1/xl,_pjX);
+  _pjQ.setFromAxisAngle(_pjX,over);j.A.pointToWorldFrame(j.pa,_pjP);
+  j.B.position.vsub(_pjP,_pjD);_pjQ.vmult(_pjD,_pjD);_pjP.vadd(_pjD,j.B.position);_pjQ.mult(j.B.quaternion,j.B.quaternion);j.B.quaternion.normalize();
+  j.B.angularVelocity.vsub(j.A.angularVelocity,_pjR);const c=_pjR.dot(_pjX);if(c<0){j.B.angularVelocity.x-=_pjX.x*c;j.B.angularVelocity.y-=_pjX.y*c;j.B.angularVelocity.z-=_pjX.z*c}}}});
+function ragFixAllUnused(){for(const r of RAGS)for(const j of r.joints){j.A.pointToWorldFrame(j.pa,_rwa);j.B.pointToWorldFrame(j.pb,_rwb);const dx=_rwa.x-_rwb.x,dy=_rwa.y-_rwb.y,dz=_rwa.z-_rwb.z,d2=dx*dx+dy*dy+dz*dz;if(d2>.0036){const k=d2>.09?1:.6;j.B.position.x+=dx*k;j.B.position.y+=dy*k;j.B.position.z+=dz*k;j.B.velocity.x=j.B.velocity.x*.6+j.A.velocity.x*.4;j.B.velocity.y=j.B.velocity.y*.6+j.A.velocity.y*.4;j.B.velocity.z=j.B.velocity.z*.6+j.A.velocity.z*.4}}}
 function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConstraint(c);for(const e of r.bodies){const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);world.removeBody(e.b);scene.remove(e.m)}}
 function hurtMob(m,n,from){
   if(m.dead)return;if(m.guide){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Hey! I\'m here to help!','Careful there!','Ow, that\'s no way to treat a guide!'][Math.floor(Math.random()*3)]);return}m.hp-=n;m.flee=4;m.walk=true;m.t=3;if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=15}
@@ -8793,7 +8810,7 @@ function step(dt){
   const cp=Math.cos(pitch);want.set(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
   player.visible=!fp&&!P.dead&&!(P.drive&&!P.drive.veh.show);
   if(P.species)speciesTick(dt);
-  if(P.dead&&rag){const tp=rag.torso.position,tv=rag.torso.velocity.length();tgt.set(tp.x,tp.y+.4,tp.z);want.multiplyScalar(7).add(tgt);if(tv>5){camPos.x+=(want.x-camPos.x)*Math.min(1,dt*4);camPos.z+=(want.z-camPos.z)*Math.min(1,dt*4);camPos.y=want.y}else camPos.lerp(want,Math.min(1,dt*4));camera.position.copy(camPos)}
+  if(P.dead&&rag){const tp=rag.frozen?rag.torso.position:rag.torso.interpolatedPosition;if(!rag.camT)rag.camT=new THREE.Vector3(tp.x,tp.y+.4,tp.z);const k=1-Math.exp(-dt*9);rag.camT.x+=(tp.x-rag.camT.x)*k;rag.camT.y+=(tp.y+.4-rag.camT.y)*k;rag.camT.z+=(tp.z-rag.camT.z)*k;tgt.copy(rag.camT);want.multiplyScalar(7).add(tgt);camPos.lerp(want,1-Math.exp(-dt*6));camera.position.copy(camPos)}
   else if(fp&&P.drive)vehCam(dt);
   else if(fp){camPos.set(P.pos.x,P.pos.y+(P.eyeH||1.62)*(P.sizeK||1)+(P.mount?.15:P.stepOff),P.pos.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
   else{
@@ -8825,10 +8842,10 @@ function step(dt){
   if(P.drive||P.dead||P.mount){playerBody.position.set(0,-200,0);playerBody.velocity.set(0,0,0)}else{playerBody.position.set(P.pos.x,P.pos.y+.9,P.pos.z);playerBody.velocity.set(P.vel.x,P.vel.y,P.vel.z)}
   for(const e of dyn){const b=e.b;if(b.position.y<WLS+.3&&e.kind!=='debris'){const dpt=Math.min(1.2,WLS-b.position.y+.5);if(!e.wet&&b.velocity.length()>3)splash(b.position.x,b.position.z,.8);e.wet=true;b.applyForce(new CANNON.Vec3(0,b.mass*24*dpt*1.05,0),b.position);b.velocity.scale(1-Math.min(.5,dt*1.6),b.velocity);b.angularVelocity.scale(1-Math.min(.5,dt*1.6),b.angularVelocity)}else e.wet=false}
   driveStep(dt);
-  world.step(1/60,dt,3);if(RAGS.size)ragFixAll();
+  world.solver.iterations=RAGS.size?30:8;world.step(1/60,dt,3);
   try{vehTick(dt)}catch(e){}
   for(const e of dyn.slice()){
-    e.t+=dt;if(e.kind==='rag'&&e.t>1.6&&e.b.velocity.lengthSquared()<9){const a=Math.min(1,dt*(e.rag&&e.rag.frozen?5:Math.max(4,12-(e.t-1.6)*3)));e.m.position.lerp(e.b.position,a);_ragQ.set(e.b.quaternion.x,e.b.quaternion.y,e.b.quaternion.z,e.b.quaternion.w);e.m.quaternion.slerp(_ragQ,a)}else{e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}
+    e.t+=dt;if(e.kind==='rag'){const ip=e.rag&&e.rag.frozen?e.b.position:e.b.interpolatedPosition,iq=e.rag&&e.rag.frozen?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq)}else{e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}
     if(e.b.position.y<-20){removeDyn(e);continue}
     if(e.kind==='rag'){const R2=e.rag;if(R2&&!R2.frozen){const b=e.b,av=b.angularVelocity,al=av.length();if(al>7)av.scale(7/al,av);
         if(e.t>1.3){const k=Math.exp(-dt*Math.min(5,(e.t-1.3)*1.1));av.scale(k,av);b.velocity.x*=k;b.velocity.z*=k;if(b.velocity.y>0)b.velocity.y*=k}

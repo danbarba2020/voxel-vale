@@ -460,7 +460,7 @@ function renderKeys(){const dl=document.querySelector('#pg-ctl .keys');if(!dl)re
 setTimeout(renderKeys,0);
 let RDK=(()=>{try{const v=+localStorage.getItem('vv-rd');return v>0?v:1.6}catch(e){return 1.6}})();
 let W=512,D=512,NCX=32,NCZ=32;const H=96,WL=9,CS=16;
-let seed=Math.floor(Math.random()*1e9),forcedMode=null;
+let seed=Math.floor(Math.random()*1e9),forcedMode=null,forcedSize=null;const NAT_W=1024;
 const WORLD_TYPES=[['village','Villages'],['plains','Plains'],['city','City'],['desert','Desert'],['jungle','Jungle'],['space','Space']],WT_SET=new Set(WORLD_TYPES.map(w=>w[0])),modeLabel=m=>(WORLD_TYPES.find(w=>w[0]===m)||WORLD_TYPES[0])[1];
 try{const s=localStorage.getItem('vv-seed');if(s)seed=+s;const md0=localStorage.getItem('vv-mode');if(WT_SET.has(md0))forcedMode=md0}catch(e){}
 function pickMode(sd){if(forcedModeOnce&&WT_SET.has(forcedModeOnce))return forcedModeOnce;if(forcedMode&&WT_SET.has(forcedMode))return forcedMode;const r=mulberry(sd*7+13)();return r<.27?'city':r<.52?'village':r<.64?'plains':r<.77?'desert':r<.9?'jungle':'space'}
@@ -757,11 +757,11 @@ function generate(){places=[];
   const SPACE=worldMode==='space',DES=worldMode==='desert',JUN=worldMode==='jungle',PLN=worldMode==='plains';
   const TH={ground:SPACE?colorId('#b9bac0'):DES?5:1,fill:SPACE?colorId('#8c8e95'):DES?49:2,r1:colorId('#b9bac0'),r2:colorId('#8c8e95'),r3:colorId('#6c6e75'),sb:colorId('#cfae72'),m1:colorId('#d7dbe2'),m2:colorId('#8a919c'),cy:colorIdGlow('#e8f4ff'),gls:colorId('#a9dcf5'),rib:colorId('#eef1f5'),red:colorIdGlow('#ff4a4a'),
     bands:[colorId('#d9a066'),colorId('#c8743a'),colorId('#e6c08a'),colorId('#b85a32')],cr:[colorIdGlow('#b07aff'),colorIdGlow('#7ae8ff'),colorIdGlow('#ff7ad1')]};
-  const CRAT=[];if(SPACE)for(let i=0;i<110;i++){const r=4+Math.pow(rand(),2.4)*32,x=rand()*W,z=rand()*D;if(Math.hypot(x-W/2,z-D/2)<46+r)continue;CRAT.push([x,z,r])}
+  const CRAT=[];if(SPACE)for(let i=0;i<110*W*D/262144;i++){const r=4+Math.pow(rand(),2.4)*32,x=rand()*W,z=rand()*D;if(Math.hypot(x-W/2,z-D/2)<46+r)continue;CRAT.push([x,z,r])}
   if(!CT){
   const peaks=[];
   const mkPeak=(px,pz,r,hs)=>{const a=rand()*Math.PI,asp=1+rand()*1.3;peaks.push([px,pz,r,Math.cos(a),Math.sin(a),asp,hs])};
-  for(let i=0,made=0;i<200&&made<16;i++){const px=24+rand()*(W-48),pz=24+rand()*(D-48);if(Math.hypot(px-W/2,pz-D/2)<90||peaks.some(p=>p[6]===1&&Math.hypot(p[0]-px,p[1]-pz)<70))continue;
+  const AREA=W*D/262144;for(let i=0,made=0;i<200*AREA&&made<16*AREA;i++){const px=24+rand()*(W-48),pz=24+rand()*(D-48);if(Math.hypot(px-W/2,pz-D/2)<90||peaks.some(p=>p[6]===1&&Math.hypot(p[0]-px,p[1]-pz)<70))continue;
     const r=14+rand()*10;mkPeak(px,pz,r,1);made++;const n=1+Math.floor(rand()*3);for(let k=0;k<n;k++){const a=rand()*6.283,d=r*(.6+rand()*.9);mkPeak(px+Math.cos(a)*d,pz+Math.sin(a)*d,r*(.45+rand()*.35),.45+rand()*.4)}}
   const near=(x,z)=>peaks.filter(p=>Math.abs(p[0]-x)<110&&Math.abs(p[1]-z)<110);let nearCache=null,nearKey=-1;
   for(let x=0;x<W;x++)for(let z=0;z<D;z++){
@@ -789,7 +789,8 @@ function generate(){places=[];
     if(DES){oaV=smooth(.7,.8,fbm(x*.018,z*.018,S+2500))*smooth(40,70,dc);wD=1-oaV;wS=0;wJ=0}else if(JUN){wD=0;wS=0;wJ=1}else if(PLN){wD=0;wS=0;wJ=0}
     if(wD>0){const dune=(Math.sin(wx*.09+fbm(x*.02,z*.02,S+2200)*6)*.5+.5)*4+fbm(x*.05,z*.05,S+2300)*3;h=h*(1-wD*.75)+(13+dune)*wD*.75+ (h>40?(h-40)*wD*.3:0)}
     if(wJ>0)h+=wJ*(fbm(x*.04,z*.04,S+2400)-.4)*10;
-    if(!PLN&&(DES||worldMode==='village')){const pw=smooth(.6,.7,fbm(wx*.0035,wz*.0035,S+3100))*smooth(70,110,dc)*(DES?1-oaV:1);if(pw>0){const ph=DES?13.5+(fbm(x*.01,z*.01,S+3110)-.5)*1.6:13.5+(fbm(x*.006,z*.006,S+21)-.5)*5+(fbm(x*.025,z*.025,S+22)-.5)*1.6;h=h*(1-pw)+ph*pw;if(pw>.5)m=Math.min(m,.2)}PLAINW[x+W*z]=pw}
+    {// big dead-flat building plains in every natural world (most of the Plains map)
+      const pn=fbm(wx*.0032,wz*.0032,S+3100),pw=(PLN?smooth(.3,.4,pn):JUN?smooth(.6,.68,pn):smooth(.52,.6,pn))*smooth(PLN?40:70,PLN?70:110,dc)*(DES?1-oaV:1);if(pw>0){const ph=PLN?14:DES?13:14,k=pw*pw*(3-2*pw);h=h*(1-k)+ph*k;if(pw>.3)m=Math.min(m,.2)}PLAINW[x+W*z]=pw}
     if(DES&&oaV>.45)h=Math.min(h,WL+2-(oaV-.45)*18);
     {const r2=hash2(x,z,S+77)*.28-.14,cand=[[0,1-Math.max(wD,wS,wJ)],[1,wD],[2,wS],[3,wJ]];let best=0,bv=-9;for(const[k,w]of cand){const v=w+(k?r2:0);if(v>bv){bv=v;best=k}}biome[x+W*z]=best;bioTint[(x+W*z)*2]=wJ-wD*.8;bioTint[(x+W*z)*2+1]=wS}
     // some highlands break into stepped cliffs and mesas
@@ -838,7 +839,7 @@ function generate(){places=[];
   // villages: plaza + crossing roads, buildings face the road
   const reserved=new Uint8Array(W*D),foot=new Uint8Array(W*D),road=new Uint8Array(W*D);villages=[];
   const flatBase=(x0,z0,x1,z1,lim)=>{let mn=99,mx=0;for(let x=x0;x<=x1;x+=2)for(let z=z0;z<=z1;z+=2){if(x<3||z<3||x>=W-3||z>=D-3)return null;const h=hm[x+W*z];mn=Math.min(mn,h);mx=Math.max(mx,h)}return(mx-mn<=lim&&mn>WL+1&&mx<34)?Math.round((mn+mx)/2):null};
-  for(let t=0;t<900&&villages.length<(worldMode==='city'?0:10);t++){
+  for(let t=0;t<900*W*D/262144&&villages.length<(worldMode==='city'?0:Math.round(10*W*D/262144));t++){
     let cx,cz;if(false){cx=W/2+Math.round((rand()-.5)*24);cz=D/2+Math.round((rand()-.5)*24)}else{cx=50+Math.floor(rand()*(W-100));cz=50+Math.floor(rand()*(D-100))}
     if(villages.some(v=>Math.hypot(v.x-cx,v.z-cz)<92)||Math.hypot(cx-W/2,cz-D/2)<80)continue;
     const b=flatBase(cx-18,cz-18,cx+18,cz+18,t<300?5:t<550?9:15);if(b==null)continue;
@@ -6438,22 +6439,22 @@ function snapshotWorld(name){
   const life=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto'||m.cmd.type==='fight')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));
   const progs={};for(const k in PROGS)if(!k.startsWith('e'))progs[k]=PROGS[k];
   const strip=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined});
-  return{v:1,name,time:Date.now(),seed,mode:worldMode,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId},inv:inv.map(strip),bag:bag.map(strip)};
+  return{v:1,name,time:Date.now(),seed,mode:worldMode,sz:W,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId},inv:inv.map(strip),bag:bag.map(strip)};
 }
 async function saveWorld(name){if(MP.role==='client'){genDone('Only the host can save this world',true);return null}try{const id='w'+Date.now().toString(36);const snap=snapshotWorld(name||('World '+new Date().toLocaleString()));await IDB.put(id,snap);try{localStorage.setItem('vv-lastsave',id)}catch(e){}genDone('World saved: '+snap.name+' ('+snap.edits.length+' changed blocks)');return id}catch(e){console.error(e);genDone('Could not save: '+(e.message||e),true)}}
 async function loadWorld(id){if(MP.role==='client'){genDone('Only the host can load a world while you\'re in their game',true);return}const s=await IDB.get(id);if(!s){genDone('Save not found',true);return}
   $('loading').classList.remove('done');
   setTimeout(()=>{try{
-    seed=s.seed;forcedModeOnce=s.mode;try{localStorage.setItem('vv-seed',seed);localStorage.setItem(LIFE_KEY0(s.seed,s.mode),JSON.stringify(s.life||[]));localStorage.setItem('vv-prog-'+s.seed+'-'+s.mode,JSON.stringify(s.progs||{}))}catch(e){}
-    buildWorld();forcedModeOnce=null;applyEdits(s.edits||[]);for(const[k,v]of s.edits||[])EDITS.set(k,v);try{ABIL=new Set((s.abil||[]).filter(k=>ABIL_DEF[k]));saveAbil()}catch(e){}try{setSpecies(s.species&&AN[s.species.a]?s.species:null,true)}catch(e){}MINE.clear();for(const k of(Array.isArray(s.mine)?s.mine:(s.edits||[]).filter(e=>decV(e[1])).map(e=>e[0])))MINE.add(k);if(MP.role==='host'){MP.log.clear();for(const[k,v]of s.edits||[])MP.log.set(k,v)}
+    seed=s.seed;forcedModeOnce=s.mode;forcedSize=s.sz||512;try{localStorage.setItem('vv-seed',seed);localStorage.setItem(LIFE_KEY0(s.seed,s.mode),JSON.stringify(s.life||[]));localStorage.setItem('vv-prog-'+s.seed+'-'+s.mode,JSON.stringify(s.progs||{}))}catch(e){}
+    buildWorld();forcedModeOnce=null;forcedSize=null;applyEdits(s.edits||[]);for(const[k,v]of s.edits||[])EDITS.set(k,v);try{ABIL=new Set((s.abil||[]).filter(k=>ABIL_DEF[k]));saveAbil()}catch(e){}try{setSpecies(s.species&&AN[s.species.a]?s.species:null,true)}catch(e){}MINE.clear();for(const k of(Array.isArray(s.mine)?s.mine:(s.edits||[]).filter(e=>decV(e[1])).map(e=>e[0])))MINE.add(k);if(MP.role==='host'){MP.log.clear();for(const[k,v]of s.edits||[])MP.log.set(k,v)}
     makeStarter();if(Array.isArray(s.inv))s.inv.forEach((it,i)=>{if(it&&it.model){inv[i]=it;it.icon=makeIcon(it.model)}});if(Array.isArray(s.bag))s.bag.forEach((it,i)=>{if(it&&it.model){bag[i]=it;it.icon=makeIcon(it.model)}});renderBar();updateHand();select(0);
     if(s.player){P.pos.set(s.player.x,s.player.y+.05,s.player.z);yaw=s.player.yaw||0;setHP(s.player.hp||100);if(s.player.avatar)try{applyAvatar(s.player.avatar)}catch(e){}}
     if(s.dayT!=null)dayT=s.dayT;
     setTimeout(()=>{for(const p of s.props||[]){try{const e=p.net?spawnFromNet(Object.assign({},p.net,{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid:p.pid||p.net.pid})):spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;if(!e.net)e.net={t:'pf',text:p.t,fixed:!!p.fixed,pid:e.pid};e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}}catch(e){}}},900);
-    if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid}))}bcast({t:'world',seed,mode:s.mode,edits:s.edits||[],progs:pg,props:pl})}
+    if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid}))}bcast({t:'world',seed,sz:s.sz||512,mode:s.mode,edits:s.edits||[],progs:pg,props:pl})}
     genDone('Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}$('loading').classList.add('done');closeMenu()},40)}
 const LIFE_KEY0=(sd,md)=>'vv-life-'+sd+'-'+md;
-let forcedModeOnce=null;
+let forcedModeOnce=null;forcedSize=null;
 function spawnPropFromText(t,x,y,z,fixed){const tt=' '+String(t).toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){const r=PF[k](tt);let md=r.md||r.g.pack();md=modifyModel(md,parseMods(tt))||md;const sc=r.sc*(parseMods(tt).scale||1);const e=spawnProp(md,sc,x,y,z,0,false);e.saveT=t;if(fixed||r.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}return e}return null}
 // ---------- the save / load window ----------
 const SAVES=(()=>{const el=document.createElement('div');el.id='saves';el.style.cssText="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);max-height:80vh;display:none;flex-direction:column;background:#10162a;border:2px solid #3a4666;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.6);z-index:80;font-family:'Pixelify Sans',sans-serif;color:#fff";
@@ -7803,7 +7804,7 @@ let nwArm=false;
 $('timeSlider').addEventListener('input',e=>{dayT=e.target.value/1000});
 $('timeLock').addEventListener('change',e=>{timeLock=e.target.checked});
 $('savesBtn').onclick=()=>SAVES.open();
-$('newWorld').onclick=()=>{if(MP.role==='client')return;if(!nwArm){nwArm=true;$('newWorld').textContent='Confirm new world?';return}nwArm=false;seed=Math.floor(Math.random()*1e9);try{localStorage.setItem('vv-seed',seed)}catch(e){}$('loading').classList.remove('done');setWorldType($('nwMode').value);setTimeout(()=>{buildWorld();makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,mode:worldMode});srvPublish(true)}$('loading').classList.add('done');closeMenu()},40)};
+$('newWorld').onclick=()=>{if(MP.role==='client')return;if(!nwArm){nwArm=true;$('newWorld').textContent='Confirm new world?';return}nwArm=false;seed=Math.floor(Math.random()*1e9);try{localStorage.setItem('vv-seed',seed)}catch(e){}$('loading').classList.remove('done');setWorldType($('nwMode').value);setTimeout(()=>{buildWorld();makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,sz:W,mode:worldMode});srvPublish(true)}$('loading').classList.add('done');closeMenu()},40)};
 addEventListener('keydown',e=>{
   if(chatOpen||e.target===chat)return;
   if(invOpen){if(e.code==='KeyI'||e.code==='Escape'){e.preventDefault();closeInv()}return}
@@ -8234,7 +8235,7 @@ function buildWorld(){
   scene.remove(worldGroup);worldGroup.traverse(o=>{if(o.geometry)o.geometry.dispose()});
   worldGroup=new THREE.Group();scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;furnRot.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
   editsOn=false;EDITS.clear();MINE.clear();try{UNDO.length=0;REDO.length=0;undoRec=null}catch(e){}
-  {const mode=pickMode(seed),sz=mode==='city'?CITY_W:512;if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
+  {const mode=pickMode(seed),sz=mode==='city'?CITY_W:(forcedSize||NAT_W);if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
    water.position.set(W/2,WL+.82,D/2);seabed.position.set(W/2,4.55,D/2);cityInfo=null}
   generate();computeChunkTops();{const sp=worldMode==='space';water.visible=seabed.visible=!sp;planet.visible=sp;GRAVK=sp?.32:1;world.gravity.set(0,-24*GRAVK,0)}buildHorizon(seed);horizon.visible=worldMode!=='space';try{buildCityLOD()}catch(e){console.error(e)}editsOn=true;setTimeout(()=>{try{loadAbil()}catch(e){}try{loadSpecies()}catch(e){}try{pvLoad()}catch(e){}try{if(MP.role!=='client')mgLoad()}catch(e){}try{restoreLife()}catch(e){console.error(e)}try{spawnGuide()}catch(e){console.error(e)}try{loadProgs()}catch(e){console.error(e)}},800);
   clouds.length=0;
@@ -8344,7 +8345,7 @@ function hostNewCode(tries=0){if(MP.role!=='host')return;const code=genCode();le
   hostWire(p2)}
 function setWorldType(mode){forcedMode=mode||null;try{mode?localStorage.setItem('vv-mode',mode):localStorage.removeItem('vv-mode')}catch(e){}}
 function hostResetWorld(mode){if(MP.role==='client')return;seed=Math.floor(Math.random()*1e9);try{localStorage.setItem('vv-seed',seed)}catch(e){}setWorldType(mode);$('loading').classList.remove('done');
-  setTimeout(()=>{buildWorld();makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,mode:worldMode});srvPublish(true)}$('loading').classList.add('done');closeMenu()},40)}
+  setTimeout(()=>{buildWorld();makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,sz:W,mode:worldMode});srvPublish(true)}$('loading').classList.add('done');closeMenu()},40)}
 function hostUI(){if(!$('hsName'))return;const H=MP.role==='host',C=MP.role==='client';
   if(document.activeElement!==$('hsName'))$('hsName').value=srvName();
   for(const b of $('hsVis').children){b.classList.toggle('on',b.dataset.v===SRV.cfg.vis);b.disabled=C}
@@ -8405,7 +8406,7 @@ function hostRecv(conn,d){
 function acceptJoin(conn,d,ident){{
     const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);(MP.idents||(MP.idents={}))[id]=ident;
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
-    conn.send({t:'w',seed,mode:worldMode,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),players:others});
+    conn.send({t:'w',seed,sz:W,mode:worldMode,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),players:others});
     MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
     log(name+' joined');mpUI();hostUI();try{conn.send({t:'you',n:name,aid:ident.id||null})}catch(e){}return;
   }}
@@ -8440,9 +8441,9 @@ function dropConn(conn){
 function clientRecv(d){
   if(!d||typeof d!=='object')return;
   switch(d.t){
-    case'w':MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;forcedModeOnce=WT_SET.has(d.mode)?d.mode:null;
-      rebuildFor(d.seed,()=>{forcedModeOnce=null;applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok')});break;
-    case'world':MP.players.forEach(r=>r.target.set(0,-50,0));forcedModeOnce=WT_SET.has(d.mode)?d.mode:null;rebuildFor(d.seed,()=>{forcedModeOnce=null;if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)});break;
+    case'w':MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;forcedModeOnce=WT_SET.has(d.mode)?d.mode:null;forcedSize=[512,768,1024].includes(d.sz)?d.sz:null;
+      rebuildFor(d.seed,()=>{forcedModeOnce=null;forcedSize=null;applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok')});break;
+    case'world':MP.players.forEach(r=>r.target.set(0,-50,0));forcedModeOnce=WT_SET.has(d.mode)?d.mode:null;forcedSize=[512,768,1024].includes(d.sz)?d.sz:null;rebuildFor(d.seed,()=>{forcedModeOnce=null;forcedSize=null;if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)});break;
     case'e':if(Array.isArray(d.e))applyEdits(d.e);break;
     case's':if(d.i!==MP.id)updRemote(d);break;
     case'j':if(d.i!==MP.id&&!MP.players.has(d.i)){MP.players.set(d.i,makeRemote(d.i,d.n,d.c));MP.players.get(d.i).aid=d.aid||null;sysChat(cleanName(d.n)+' joined the server');log(d.n+' joined');mpUI()}break;

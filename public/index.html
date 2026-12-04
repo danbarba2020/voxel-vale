@@ -4173,9 +4173,9 @@ world.addEventListener('postStep',()=>{if(!RAGS.size)return;for(const r of RAGS)
   j.B.angularVelocity.vsub(j.A.angularVelocity,_pjR);const c=_pjR.dot(_pjX);if(c<0){j.B.angularVelocity.x-=_pjX.x*c;j.B.angularVelocity.y-=_pjX.y*c;j.B.angularVelocity.z-=_pjX.z*c}}}});
 function ragFixAllUnused(){for(const r of RAGS)for(const j of r.joints){j.A.pointToWorldFrame(j.pa,_rwa);j.B.pointToWorldFrame(j.pb,_rwb);const dx=_rwa.x-_rwb.x,dy=_rwa.y-_rwb.y,dz=_rwa.z-_rwb.z,d2=dx*dx+dy*dy+dz*dz;if(d2>.0036){const k=d2>.09?1:.6;j.B.position.x+=dx*k;j.B.position.y+=dy*k;j.B.position.z+=dz*k;j.B.velocity.x=j.B.velocity.x*.6+j.A.velocity.x*.4;j.B.velocity.y=j.B.velocity.y*.6+j.A.velocity.y*.4;j.B.velocity.z=j.B.velocity.z*.6+j.A.velocity.z*.4}}}
 function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConstraint(c);for(const e of r.bodies){const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);world.removeBody(e.b);scene.remove(e.m)}}
-function hurtMob(m,n,from){
-  if(m.dead)return;if(m.guide){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Hey! I\'m here to help!','Careful there!','Ow, that\'s no way to treat a guide!'][Math.floor(Math.random()*3)]);return}m.hp-=n;m.flee=4;m.walk=true;m.t=3;if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=15}
-  const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;m.pos.x+=dx/dl*.5;m.pos.z+=dz/dl*.5;m.vy=3;if(m.hp>0){const away=Math.atan2(dx,dz);m.yaw=(m.angry>0||(m.cmd&&m.cmd.type==='fight'))?away+Math.PI:away}
+function hurtMob(m,n,from,hit){
+  if(m.dead)return;if(m.guide){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Hey! I\'m here to help!','Careful there!','Ow, that\'s no way to treat a guide!'][Math.floor(Math.random()*3)]);return}m.hp-=n;m.walk=false;m.t=1.2;if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=15}
+  const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;m.pos.x+=dx/dl*.2;m.pos.z+=dz/dl*.2;if(n>=30)m.vy=Math.max(m.vy||0,2);if(m.hp>0){const away=Math.atan2(dx,dz);m.turnTo=away+Math.PI;m.turnT=.5;try{mobFlinch(m,n,from,hit)}catch(e){}}
   sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.lines&&m.hp>0)mobSay(m,['Ouch!','Hey!','Stop that!','Ow!'][Math.floor(Math.random()*4)]);
   if(m.hp<=0)killMob(m,from);
 }
@@ -4186,23 +4186,52 @@ function respawnMobs(){if(!FALLEN.length){log('No fallen creatures or people to 
   for(const d of list){try{curSpawn=null;const m=spawnMob(d.spec,{x:d.x,z:d.z,f:d.f});curSpawn=cs;if(!m)continue;if(d.name)m.name=d.name;if(d.lifeId){m.lifeId=d.lifeId;m.mem=d.mem}phaseIn(m.g,.7);spawnBeam(m.pos.x,m.pos.y,m.pos.z,Math.max(.7,m.r*1.6),(m.rig.height||2)+2.5);n++;
       if(MP.role&&!MP.applying)sendUp({t:'mob',spec:d.spec,x:+m.pos.x.toFixed(2),z:+m.pos.z.toFixed(2),f:+(d.f||0).toFixed(2)})}catch(e){curSpawn=cs;console.error(e)}}
   curSpawn=cs;log('Brought back '+n+' '+(n===1?'creature':'creatures'),'chat');SFX.play('magic',.6)}
+// getting hit: the body reacts where it was struck (shoulder goes back, head snaps back) instead of spinning away
+function mobFlinch(m,n,from,hit){const sc=m.g.scale.y||1,hh=(m.rig.height||1.9)*sc;let hx=m.pos.x,hy=m.pos.y+hh*.6,hz=m.pos.z,dx=m.pos.x-from.x,dz=m.pos.z-from.z;
+  if(hit&&hit.p){hx=hit.p[0];hy=hit.p[1];hz=hit.p[2]}if(hit&&hit.d){dx=hit.d[0];dz=hit.d[2]}const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  const ry=m.g.rotation.y,sy=Math.sin(ry),cy=Math.cos(ry),fz=dx*sy+dz*cy,fx=dx*cy-dz*sy,lx=(hx-m.pos.x)*cy-(hz-m.pos.z)*sy,hr=Math.max(0,Math.min(1.1,(hy-m.pos.y)/hh)),k=Math.min(1.5,.45+n/35);
+  const F=m.fl||(m.fl={x:0,y:0,z:0,h:0,l:0,r:0,v:{x:0,y:0,z:0,h:0,l:0,r:0}}),cl=(v,a)=>Math.max(-a,Math.min(a,v));
+  F.y=cl(F.y-lx*fz*k*2.2/Math.max(.4,m.r||.4),.75);F.x=cl(F.x+fz*k*hr*.42,.5);F.z=cl(F.z-fx*k*hr*.42,.5);
+  if(hr>.8)F.h=cl(F.h+fz*k*.9,.9);else if(hr>.55&&Math.abs(lx)>.12*sc){if(lx>0)F.l=cl(F.l-fz*k*.9,1.1);else F.r=cl(F.r-fz*k*.9,1.1)}}
+function mobUnflinch(m){const A=m.flA;if(!A)return;m.g.rotation.x-=A.x;m.g.rotation.y-=A.y;m.g.rotation.z-=A.z;const r=m.rig;if(r.head)r.head.rotation.x-=A.h;if(r.armL)r.armL.rotation.x-=A.l;if(r.armR)r.armR.rotation.x-=A.r;m.flA=null}
+function mobFlinchStep(m,dt){const F=m.fl;if(!F)return;const v=F.v,d=Math.exp(-dt*6.5),a=Math.min(1,dt*28);let big=0;for(const k of['x','y','z','h','l','r']){v[k]+=(F[k]-v[k])*a;F[k]*=d;big=Math.max(big,Math.abs(v[k])+Math.abs(F[k]))}
+  if(big<.004){m.fl=null;return}m.g.rotation.x+=v.x;m.g.rotation.y+=v.y;m.g.rotation.z+=v.z;const r=m.rig;if(r.head)r.head.rotation.x+=v.h;if(r.armL)r.armL.rotation.x+=v.l;if(r.armR)r.armR.rotation.x+=v.r;m.flA={x:v.x,y:v.y,z:v.z,h:r.head?v.h:0,l:r.armL?v.l:0,r:r.armR?v.r:0}}
+// bodies stay where they fall for the server's chosen time, and can be shot, kicked and clicked around
+function corpseLife(){return Math.max(10,Math.min(600,(typeof MG!=='undefined'&&MG.corpseT)||60))}
+function ragWake(r){if(!r)return;r.still=0;for(const e of r.bodies)e.t=Math.min(e.t,.9);if(!r.frozen)return;r.frozen=false;for(const q of r.bodies){const b=q.b;b.type=CANNON.Body.DYNAMIC;b.mass=b._m0||1;b.updateMassProperties();b.linearDamping=.05;b.angularDamping=.6;b.wakeUp()}for(const c of r.cons)world.addConstraint(c)}
+function ragShove(r,b,ix,iy,iz,px,py,pz){ragWake(r);for(const e of r.bodies){const q=e.b;q.velocity.x+=ix*.95;q.velocity.y+=Math.max(0,iy)*.5+1.9;q.velocity.z+=iz*.95}const m=b.mass||1;b.applyImpulse(new CANNON.Vec3(ix*m*.7,iy*m*.5,iz*m*.7),new CANNON.Vec3(px-b.position.x,py-b.position.y,pz-b.position.z))}
+function corpseRags(){const o=[];for(const r of RAGS)if(r.born)o.push(r);return o}
+// a ray or bullet path against the bodies on the ground: returns the closest hit
+function corpseHit(ox,oy,oz,dx,dy,dz,len,rad){let best=null;const L=Math.hypot(dx,dy,dz)||1;dx/=L;dy/=L;dz/=L;
+  for(const r of corpseRags())for(const e of r.bodies){const p=e.b.position,t=Math.max(0,Math.min(len,(p.x-ox)*dx+(p.y-oy)*dy+(p.z-oz)*dz)),cx=ox+dx*t,cy=oy+dy*t,cz=oz+dz*t,d=Math.hypot(p.x-cx,p.y-cy,p.z-cz);if(d<rad&&(!best||t<best.t))best={t,r,b:e.b,p:[cx,cy,cz]}}
+  for(const c of CORPSES){const t=Math.max(0,Math.min(len,(c.x-ox)*dx+(c.y+.4-oy)*dy+(c.z-oz)*dz)),cx=ox+dx*t,cy=oy+dy*t,cz=oz+dz*t,d=Math.hypot(c.x-cx,c.y+.4-cy,c.z-cz);if(d<rad+.3*(c.h||1)&&(!best||t<best.t))best={t,c,p:[cx,cy,cz]}}
+  if(best)best.dir=[dx,dy,dz];return best}
+function corpsePush(h,pow){const[dx,dy,dz]=h.dir;if(h.r)ragShove(h.r,h.b,dx*pow,dy*pow+pow*.25,dz*pow,h.p[0],h.p[1],h.p[2]);else if(h.c){h.c.vx=(h.c.vx||0)+dx*pow*.9;h.c.vz=(h.c.vz||0)+dz*pow*.9;h.c.vy=Math.max(h.c.vy||0,pow*.4);h.c.spin=(h.c.spin||0)+(Math.random()-.5)*pow}sparkBurst(h.p[0],h.p[1],h.p[2],'#c0302a',4,3)}
+function corpseClick(){if(!raycaster)return false;const o=raycaster.ray.origin,d=raycaster.ray.direction;const h=corpseHit(o.x,o.y,o.z,d.x,d.y,d.z,fp?4.5:8.5,.42);if(!h)return false;if(!fp&&Math.hypot(h.p[0]-P.pos.x,h.p[2]-P.pos.z)>3.2)return false;corpsePush(h,5.5);SFX.play('hit',.35);return true}
+function corpseKick(dt){if(P.dead||P.drive)return;const hs=Math.hypot(P.vel.x,P.vel.z);if(hs<1.2)return;const now=performance.now();
+  for(const r of corpseRags())for(const e of r.bodies){const p=e.b.position,dy=p.y-P.pos.y;if(dy<-.3||dy>1.3)continue;const dx=p.x-P.pos.x,dz=p.z-P.pos.z,dd=Math.hypot(dx,dz);if(dd>.62||(e.kickT&&now-e.kickT<160))continue;e.kickT=now;
+    ragShove(r,e.b,P.vel.x*.5+dx/(dd||1)*.8,.6,P.vel.z*.5+dz/(dd||1)*.8,p.x-dx*.4,p.y,p.z-dz*.4)}
+  for(const c of CORPSES){const dx=c.x-P.pos.x,dz=c.z-P.pos.z,dd=Math.hypot(dx,dz);if(dd<.75*(c.h||1)+.2&&Math.abs(c.y-P.pos.y)<1.2){c.vx=(c.vx||0)+P.vel.x*dt*6;c.vz=(c.vz||0)+P.vel.z*dt*6}}}
 function killMob(m,from){
   noteFallen(m);m.dead=true;const R=m.g.userData.rag;
   if(R){m.g.updateMatrixWorld(true);const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;
-    const r=makeRagdoll(R,{vel:()=>[dx/dl*2,1,dz/dl*2]});setTimeout(()=>removeRagdoll(r),9000);
+    const r=makeRagdoll(R,{vel:()=>[dx/dl*2,1,dz/dl*2]});r.born=performance.now();{const cr=corpseRags();if(cr.length>24)removeRagdoll(cr[0])}
     scene.remove(m.g);
   }else{m.dying=1;CORPSES.push({g:m.g,x:m.pos.x,y:m.pos.y,z:m.pos.z,vy:Math.min(0,m.vy||0),t:0,side:Math.random()<.5?1:-1,lay:0,h:(m.rig&&m.rig.height||1)*(m.g.scale.x||1),rig:m.rig});if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}
   mobs.splice(mobs.indexOf(m),1);
 }
 const CORPSES=[];
-function corpseTick(dt){for(let i=CORPSES.length-1;i>=0;i--){const c=CORPSES[i];c.t+=dt;
+function corpseTick(dt){{const life=corpseLife()*1000,now=performance.now();for(const r of corpseRags())if(now-r.born>life){const p=r.torso&&r.torso.position;if(p)puff(p.x,p.y,p.z,1.2,'#cfc6b8');removeRagdoll(r)}}try{corpseKick(dt)}catch(e){}
+  for(let i=CORPSES.length-1;i>=0;i--){const c=CORPSES[i];c.t+=dt;
+    if(c.vx||c.vz){const nx=c.x+c.vx*dt,nz=c.z+c.vz*dt;if(!bSolid(nx,c.y+.3,c.z))c.x=nx;else c.vx*=-.3;if(!bSolid(c.x,c.y+.3,nz))c.z=nz;else c.vz*=-.3;const fr=Math.exp(-dt*(c.vy?1:4.5));c.vx*=fr;c.vz*=fr;if(Math.abs(c.vx)+Math.abs(c.vz)<.02)c.vx=c.vz=0}
+    if(c.spin){c.g.rotation.y+=c.spin*dt;c.spin*=Math.exp(-dt*3);if(Math.abs(c.spin)<.02)c.spin=0}
     if(!bSolid(c.x,c.y-.05,c.z)&&c.y>-5){c.vy-=24*dt;const ny=c.y+c.vy*dt;if(bSolid(c.x,ny,c.z)){c.y=Math.floor(ny)+1;c.vy=0}else c.y=ny}else c.vy=0;
     c.lay=Math.min(1,c.lay+dt*3);c.g.position.set(c.x,c.y,c.z);c.g.rotation.z=c.side*Math.PI/2*c.lay;c.g.position.y+=c.lay*Math.min(.6,c.h*.25);
     if(c.rig&&c.rig.legs)for(const l of c.rig.legs)l.rotation.x*=.9;if(c.rig&&c.rig.wings)for(const w of c.rig.wings){w.rotation.z*=.9}
-    if(c.t>6){puff(c.x,c.y+.5,c.z,1.1);scene.remove(c.g);CORPSES.splice(i,1)}}}
+    if(c.t>corpseLife()){puff(c.x,c.y+.5,c.z,1.1);scene.remove(c.g);CORPSES.splice(i,1)}}}
 function updateMobs(dt){
   for(const m of mobs){
-    if(m.throwT>0){throwStep(m,dt);continue}mobMartialStep(m,dt);
+    if(m.flA)mobUnflinch(m);if(m.throwT>0){throwStep(m,dt);continue}mobMartialStep(m,dt);
     const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
@@ -4216,6 +4245,7 @@ function updateMobs(dt){
         else if(m.look&&m.look.role==='judo'&&Math.random()<.45){P.vel.x+=Math.sin(m.yaw)*9;P.vel.z+=Math.cos(m.yaw)*9;P.vel.y=7;mobSay(m,['Ippon!','Seoi nage!','O-goshi!','Uchi mata!'][Math.floor(Math.random()*4)]);hurt(m.dmg*1.4,'Thrown by '+m.name,p)}
         else{hurt((m.spec.k==='person'?npcWeapon(m).dmg:m.dmg)*(m.elem?1.4:1),'Beaten by '+m.name,p);if(m.elem==='lightning')bolt(new THREE.Vector3(p.x,p.y+1.2,p.z),new THREE.Vector3(P.pos.x,P.pos.y+1.2,P.pos.z));else if(m.elem==='fire')for(let k=0;k<4;k++)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,'#ff7a1a');P.vel.x+=Math.sin(m.yaw)*3;P.vel.z+=Math.cos(m.yaw)*3;if(m.lines&&Math.random()<.3)mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)])}
         if(!m.look)m.vy=Math.max(m.vy,2.5);SFX.play('hit',.6)}}
+    if(m.turnT>0){m.turnT-=dt;m.walk=false;if(m.turnT<=0&&m.turnTo!=null){m.yaw=m.turnTo;m.turnTo=null}}
     let sp=0;
     if(m===P.mount){sp=mountMove(m,dt)}else{
     if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);
@@ -4232,7 +4262,7 @@ function updateMobs(dt){
     if(p.y>gy+.01||m.vy>0){m.vy-=20*dt;p.y+=m.vy*dt;if(p.y<=gy){p.y=gy;m.vy=0}}else{p.y+=(gy-p.y)*Math.min(1,dt*12);m.vy=0}
     }
     m.g.position.copy(p);if(m.sit&&!m.walk)m.g.position.y-=.5*(m.g.scale.y||1);{let d=m.yaw-m.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.g.rotation.y+=Math.abs(d)<.02?d:d*Math.min(1,dt*11)}
-    mobAnim(m,rig,sp,p,dt,near,hostile,dpl);
+    mobAnim(m,rig,sp,p,dt,near,hostile,dpl);if(m.fl)mobFlinchStep(m,dt);
   }
 }
 function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
@@ -6873,7 +6903,7 @@ const PN={
  chance:['Random Chance','logic',[['pct','% yes','num',50]],['yes','no']],
  ifhp:['If Health Below','logic',[['hp','Health','num',50]],['yes','no']],
  ifhold:['If Holding','logic',[['item','Item name has','text','sword'],['take','Use it up','bool',false]],['yes','no']],
- holdsw:['Check Held Item','logic',[['a','1: name has','text','coin'],['b','2: name has','text','blue key'],['c','3: name has','text','green key'],['take','Use it up','bool',false]],['1','2','3','other']],
+ holdsw:['Check Held Item','logic',[['a','1: name has','text','coin'],['b','2: name has','text','key'],['c','3: name has','text','gem'],['take','Use it up','bool',false]],['1','2','3','other']],
  toggle:['Toggle','logic',[],['on','off']],
  cooldown:['Cooldown','logic',[['sec','Seconds','num',3]],['out']],
  repeat:['Repeat','logic',[['n','Times','num',3],['sec','Gap (s)','num',.5]],['each','done']],
@@ -7225,7 +7255,7 @@ function mobMartialStep(m,dt){if(m.wingsX||m.jetFlame)modsTick(m,dt);if(m.shurT>
 function smokeBurst(p,big){for(let i=0;i<(big?26:16);i++)setTimeout(()=>puff(p.x+(Math.random()-.5)*(big?4:2.4),p.y+.3+Math.random()*1.8,p.z+(Math.random()-.5)*(big?4:2.4),1.3+Math.random()*.8,'#8a8f98'),i*25);SFX.play('toss',.5)}
 function smokeBomb(p){smokeBurst(p,true);if(Math.hypot(P.pos.x-p.x,P.pos.z-p.z)<4.5){P.hiddenT=5;genDone('Hidden in smoke',false)}
   for(const m of mobs)if(Math.hypot(m.pos.x-p.x,m.pos.z-p.z)<6){m.angry=0;m.stunT=Math.max(m.stunT||0,1.5);if(m.cmd&&m.cmd.type==='fight')m.cmd={type:'stay'}}}
-const _hurtMob0=hurtMob;hurtMob=function(m,n,from){const nin=m&&!m.dead&&mStyle(m)==='ninja'&&!m.guide&&from;_hurtMob0(m,n,from);
+const _hurtMob0=hurtMob;hurtMob=function(m,n,from,hit){const nin=m&&!m.dead&&mStyle(m)==='ninja'&&!m.guide&&from;_hurtMob0(m,n,from,hit);
   if(nin&&!m.dead&&m.hp<40&&(m.smokeCd||0)<clock.elapsedTime){m.smokeCd=clock.elapsedTime+9;smokeBurst(m.pos,false);const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1,nx=from.x-dx/dl*2.2,nz=from.z-dz/dl*2.2,gy=groundAt(Math.floor(nx),Math.floor(nz));
     if(Math.abs(gy-m.pos.y)<3){m.pos.set(nx,gy,nz);m.g.position.copy(m.pos);smokeBurst(m.pos,false)}m.flee=0;mobSay(m,'...')}};
 const _ammoLand0=ammoLand;ammoLand=function(o){_ammoLand0(o);if(o.q&&o.q.smoke)smokeBomb(o.pos)};
@@ -7906,7 +7936,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'cap':{if(!mgAdmin(pid))return;MG.cap=Math.max(1,Math.min(20,+op.n||3));break}
     case'var':{const g2=gameOf(pid);if(!g2||typeof op.n!=='string')return;const n=vName(op.n);if(!n)return;g2.vars=g2.vars||{};if(Object.keys(g2.vars).length>60&&!(n in g2.vars))return;g2.vars[n]=varOp(g2.vars[n],op.o,op.v);break}
     case'pal':{if(op.id){if(!mgCanEdit(g,pid))return;g.pal=cleanPal(op.pal)}else{if(!mgAdmin(pid))return;MG.pal=cleanPal(op.pal)}break}
-    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
+    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
     case'lifecap':{if(!mgAdmin(pid))return;MG.lifeCap=Math.max(0,Math.min(20,+op.n||0));break}
     case'kick':{const tr=mgRole(op.who);if(!mgAdmin(pid)||op.who==='h'||op.who===pid||(tr!=='player'&&mgRole(pid)!=='super'))return mgTell(pid,"You can't kick that player");modKick(op.who,pid);break}
     case'ban':{if(mgRole(pid)!=='super'||op.who==='h'||op.who===pid)return mgTell(pid,'Only Super Admins can ban');modBan(op.who,pid);break}
@@ -8175,6 +8205,7 @@ function admPage(){const root=$('admBody');if(!root)return;const sc=root.closest
   g=sec('World');
   seg(g,'Chat',[['global','Global'],['proximity','Nearby only']],MG.chatMode||'global',v=>mgSend({op:'chatmode',v}));
   seg(g,'PvP outside minigames',[[false,'Off'],[true,'On']],!!MG.wpvp,v=>mgSend({op:'srv',k:'wpvp',v}));
+  slider(g,'Bodies stay for',10,600,MG.corpseT||60,n=>n<60?n+'s':(n%60?Math.floor(n/60)+'m '+n%60+'s':n/60+' min'),v=>mgSend({op:'srv',k:'corpse',v}),'How long people and creatures stay on the ground after they die. You can shoot, kick or click bodies around until then.');
   // paint can
   g=sec('Paint can','The colours everyone can pick with the paint can. A minigame can set its own colours in its editor, which replace these for players in it.');
   mgEl('label',null,'Colours',g);palEditor(g,MG.pal,pal=>mgSend({op:'pal',pal}));
@@ -8977,7 +9008,7 @@ function updateArrows(dt){
     const h=voxelRay(a.pos,dir,stepLen);
     {let hitM=null;const p0=a.pos,p1=a.pos.clone().addScaledVector(dir,h?h.t:stepLen);for(const m of mobs){if(m.dead)continue;const dx=p1.x-p0.x,dz=p1.z-p0.z,L2=dx*dx+dz*dz||1e-6,tt=Math.max(0,Math.min(1,((m.pos.x-p0.x)*dx+(m.pos.z-p0.z)*dz)/L2)),cx=p0.x+dx*tt,cz=p0.z+dz*tt,cy=p0.y+(p1.y-p0.y)*tt,hh=(m.rig.height||1.9)*(m.spec.scale||1);
       if(Math.hypot(m.pos.x-cx,m.pos.z-cz)<m.r+.15&&cy>m.pos.y-.1&&cy<m.pos.y+hh){hitM=m;break}}
-      if(hitM){hurtMob(hitM,(10+a.power*26)*(a.dmul||1),a.pos.clone());if(a.fx)applyElem(hitM,ELEM_OF(a.fx)||a.fx,a.pos);hitMarker();sparkBurst(a.pos.x,a.pos.y,a.pos.z,'#c0302a',6,3);SFX.play('hit',.5);scene.remove(a.m);arrows.splice(arrows.indexOf(a),1);continue}}
+      if(hitM){hurtMob(hitM,(10+a.power*26)*(a.dmul||1),a.pos.clone(),{p:[a.pos.x,a.pos.y,a.pos.z],d:[a.vel?a.vel.x:hitM.pos.x-P.pos.x,0,a.vel?a.vel.z:hitM.pos.z-P.pos.z]});if(a.fx)applyElem(hitM,ELEM_OF(a.fx)||a.fx,a.pos);hitMarker();sparkBurst(a.pos.x,a.pos.y,a.pos.z,'#c0302a',6,3);SFX.play('hit',.5);scene.remove(a.m);arrows.splice(arrows.indexOf(a),1);continue}}
     tmpR.set(a.pos,dir);tmpR.far=stepLen+.2;const bh=tmpR.intersectObjects(dyn.filter(e=>e.kind!=='debris').map(e=>e.m),true).find(q=>q.object.userData.e);
     if(bh&&(!h||bh.distance<h.t)){const b=bh.object.userData.e.b,f=4+a.power*14;hitMarker();sparkBurst(bh.point.x,bh.point.y,bh.point.z,'#ffffff',5,4);b.wakeUp();b.applyImpulse(new CANNON.Vec3(dir.x*f,dir.y*f+1,dir.z*f),new CANNON.Vec3(bh.point.x-b.position.x,bh.point.y-b.position.y,bh.point.z-b.position.z));scene.remove(a.m);arrows.splice(arrows.indexOf(a),1);continue}
     if(h){a.pos.addScaledVector(dir,Math.max(0,h.t-.25));a.stuck=true;SFX.play('hit',.5*distVol(a.pos.x,a.pos.y,a.pos.z));if(get(h.x,h.y,h.z)===11){setV(h.x,h.y,h.z,0);spawnDebris(h.x+.5,h.y+.5,h.z+.5,11,[dir.x*3,2,dir.z*3]);a.stuck=false}}
@@ -9134,8 +9165,9 @@ function updateOrbs(dt){
     if(o.owner&&!P.dead){const dx=o.pos.x-p0.x,dy=o.pos.y-p0.y,dz=o.pos.z-p0.z,L2=dx*dx+dy*dy+dz*dz||1e-6,c=new THREE.Vector3(P.pos.x,P.pos.y+.9,P.pos.z),t=Math.max(0,Math.min(1,((c.x-p0.x)*dx+(c.y-p0.y)*dy+(c.z-p0.z)*dz)/L2)),q2=new THREE.Vector3(p0.x+dx*t,p0.y+dy*t,p0.z+dz*t);
       if(Math.hypot(q2.x-c.x,q2.z-c.z)<.5+o.q.size*.5&&Math.abs(q2.y-c.y)<1){hurt((o.q.dmg||10)*(o.q.dmgMul||1),'Shot by '+o.owner.name,p0);if(o.q.fx)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,ELEM_COL[o.q.fx]||'#fff');scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
     if(mgProjHit(o,p0)){if(o.q.explode)ammoLand(o);scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}
+    if(!o.owner||o.owner===P){const sx=o.pos.x-p0.x,sy=o.pos.y-p0.y,sz=o.pos.z-p0.z,sl=Math.hypot(sx,sy,sz);if(sl>1e-4){const ch=corpseHit(p0.x,p0.y,p0.z,sx,sy,sz,sl,.34+o.q.size*.4);if(ch){corpsePush(ch,3+Math.min(9,(o.q.dmg||12)*.12));hitMarker();if(o.q.explode){o.pos.set(ch.p[0],ch.p[1],ch.p[2]);ammoLand(o)}scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}}
     if(!done||true)for(const m of mobs){if(m===o.owner)continue;const dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((m.pos.x-p0.x)*dx+(m.pos.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t,hh=(m.rig.height||1.9)*(m.spec.scale||1);
-      if(Math.hypot(m.pos.x-cx,m.pos.z-cz)<m.r+o.q.size*.5+.08&&cy>m.pos.y-.15&&cy<m.pos.y+hh){if(o.owner)m.lastAttacker=o.owner;if(!o.q.special||gunSpecial(m,o.q.special,o))hurtMob(m,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1),p0);if(o.q.fx)applyElem(m,o.q.fx,p0);if(o.q.fling&&!m.dead)m.vy=10;hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);o.pos.set(cx,cy,cz);if(!o.q.explode){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);done='mob';}else done=true;break}}
+      if(Math.hypot(m.pos.x-cx,m.pos.z-cz)<m.r+o.q.size*.5+.08&&cy>m.pos.y-.15&&cy<m.pos.y+hh){if(o.owner)m.lastAttacker=o.owner;if(!o.q.special||gunSpecial(m,o.q.special,o))hurtMob(m,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1),p0,{p:[cx,cy,cz],d:[o.vel.x,o.vel.y,o.vel.z]});if(o.q.fx)applyElem(m,o.q.fx,p0);if(o.q.fling&&!m.dead)m.vy=10;hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);o.pos.set(cx,cy,cz);if(!o.q.explode){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);done='mob';}else done=true;break}}
     if(done==='mob'){ammoLand(o);continue}
     if(o.pos.y<WLS&&o.vel.y<0&&!o.wet){o.wet=true;splash(o.pos.x,o.pos.z,.5)}
     if(o.m.userData.model){if(o.q.returns)o.m.rotation.y+=dt*22;else o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}else if(o.m.userData.style){const k=Math.max(.7,Math.min(1.5,o.q.size/.16));o.m.scale.setScalar(o.m.userData.style==='flame'?1:k);o.m.lookAt(tmpV.copy(o.pos).add(o.vel));projAnim(o,dt)}else{o.m.scale.set(o.q.size,o.q.size,o.q.size+Math.min(2.5,o.vel.length()*.025));o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}
@@ -9186,6 +9218,7 @@ function updateRope(dt){
 function primary(){
   if(P.dead)return;
   if(ptClick())return;
+  try{if(!inv[sel]||!/gun|bow|grapple|bomb/.test(inv[sel].type))corpseClick()}catch(e){}
   if(P.species&&!P.drive&&!P.mount){speciesPrimary();return}
   if(inv[sel]&&inv[sel].type==='powertool'){usePowerTool();return}
   if(inv[sel]&&inv[sel].type==='paint'){sprayHeld=true;sprayT=0;return}
@@ -9747,7 +9780,7 @@ function step(dt){
         if(e===R2.bodies[0]&&e.t>1.4){let sp=0;for(const q of R2.bodies)sp=Math.max(sp,q.b.velocity.length()+q.b.angularVelocity.length()*.3);
           // once the body has come to rest it stays exactly where it fell: no twitching on the ground
           R2.still=sp<.12?(R2.still||0)+dt:0;
-          if(R2.still>.35||e.t>7.5){R2.frozen=true;for(const c of R2.cons)world.removeConstraint(c);for(const q of R2.bodies){q.b.velocity.set(0,0,0);q.b.angularVelocity.set(0,0,0);q.b.mass=0;q.b.type=CANNON.Body.STATIC;q.b.updateMassProperties()}}}}
+          if(R2.still>.35||e.t>7.5){R2.frozen=true;for(const c of R2.cons)world.removeConstraint(c);for(const q of R2.bodies){if(q.b.mass>0)q.b._m0=q.b.mass;q.b.velocity.set(0,0,0);q.b.angularVelocity.set(0,0,0);q.b.mass=0;q.b.type=CANNON.Body.STATIC;q.b.updateMassProperties()}}}}
       continue}
     if(e.kind==='debris'){const l=e.life-e.t;if(l<.6)e.m.scale.setScalar(Math.max(.01,l/.6));if(l<=0)removeDyn(e);continue}
     if(e.kind==='bomb'){e.fuse-=dt;e.m.scale.setScalar(e.fuse<1&&Math.floor(e.fuse*10)%2?1.25:1);if(e.fuse<=0){const p=e.b.position;removeDyn(e);explode(p.x,p.y,p.z,e.power)}continue}

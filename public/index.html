@@ -7376,12 +7376,12 @@ function applyPaintMsg(d){if(typeof d.k!=='string'||!/^#[0-9a-f]{6}$/i.test(d.he
 // ================= UNDO / REDO (Ctrl+Z / Ctrl+Y): block edits, Build Tool drags, paint sprays and spawns =================
 const UNDO=[],REDO=[];let undoRec=null;
 function undoBegin(label){undoEnd();undoRec={m:new Map(),label}}
-function undoEnd(){if(!undoRec)return;const r=undoRec;undoRec=null;if(r.m.size){UNDO.push({type:'blocks',m:r.m,label:r.label});if(UNDO.length>80)UNDO.shift();REDO.length=0}}
+function undoEnd(){if(!undoRec)return;const r=undoRec;undoRec=null;if(r.m.size){let pg=null;for(const k of r.m.keys()){const[x,y,z]=kXYZ(k),bk=bkey(x,y,z);if(PROGS[bk])(pg||(pg={}))[bk]=JSON.parse(JSON.stringify(PROGS[bk]))}UNDO.push({type:'blocks',m:r.m,label:r.label,progs:pg});if(UNDO.length>80)UNDO.shift();REDO.length=0}}
 function undoSpawn(en){UNDO.push({type:'spawn',en});if(UNDO.length>80)UNDO.shift();REDO.length=0}
 const kXYZ=k=>[k%W,Math.floor(k/(W*D)),Math.floor(k/W)%D];
-function applyBlockMap(m){const back=new Map();for(const[k,v]of m){back.set(k,vox[k]|((SHP.get(k)||0)<<8));const[x,y,z]=kXYZ(k);setV(x,y,z,v&255);if(v>>8)setShape(x,y,z,v>>8);if(!v)wakeNear&&wakeNear(x,y,z,2)}return back}
+function applyBlockMap(m,progs){if(progs)for(const k in progs)if(!PROGS[k]){PROGS[k]=JSON.parse(JSON.stringify(progs[k]));ptRuntime(k).started=false;if(MP.role)sendUp({t:'prog',k,p:PROGS[k]})}if(progs)saveProgs();const back=new Map();for(const[k,v]of m){back.set(k,vox[k]|((SHP.get(k)||0)<<8));const[x,y,z]=kXYZ(k);setV(x,y,z,v&255);if(v>>8)setShape(x,y,z,v>>8);if(!v)wakeNear&&wakeNear(x,y,z,2)}return back}
 function doUndo(){undoEnd();const u=UNDO.pop();if(!u){genDone('Nothing to undo',true);return}
-  if(u.type==='blocks'){REDO.push({type:'blocks',m:applyBlockMap(u.m)});genDone('Undone: '+u.m.size+' block'+(u.m.size===1?'':'s'))}
+  if(u.type==='blocks'){REDO.push({type:'blocks',m:applyBlockMap(u.m,u.progs),progs:u.progs});genDone('Undone: '+u.m.size+' block'+(u.m.size===1?'':'s'))}
   else{const i=spawned.indexOf(u.en);if(i>=0)spawned.splice(i,1);const top=UNDO[UNDO.length-1];if(u.en&&u.en.kind==='struct'){fizzle(u.en);if(top&&top.type==='blocks'&&top.label==='spawn'){UNDO.pop();setTimeout(()=>applyBlockMap(top.m),900)}genDone('Undone: building removed')}else{fizzle(u.en);genDone('Undone: last spawn removed')}}SFX.play('toss',.35)}
 function doRedo(){const r=REDO.pop();if(!r){genDone('Nothing to redo',true);return}UNDO.push({type:'blocks',m:applyBlockMap(r.m)});genDone('Redone: '+r.m.size+' block'+(r.m.size===1?'':'s'));SFX.play('place',.35)}
 const _primary0=primary;primary=function(){undoBegin('edit');return _primary0.apply(this,arguments)};
@@ -8303,7 +8303,7 @@ function mgSavedFlash(){const e=$('mgSaved');if(!e)return;e.textContent='✓ Sav
 function canPickUp(e){return!!(e&&e.kind==='prop'&&e.md&&e.net&&/^(pf|pp)$/.test(e.net.t)&&!e.npc&&!e.veh&&(!e.fromNet||!MP.role||mgAdmin(myId())))}
 function propName(e){const t=String(e.net.text||e.saveT||'').trim().replace(/^(a|an|the|some|my)\s+/i,'');if(e.net.t==='pf'){const tt=' '+t.toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){try{const r=PF[k](tt);if(r.name){return k==='tv'&&e.net.w?r.name+' ('+(e.net.w<3.2?Math.round(e.net.w/.0221)+'″':Math.round(e.net.w)+' blocks')+')':r.name}}catch(_){}break}}return t?cap(t).slice(0,28):'Prop'}
 function pickUpProp(e){if(!canPickUp(e)){genDone(e&&e.fromNet?'You can only pick up things you placed':"That can't be picked up",true);return false}
-  const it={name:propName(e),type:'prop',count:1,power:0,model:e.md,sc:e.sc||1/16,pf:e.net.t==='pf'?{text:e.net.text,fixed:!!(e.fixed||e.b.mass===0),w:e.net.w,video:e.net.video?Object.assign({},e.net.video):null}:null};
+  const it={prog:e.pid&&PROGS[e.pid]?JSON.parse(JSON.stringify(PROGS[e.pid])):undefined,name:propName(e),type:'prop',count:1,power:0,model:e.md,sc:e.sc||1/16,pf:e.net.t==='pf'?{text:e.net.text,fixed:!!(e.fixed||e.b.mass===0),w:e.net.w,video:e.net.video?Object.assign({},e.net.video):null}:null};
   if(!canHold(it)){genDone('Your inventory is full',true);return false}addItem(it);try{afterInv()}catch(_){}
   if(e.scr&&e.scr.obj&&cssR)cssR.scene.remove(e.scr.obj);puff(e.b.position.x,e.b.position.y,e.b.position.z,1);removeDyn(e);if(MP.role&&e.pid)sendUp({t:'prm',k:e.pid});SFX.play('pickup',.6);genDone('Picked up '+it.name,false);return true}
 function applyPropRemove(d){const e=dyn.find(q=>q.pid===d.k);if(!e)return;if(e.scr&&e.scr.obj&&cssR)cssR.scene.remove(e.scr.obj);removeDyn(e)}
@@ -9291,7 +9291,7 @@ function secondary(){
   if(it.type==='wearable'){const sl=slotOf(it),old=equip[sl];equip[sl]=it;inv[sel]=old;afterInv();SFX.play('place');return}
   if(!aim.hit)return;
   const{x,y,z,nx,ny,nz}=aim.hit,X=x+nx,Y=y+ny,Z=z+nz;
-  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;if(it.pf&&isTvText(it.pf.text)&&myTVs().length>=tvCap()){genDone((tvCap()>1?'You can only have '+tvCap()+' screens out at a time.':'You can only have one screen out at a time.')+' Look at your other one, press '+kbLabel(KB.use)+' and choose Pick up first',true);return}const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);
+  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;if(it.pf&&isTvText(it.pf.text)&&myTVs().length>=tvCap()){genDone((tvCap()>1?'You can only have '+tvCap()+' screens out at a time.':'You can only have one screen out at a time.')+' Look at your other one, press '+kbLabel(KB.use)+' and choose Pick up first',true);return}const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);if(it.prog&&e){if(!e.pid)e.pid=newPid();PROGS[e.pid]=JSON.parse(JSON.stringify(it.prog));ptRuntime(e.pid).started=false;if(MP.role)sendUp({t:'prog',k:e.pid,p:PROGS[e.pid]})}
     if(it.pf){const q=it.pf;if(q.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}const msg={t:'pf',text:q.text,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid,fixed:!!q.fixed};if(q.w!=null)msg.w=q.w;if(q.video&&q.video.id){msg.video=Object.assign({},q.video);if(msg.video.paused==null)msg.video.t0=Date.now()-tvStart(q.video)*1000}e.net=Object.assign({},msg);e.saveT=q.text;if(MP.role)sendUp(msg)}
     else{const msg={t:'pp',md:mdToNet(md),sc,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid};e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}consume(it);SFX.play('place');return}
   if(it.type==='torch'){if(ny<0||!inB(X,Y,Z)||get(X,Y,Z))return;if(ny>0)setV(X,Y,Z,55);else{furnRot.set(I(X,Y,Z),((Math.round(Math.atan2(nx,nz)/(Math.PI/2))%4)+4)%4);setV(X,Y,Z,56)}consume(it);SFX.play('place');return}

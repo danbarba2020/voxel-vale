@@ -2089,6 +2089,7 @@ function genDone(text,bad){
 }
 async function handleChat(text){
   text=text.trim();if(!text)return;
+  if(/^\/respawn ?mobs\s*$/i.test(text)){if(mgBlockSpawn&&mgBlockSpawn()){genDone('Spawning is turned off in this minigame',true);return}respawnMobs();return}
   {const lm=text.match(/^\/limit(?:\s+(\d+))?\s*$/i);if(lm){if(!lm[1]){log('Spawn limit is '+SPAWN_LIMIT+' (use /limit 1–100)','chat');return}SPAWN_LIMIT=Math.max(1,Math.min(100,+lm[1]));try{localStorage.setItem('vv-limit',SPAWN_LIMIT)}catch(e){}while(spawned.length>SPAWN_LIMIT)fizzle(spawned.shift());log('Spawn limit set to '+SPAWN_LIMIT,'chat');return}
    {const cm=text.match(/^\/clear(mobs|bots|all)\s*$/i);if(cm){const w=cm[1].toLowerCase();if(MP.role&&!mgAdmin(myId())){log('Only admins can use /clear'+w+' on a server','err');return}const n=clearWorld(w);if(MP.role)sendUp({t:'clr',w,by:MP.name});log({mobs:'Cleared '+n+' creature'+(n===1?'':'s'),bots:'Cleared '+n+' NPC'+(n===1?'':'s'),all:'Cleared '+n+' creatures and NPCs, and your spawns'}[w]+(MP.role?' for everyone':''),'chat');return}}
    if(/^\//.test(text)){log('Unknown command. Try /limit 10, /clearmobs, /clearbots or /clearall','chat');return}}
@@ -3018,7 +3019,7 @@ function driveStep(dt){
   const thr=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joyV.y,st=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0)-joyV.x;
   const up=keys.Space?1:0,down=keys.AltLeft||keys.AltRight||keys.KeyC?1:0;
   if(!I.air){
-    const wet=b.position.y<WLS+.6,canGo=I.water?wet:true;
+    const wet=b.position.y-(v.half?v.half.y:0)<WLS+.35,canGo=I.water?wet:true;
     if(canGo){v.v+=thr*I.acc*dt;if(!thr)v.v*=Math.pow(.35,dt);if(thr&&Math.sign(thr)!==Math.sign(v.v)&&Math.abs(v.v)>.5)v.v+=thr*I.acc*dt*1.5}else v.v*=Math.pow(.05,dt);
     v.v=Math.max(-I.max*.35,Math.min(I.max*(keys.ShiftLeft||keys.ShiftRight?1.25:1),v.v));
     v.hd+=st*I.turn*dt*Math.max(-1,Math.min(1,v.v/5));
@@ -3954,6 +3955,7 @@ function spawnMob(spec,at){
   const y=groundAt(Math.floor(x),Math.floor(z));
   const mob=Object.assign(m,{g,rig,spec,pos:new THREE.Vector3(x,y,z),home:new THREE.Vector3(x,y,z),yaw:at?at.f||0:Math.atan2(P.pos.x-x,P.pos.z-z),walk:false,t:1+Math.random()*2,phase:0,hp:spec.k==='person'?60:Math.round(30+(rig.A&&rig.A.L||10)*2),flee:0,said:-99,vy:0,hop:0,tag});
   if(spec.k==='person'){const hm=(' '+String(spec.t||'').toLowerCase()+' ').match(/\b(?:with|holding|carrying|wielding|armed with)\s+(?:a |an |the |his |her |some |two )?([a-z0-9' -]{2,60})/);if(hm){const cs=curSpawn;curSpawn=null;try{npcEquip(mob,hm[1].trim())}catch(e){}curSpawn=cs}}
+  mob.mine=!MP.applying;mob.spawnYaw=mob.yaw;
   g.position.copy(mob.pos);mobs.push(mob);if(!at||curSpawn){phaseIn(g,.7);spawnBeam(mob.pos.x,mob.pos.y,mob.pos.z,Math.max(.7,mob.r*1.6),(rig.height||2)*msc+2.5)}registerSpawn('mob',mob);return mob;
 }
 const EMOJI_RE=/[\u{1F000}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{FE0F}\u{200D}\u{1F1E6}-\u{1F1FF}]/gu;
@@ -4005,7 +4007,13 @@ function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84}={}){
 }
 const RAGS=new Set(),_rwa=new CANNON.Vec3(),_rwb=new CANNON.Vec3(),_rwr=new CANNON.Vec3();
 // every physics step: no body part may spin wildly (big impacts otherwise fling limbs past their joint limits)
-world.addEventListener('preStep',()=>{if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;
+world.addEventListener('preStep',()=>{const h=world.dt||1/60,g=-world.gravity.y||24;
+  for(const e of dyn){const b=e.b;if(e.kind==='debris'||b.type!==CANNON.Body.DYNAMIC||b.sleepState===CANNON.Body.SLEEPING)continue;const v=e.veh;
+    if(v&&v.info&&v.info.water&&!v.dead){const bot=b.position.y-(v.bottom||v.half.y),wl=WLS-Math.min(.35,(v.half.y||.5)*.35);if(bot>WLS+.25)continue;
+      const k=38,c=9,dy=wl-bot,ay=g+Math.max(-g,Math.min(g*2.5,k*dy-c*b.velocity.y));b.velocity.y+=ay*h;
+      if(P.drive!==e){const dmp=Math.exp(-h*1.1);b.velocity.x*=dmp;b.velocity.z*=dmp}b.angularVelocity.x*=Math.exp(-h*6);b.angularVelocity.z*=Math.exp(-h*6);b.angularVelocity.y*=Math.exp(-h*1.5);continue}
+    if(b.position.y<WLS+.3){const dpt=Math.min(1.2,WLS-b.position.y+.5);b.velocity.y+=g*dpt*1.05*h;const dmp=Math.exp(-h*1.6);b.velocity.scale(dmp,b.velocity);b.angularVelocity.scale(dmp,b.angularVelocity)}}
+  if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;
   for(const e of r.bodies){const w=e.b.angularVelocity,l=w.length();if(l>9)w.scale(9/l,w)}
 }});
 // joint projection after every physics step: the solver's cone limits are soft, so a hard hit can bend a knee-less leg
@@ -4022,12 +4030,19 @@ function ragFixAllUnused(){for(const r of RAGS)for(const j of r.joints){j.A.poin
 function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConstraint(c);for(const e of r.bodies){const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);world.removeBody(e.b);scene.remove(e.m)}}
 function hurtMob(m,n,from){
   if(m.dead)return;if(m.guide){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Hey! I\'m here to help!','Careful there!','Ow, that\'s no way to treat a guide!'][Math.floor(Math.random()*3)]);return}m.hp-=n;m.flee=4;m.walk=true;m.t=3;if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=15}
-  const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;m.pos.x+=dx/dl*.5;m.pos.z+=dz/dl*.5;m.vy=3;m.yaw=Math.atan2(dx,dz);
+  const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;m.pos.x+=dx/dl*.5;m.pos.z+=dz/dl*.5;m.vy=3;if(m.hp>0){const away=Math.atan2(dx,dz);m.yaw=(m.angry>0||(m.cmd&&m.cmd.type==='fight'))?away+Math.PI:away}
   sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.lines&&m.hp>0)mobSay(m,['Ouch!','Hey!','Stop that!','Ow!'][Math.floor(Math.random()*4)]);
   if(m.hp<=0)killMob(m,from);
 }
+const FALLEN=[];
+function noteFallen(m){if(!m.mine||m.guide||shotMobs.includes(m)||!m.spec)return;FALLEN.push({spec:m.spec,x:m.home?m.home.x:m.pos.x,z:m.home?m.home.z:m.pos.z,f:m.spawnYaw||0,name:m.name,lifeId:m.lifeId,mem:m.mem});if(FALLEN.length>80)FALLEN.shift()}
+function respawnMobs(){if(!FALLEN.length){log('No fallen creatures or people to bring back','chat');return}
+  const list=FALLEN.splice(0),cs=curSpawn;let n=0;
+  for(const d of list){try{curSpawn=null;const m=spawnMob(d.spec,{x:d.x,z:d.z,f:d.f});curSpawn=cs;if(!m)continue;if(d.name)m.name=d.name;if(d.lifeId){m.lifeId=d.lifeId;m.mem=d.mem}phaseIn(m.g,.7);spawnBeam(m.pos.x,m.pos.y,m.pos.z,Math.max(.7,m.r*1.6),(m.rig.height||2)+2.5);n++;
+      if(MP.role&&!MP.applying)sendUp({t:'mob',spec:d.spec,x:+m.pos.x.toFixed(2),z:+m.pos.z.toFixed(2),f:+(d.f||0).toFixed(2)})}catch(e){curSpawn=cs;console.error(e)}}
+  curSpawn=cs;log('Brought back '+n+' '+(n===1?'creature':'creatures'),'chat');SFX.play('magic',.6)}
 function killMob(m,from){
-  m.dead=true;const R=m.g.userData.rag;
+  noteFallen(m);m.dead=true;const R=m.g.userData.rag;
   if(R){m.g.updateMatrixWorld(true);const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;
     const r=makeRagdoll(R,{vel:()=>[dx/dl*2,1,dz/dl*2]});setTimeout(()=>removeRagdoll(r),9000);
     scene.remove(m.g);
@@ -4071,7 +4086,7 @@ function updateMobs(dt){
     const gy=m.smart?(floorAt(Math.floor(p.x),Math.floor(p.z),p.y)??groundAt(Math.floor(p.x),Math.floor(p.z))):groundAt(Math.floor(p.x),Math.floor(p.z));
     if(p.y>gy+.01||m.vy>0){m.vy-=20*dt;p.y+=m.vy*dt;if(p.y<=gy){p.y=gy;m.vy=0}}else{p.y+=(gy-p.y)*Math.min(1,dt*12);m.vy=0}
     }
-    m.g.position.copy(p);if(m.sit&&!m.walk)m.g.position.y-=.5*(m.g.scale.y||1);m.g.rotation.y=m.yaw;
+    m.g.position.copy(p);if(m.sit&&!m.walk)m.g.position.y-=.5*(m.g.scale.y||1);{let d=m.yaw-m.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.g.rotation.y+=Math.abs(d)<.02?d:d*Math.min(1,dt*11)}
     mobAnim(m,rig,sp,p,dt,near,hostile,dpl);
   }
 }
@@ -4083,8 +4098,10 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
       if(m.sit&&!m.walk){rig.legL.rotation.x=rig.legR.rotation.x=-1.45}
       if(m.punchT>0){m.punchT-=dt;rig.armR.rotation.set(-1.7,0,0);rig.armL.rotation.set(-1.2,0,0)}else if(hostile&&dpl<4){rig.armL.rotation.x=-.9;rig.armR.rotation.x=-.9}}
     else if(rig.quad){const air=!!(rig.wings||m.winged)&&(m.flying||p.y-groundAt(Math.floor(p.x),Math.floor(p.z))>1.2),sw=sp>0&&!air?.55:0,[a,b,c2,d]=rig.legs;if(air){a.rotation.x=b.rotation.x=.95;c2.rotation.x=d.rotation.x=1.15}else{a.rotation.x=s*sw;d.rotation.x=s*sw;b.rotation.x=-s*sw;c2.rotation.x=-s*sw}
-      if(rig.head)rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.06:Math.sin(clock.elapsedTime*.8+p.x)*.1+(m.walk?0:.15*Math.max(0,Math.sin(clock.elapsedTime*.3+p.z)));
-      if(rig.tail)rig.tail.rotation.y=Math.sin(clock.elapsedTime*(sp>0?8:3))*.35;
+      if(rig.head){if(air){// in flight the head rides the wingbeat: a slow nod that grows with airspeed, eased so it never jitters
+          const k=Math.min(1,Math.max(0,(P.mount===m?m.rideV:sp*2.5)||0)/20),tg=Math.sin(clock.elapsedTime*(m.vy>1?9:5)+.7)*.07*k-Math.max(-.25,Math.min(.25,(m.vy||0)*.02));rig.head.rotation.x+=(tg-rig.head.rotation.x)*Math.min(1,dt*7);rig.head.rotation.y+=(Math.sin(clock.elapsedTime*1.3)*.05*k-rig.head.rotation.y)*Math.min(1,dt*4)}
+        else rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.06:Math.sin(clock.elapsedTime*.8+p.x)*.1+(m.walk?0:.15*Math.max(0,Math.sin(clock.elapsedTime*.3+p.z)))}
+      if(rig.tail)rig.tail.rotation.y=Math.sin(clock.elapsedTime*(air?2.2:sp>0?8:3))*(air?.18:.35);
       for(const w of rig.wings)w.rotation.z=(w.position.x>0?-1:1)*(m.flying?.15+Math.sin(clock.elapsedTime*(m.vy>1?9:5))*.75:.3+Math.sin(clock.elapsedTime*3)*.25)}
     else if(rig.bird){if(m.flying){for(const l of rig.legs)l.rotation.x+=(1.1-l.rotation.x)*Math.min(1,dt*8);rig.body.position.y*=.8;if(rig.head)rig.head.rotation.x+=(.08+(m.vy||0)*-.02-rig.head.rotation.x)*Math.min(1,dt*6)}else{const sw=sp>0?.8:0;rig.legs[0].rotation.x=s*sw;rig.legs[1].rotation.x=-s*sw;rig.body.position.y=Math.abs(s)*.04*(sp>0?1:0);if(rig.head)rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.25:Math.sin(clock.elapsedTime*2+p.x)*.1}
       for(const w of rig.wings)w.rotation.z=(w.position.x>0?-1:1)*(m.flying?.2+Math.sin(clock.elapsedTime*(m.vy>1?10:6))*.8:m.flee>0?.6+Math.sin(clock.elapsedTime*30)*.6:.05)}
@@ -6344,7 +6361,7 @@ WORLD: world types are Villages, City (huge GTA-style city), Desert (dunes, mesa
 const GUIDE_FAQ=[[/power ?tool|program|flowchart|logic/,'Hold the Power Tool (slot 3) and click a block or prop. A flowchart window opens: add a trigger like On Touch, then actions like Launch or Heal, and link them up. Try a template first!'],
  [/life ?wand/,'Click a creature or person with the Spark Tool and they stay for good. People given life remember you, and you can talk to them.'],[/build ?wand|move (a )?block/,'Click a block with the Build Tool, then hold and drag along an arrow to stretch it into a row of copies. Drag that row along another arrow to make a wall, then a box. Drag back to shrink, or Shift+drag to slide a single block.'],
  [/fly|flying/,'Double-tap Space to fly. Shift goes faster, Alt goes down.'],[/drive|car|vehicle/,'Spawn one, like "a sports car", then press E next to it to drive. Add "with wings" and it flies!'],[/talk|npc|order|command/,'Press E near someone to talk. Start a chat message with their name to give orders: "Rosa, follow me".'],
- [/point/,'Hold right-click with an empty hand, aim, then let go. Then tell someone "go over there".'],[/limit/,'Type /limit 20 to keep up to 20 spawned things at once.'],[/gun|weapon|sword|bow/,'Try "tommy gun", "freeze ray", "flaming katana", "compound bow", or "a gun that shoots chickens".'],
+ [/point/,'Hold right-click with an empty hand, aim, then let go. Then tell someone "go over there".'],[/limit/,'Type /limit 20 to keep up to 20 spawned things at once.'],[/respawn ?mobs|bring (them|it|back)|revive/,'Type /respawnmobs to bring back the creatures and people you made that were killed, where they first appeared.'],[/gun|weapon|sword|bow/,'Try "tommy gun", "freeze ray", "flaming katana", "compound bow", or "a gun that shoots chickens".'],
  [/fish/,'Spawn a fishing rod, cast it into water and click when it bobs.'],[/ride|mount|horse|dragon/,'Spawn a horse or a dragon and press E to ride. Dragons can fly!'],[/die|death|respawn/,'If you fall in battle, click to respawn. Ctrl+K respawns instantly.'],[/inventory|build tab|blocks/,'Press I for your inventory, armour, avatar and the Build tab full of blocks.'],[/spawn|make|create|summon|get/,'Press Enter and type what you want, like "a red dragon" or "5 cows". Add words like giant, flaming or marble to change it.']];
 const GUIDE_SYS=`You are the friendly guide character inside Bimajin, a voxel sandbox game. A player is asking you how to do things. Answer in character, warm and friendly (2-4 sentences, max 75 words), always practical, with exact example phrases in quotes. Never use emojis. You cannot spawn or give anything and never see what the player spawns: never claim something was created; if asked to spawn something, tell them to press Enter and type it into the spawn box. Only describe features from this guide; if something isn't covered, suggest trying it in chat because the AI can build almost anything.
 ${GUIDE_KB}
@@ -7513,7 +7530,7 @@ function vehTick(dt){
   for(const e of dyn){const v=e.veh;if(!v)continue;
     if(e._rotor){const on=P.drive===e;e._rotor.w+=((on?34:0)-e._rotor.w)*Math.min(1,dt*(on?1.2:.35));e._rotor.main.rotation.y+=e._rotor.w*dt;e._rotor.tail.rotation.x+=e._rotor.w*1.6*dt}
     if(v.dead||e===P.drive||e.b.type!==CANNON.Body.DYNAMIC){v.pv=null;continue}const c=e.b.velocity;
-    if(v.pv){const sp=Math.hypot(v.pv.x,v.pv.y,v.pv.z),dv=Math.hypot(c.x-v.pv.x,c.y-v.pv.y,c.z-v.pv.z);if(sp>15&&dv>13)damageVehicle(e,v.hpMax*2)}
+    if(v.pv&&!(v.info&&v.info.water&&e.b.position.y-(v.bottom||v.half.y)<WLS+1)){const sp=Math.hypot(v.pv.x,v.pv.y,v.pv.z),dv=Math.hypot(c.x-v.pv.x,c.y-v.pv.y,c.z-v.pv.z);if(sp>15&&dv>13)damageVehicle(e,v.hpMax*2)}
     if(c.lengthSquared()>1)v.pv={x:c.x,y:c.y,z:c.z};else v.pv=null}}
 function dismantleVehicle(e){if(!e||!e.veh)return;if(e.fromNet&&MP.role&&!mgAdmin(myId())&&!e.veh.dead){genDone('You can only dismantle vehicles you made',true);return}
   if(P.drive===e)exitVehicle();const p=e.b.position,h=e.veh.half||{x:1,y:1,z:1};for(let i=0;i<14;i++)puff(p.x+(Math.random()-.5)*h.x*2,p.y+(Math.random()-.5)*h.y*2,p.z+(Math.random()-.5)*h.z*2,.8,'#cfe6ff');sparkBurst(p.x,p.y,p.z,'#7affb0',24,6);SFX.play('magic',.6);
@@ -8974,7 +8991,7 @@ function step(dt){
   tick++;
   for(const e of dyn)if(e.b.sleepState!==CANNON.Body.SLEEPING)ensureColliders(e.b);
   if(P.drive||P.dead||P.mount){playerBody.position.set(0,-200,0);playerBody.velocity.set(0,0,0)}else{playerBody.position.set(P.pos.x,P.pos.y+.9,P.pos.z);playerBody.velocity.set(P.vel.x,P.vel.y,P.vel.z)}
-  for(const e of dyn){const b=e.b;if(b.position.y<WLS+.3&&e.kind!=='debris'){const dpt=Math.min(1.2,WLS-b.position.y+.5);if(!e.wet&&b.velocity.length()>3)splash(b.position.x,b.position.z,.8);e.wet=true;b.applyForce(new CANNON.Vec3(0,b.mass*24*dpt*1.05,0),b.position);b.velocity.scale(1-Math.min(.5,dt*1.6),b.velocity);b.angularVelocity.scale(1-Math.min(.5,dt*1.6),b.angularVelocity)}else e.wet=false}
+  for(const e of dyn){const b=e.b;if(b.position.y<WLS+.3&&e.kind!=='debris'){if(!e.wet&&b.velocity.length()>3)splash(b.position.x,b.position.z,.8);e.wet=true}else e.wet=false}
   driveStep(dt);
   world.solver.iterations=RAGS.size?30:8;world.step(1/60,dt,3);
   try{vehTick(dt)}catch(e){}

@@ -1783,10 +1783,21 @@ function breakVoxels(rm,blast,noDeb){
   const c=rm[0];wakeNear(c[0],c[1],c[2],12);if(!blast)SFX.play('crunch',distVol(c[0],c[1],c[2]));
   return checkFloating(seeds);
 }
-function breakAt(x,y,z,r,drops){
+// ---- which tool breaks which block: earth needs a shovel or hoe, wood an axe, stone a pickaxe ----
+const EARTH_IDS=new Set([1,2,4,5]),WOOD_IDS=new Set([6,7,8,12,15,16,17,27,28,51,36,37,39,40,41,42,44,45,46,47,48,57,58,59,60,61,65,66]);let MAT_OF_COL=null;
+function blockMat(id){if(!id)return null;if(EARTH_IDS.has(id))return'earth';if(WOOD_IDS.has(id)||(typeof FURN!=='undefined'&&FURN.has(id)))return'wood';
+  if(id>=BASE_PAL){if(!MAT_OF_COL){MAT_OF_COL=new Map();for(const[k,l,w]of BLOCK_CAT){if(typeof w!=='string'||!/^#/.test(w))continue;const c=colorId(w),t=(k+' '+l).toLowerCase();MAT_OF_COL.set(c,/plank|wood|bamboo|log/.test(t)?'wood':/mud|clay|gravel|dirt|soil|moss|sand(?!stone)|snow|grass/.test(t)?'earth':'stone')}}const m=MAT_OF_COL.get(id);if(m)return m}
+  return'stone'}
+function toolMat(it){if(!it)return null;const n=String(it.name||'').toLowerCase();
+  if(/pick ?axe|\bpick\b|drill|jack ?hammer|mattock/.test(n))return'stone';
+  if(/shovel|spade|\bhoe\b|trowel|rake|scoop/.test(n))return'earth';
+  if(it.mclass==='axe'||/\baxe\b|hatchet|chainsaw|\bsaw\b/.test(n))return'wood';return null}
+const MAT_TOOL={earth:'a shovel or hoe',wood:'an axe',stone:'a pickaxe'};
+function canBreakWith(it,id){const m=blockMat(id);return!!m&&toolMat(it)===m}
+function breakAt(x,y,z,r,drops,only){
   const rm=[];
-  if(r<.6){const id=get(x,y,z);if(id&&y>=1)rm.push([x,y,z,id])}
-  else{const R=Math.ceil(r);for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){if(a*a+b*b+c*c>r*r)continue;const X=x+a,Y=y+b,Z=z+c;if(Y<1||!inB(X,Y,Z))continue;const id=vox[I(X,Y,Z)];if(id)rm.push([X,Y,Z,id])}}
+  if(r<.6){const id=get(x,y,z);if(id&&y>=1&&(!only||blockMat(id)===only))rm.push([x,y,z,id])}
+  else{const R=Math.ceil(r);for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){if(a*a+b*b+c*c>r*r)continue;const X=x+a,Y=y+b,Z=z+c;if(Y<1||!inB(X,Y,Z))continue;const id=vox[I(X,Y,Z)];if(id&&(!only||blockMat(id)===only))rm.push([X,Y,Z,id])}}
   if(drops&&rm.length){const cnt=new Map();for(const q of rm)if(!(q[3]===38||q[3]===39)){const st=SHP.size?shType(shGet(q[0],q[1],q[2])):0,kk=q[3]+st*256;cnt.set(kk,(cnt.get(kk)||0)+1)}let j=0;for(const[kk,n]of cnt){if(j++>10)break;dropBlock(kk&255,x+.5,y+.6,z+.5,Math.min(64,n),kk>>8)}return breakVoxels(rm,null,rm.length===1)}
   return breakVoxels(rm,null);
 }
@@ -2354,6 +2365,7 @@ function makeStarter(){
   inv.fill(null);bag.fill(null);for(const k in equip)equip[k]=null;
   logEl.innerHTML='';
   for(const[i,k]of[[0,'lifewand'],[1,'buildwand'],[2,'powertool']]){try{const r=IT[k]('');inv[i]={name:r.name,type:r.type,count:1,power:0,model:r.g.pack(),sc:1/16};inv[i].icon=makeIcon(inv[i].model)}catch(e){}}
+  for(const[i,w]of[[3,'a pickaxe'],[4,'an axe'],[5,'a shovel']]){try{const it=captureItem(w);if(it){if(it.model&&!it.icon)it.icon=makeIcon(it.model);inv[i]=it}}catch(e){}}
   renderBar();updateHand();
 }
 
@@ -3645,7 +3657,7 @@ function buildPerson(parent,L){
     else if(h==='guitar'){const g=G();g.sph(0,4,0,3.6,4,1.2,(x,y,z)=>Math.hypot(x,y-4)<1.2?gcol('#1d1f24'):gcol('#c0503a'));for(let y=8;y<20;y++)g.set(0,y,0,gcol(WOODD));g.box(-1,20,0,3,3,1,gcol(WOODD));md=g.pack();size=1.1}
     else if(h==='mic'){const g=G();for(let y=0;y<6;y++)g.set(0,y,0,gcol('#22252b'));g.sph(0,7,0,1.4,1.4,1.4,gcol('#9aa3ad'));md=g.pack();size=.4}
     else if(h==='camera'){const g=G();g.box(-3,0,0,7,4,3,gcol('#22252b'));g.cyl('z',0,2,3,1.4,2,gcol('#5a616d'));g.set(2,4,1,gcol('#d8352a'));md=g.pack();size=.45}
-    else if(h==='shovel'){const g=G();for(let y=0;y<18;y++)g.set(0,y,0,gcol(WOOD));g.box(-2,-5,0,5,5,1,gcol(STEELD));md=g.pack();size=1.3}
+    else if(h==='shovel'){const g=G();for(let y=0;y<18;y++)g.set(0,y,0,gcol(WOOD));g.box(-2,18,0,5,5,1,gcol(STEELD));md=g.pack();size=1.3}
     else if(h==='mop'){const g=G();for(let y=0;y<20;y++)g.set(0,y,0,gcol(WOOD));g.box(-2,-4,-1,5,4,3,gcol('#d8d2c4'));md=g.pack();size=1.4}
     else if(h==='brush'){const g=G();for(let y=0;y<8;y++)g.set(0,y,0,gcol(WOODL));g.box(0,8,0,1,3,1,gcol('#d8352a'));md=g.pack();size=.4}
     else if(h==='club'){const g=G();for(let y=0;y<14;y++){const r=y<6?0:Math.min(2,(y-5)*.4);g.cyl('y',0,y,0,.5+r,1,gcol(y%4===0?WOODD:WOOD))}md=g.pack();size=.9}
@@ -5480,7 +5492,7 @@ phone:t=>{const C=propCols(t,['#22252b']),g=G();g.box(0,0,0,6,12,1,(x,y)=>x===0|
 teddy:t=>{const C=propCols(t,['#a8743e']),g=G();g.sph(0,6,0,5,6,4,pc_(C.a));g.sph(0,15,0,4,4,4,pc_(C.a));for(const s of[-1,1]){g.sph(s*3,18,0,1.5,1.5,1,pc_(C.a));g.sph(s*5,7,1,2,3,2,pc_(C.a));g.sph(s*2,1,1,2,2,2.5,pc_(C.a))}g.sph(0,14,3,1.8,1.4,1.2,pc_('#e8c98a'));g.set(0,15,4,pc_('#22252b'));g.set(-1,16,3,pc_('#22252b'));g.set(1,16,3,pc_('#22252b'));g.box(-2,11,3,5,1,1,pc_('#d8352a'));return{g,type:'prop'}},
 ball:t=>{const fb=/foot|soccer/.test(t),bb=/basket/.test(t),g=G();g.sph(0,5,0,5,5,5,(x,y,z)=>bb?((x===0||y===5||Math.abs(z)===Math.round(Math.sqrt(Math.max(0,25-x*x))))?pc_('#22252b'):pc_('#e8741a')):fb?(((x+5)>>1)+((y+5)>>1)+((z+5)>>1))%3===0?pc_('#22252b'):pc_('#f4f4f4'):pc_(parseColors(t)[0]||'#d8352a'));return{g,type:'bomb',power:0,name:fb?'Football':bb?'Basketball':'Ball'}},
 skateboard:t=>{const C=propCols(t,['#d8352a']),g=G();g.box(-2,2,0,5,1,18,pc_(C.a));g.box(-2,3,-1,5,1,1,pc_(C.a));g.box(-2,3,18,5,1,1,pc_(C.a));for(const z of[3,14]){g.box(-1,1,z,3,1,1,pc_('#9aa3ad'));for(const x of[-2,2])g.set(x,0,z,pc_('#f4f1ea'))}return{g,type:'prop'}},
-shovel:t=>{const g=G();g.box(0,0,0,1,16,1,pc_('#8a5a33'));g.box(-1,16,0,3,1,1,pc_('#5a3622'));g.box(-2,-6,0,5,6,1,(x,y)=>y===-6&&Math.abs(x)===2?null:pc_('#9aa3ad'));return{g,type:'tool',power:1.4}},
+shovel:t=>{const g=G();g.box(-1,0,0,3,1,1,pc_('#5a3622'));g.box(0,1,0,1,16,1,pc_('#8a5a33'));g.box(-2,17,0,5,6,1,(x,y)=>y===22&&Math.abs(x)===2?null:pc_('#9aa3ad'));return{g,type:'tool',power:1.4}},
 pickaxe:t=>{const C=propCols(t,['#9aa3ad']),g=G();g.box(0,0,0,1,16,1,pc_('#8a5a33'));for(let x=-6;x<=6;x++)g.set(x,15+Math.round(-Math.abs(x)*.25+1),0,pc_(C.a));g.box(-1,15,0,3,2,1,pc_(C.a));return{g,type:'tool',power:/diamond/.test(t)?2.2:1.6}},
 hoe:t=>{const g=G();g.box(0,0,0,1,16,1,pc_('#8a5a33'));g.box(0,16,0,4,1,1,pc_('#9aa3ad'));g.box(3,14,0,1,2,1,pc_('#9aa3ad'));return{g,type:'tool',power:.8}},
 lantern:t=>{const g=G();g.box(-2,0,-2,5,1,5,pc_('#2a2d33'));g.box(-2,1,-2,5,5,5,(x,y,z)=>(Math.abs(x)===2&&Math.abs(z)===2)?pc_('#2a2d33'):gglow('#ffc04a'));g.box(-2,6,-2,5,1,5,pc_('#2a2d33'));g.box(0,7,0,1,2,1,pc_('#2a2d33'));return{g,type:'torch',name:'Lantern',count:1}},
@@ -9093,7 +9105,7 @@ function meleeStrike(){
   if(mgPvpHit(P.pos,reach,{dagger:14,sword:22,heavy:34,spear:24,staff:16,whip:15}[a.kind]||14,8,spin?null:[fx/L,fz/L],.35))hitAny=true;
   if(a.it&&a.it.fx)try{swingFx(a.it,a,hitMobs)}catch(e){}
   if(hitAny){hitMarker();shake=Math.max(shake,.18)}
-  if(!spin&&aim.hit){const hp=new THREE.Vector3(aim.hit.x+.5,aim.hit.y+.5,aim.hit.z+.5);if(hp.distanceTo(new THREE.Vector3(P.pos.x,P.pos.y+1.4,P.pos.z))<reach+.8)breakAt(aim.hit.x,aim.hit.y,aim.hit.z,0)}
+  if(!spin&&aim.hit){const hp=new THREE.Vector3(aim.hit.x+.5,aim.hit.y+.5,aim.hit.z+.5);if(hp.distanceTo(new THREE.Vector3(P.pos.x,P.pos.y+1.4,P.pos.z))<reach+.8&&canBreakWith(inv[sel],get(aim.hit.x,aim.hit.y,aim.hit.z)))breakAt(aim.hit.x,aim.hit.y,aim.hit.z,0)}
 }
 // guns: AI-defined projectiles
 const orbs=[],orbGeo=new THREE.BoxGeometry(1,1,1),orbMats=new Map();
@@ -9181,7 +9193,7 @@ function updateOrbs(dt){
     if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.veh)damageVehicle(bh.object.userData.e,o.q.dmg||10);
     if(!done&&bh&&(!h||bh.distance<h.t)){const b=bh.object.userData.e.b,f=o.q.knockback*(.5+o.q.size);hitMarker();b.wakeUp();b.applyImpulse(new CANNON.Vec3(dir.x*f,dir.y*f+f*.2,dir.z*f),new CANNON.Vec3(bh.point.x-b.position.x,bh.point.y-b.position.y,bh.point.z-b.position.z));o.pos.copy(bh.point);done=true}
     else if(!done&&h&&o.q.bounce&&(o.bn||0)<o.q.bounce){o.bn=(o.bn||0)+1;o.pos.addScaledVector(dir,Math.max(0,h.t-.05));const df=[o.pos.x-h.x-.5,o.pos.y-h.y-.5,o.pos.z-h.z-.5].map(Math.abs),ax=df[0]>df[1]&&df[0]>df[2]?'x':df[1]>df[2]?'y':'z';o.vel[ax]*=-.8;sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,4,3);SFX.play('place',.25)}
-    else if(!done&&h){o.pos.addScaledVector(dir,Math.max(0,h.t-.05));done=true;if(!o.q.explode&&o.q.breaks&&h.y>=1){breakAt(h.x,h.y,h.z,o.q.size>.6?1.2:0)}}
+    else if(!done&&h){o.pos.addScaledVector(dir,Math.max(0,h.t-.05));done=true;if(!o.q.explode&&o.q.breaks&&h.y>=1){sparkBurst(o.pos.x,o.pos.y,o.pos.z,'#cfc6b8',3,2)}}
     else if(!done)o.pos.addScaledVector(dir,stepLen);
     if(o.owner&&!P.dead){const dx=o.pos.x-p0.x,dy=o.pos.y-p0.y,dz=o.pos.z-p0.z,L2=dx*dx+dy*dy+dz*dz||1e-6,c=new THREE.Vector3(P.pos.x,P.pos.y+.9,P.pos.z),t=Math.max(0,Math.min(1,((c.x-p0.x)*dx+(c.y-p0.y)*dy+(c.z-p0.z)*dz)/L2)),q2=new THREE.Vector3(p0.x+dx*t,p0.y+dy*t,p0.z+dz*t);
       if(Math.hypot(q2.x-c.x,q2.z-c.z)<.5+o.q.size*.5&&Math.abs(q2.y-c.y)<1){hurt((o.q.dmg||10)*(o.q.dmgMul||1),'Shot by '+o.owner.name,p0);if(o.q.fx)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,ELEM_COL[o.q.fx]||'#fff');scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
@@ -9266,12 +9278,13 @@ function primary(){
   const d=raycaster.ray.direction;
   if(aim.e){const b=aim.e.b,f=b.mass*(4+power*3)+3,p=aim.point;b.wakeUp();b.applyImpulse(new CANNON.Vec3(d.x*f,d.y*f+f*.3,d.z*f),new CANNON.Vec3(p.x-b.position.x,p.y-b.position.y,p.z-b.position.z));return}
   if(aim.hit&&get(aim.hit.x,aim.hit.y,aim.hit.z)===62){igniteTNT(aim.hit.x,aim.hit.y,aim.hit.z);swingT=.25;return}
-  if(aim.hit){const bodies=breakAt(aim.hit.x,aim.hit.y,aim.hit.z,power<.6?0:power,true);for(const e of bodies){const f=e.b.mass*1.2;e.b.applyImpulse(new CANNON.Vec3(d.x*f,0,d.z*f),new CANNON.Vec3(0,1,0))}}
+  if(aim.hit){const id=get(aim.hit.x,aim.hit.y,aim.hit.z),mt=blockMat(id);if(!canBreakWith(it,id)){if(mt&&id!==38){sparkBurst(aim.hit.x+.5,aim.hit.y+.5,aim.hit.z+.5,'#cfc6b8',3,2);SFX.play('hit',.25);if(performance.now()-(primary.tipT||-1e9)>4000){primary.tipT=performance.now();genDone('You need '+MAT_TOOL[mt]+' to break that'+(MINE.has(I(aim.hit.x,aim.hit.y,aim.hit.z))?', or right-click it with the Build Tool':''),true)}}return}
+    const bodies=breakAt(aim.hit.x,aim.hit.y,aim.hit.z,power<.6?0:power,true,mt);for(const e of bodies){const f=e.b.mass*1.2;e.b.applyImpulse(new CANNON.Vec3(d.x*f,0,d.z*f),new CANNON.Vec3(0,1,0))}}
 }
 function secondary(){
   if(P.dead)return;
   if(P.species&&!P.drive&&!P.mount){speciesSecondary();return}
-  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();return}
+  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if(MINE.has(k)&&vox[k]){breakAt(h.x,h.y,h.z,0,false);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('The Build Tool only removes blocks you placed',true)}return}
   if(inv[sel]&&inv[sel].type==='spellbook'){if(inv[sel].spells.length>1)cycleSpell(inv[sel]);return}
 
   if(inv[sel]&&inv[sel].type==='lifewand'){const m=aimMob(14);if(m&&m.alive&&m.spec.k==='person')DLG.open(m);return}

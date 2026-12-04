@@ -7175,7 +7175,7 @@ function usePowerTool(){
   genDone('Point the Power Tool at a block or a prop',true)}
 function ptClick(){const it=inv[sel];if(it&&it.type==='powertool')return false;
   if(aim.e&&aim.e.pid&&PROGS[aim.e.pid]&&PROGS[aim.e.pid].nodes.some(n=>n.type==='click')){ptTrigger(aim.e.pid,'click');return true}
-  if(aim.hit){const k=bkey(aim.hit.x,aim.hit.y,aim.hit.z);if(PROGS[k]&&PROGS[k].nodes.some(n=>n.type==='click')){ptTrigger(k,'click');return true}}return false}
+  if(aim.hit){const k=bkey(aim.hit.x,aim.hit.y,aim.hit.z);if(PROGS[k]&&PROGS[k].nodes.some(n=>n.type==='click')){if(it&&canBreakWith(it,get(aim.hit.x,aim.hit.y,aim.hit.z)))return false;ptTrigger(k,'click');return true}}return false}
 
 // ================= WORLD SAVES (IndexedDB): blocks you changed, programs, props, living NPCs, you =================
 const EDITS=new Map(),MINE=new Set();let editsOn=false;
@@ -7210,7 +7210,7 @@ const SAVES=(()=>{const el=document.createElement('div');el.id='saves';el.style.
    <div data-cn style="display:none;padding:10px 12px;color:#6cc995;font-size:14px;border-bottom:2px solid #2a3450">You're in someone else's game — only the host can save or load. You can still manage your own saves here.</div><div data-row style="display:flex;gap:8px;padding:12px"><input data-n placeholder="Name this save…" style="flex:1;font:700 15px 'Pixelify Sans',sans-serif;background:#0d1220;color:#fff;border:2px solid #3a4666;border-radius:3px;padding:8px"><button data-s style="font:700 15px 'Pixelify Sans',sans-serif;background:#6cc995;color:#1d1f24;border:0;border-radius:3px;padding:0 14px;cursor:pointer">Save now</button></div>
    <div data-l style="overflow-y:auto;padding:0 12px 12px;display:grid;gap:8px"></div>`;document.body.appendChild(el);
   const q=s=>el.querySelector(s),L=q('[data-l]');
-  async function list(){L.innerHTML='<div style="opacity:.6">Loading…</div>';let keys=[];try{keys=await IDB.keys()}catch(e){}const rows=[];for(const k of keys){try{const s=await IDB.get(k);if(s)rows.push([k,s])}catch(e){}}rows.sort((a,b)=>b[1].time-a[1].time);
+  async function list(){L.innerHTML='<div style="opacity:.6">Loading…</div>';let keys=[];try{keys=await IDB.keys()}catch(e){}const rows=[];for(const k of keys){if(k==='__rehost')continue;try{const s=await IDB.get(k);if(s)rows.push([k,s])}catch(e){}}rows.sort((a,b)=>b[1].time-a[1].time);
     L.innerHTML=rows.length?'':'<div style="opacity:.6">No saves yet.</div>';for(const[k,s]of rows){const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;align-items:center;background:#1a2238;border-radius:4px;padding:8px 10px';
       r.innerHTML=`<div style="flex:1"><div style="font-weight:700">${String(s.name).replace(/[<>&]/g,'')}</div><div style="font-size:12px;opacity:.6">${new Date(s.time).toLocaleString()} · ${modeLabel(s.mode)} · ${s.edits.length} changes · ${Object.keys(s.progs||{}).length} program${Object.keys(s.progs||{}).length===1?'':'s'}</div></div><button data-ld style="font:700 14px 'Pixelify Sans',sans-serif;background:#26304a;color:#fff;border:1px solid #3a4666;border-radius:3px;padding:6px 10px;cursor:pointer">Load</button><button data-dl style="font:700 14px 'Pixelify Sans',sans-serif;background:#3a1d24;color:#fff;border:1px solid #6a2a34;border-radius:3px;padding:6px 10px;cursor:pointer">Delete</button>`;
       if(MP.role==='client')r.querySelector('[data-ld]').remove();else r.querySelector('[data-ld]').onclick=()=>{close();loadWorld(k)};r.querySelector('[data-dl]').onclick=async()=>{if(r.dataset.arm){await IDB.del(k);list()}else{r.dataset.arm=1;r.querySelector('[data-dl]').textContent='Sure?'}};L.appendChild(r)}}
@@ -9392,7 +9392,7 @@ function primary(){
 function secondary(){
   if(P.dead)return;
   if(P.species&&!P.drive&&!P.mount){speciesSecondary();return}
-  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if(MINE.has(k)&&vox[k]){breakAt(h.x,h.y,h.z,0,true);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('The Build Tool only removes blocks you placed',true)}return}
+  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){breakAt(h.x,h.y,h.z,0,true);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('The Build Tool only removes blocks you placed',true)}return}
   if(inv[sel]&&inv[sel].type==='spellbook'){if(inv[sel].spells.length>1)cycleSpell(inv[sel]);return}
 
   if(inv[sel]&&inv[sel].type==='lifewand'){const m=aimMob(14);if(m&&m.alive&&m.spec.k==='person')DLG.open(m);return}
@@ -9496,19 +9496,19 @@ function mpUI(){try{mpTabs()}catch(e){}
 }
 function genCode(){let s='';for(let i=0;i<6;i++)s+=CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)];return s}
 function noMP(){mpStatus("Multiplayer needs the game's own website. This preview blocks peer-to-peer connections.")}
-function hostGame(tries=0){
+function hostGame(tries=0,want){
   if(typeof Peer==='undefined'||!window.RTCPeerConnection){noMP();return}
-  leave(true);MP.code=genCode();mpStatus('Starting…');
+  leave(true);MP.code=want||genCode();mpStatus(want?'Restoring your server…':'Starting…');
   let peer;try{peer=new Peer(PREFIX+MP.code)}catch(e){noMP();return}
   MP.peer=peer;
-  peer.on('open',()=>{MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();MP.seq=0;mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
-  peer.on('error',e=>{if(e.type==='unavailable-id'&&tries<4){leave(true);hostGame(tries+1);return}if(!MP.role){leave(true);e.type==='browser-incompatible'?noMP():mpStatus("Couldn't start hosting ("+e.type+')')}});
+  peer.on('open',()=>{MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();if(want)for(const[k,v]of EDITS)MP.log.set(k,v);MP.seq=0;rehostMark();if(want)log('Server restored. Code '+MP.code+' is live again','ok');mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
+  peer.on('error',e=>{if(e.type==='unavailable-id'&&want&&tries<8){leave(true);setTimeout(()=>hostGame(tries+1,want),2500);return}if(e.type==='unavailable-id'&&tries<4){leave(true);hostGame(tries+1);return}if(!MP.role){leave(true);e.type==='browser-incompatible'?noMP():mpStatus("Couldn't start hosting ("+e.type+')')}});
   hostWire(peer);
 }
 async function joinGame(raw,pw){
   const code=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code.length!==6){mpStatus('Codes are 6 letters or numbers');return}
-  mpStatus('Getting ready…');const tk=await acctTicket();
+  MP.lastPw=pw;if(!MP.rejoin)mpStatus('Getting ready…');const tk=await acctTicket();
   if(typeof Peer==='undefined'||!window.RTCPeerConnection){noMP();return}
   leave(true);MP.code=code;mpStatus('Connecting to '+code+'…');
   let peer;try{peer=new Peer()}catch(e){noMP();return}
@@ -9517,12 +9517,13 @@ async function joinGame(raw,pw){
     const conn=peer.connect(PREFIX+code,{reliable:true});MP.hostConn=conn;
     conn.on('open',()=>conn.send({t:'hello',n:MP.name,pw:pw?String(pw).slice(0,32):undefined,tk:tk||undefined,dev:ACCT.dev,aid:ACCT.tok?ACCT.id:undefined}));
     conn.on('data',clientRecv);
-    conn.on('close',()=>{if(MP.role&&!MP.kicked){log('Disconnected from the host','err');leave(true);mpStatus('Disconnected from the host')}});
+    conn.on('close',()=>{if(MP.role&&!MP.kicked){const code0=MP.code,pw0=MP.lastPw;leave(true);MP.rejoin={code:code0,pw:pw0,until:Date.now()+90000};log('Lost the host. Reconnecting…','err');mpStatus('Host restarting… reconnecting');rejoinTry()}});
     setTimeout(()=>{if(MP.peer===peer&&!MP.role){leave(true);mpStatus("Couldn't reach game "+code)}},15000);
   });
   peer.on('error',e=>{leave(true);mpStatus(e.type==='peer-unavailable'?'No game found with code '+code:e.type==='browser-incompatible'?"This browser can't do peer-to-peer":'Connection error ('+e.type+')')});
 }
-function leave(silent){if(MP.role==='client')setTimeout(()=>{try{mgLoad()}catch(e){}},50);
+function rejoinTry(){const r=MP.rejoin;if(!r)return;if(MP.role==='client'){MP.rejoin=null;log('Reconnected to '+r.code,'ok');return}if(Date.now()>r.until){MP.rejoin=null;mpStatus('Disconnected from the host');return}if(!MP.peer)joinGame(r.code,r.pw).catch(()=>{});setTimeout(()=>{if(MP.rejoin){if(MP.role!=='client')mpStatus('Host restarting… reconnecting');rejoinTry()}},5000)}
+function leave(silent){if(!silent)MP.rejoin=null;if(!silent&&MP.role==='host')rehostClear();if(MP.role==='client')setTimeout(()=>{try{mgLoad()}catch(e){}},50);
   srvUnpublish();MP.kicked=false;
   if(MP.peer){try{MP.peer.destroy()}catch(e){}}for(const o of MP.oldPeers||[])try{o.destroy()}catch(e){}MP.oldPeers=[];
   for(const r of MP.players.values())scene.remove(r.g);
@@ -9548,6 +9549,18 @@ function srvUnpublish(){if(!SRV.id)return;const b=JSON.stringify({op:'down',id:S
 setInterval(()=>{if(MP.role==='host'&&SRV.cfg.vis==='public')srvPublish(false)},5000);
 setInterval(()=>{if(menuOpen&&menuPage==='srv'&&!document.querySelector('#srvList input:focus')&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#srvList input')))srvRefresh(true)},15000);
 addEventListener('pagehide',srvUnpublish);
+// ---------- auto re-host: a refresh brings the server back with the same code; a closed tab lets it lapse ----------
+const REHOST_KEY='vv-rehost',REHOST_WINDOW=90000;
+function rehostMark(){if(MP.role!=='host')return;try{localStorage.setItem(REHOST_KEY,JSON.stringify({code:MP.code,t:Date.now()}))}catch(e){}}
+function rehostClear(){try{localStorage.removeItem(REHOST_KEY)}catch(e){}try{IDB.del('__rehost')}catch(e){}}
+async function rehostSnap(){if(MP.role!=='host')return;rehostMark();try{await IDB.put('__rehost',snapshotWorld('__rehost'))}catch(e){}}
+setInterval(()=>{if(MP.role==='host')rehostMark()},3000);setInterval(()=>{if(MP.role==='host')rehostSnap()},15000);
+addEventListener('pagehide',()=>{if(MP.role==='host')rehostSnap()});
+async function rehostBoot(){let r=null;try{r=JSON.parse(localStorage.getItem(REHOST_KEY)||'null')}catch(e){}if(!r||!r.code)return;
+  if(Date.now()-r.t>REHOST_WINDOW){rehostClear();return}
+  let snap=null;try{snap=await IDB.get('__rehost')}catch(e){}
+  if(snap&&snap.seed===seed&&snap.mode===worldMode){try{applyEdits(snap.edits||[]);for(const[k,v]of snap.edits||[])EDITS.set(k,v);MINE.clear();for(const k of snap.mine||[])MINE.add(k);for(const k in snap.progs||{})PROGS[k]=snap.progs[k];if(snap.player)P.pos.set(snap.player.x,snap.player.y+.05,snap.player.z)}catch(e){console.error(e)}}
+  hostGame(0,r.code)}
 // ---------- host side ----------
 function hostWire(peer){peer.on('connection',conn=>{conn.on('data',d=>hostRecv(conn,d));conn.on('close',()=>dropConn(conn));conn.on('error',()=>dropConn(conn))})}
 function hostGate(conn,d){ // false = turned away
@@ -9968,7 +9981,7 @@ function frame(){const raw=clock.getDelta(),dt=Math.min(raw,.05);dynRes(Math.min
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}
 window.vv={ptMessageX:ptMessage,varSet,varGet,BLX:()=>BLABELS,setPTCUR:k=>{PT_CUR=k},setShape,shGet,SH,shapedItem,shCode,RAGSX:()=>[...RAGS].map(r=>r.joints.map(j=>{const a=j.A.pointToWorldFrame(j.pa),b=j.B.pointToWorldFrame(j.pb);return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)})),GLOWX:()=>[...GLOW],COLX2:i=>COL[i],invX:()=>inv,wearSlot,ACCT,acctApply,HOSTBANS:()=>HOSTBANS,modKick,modBan,gchatSend,gchatOpen,gchatAdd,togglePlist,PVARS,pvFill,pvSet,buildAnimalX:(k,t)=>{const g=new THREE.Group();const r=buildAnimal(g,k,t);return{g,r}},ANRE:()=>AN_RE,MINEX:()=>MINE,IX:(x,y,z)=>I(x,y,z),dismantleX:dismantleVehicle,removeDynX:removeDyn,getX:(x,y,z)=>get(x,y,z),killMobX:killMob,CORPSESX:()=>CORPSES,talkToNPC,dieX:(m)=>die(m||"test"),ragX:()=>rag,noBloom:()=>{composer=null},ctxAlpha:()=>renderer.getContext().getContextAttributes().alpha,screenTick,COLX:()=>COL,FURNX:()=>FURN,addItemX:addItem,bagArr:()=>bag,closeInv,pickUpProp,canPickUp,setScreenPause,tvStart,MG:()=>MG,MGX,mgSend,mgApply,mgPage,gameOf,mgMe,mgCanHit,mgPvpHit,mgPads,myId,setSpecies,speciesText,speciesPrimary,speciesSecondary,PSPEC,dropBlock,blockItemForId,phoneOpen,phoneClose,phoneGo,contacts,applySms,ytId,screenPanel,setScreenVideo,setScreenSize,tvWidthFromText,allTVs,SCREENS,screenFor,secondaryX:()=>secondary(),startEmoteX:k=>startEmote(k),stopEmoteX:()=>stopEmote(),ABILX:()=>[...ABIL],moneyTotalsX:()=>moneyTotals(),bagX:()=>bag.filter(Boolean).map(i=>i.name+' x'+i.count).join(' | '),aimX:()=>({hit:aim.hit,e:!!aim.e,spray:sprayHeld,dir:raycaster.ray.direction.toArray().map(v=>+v.toFixed(2)),org:raycaster.ray.origin.toArray().map(v=>+v.toFixed(1))}),doUndo,doRedo,UNDOX:()=>UNDO,paintObject,paintCycle,bwTickX:()=>bwTick(),bwX:()=>bw,mobSay,martDbg:()=>({mart:P.mart,cd:martCd,on:martialOn(),sel,it:inv[sel]&&inv[sel].name}),primaryX:()=>primary(),equipX:()=>equip,keysX:()=>keys,selX:i=>{sel=i;updateHand&&updateHand()},hostGateTest:(c,d)=>hostGate(c,d),SRV,srvRefresh,hostUI,hostNewCode,hostKick,hostResetWorld,vehEyeLocal,vehCockpit,vehClipOn:()=>!!vehClip,camUp:()=>camera.up.clone(),camNear:()=>camera.near,fpOn:()=>fp,spawnFromNet,applyPtFx,sendUp,mdToNet,mdFromNet,ptTarget,saveWorld,loadWorld,EDITS,IDB,setPlayerSize,PW:()=>[PW,PH],SAVES,applyProgMsg,guide:()=>guideM,PROGS:()=>PROGS,PT,ptExec,ptTrigger,PTEMPL,GUN2,genGunP,gunSpecial,setYaw:v=>{yaw=v},testArrow:(x,y,z,vx,vy,vz)=>{const m=arrowMesh();scene.add(m);const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(vx,vy,vz),stuck:false,life:25,power:1,dmul:1.45,fx:null};arrows.push(a);return a},genBowModel,genCrossbow2,detectVehicle:t=>detectVehicle(t),detectShapeVeh,startCharge,releaseCharge,captureItem,npcHand,npcEquip,findMobByName,npcWeapon,secondary,talkable,yawV:()=>yaw,places:()=>places,findPlace,placeEntry,navPath,doPoint,floorAt,DLG,giveLife,talkToNPC,npcForText,restoreLife,bwSelect,bwMouse,bwState:()=>bw,useLifeWand,aimMob,cam:()=>[camera.position.x|0,camera.position.y|0,camera.position.z|0,camera.far,scene.fog.near,scene.fog.far,cityLOD?1:0],getRaw:(x,y,z)=>getRaw(x,y,z),hm:(x,z)=>groundAt(x,z),houses:()=>houses.length,hubO:()=>hub,setView:(y,p)=>{yaw=y;pitch=p},cityInfo:()=>cityInfo,dims:()=>[W,D],SEA2,spawnSea,buildAnimal,swingFx,applyElem,ray:()=>raycaster.ray.direction.clone(),fireGun,orbs,select:i=>select(i),melee,meleeStrike,act:()=>act,setAct:v=>{act=v},parseMaterial,gunMods,setAds:v=>{ads=v},setV,biomeAt:(x,z)=>biome[x+W*z],hubInfo:()=>hub,applyAvatar,genStart,mobs,spawnMob,tryGenerate,enterVehicle,exitVehicle,mountUp:m=>mountUp(m),mount:()=>P.mount,worldMode:()=>worldMode,villages:()=>villages,BUILD_RE,placeMdAt:(md,x,y,z)=>{for(const v of md.list){const X=x+v[0]-(md.nx>>1),Y=y+v[1],Z=z+v[2]-(md.nz>>1);if(!inB(X,Y,Z))continue;if(v[4]!=null)furnRot.set(I(X,Y,Z),v[4]);setV(X,Y,Z,v[3]===CARVE?0:v[3])}},nearestVehicle,drive:()=>P.drive,dyn,fishN:()=>fishes.length,SPECIES,fishModel,fishdex:()=>fishdex.size,castRod,reelIn,bobState:()=>bob&&bob.state,subOn:()=>subOn,fishes,P,get,MP,COL,hostGame,joinGame,trySleep:h=>trySleep(h),sleepState:()=>sleep&&{t:sleep.t,skipped:sleep.skipped},day:()=>dayT,primary:()=>primary(),release:()=>releaseCharge(),setDay:t=>{dayT=t},hookState:()=>!!hook,orbs:()=>orbs.length,arrows:()=>arrows.length,setFP:v=>{fp=v},AI,handleChat,explode,breakAt,dyn,get inv(){return inv},setView:(y,p,d)=>{yaw=y;pitch=p;dist=d},closeMenu,openMenu,select,die:w=>die(w||''),tryPrefab,PF,IT,spawnProp,mdToKit,kitExample,similarExamples,buildDataset,catalog,hatGroup,player,fireHook:()=>fireHook(),hook:()=>hook,startCharge:k=>startCharge(k),ragDump:()=>{const r=rag;return JSON.stringify({b:r.bodies.map(e=>({h:e.b.shapes[0].halfExtents,p:e.b.position,q:e.b.quaternion,m:e.b.mass,v:e.b.velocity})),c:r.cons.map(c=>({a:r.bodies.findIndex(e=>e.b===c.bodyA),b:r.bodies.findIndex(e=>e.b===c.bodyB),pa:c.pivotA,pb:c.pivotB,aa:c.axisA,ab:c.axisB,ang:c.angle,tw:c.twistAngle}))})},setFP:v=>{fp=v},parseBlockReq,blockItem,buildKit,realizeKit,equip,updateEquip,addItem,openInv,genStatue,setV,torches,dead:()=>P.dead,rag:()=>rag,damageVehicle,hurtMob,killMob};
-loadingOn();setTimeout(()=>{buildWorld();makeStarter();select(0);loadingOff();frame();detectAI()},60);
+loadingOn();setTimeout(()=>{buildWorld();makeStarter();select(0);loadingOff();frame();detectAI();setTimeout(()=>{try{rehostBoot()}catch(e){console.error(e)}},400)},60);
 </script>
 </body>
 </html>

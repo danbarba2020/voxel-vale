@@ -1794,6 +1794,13 @@ function toolMat(it){if(!it)return null;const n=String(it.name||'').toLowerCase(
   if(it.mclass==='axe'||/\baxe\b|hatchet|chainsaw|\bsaw\b/.test(n))return'wood';return null}
 const MAT_TOOL={earth:'a shovel or hoe',wood:'an axe',stone:'a pickaxe'};
 function canBreakWith(it,id){const m=blockMat(id);return!!m&&toolMat(it)===m}
+// bullets knock blocks out for a while; they grow back after the server's chosen time
+const REGEN=[];function regenTime(){return Math.max(5,Math.min(600,(typeof MG!=='undefined'&&MG.regenT)||30))}
+function shotBreak(x,y,z,r){const was=[];const R=Math.ceil(r);for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){if(r<.6&&(a||b||c))continue;if(r>=.6&&a*a+b*b+c*c>r*r)continue;const X=x+a,Y=y+b,Z=z+c;if(Y<1||!inB(X,Y,Z))continue;const k=I(X,Y,Z),v=vox[k];if(v&&v!==38)was.push([X,Y,Z,v,SHP.get(k)||0])}
+  breakAt(x,y,z,r,false);const due=performance.now()+regenTime()*1000;for(const w of was)if(!vox[I(w[0],w[1],w[2])])REGEN.push({w,due})}
+function regenTick(){if(!REGEN.length)return;const now=performance.now();for(let i=REGEN.length-1;i>=0;i--){const q=REGEN[i];if(now<q.due)continue;const[x,y,z,v,sh]=q.w;
+  if(vox[I(x,y,z)]){REGEN.splice(i,1);continue}if(Math.abs(P.pos.x-(x+.5))<.9&&Math.abs(P.pos.z-(z+.5))<.9&&P.pos.y<y+1&&P.pos.y+1.8>y){q.due=now+1500;continue}
+  setV(x,y,z,v);if(sh)setShape(x,y,z,sh);puff(x+.5,y+.5,z+.5,.5,'#e8f4ec');REGEN.splice(i,1)}}
 function breakAt(x,y,z,r,drops,only){
   const rm=[];
   if(r<.6){const id=get(x,y,z);if(id&&y>=1&&(!only||blockMat(id)===only))rm.push([x,y,z,id])}
@@ -7982,7 +7989,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'cap':{if(!mgAdmin(pid))return;MG.cap=Math.max(1,Math.min(20,+op.n||3));break}
     case'var':{const g2=gameOf(pid);if(!g2||typeof op.n!=='string')return;const n=vName(op.n);if(!n)return;g2.vars=g2.vars||{};if(Object.keys(g2.vars).length>60&&!(n in g2.vars))return;g2.vars[n]=varOp(g2.vars[n],op.o,op.v);break}
     case'pal':{if(op.id){if(!mgCanEdit(g,pid))return;g.pal=cleanPal(op.pal)}else{if(!mgAdmin(pid))return;MG.pal=cleanPal(op.pal)}break}
-    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
+    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
     case'lifecap':{if(!mgAdmin(pid))return;MG.lifeCap=Math.max(0,Math.min(20,+op.n||0));break}
     case'kick':{const tr=mgRole(op.who);if(!mgAdmin(pid)||op.who==='h'||op.who===pid||(tr!=='player'&&mgRole(pid)!=='super'))return mgTell(pid,"You can't kick that player");modKick(op.who,pid);break}
     case'ban':{if(mgRole(pid)!=='super'||op.who==='h'||op.who===pid)return mgTell(pid,'Only Super Admins can ban');modBan(op.who,pid);break}
@@ -8251,6 +8258,7 @@ function admPage(){const root=$('admBody');if(!root)return;const sc=root.closest
   g=sec('World');
   seg(g,'Chat',[['global','Global'],['proximity','Nearby only']],MG.chatMode||'global',v=>mgSend({op:'chatmode',v}));
   seg(g,'PvP outside minigames',[[false,'Off'],[true,'On']],!!MG.wpvp,v=>mgSend({op:'srv',k:'wpvp',v}));
+  slider(g,'Shot blocks grow back after',5,300,MG.regenT||30,n=>n<60?n+'s':Math.floor(n/60)+'m'+(n%60?' '+n%60+'s':''),v=>mgSend({op:'srv',k:'regen',v}),'Blocks knocked out by bullets come back after this long. Explosions and tools still break blocks for good.');
   slider(g,'Bodies stay for',10,600,MG.corpseT||60,n=>n<60?n+'s':(n%60?Math.floor(n/60)+'m '+n%60+'s':n/60+' min'),v=>mgSend({op:'srv',k:'corpse',v}),'How long people and creatures stay on the ground after they die. You can shoot, kick or click bodies around until then.');
   // paint can
   g=sec('Paint can','The colours everyone can pick with the paint can. A minigame can set its own colours in its editor, which replace these for players in it.');
@@ -9206,7 +9214,7 @@ function updateOrbs(dt){
     if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.veh)damageVehicle(bh.object.userData.e,o.q.dmg||10);
     if(!done&&bh&&(!h||bh.distance<h.t)){const b=bh.object.userData.e.b,f=o.q.knockback*(.5+o.q.size);hitMarker();b.wakeUp();b.applyImpulse(new CANNON.Vec3(dir.x*f,dir.y*f+f*.2,dir.z*f),new CANNON.Vec3(bh.point.x-b.position.x,bh.point.y-b.position.y,bh.point.z-b.position.z));o.pos.copy(bh.point);done=true}
     else if(!done&&h&&o.q.bounce&&(o.bn||0)<o.q.bounce){o.bn=(o.bn||0)+1;o.pos.addScaledVector(dir,Math.max(0,h.t-.05));const df=[o.pos.x-h.x-.5,o.pos.y-h.y-.5,o.pos.z-h.z-.5].map(Math.abs),ax=df[0]>df[1]&&df[0]>df[2]?'x':df[1]>df[2]?'y':'z';o.vel[ax]*=-.8;sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,4,3);SFX.play('place',.25)}
-    else if(!done&&h){o.pos.addScaledVector(dir,Math.max(0,h.t-.05));done=true;if(!o.q.explode&&o.q.breaks&&h.y>=1){sparkBurst(o.pos.x,o.pos.y,o.pos.z,'#cfc6b8',3,2)}}
+    else if(!done&&h){o.pos.addScaledVector(dir,Math.max(0,h.t-.05));done=true;if(!o.q.explode&&o.q.breaks&&h.y>=1){shotBreak(h.x,h.y,h.z,o.q.size>.6?1.2:0)}}
     else if(!done)o.pos.addScaledVector(dir,stepLen);
     if(o.owner&&!P.dead){const dx=o.pos.x-p0.x,dy=o.pos.y-p0.y,dz=o.pos.z-p0.z,L2=dx*dx+dy*dy+dz*dz||1e-6,c=new THREE.Vector3(P.pos.x,P.pos.y+.9,P.pos.z),t=Math.max(0,Math.min(1,((c.x-p0.x)*dx+(c.y-p0.y)*dy+(c.z-p0.z)*dz)/L2)),q2=new THREE.Vector3(p0.x+dx*t,p0.y+dy*t,p0.z+dz*t);
       if(Math.hypot(q2.x-c.x,q2.z-c.z)<.5+o.q.size*.5&&Math.abs(q2.y-c.y)<1){hurt((o.q.dmg||10)*(o.q.dmgMul||1),'Shot by '+o.owner.name,p0);if(o.q.fx)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,ELEM_COL[o.q.fx]||'#fff');scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
@@ -9728,7 +9736,7 @@ function step(dt){
   // ---- action animations (3rd person body + 1st person rig) ----
   martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
-  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);botTick(dt);corpseTick(dt);if(tick%6===0)selIdleTick();
+  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);botTick(dt);try{regenTick()}catch(e){}corpseTick(dt);if(tick%6===0)selIdleTick();
   if(charging)charge=Math.min(1,charge+dt/chargeTime());
   let jn=0;const ce=charging?sm(charge):0,full=charging&&charge>=1,jit=()=>full?Math.sin(clock.elapsedTime*(9+jn)+(jn++)*1.9)*.009:0;
   armR.rotation.set(armR.rotation.x,0,0);armL.rotation.set(armL.rotation.x,0,0);

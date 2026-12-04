@@ -7810,7 +7810,7 @@ const MGX={mine:null,stash:null,giving:false,key:'',edit:null,ui:null};
 const myId=()=>MP.role?MP.id:'h';
 const mgRole=pid=>pid==='h'?'super':(MG.roles[pid]||'player');
 const mgAdmin=pid=>mgRole(pid)!=='player';
-function pname(pid){if(pid===myId())return MP.name||'You';const r=MP.players&&MP.players.get(pid);return r?r.name:(pid==='h'?'Host':'Player')}
+function pname(pid){if(isBot(pid)){for(const g of Object.values(MG.games))if(g.bn&&g.bn[pid])return g.bn[pid]+' [BOT]';return'Bot'}if(pid===myId())return MP.name||'You';const r=MP.players&&MP.players.get(pid);return r?r.name:(pid==='h'?'Host':'Player')}
 function allPids(){const s=[myId()];if(MP.players)for(const r of MP.players.values())if(!s.includes(r.id))s.push(r.id);return s}
 function gameOf(pid){for(const g of Object.values(MG.games))if(g.pl[pid]!=null)return g;return null}
 function mgCanEdit(g,pid){return g&&(g.owner===pid||mgAdmin(pid))}
@@ -7820,12 +7820,12 @@ function mgCleanTeam(t){const c=MG_COLS[t.c]?t.c:'red';return{n:String(t.n||'Tea
 function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.games[op.id];let ch=true;
   switch(op.op){
     case'create':{if(MG.rights==='admins'&&!mgAdmin(pid))return mgTell(pid,'Only admins can make minigames here');{const cap=MG.cap||3;if(Object.values(MG.games).filter(q=>q.owner===pid).length>=cap&&!mgAdmin(pid))return mgTell(pid,'You can run up to '+cap+' minigame'+(cap>1?'s':'')+' at a time')}const tp=MG_TPL[op.tpl]?op.tpl:'custom',id='g'+Date.now().toString(36)+Math.floor(Math.random()*99);
-      MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,pvp:true,ff:false,chat:true,ded:false,goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);
+      MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,pvp:true,ff:false,chat:true,ded:false,max:8,bots:false,skill:'normal',goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);
       for(const g2 of Object.values(MG.games))delete g2.pl[pid];MG.games[id].pl[pid]=0;break}
-    case'edit':{if(!mgCanEdit(g,pid))return;const p=op.p||{};if('n'in p)g.n=String(p.n).slice(0,28)||g.n;for(const k of['pvp','ff','chat','ded'])if(k in p)g[k]=!!p[k];if('hunger'in p)g.hunger=['slow','normal','fast'].includes(p.hunger)?p.hunger:'';if('goal'in p)g.goal=Math.max(0,Math.min(200,+p.goal||0));
+    case'edit':{if(!mgCanEdit(g,pid))return;const p=op.p||{};if('n'in p)g.n=String(p.n).slice(0,28)||g.n;for(const k of['pvp','ff','chat','ded'])if(k in p)g[k]=!!p[k];if('hunger'in p)g.hunger=['slow','normal','fast'].includes(p.hunger)?p.hunger:'';if('goal'in p)g.goal=Math.max(0,Math.min(200,+p.goal||0));if('max'in p)g.max=Math.max(2,Math.min(24,+p.max||8));if('bots'in p)g.bots=!!p.bots;if('skill'in p)g.skill=BOT_SKILL[p.skill]?p.skill:'normal';
       if(Array.isArray(p.teams)&&p.teams.length>=1&&p.teams.length<=6){g.teams=p.teams.map(mgCleanTeam);g.score=g.teams.map((_,i)=>g.score[i]||0);for(const k in g.pl)if(g.pl[k]>=g.teams.length)g.pl[k]=mgBalance(g)}break}
     case'del':{if(!mgCanEdit(g,pid))return;delete MG.games[op.id];if(MG.def===op.id)MG.def=null;break}
-    case'join':{if(!g)return;for(const g2 of Object.values(MG.games))delete g2.pl[pid];const tm=Number.isInteger(op.team)&&op.team>=0&&op.team<g.teams.length?op.team:mgBalance(g);g.pl[pid]=tm;break}
+    case'join':{if(!g)return;if(g.pl[pid]==null&&mgHumans(g).length>=mgMax(g))return mgTell(pid,g.n+' is full ('+mgMax(g)+' players)');for(const g2 of Object.values(MG.games))delete g2.pl[pid];const tm=Number.isInteger(op.team)&&op.team>=0&&op.team<g.teams.length?op.team:mgBalance(g);g.pl[pid]=tm;break}
     case'leave':{for(const g2 of Object.values(MG.games))delete g2.pl[pid];break}
     case'move':{if(!mgAdmin(pid))return;for(const g2 of Object.values(MG.games))delete g2.pl[op.who];if(g){g.pl[op.who]=Number.isInteger(op.team)&&op.team>=0&&op.team<g.teams.length?op.team:mgBalance(g);mgTell(op.who,pname(pid)+' moved you to '+g.n)}else mgTell(op.who,pname(pid)+' took you out of the minigame');break}
     case'setdef':{if(!mgAdmin(pid))return;MG.def=op.id&&MG.games[op.id]?op.id:null;break}
@@ -7841,7 +7841,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'ban':{if(mgRole(pid)!=='super'||op.who==='h'||op.who===pid)return mgTell(pid,'Only Super Admins can ban');modBan(op.who,pid);break}
     case'unban':{if(mgRole(pid)!=='super')return;const i=+op.i;if(HOSTBANS[i]){sysChat(HOSTBANS[i].name+' was unbanned',true);HOSTBANS.splice(i,1);bansSave()}break}
     case'chatmode':{if(!mgAdmin(pid))return;MG.chatMode=op.v==='proximity'?'proximity':'global';sysChat('Chat is now '+(MG.chatMode==='proximity'?'nearby only (40 blocks)':'global'),true);break}
-    case'kill':{const v=gameOf(pid),k=gameOf(op.by);if(!v||v!==k||op.by===pid)return;const vt=v.pl[pid],kt=v.pl[op.by];v.kills[op.by]=(v.kills[op.by]||0)+1;
+    case'kill':{if(!isBot(pid))(MGX.deadT||(MGX.deadT={}))[pid]=performance.now()+4500;const v=gameOf(pid),k=gameOf(op.by);if(!v||v!==k||op.by===pid)return;const vt=v.pl[pid],kt=v.pl[op.by];v.kills[op.by]=(v.kills[op.by]||0)+1;
       if(v.tpl==='infect'&&vt===0){v.pl[pid]=1;mgAnnounce(v,pname(pid)+' was infected!');if(!Object.values(v.pl).includes(0))mgRoundEnd(v,'The zombies win!')}
       else if(v.tpl==='hide'&&vt===0){v.pl[pid]=1;mgAnnounce(v,pname(pid)+' was found!');if(!Object.values(v.pl).includes(0))mgRoundEnd(v,'The seekers found everyone!')}
       else if(v.tpl==='prison'){}
@@ -7849,14 +7849,14 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'score':{const v=gameOf(pid);if(!v||v.tpl!=='prison'||v.pl[pid]!==1)return;v.score[1]=(v.score[1]||0)+1;mgAnnounce(v,pname(pid)+' escaped!');if(v.goal>0&&v.score[1]>=v.goal)mgRoundEnd(v,'The prisoners broke out!');break}
     default:ch=false}
   if(ch){mgPrune();MG.rev++;mgBroadcast()}}
-function mgPrune(){for(const g of Object.values(MG.games))if(!g.ded&&!Object.keys(g.pl).length){delete MG.games[g.id];if(MG.def===g.id)MG.def=null;if(MGX.edit===g.id)MGX.edit=null}}
+function mgPrune(){for(const g of Object.values(MG.games))if(!g.ded&&!mgHumans(g).length){delete MG.games[g.id];if(MG.def===g.id)MG.def=null;if(MGX.edit===g.id)MGX.edit=null}}
 function mgRoundEnd(g,msg){mgAnnounce(g,msg+' New round!');g.score=g.teams.map(()=>0);g.kills={};if(g.tpl==='infect'||g.tpl==='hide'){const ids=Object.keys(g.pl);for(const k of ids)delete g.pl[k];ids.sort(()=>Math.random()-.5).forEach(k=>{g.pl[k]=mgBalance(g)})}g.round=(g.round||0)+1}
 function mgTell(pid,x){if(pid===myId())genDone(x,false);else if(MP.role==='host'){const c=MP.conns.get(pid);if(c)try{c.send({t:'mgmsg',x})}catch(e){}}}
 function mgAnnounce(g,x){for(const pid of Object.keys(g.pl))mgTell(pid,x)}
 function mgBroadcast(){if(MP.role==='host')bcast({t:'mg',s:MG});mgApplySelf();mgRefreshUI();try{mgSave()}catch(e){}}
 function mgSend(op){if(!MP.role||MP.role==='host')mgApply(op,myId());else sendUp({t:'mgq',op})}
 function mgRecvState(s){if(!s||typeof s!=='object'||!s.games)return;MG=s;mgApplySelf();mgRefreshUI()}
-function mgOnJoin(pid){if(MG.def&&MG.games[MG.def]&&!gameOf(pid)){const g=MG.games[MG.def];g.pl[pid]=mgBalance(g);MG.rev++;setTimeout(()=>mgTell(pid,'You joined '+g.n+' (the default minigame)'),1500)}if(MP.role==='host')setTimeout(()=>bcast({t:'mg',s:MG}),300)}
+function mgOnJoin(pid){if(MG.def&&MG.games[MG.def]&&!gameOf(pid)&&mgHumans(MG.games[MG.def]).length<mgMax(MG.games[MG.def])){const g=MG.games[MG.def];g.pl[pid]=mgBalance(g);MG.rev++;setTimeout(()=>mgTell(pid,'You joined '+g.n+' (the default minigame)'),1500)}if(MP.role==='host')setTimeout(()=>bcast({t:'mg',s:MG}),300)}
 function mgOnLeave(pid){let ch=false;for(const g of Object.values(MG.games))if(g.pl[pid]!=null){delete g.pl[pid];ch=true}if(ch){mgPrune();MG.rev++;mgBroadcast()}}
 const MG_KEY=()=>'vv-mg-'+seed+'-'+(worldMode||'');
 function mgSave(){if(MP.role&&MP.role!=='host')return;try{const s=JSON.parse(JSON.stringify(MG));for(const g of Object.values(s.games))if(!g.ded)delete s.games[g.id];if(s.def&&!s.games[s.def])s.def=null;for(const g of Object.values(s.games)){g.pl={};g.score=g.teams.map(()=>0);g.kills={}}localStorage.setItem(MG_KEY(),JSON.stringify(s))}catch(e){}}
@@ -7887,12 +7887,183 @@ function mgTick(dt){const me=mgMe();if(!me)return;if(P.mgFly&&!P.fly&&!P.ground&
   if(tick%15===0)mgHud()}
 // ---- PvP ----
 function mgCanHit(pid){const a=gameOf(myId()),b=gameOf(pid);if(!a&&!b)return!!(MP.role&&MG.wpvp);if(!a||a!==b||!a.pvp)return false;return a.teams.length===1||a.ff||a.pl[pid]!==a.pl[myId()]}
-function mgPvpHit(c,reach,dmg,kb,dir,arc){if(!MP.role||!MP.players)return 0;let n=0;for(const r of MP.players.values()){if(!mgCanHit(r.id))continue;const p=r.g.position,dx=p.x-c.x,dz=p.z-c.z,dl=Math.hypot(dx,dz);if(dl>reach+.5||Math.abs(p.y-c.y)>2.4)continue;if(dir&&(dx*dir[0]+dz*dir[1])/(dl+.001)<(arc??.3)&&dl>.9)continue;mgPvpSend(r.id,dmg,dx/(dl||1)*kb,dz/(dl||1)*kb);sparkBurst(p.x,p.y+1,p.z,'#c0302a',8,4);n++}if(n)hitMarker();return n}
-function mgPvpSend(to,dmg,kx,kz){const d={t:'pvp',to,by:myId(),bn:MP.name,d:Math.round(Math.max(1,Math.min(200,dmg))),kx:+(kx||0).toFixed(2),kz:+(kz||0).toFixed(2)};if(MP.role==='host'){const c=MP.conns.get(to);if(c)try{c.send(d)}catch(e){}}else sendUp(d)}
-function mgPvpRecv(d){if(MP.role==='host'&&d.to!==MP.id){const c=MP.conns.get(d.to);if(c)try{c.send(d)}catch(e){}return}if(d.to!==MP.id||!mgCanHit(d.by)||P.dead)return;
+function mgPvpHit(c,reach,dmg,kb,dir,arc){if(!MP.role&&!BOTS.size)return 0;let n=0;for(const r of mgVictims()){if(!mgCanHit(r.id))continue;const p=r.g.position,dx=p.x-c.x,dz=p.z-c.z,dl=Math.hypot(dx,dz);if(dl>reach+.5||Math.abs(p.y-c.y)>2.4)continue;if(dir&&(dx*dir[0]+dz*dir[1])/(dl+.001)<(arc??.3)&&dl>.9)continue;mgPvpSend(r.id,dmg,dx/(dl||1)*kb,dz/(dl||1)*kb);sparkBurst(p.x,p.y+1,p.z,'#c0302a',8,4);n++}if(n)hitMarker();return n}
+function mgPvpSend(to,dmg,kx,kz,by,bn){if(isBot(to)&&mgAuth()){mgPvpRecv({t:'pvp',to,by:by||myId(),d:dmg});return}const d={t:'pvp',to,by:by||myId(),bn:bn||MP.name,d:Math.round(Math.max(1,Math.min(200,dmg))),kx:+(kx||0).toFixed(2),kz:+(kz||0).toFixed(2)};if(MP.role==='host'){const c=MP.conns.get(to);if(c)try{c.send(d)}catch(e){}}else sendUp(d)}
+function mgPvpRecv(d){if(isBot(d.to)){if(mgAuth()){const b=BOTS.get(d.to),g=b&&MG.games[b.gid];if(b&&g&&botCanBeHit(g,d.by,b))botDamage(b,Math.max(1,Math.min(200,+d.d||0)),d.by)}return}if(MP.role==='host'&&d.to!==MP.id){const c=MP.conns.get(d.to);if(c)try{c.send(d)}catch(e){}return}if(d.to!==MP.id||!mgCanHit(d.by)||P.dead)return;
   P.vel.x+=Math.max(-20,Math.min(20,+d.kx||0))*.6;P.vel.z+=Math.max(-20,Math.min(20,+d.kz||0))*.6;P.vel.y=Math.max(P.vel.y,2);hurt(+d.d||0,'Taken out by '+cleanName(d.bn||'someone'));if(P.dead)mgSend({op:'kill',by:d.by})}
-function mgProjHit(o,p0){if(!MP.role||!MP.players||o.owner)return false;for(const r of MP.players.values()){if(!mgCanHit(r.id))continue;const q=r.g.position,dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((q.x-p0.x)*dx+(q.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t;
+function mgProjHit(o,p0){if((!MP.role&&!BOTS.size)||o.owner)return false;for(const r of mgVictims()){if(!mgCanHit(r.id))continue;const q=r.g.position,dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((q.x-p0.x)*dx+(q.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t;
     if(Math.hypot(q.x-cx,q.z-cz)<.5+o.q.size*.5&&cy>q.y-.15&&cy<q.y+1.95*(r.g.scale.y||1)){const L=Math.sqrt(L2);mgPvpSend(r.id,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1),dx/L*o.q.knockback*.5,dz/L*o.q.knockback*.5);hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);return true}}return false}
+// ================= MINIGAME BOTS: fill empty slots, play the mode =================
+// The host (or a single player) runs every bot; clients get 10 snapshots a second and draw puppets.
+const BOTS=new Map(),BOTP=new Map(),botFx=[],MGC=new Map();
+const BOT_NAMES=['Ash','Birch','Cedar','Dune','Ember','Flint','Gale','Hazel','Iris','Jade','Kestrel','Lark','Moss','Nova','Onyx','Pike','Quill','Rook','Sage','Thorn','Umber','Vex','Wren','Yarrow','Zephyr','Bramble','Cobalt','Drift','Echo','Fern'];
+const BOT_SKILL={easy:{react:.9,acc:.5,spd:.85,view:22},normal:{react:.45,acc:.74,spd:1,view:32},hard:{react:.18,acc:.93,spd:1.12,view:44}};
+const isBot=id=>typeof id==='string'&&id.startsWith('b:');
+const mgAuth=()=>!MP.role||MP.role==='host';
+function mgHumans(g){return Object.keys(g.pl).filter(k=>!isBot(k))}
+function mgMax(g){return Math.max(2,Math.min(24,+g.max||8))}
+function mgBotsSync(){let ch=false;
+  for(const g of Object.values(MG.games)){const hum=mgHumans(g),bots=Object.keys(g.pl).filter(isBot);const want=g.bots&&hum.length?Math.max(0,mgMax(g)-hum.length):0;g.bn=g.bn||{};
+    while(bots.length>want){const id=bots.pop();delete g.pl[id];delete g.bn[id];ch=true}
+    while(bots.length<want){const used=new Set(Object.values(g.bn));const free=BOT_NAMES.filter(n=>!used.has(n));const id='b:'+g.id+':'+(g.bseq=(g.bseq||0)+1);g.bn[id]=free.length?free[Math.floor(Math.random()*free.length)]:'Bot '+g.bseq;g.pl[id]=mgBalance(g);bots.push(id);ch=true}
+    for(const id of Object.keys(g.bn))if(g.pl[id]==null){delete g.bn[id];ch=true}}
+  if(ch){MG.rev++;mgBroadcast()}}
+function mgCenter(g){const c=MGC.get(g.id),now=performance.now();if(c&&now-c.t<1500)return c.v;const v=new THREE.Vector3();let n=0;
+  for(const t of g.teams)for(const e of mgPads(t.c)){v.add(e.b.position);n++}
+  if(!n)for(const pid of mgHumans(g)){const q=pid===myId()?P.pos:MP.players&&MP.players.get(pid)&&MP.players.get(pid).g.position;if(q){v.add(q);n++}}
+  if(!n){v.copy(P.pos);n=1}v.divideScalar(n);MGC.set(g.id,{t:now,v});return v}
+function botGround(x,z,yRef){const fx=Math.floor(x),fz=Math.floor(z);const f=floorAt(fx,fz,yRef);return f==null?groundAt(fx,fz):f}
+function botSpotOK(x,z){if(x<3||z<3||x>W-3||z>D-3)return null;const fx=Math.floor(x),fz=Math.floor(z),y=groundAt(fx,fz);if(y<=WL||getRaw(fx,y,fz)===38||getRaw(fx,y-1,fz)===38)return null;return y}
+function botRing(c,r0,r1){for(let i=0;i<14;i++){const a=Math.random()*6.283,r=r0+Math.random()*(r1-r0),x=c.x+Math.sin(a)*r,z=c.z+Math.cos(a)*r,y=botSpotOK(x,z);if(y!=null)return new THREE.Vector3(x,y,z)}return c.clone()}
+function botSpawnAt(b,g,t){const pads=mgPads(t.c);if(pads.length){const p=pads[Math.floor(Math.random()*pads.length)].b.position;return new THREE.Vector3(p.x+(Math.random()-.5)*1.6,botGround(p.x,p.z,p.y+.5),p.z+(Math.random()-.5)*1.6)}
+  return botRing(mgCenter(g),5,14)}
+function botWeapon(g,t){let s=(t.load||[]).join(' ').toLowerCase();if(t.rand)s+=' '+RAND_WEAPONS[Math.floor(Math.random()*RAND_WEAPONS.length)];
+  const R=(rng,dmg,rate,acc,snd,o)=>Object.assign({ranged:true,rng,dmg,rate,acc,snd,col:'#ffe08a'},o),M=(reach,dmg,rate,o)=>Object.assign({ranged:false,reach,dmg,rate},o);
+  if(g.tpl==='infect'&&g.teams[1]===t&&!s.trim())return M(1.9,18,1.25,{claws:true});
+  if(/sniper/.test(s))return R(55,55,.45,.95,'gunSniper');if(/minigun|gatling/.test(s))return R(22,6,9,.5,'gunMinigun');if(/tommy|smg|uzi|machine gun/.test(s))return R(22,8,6,.56,'gunSmg');
+  if(/shotgun/.test(s))return R(11,30,.9,.88,'gunShotgun');if(/launcher|bazooka|rpg/.test(s))return R(26,38,.45,.62,'rocket',{boom:true,col:'#ff9a3a'});if(/flame/.test(s))return R(8,6,8,.9,'flame',{col:'#ff7a1a'});
+  if(/freeze|ice ray/.test(s))return R(26,14,2,.78,'laser',{col:'#9fe8ff'});if(/plasma|laser|blaster|ray/.test(s))return R(30,15,2,.76,'laser',{col:'#7ff6ff'});if(/rifle/.test(s))return R(34,15,2.5,.76,'gunRifle');
+  if(/pistol|revolver/.test(s))return R(24,16,1.6,.76,/revolver/.test(s)?'gunRevolver':'gunPistol');if(/crossbow|longbow|\bbow\b/.test(s))return R(30,26,.75,.76,'twang',{col:'#d8c39a'});if(/throwing/.test(s))return R(16,14,1.4,.7,'toss',{col:'#d8d8d8'});
+  if(/foam/.test(s))return M(2.3,45,1.3,{foam:true});if(/axe|hammer|mace/.test(s))return M(2.3,26,.85);if(/sword|katana|spear|blade/.test(s))return M(2.4,21,1.15);if(/baton|club|\bbat\b|stick/.test(s))return M(2.1,15,1.3);if(/knife|dagger/.test(s))return M(1.8,14,1.8);
+  return M(1.8,11,1.3,{fists:true})}
+function botLOS(a,c){const dx=c.x-a.x,dy=c.y-a.y,dz=c.z-a.z,n=Math.ceil(Math.hypot(dx,dy,dz)/.45);for(let i=1;i<n;i++){const k=i/n;if(NAV_SOLID(getRaw(Math.floor(a.x+dx*k),Math.floor(a.y+dy*k),Math.floor(a.z+dz*k))))return false}return true}
+const _e1=new THREE.Vector3(),_e2=new THREE.Vector3();
+function botSees(b,pos){_e1.set(b.pos.x,b.pos.y+1.5,b.pos.z);_e2.set(pos.x,pos.y+1.3,pos.z);return botLOS(_e1,_e2)}
+// everyone in the bot's minigame, as {id,kind,pos,ti,o}
+function botPeople(b,g){const out=[],now=performance.now();for(const pid in g.pl){if(pid===b.id)continue;const ti=g.pl[pid];
+    if(isBot(pid)){const o=BOTS.get(pid);if(o&&!o.dead)out.push({id:pid,kind:'bot',pos:o.pos,ti,o})}
+    else if(pid===myId()){if(!P.dead)out.push({id:pid,kind:'me',pos:P.pos,ti})}
+    else{const r=MP.players&&MP.players.get(pid);if(r&&!((MGX.deadT||{})[pid]>now))out.push({id:pid,kind:'remote',pos:r.g.position,ti})}}return out}
+function botFoes(b,g,ppl){return g.teams.length===1?ppl:ppl.filter(q=>q.ti!==b.ti)}
+function botNearest(b,list,max,needSight){let best=null,bd=max;for(const q of list){const d=Math.hypot(q.pos.x-b.pos.x,q.pos.z-b.pos.z);if(d<bd&&Math.abs(q.pos.y-b.pos.y)<14&&(!needSight||botSees(b,q.pos))){bd=d;best=q}}return best?{q:best,d:bd}:null}
+// ---- look ----
+function botStatusSprite(r,text){if(r.stTxt===text)return;r.stTxt=text;if(r.stSp){r.g.remove(r.stSp);r.stSp.material.map.dispose();r.stSp.material.dispose();r.stSp=null}if(!text)return;
+  const c=document.createElement('canvas'),F="italic 600 26px 'Pixelify Sans', sans-serif";let x=c.getContext('2d');x.font=F;const w=Math.ceil(x.measureText(text).width+22),cw=Math.max(256,w+8);c.width=cw;c.height=40;x=c.getContext('2d');x.font=F;
+  x.fillStyle='rgba(10,14,24,.62)';x.beginPath();x.roundRect?x.roundRect(cw/2-w/2,4,w,32,10):x.rect(cw/2-w/2,4,w,32);x.fill();x.fillStyle='#d9f7e6';x.textAlign='center';x.textBaseline='middle';x.fillText(text,cw/2,21);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false,transparent:true}));sp.scale.set(1.1*cw/256,.17,1);sp.position.y=2.08;r.g.add(sp);r.stSp=sp}
+function botHeld(r,w){if(r.held){r.armR.remove(r.held);r.held=null}if(!w||w.fists||w.claws)return;const V0=1/16,grp=new THREE.Group();const box=(sx,sy,sz,col,y,z=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(sx*V0,sy*V0,sz*V0),new THREE.MeshLambertMaterial({color:col}));m.position.set(0,y*V0,z*V0);grp.add(m)};
+  if(w.ranged){box(2.2,7,2.6,w.boom?'#4a5a3a':'#2b2f38',-13);box(1.2,2,1.2,'#14161b',-17.2);box(1.6,1,3.4,w.col||'#ffd23f',-11,.6)}else{box(1.4,3,1.4,'#5a3a22',-11);box(3.2,.8,1.6,'#c9a24a',-12.8);box(1,w.reach>2.2?13:10,2.2,w.foam?'#ff6aa8':'#dfe6ef',-19)}
+  r.armR.add(grp);r.held=grp}
+function botLookKey(g,ti,id){const t=g.teams[ti]||g.teams[0];return[t.c,t.sp,t.size,(g.bn||{})[id],JSON.stringify(t.load),t.rand].join('|')}
+function botPuppet(id,g,ti,w){const t=g.teams[ti]||g.teams[0],col=MG_COLS[t.c]||'#888';const r=makeRemote(id,((g.bn||{})[id]||'Bot')+' [BOT]',col);r.bot=true;
+  if(t.sp){const a=(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0];if(a)remoteSpecies(r,{sp:a+'|'+t.sp+'|1'})}r.g.scale.setScalar(t.size||1);botHeld(r,w);return r}
+// ---- puppet animation (shared with remote players) ----
+function animPuppet(r,dt){
+  const prev=r.g.position.clone();if(r.fresh||prev.distanceTo(r.target)>8){r.g.position.copy(r.target);r.fresh=false}else r.g.position.lerp(r.target,Math.min(1,dt*12));
+  let da=r.face-r.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));r.g.rotation.y+=da*Math.min(1,dt*12);
+  const sp=prev.distanceTo(r.g.position)/Math.max(dt,1e-3);r.phase+=dt*Math.min(sp,12)*1.6;
+  const sw=(r.flags&1)?Math.sin(r.phase)*Math.min(1,sp/5)*.8:0;
+  r.legL.rotation.x=sw;r.legR.rotation.x=-sw;r.armL.rotation.x=-sw*.9;r.armR.rotation.x=sw*.9;r.g.rotation.x=0;
+  if(r.flags&8){r.g.rotation.x=-Math.PI/2;r.legL.rotation.x=r.legR.rotation.x=r.armL.rotation.x=r.armR.rotation.x=0}
+  else if(r.flags&2){r.g.rotation.x=Math.min(.5,sp*.04);r.legL.rotation.x=r.legR.rotation.x=.3}
+  else if(r.flags&4){const t=clock.elapsedTime*7;r.armL.rotation.x=-1.6+Math.sin(t*.5)*1.2;r.armR.rotation.x=-1.6-Math.sin(t*.5)*1.2;r.g.rotation.x=Math.min(.9,sp*.2)}
+  else if(!(r.flags&1)){r.legL.rotation.x=.5;r.legR.rotation.x=-.3;r.armL.rotation.x=r.armR.rotation.x=-2.4}
+  if(r.flags&32&&!(r.flags&8)){r.armR.rotation.x=-1.5;r.armL.rotation.x=r.held?-1.25:-.6}
+  if(r.flags&16&&!(r.flags&8)){const k=(clock.elapsedTime*14)%1;r.armR.rotation.x=r.held&&r.bot&&r.flags&32?-1.62:-2.3+k*1.6;r.armL.rotation.x=-1.1}
+  for(const o of[r.legL,r.legR,r.armL,r.armR])if(o){o.rotation.y=0;o.rotation.z=0}
+  if(r.sg){remoteSpeciesTick(r,sp,dt);return}
+  if(r.em==='roll'){const k=((clock.elapsedTime-r.emT)%.5)/.5;r.g.rotation.x=k*Math.PI*2}else if(r.em){const q=emotePose(r.em,r,clock.elapsedTime-r.emT);if(q.rx!=null)r.g.rotation.x=q.rx;r.g.rotation.y+=q.twist*Math.min(1,dt*6)}}
+// ---- host simulation ----
+function botMake(id,g){const b={id,gid:g.id,ti:g.pl[id],key:'',pos:P.pos.clone(),vy:0,yaw:Math.random()*6.283,hp:100,max:100,dead:false,rt:0,cd:0,react:0,think:0,plan:null,st:'',stuck:0,detour:0,dyaw:0,round:-1,atkT:0,aimT:0,hitT:9,aggro:null,lastSeen:null,hide:null,way:null,countT:0,fleeT:0,strafe:1,strafeT:0,shots:[],ground:true};BOTS.set(id,b);return b}
+function botDrop(b){if(b.r){scene.remove(b.r.g);b.r=null}}
+function botRespawn(b,g){const t=g.teams[b.ti]||g.teams[0];b.max=Math.max(20,+t.hp||100);b.hp=b.max;b.dead=false;b.w=botWeapon(g,t);if(b.r)botHeld(b.r,b.w);b.pos.copy(botSpawnAt(b,g,t));b.vy=0;b.plan=null;b.hide=null;b.way=null;b.aggro=null;b.lastSeen=null;b.react=.6;b.fleeT=0;if(b.r)b.r.fresh=true;
+  for(let i=0;i<6;i++)puff(b.pos.x,b.pos.y+1,b.pos.z,.6,MG_COLS[t.c]||'#fff')}
+function botDamage(b,n,by){if(!b||b.dead||n<=0)return;const g=MG.games[b.gid];if(!g)return;b.hp-=n;b.hitT=0;b.aggro=by;b.react=Math.min(b.react,.12);sparkBurst(b.pos.x,b.pos.y+1.1,b.pos.z,'#c0302a',6,4);
+  if(b.hp<=0){b.dead=true;b.rt=3.2;b.hide=null;b.st='';for(let i=0;i<5;i++)puff(b.pos.x+(Math.random()-.5),b.pos.y+Math.random()*1.5,b.pos.z+(Math.random()-.5),1,'#cfc6b8');mgApply({op:'kill',by},b.id)}}
+function botCanBeHit(g,by,b){const gb=gameOf(by);return gb===g&&g.pvp&&(g.teams.length===1||g.ff||g.pl[by]!==b.ti)}
+function botWalk(b,x,z){if(x<2||z<2||x>W-2||z>D-2)return null;const fx=Math.floor(x),fz=Math.floor(z),y=botGround(x,z,b.pos.y);if(y-b.pos.y>1.3||b.pos.y-y>7)return null;if(getRaw(fx,y,fz)===38&&getRaw(fx,Math.floor(b.pos.y),Math.floor(b.pos.z))!==38)return null;return y}
+function botMove(b,goalYaw,spd,dt){
+  let yw=goalYaw;if(b.detour>0){b.detour-=dt;yw=b.dyaw}
+  let ok=false;for(const off of[0,.45,-.45,.9,-.9,1.4,-1.4,2,-2,2.7,-2.7]){const y=yw+off;if(botWalk(b,b.pos.x+Math.sin(y)*1.1,b.pos.z+Math.cos(y)*1.1)!=null){yw=y;ok=true;break}}
+  if(b.my==null)b.my=b.yaw;let d=yw-b.my;d=Math.atan2(Math.sin(d),Math.cos(d));b.my+=d*Math.min(1,dt*10);if(!b.lock)b.yaw=b.my;
+  if(!ok){b.stuck+=dt}else if(spd>0){const nx=b.pos.x+Math.sin(b.my)*spd*dt,nz=b.pos.z+Math.cos(b.my)*spd*dt,gy=botWalk(b,nx,nz);
+    if(gy==null)b.stuck+=dt;else if(gy-b.pos.y>.55&&b.pos.y<gy-.08){if(b.ground)b.vy=7.6;b.stuck+=dt*.3}else{b.pos.x=nx;b.pos.z=nz;b.stuck=Math.max(0,b.stuck-dt)}}
+  if(b.stuck>.8){b.stuck=0;b.detour=1+Math.random();b.dyaw=b.my+(Math.random()<.5?1:-1)*(1.3+Math.random()*1.2);if(b.ground)b.vy=7.6}}
+function botPhys(b,dt){const gy=botGround(b.pos.x,b.pos.z,b.pos.y+.3);if(b.pos.y>gy+.02||b.vy>0){b.vy-=22*dt;b.pos.y+=b.vy*dt;if(b.pos.y<=gy){b.pos.y=gy;b.vy=0}b.ground=false}else{b.pos.y+=(gy-b.pos.y)*Math.min(1,dt*14);b.vy=0;b.ground=true}
+  if(b.pos.y<1)b.hp=0}
+function botFaceTo(b,pos,dt,k=12){const want=Math.atan2(pos.x-b.pos.x,pos.z-b.pos.z);let d=want-b.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));b.yaw+=d*Math.min(1,dt*k);return Math.abs(d)}
+function botGo(b,to,spd,dt){const dx=to.x-b.pos.x,dz=to.z-b.pos.z;if(dx*dx+dz*dz<1)return true;botMove(b,Math.atan2(dx,dz),spd,dt);return false}
+function botFx3(a,c,col,boom){const geo=new THREE.BufferGeometry().setFromPoints([a,c]);const ln=new THREE.Line(geo,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.85}));scene.add(ln);botFx.push({o:ln,t:.08});
+  if(boom){for(let i=0;i<7;i++)puff(c.x+(Math.random()-.5)*1.4,c.y+Math.random(),c.z+(Math.random()-.5)*1.4,1.3,i%2?'#ff9a3a':'#5a4a3a')}}
+function botSnd(name,at,v=.7){const d=Math.hypot(at.x-P.pos.x,at.y-P.pos.y,at.z-P.pos.z),k=Math.max(0,1-d/48);if(k>.02)try{SFX.play(name,v*k)}catch(e){}}
+function botStrike(b,g,T,dmg){const dx=T.pos.x-b.pos.x,dz=T.pos.z-b.pos.z,L=Math.hypot(dx,dz)||1,kx=dx/L*5,kz=dz/L*5;
+  if(T.kind==='bot')botDamage(T.o,dmg,b.id);
+  else if(T.kind==='me'){if(P.dead)return;P.vel.x+=kx*.6;P.vel.z+=kz*.6;P.vel.y=Math.max(P.vel.y,2);hurt(dmg,'Taken out by '+pname(b.id),b.pos);if(P.dead)mgSend({op:'kill',by:b.id})}
+  else mgPvpSend(T.id,dmg,kx,kz,b.id,pname(b.id))}
+function botShoot(b,g,T,d,sk){const w=b.w,a=new THREE.Vector3(b.pos.x+Math.sin(b.yaw)*.55,b.pos.y+1.35,b.pos.z+Math.cos(b.yaw)*.55);
+  const hit=Math.random()<w.acc*sk.acc*(1-.32*d/w.rng)+(d<4?.2:0);const c=new THREE.Vector3(T.pos.x,T.pos.y+1.1,T.pos.z);if(!hit){c.x+=(Math.random()-.5)*2.4;c.y+=(Math.random()-.3)*1.6;c.z+=(Math.random()-.5)*2.4;c.sub(a).multiplyScalar(1.4).add(a)}
+  botFx3(a,c,w.col,w.boom&&hit);botSnd(w.snd,a,.55);b.shots.push([a.x,a.y,a.z,c.x,c.y,c.z].map(v=>+v.toFixed(2)).concat([w.col,w.boom&&hit?1:0,w.snd]));if(hit)botStrike(b,g,T,w.dmg)}
+// what to do: returns {k:'fight'|'go'|'flee'|'stay', ...}
+function botThink(b,g,sk){
+  const ppl=botPeople(b,g),foes=botFoes(b,g,ppl),me=b.ti,tpl=g.tpl,nm=q=>pname(q.id).replace(' [BOT]','');
+  const seen=g.pvp?botNearest(b,foes,sk.view,true):null;if(seen)b.lastSeen=seen.q.pos.clone();
+  const roam=(st,r0=6,r1=34)=>{if(!b.way||b.pos.distanceTo(b.way)<2||b.wayT<=0){b.way=botRing(mgCenter(g),r0,r1);b.wayT=12}return{k:'go',to:b.way,run:false,st}};
+  if(tpl==='infect'){
+    if(me===0){const z=botNearest(b,foes,13,false);if(z){if(b.w.ranged&&z.d>4.5&&botSees(b,z.q.pos))return{k:'fight',T:z.q,kite:true,st:'Holding off '+nm(z.q)};if(!b.w.ranged&&z.d<3)return{k:'fight',T:z.q,st:'Fighting back'};return{k:'flee',from:z.q.pos,st:'Running from zombies!'}}
+      const mate=botNearest(b,ppl.filter(q=>q.ti===0),60,false);if(mate&&mate.d>6)return{k:'go',to:mate.q.pos,run:true,st:'Sticking together'};return roam('On watch',3,10)}
+    const s=botNearest(b,foes,90,false);if(s)return{k:'fight',T:s.q,st:'Hunting '+nm(s.q)};return roam('Sniffing for survivors')}
+  if(tpl==='hide'){
+    if(me===0){const s=botNearest(b,foes.filter(q=>!(q.kind==='bot'&&q.o.countT>0)),9,false);if(s&&botSees(b,s.q.pos)){b.fleeT=3;b.threat=s.q.pos.clone();b.hide=null}
+      if(b.fleeT>0&&b.threat)return{k:'flee',from:b.threat,st:'Spotted! Running'};
+      if(!b.hide)b.hide=botHideSpot(b,g);if(b.hide&&b.pos.distanceTo(b.hide)>1.4)return{k:'go',to:b.hide,run:true,st:'Finding a hiding spot'};return{k:'stay',st:'Hiding'}}
+    if(b.countT>0)return{k:'stay',st:'Counting '+Math.ceil(b.countT),away:true};
+    const h=botNearest(b,foes,sk.view*.65,true);if(h)return{k:'fight',T:h.q,st:'Found '+nm(h.q)+'!'};
+    if(b.lastSeen&&b.pos.distanceTo(b.lastSeen)>2)return{k:'go',to:b.lastSeen,run:true,st:'Searching where they were'};b.lastSeen=null;
+    if(!b.way||b.pos.distanceTo(b.way)<2||b.wayT<=0){b.way=Math.random()<.6?(botHideSpot(b,g)||botRing(mgCenter(g),6,36)):botRing(mgCenter(g),6,36);b.wayT=14}return{k:'go',to:b.way,run:false,st:'Seeking'}}
+  if(tpl==='prison'){const exits=mgPads('green').map(e=>e.b.position);
+    if(me===0){const p=botNearest(b,foes,22,true);if(p)return{k:'fight',T:p.q,st:'Stopping '+nm(p.q)};
+      if(exits.length){if(!b.way||b.pos.distanceTo(b.way)<2||b.wayT<=0){const e=exits[Math.floor(Math.random()*exits.length)];b.way=botRing(e,2,7);b.wayT=8}return{k:'go',to:b.way,run:false,st:'Guarding the exit'}}return roam('Patrolling')}
+    const gd=botNearest(b,foes,7,true);if(gd&&!(gd.d<2.4&&!b.w.fists)){return{k:'flee',from:gd.q.pos,st:'Evading '+nm(gd.q)}}if(gd)return{k:'fight',T:gd.q,st:'Fighting a guard'};
+    if(exits.length){let best=exits[0],bd=1e9;for(const e of exits){const d=b.pos.distanceTo(e);if(d<bd){bd=d;best=e}}return{k:'go',to:best,run:true,st:'Escaping',exit:best}}return roam('Looking for a way out')}
+  // deathmatch, free for all, arena, custom
+  if(!g.pvp)return roam('Exploring');
+  if(seen&&b.hp<b.max*.28&&seen.d<12&&ppl.filter(q=>q.ti===me&&g.teams.length>1).length){b.fleeT=2.5;b.threat=seen.q.pos.clone()}
+  if(b.fleeT>0&&b.threat)return{k:'flee',from:b.threat,st:'Falling back'};
+  if(seen)return{k:'fight',T:seen.q,st:'Fighting '+nm(seen.q)};
+  if(b.aggro){const q=ppl.find(x=>x.id===b.aggro);if(q&&foes.includes(q)&&b.pos.distanceTo(q.pos)<60)return{k:'go',to:q.pos,run:true,st:'Hunting '+nm(q)};b.aggro=null}
+  if(b.lastSeen&&b.pos.distanceTo(b.lastSeen)>2)return{k:'go',to:b.lastSeen,run:true,st:'Pushing'};b.lastSeen=null;
+  const far=botNearest(b,foes,90,false);if(far&&Math.random()<.7)return{k:'go',to:far.q.pos,run:false,st:g.teams.length>1?'Pushing to '+(g.teams[far.q.ti]||{}).n:'Hunting'};
+  return roam('Patrolling')}
+function botHideSpot(b,g){const c=mgCenter(g);let best=null,bs=-1;for(let i=0;i<22;i++){const a=Math.random()*6.283,r=9+Math.random()*30,x=c.x+Math.sin(a)*r,z=c.z+Math.cos(a)*r,y=botSpotOK(x,z);if(y==null)continue;const fx=Math.floor(x),fz=Math.floor(z);let cov=0;
+    for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){if(NAV_SOLID(getRaw(fx+dx,y+1,fz+dz)))cov++;if(getRaw(fx+dx,y+2,fz+dz)||getRaw(fx+dx,y+3,fz+dz))cov+=.6}const s=cov+Math.random()*2.5;if(s>bs){bs=s;best=new THREE.Vector3(x,y,z)}}return best}
+function botStep(b,g,dt){const sk=BOT_SKILL[g.skill]||BOT_SKILL.normal;
+  if(g.pl[b.id]!==b.ti){b.ti=g.pl[b.id];b.key='';b.dead=false;b.wasTeam=true}
+  const key=botLookKey(g,b.ti,b.id);if(key!==b.key||!b.r){b.key=key;botDrop(b);b.w=botWeapon(g,g.teams[b.ti]||g.teams[0]);b.r=botPuppet(b.id,g,b.ti,b.w);if(b.wasTeam||b.round<0){b.wasTeam=false;if(b.round>=0)botRespawn(b,g)}}
+  if((g.round||0)!==b.round){b.round=g.round||0;botRespawn(b,g);b.countT=g.tpl==='hide'&&b.ti===1?10:0}
+  const t=g.teams[b.ti]||g.teams[0];
+  if(b.dead){b.rt-=dt;if(b.rt<=0)botRespawn(b,g)}
+  else{b.hitT+=dt;if(b.hitT>5)b.hp=Math.min(b.max,b.hp+6*dt);if(b.countT>0)b.countT-=dt;if(b.fleeT>0)b.fleeT-=dt;b.wayT=(b.wayT||0)-dt;b.cd-=dt;b.atkT-=dt;b.aimT-=dt;b.strafeT-=dt;
+    b.think-=dt;if(b.think<=0||!b.plan){b.think=.22+Math.random()*.12;const prevT=b.plan&&b.plan.T&&b.plan.T.id;b.plan=botThink(b,g,sk);if(b.plan.T&&b.plan.T.id!==prevT)b.react=Math.max(b.react,sk.react*(.7+Math.random()*.6));b.st=b.plan.st||''}
+    const pl=b.plan,walk=4.6*sk.spd*(t.spd||1),run=7.3*sk.spd*(t.spd||1);if(b.react>0)b.react-=dt;
+    b.lock=pl.k==='fight';
+    if(pl.k==='fight'){const T=pl.T,d=Math.hypot(T.pos.x-b.pos.x,T.pos.z-b.pos.z),w=b.w;b.aimT=.4;
+      if(w.ranged){const see=botSees(b,T.pos);if(pl.kite&&d<w.rng*.6){botMove(b,Math.atan2(b.pos.x-T.pos.x,b.pos.z-T.pos.z),run*.85,dt)}else if(d>w.rng*.85||!see)botMove(b,Math.atan2(T.pos.x-b.pos.x,T.pos.z-b.pos.z),run,dt);
+        else{if(b.strafeT<=0){b.strafeT=.8+Math.random()*1.4;b.strafe=-b.strafe}const fw=Math.atan2(T.pos.x-b.pos.x,T.pos.z-b.pos.z);botMove(b,fw+b.strafe*(d<w.rng*.3&&!/Shotgun/.test(w.snd)?2.2:1.45),walk*.75,dt)}
+        const off=botFaceTo(b,T.pos,dt,16);if(see&&d<=w.rng&&b.react<=0&&b.cd<=0&&off<.5){b.cd=(1/w.rate)*(.9+Math.random()*.35)*(g.skill==='easy'?1.35:1);b.atkT=.15;botShoot(b,g,T,d,sk)}}
+      else{if(d>w.reach-.2)botMove(b,Math.atan2(T.pos.x-b.pos.x,T.pos.z-b.pos.z),run,dt);botFaceTo(b,T.pos,dt,16);
+        if(d<w.reach+.35&&Math.abs(T.pos.y-b.pos.y)<2&&b.cd<=0&&b.react<=0){b.cd=(1/w.rate)*(.9+Math.random()*.3);b.atkT=.25;botSnd(w.claws?'crunch':w.reach>2.2?'heavySlash':'slash',b.pos,.6);botStrike(b,g,T,w.dmg)}}}
+    else if(pl.k==='go'){const there=botGo(b,pl.to,pl.run?run:walk,dt);if(there&&pl.exit&&Math.abs(pl.to.y-b.pos.y)<2.5){mgApply({op:'score'},b.id);b.plan=null;botRespawn(b,g)}else if(there){b.plan=null;b.way=null}}
+    else if(pl.k==='flee'){botMove(b,Math.atan2(b.pos.x-pl.from.x,b.pos.z-pl.from.z),run,dt)}
+    else{if(pl.away){b.yaw+=dt*.15}else if(Math.random()<dt*.4)b.yaw+=(Math.random()-.5)*1.2}
+    botPhys(b,dt);if(b.hp<=0&&!b.dead){b.hp=1;botDamage(b,99,b.aggro||b.id)}}
+  const r=b.r;r.target.copy(b.pos);r.face=b.yaw;r.flags=(b.ground?1:0)|(b.dead?8:0)|(b.atkT>0?16:0)|(!b.dead&&b.w&&b.w.ranged&&b.aimT>0?32:0);animPuppet(r,dt);botStatusSprite(r,b.dead?'':b.st)}
+function botBroadcast(){const list=[],shots=[];for(const b of BOTS.values()){if(!b.r)continue;list.push([b.id,+b.pos.x.toFixed(2),+b.pos.y.toFixed(2),+b.pos.z.toFixed(2),+b.yaw.toFixed(2),b.r.flags,Math.round(Math.max(0,b.hp)/b.max*100),b.dead?'':b.st]);for(const s of b.shots)shots.push(s);b.shots.length=0}
+  if(!list.length&&!botBroadcast.had)return;botBroadcast.had=list.length>0;bcast({t:'bots',b:list,s:shots})}
+function botsRecv(d){if(!Array.isArray(d.b))return;const now=performance.now(),seen=new Set();
+  for(const e of d.b.slice(0,64)){const[id,x,y,z,f,fl,hp,st]=e;if(!isBot(id)||![x,y,z].every(Number.isFinite))continue;const g=gameOf(id);if(!g)continue;seen.add(id);const ti=g.pl[id],key=botLookKey(g,ti,id);let r=BOTP.get(id);
+    if(!r||r.key!==key){if(r)scene.remove(r.g);const t=g.teams[ti]||g.teams[0];r=botPuppet(id,g,ti,botWeapon(g,t));r.key=key;BOTP.set(id,r)}
+    r.target.set(x,y,z);r.face=+f||0;r.flags=fl|0;r.seen=now;botStatusSprite(r,typeof st==='string'?st.slice(0,40):'')}
+  for(const[id,r]of BOTP)if(!seen.has(id)){scene.remove(r.g);BOTP.delete(id)}
+  if(Array.isArray(d.s))for(const s of d.s.slice(0,80)){const a=new THREE.Vector3(+s[0],+s[1],+s[2]),c=new THREE.Vector3(+s[3],+s[4],+s[5]);if(![a.x,a.y,a.z,c.x,c.y,c.z].every(Number.isFinite))continue;botFx3(a,c,/^#[0-9a-f]{6}$/i.test(s[6])?s[6]:'#ffe08a',!!s[7]);if(typeof s[8]==='string')botSnd(s[8],a,.55)}}
+function botTick(dt){
+  for(let i=botFx.length-1;i>=0;i--){const f=botFx[i];f.t-=dt;if(f.t<=0){scene.remove(f.o);f.o.geometry.dispose();f.o.material.dispose();botFx.splice(i,1)}}
+  if(mgAuth()){if(BOTP.size){for(const r of BOTP.values())scene.remove(r.g);BOTP.clear()}
+    botTick.sync=(botTick.sync||0)-dt;if(botTick.sync<=0){botTick.sync=1;mgBotsSync()}
+    const live=new Set();for(const g of Object.values(MG.games))for(const id in g.pl)if(isBot(id)){live.add(id);const b=BOTS.get(id)||botMake(id,g);try{botStep(b,g,dt)}catch(e){if(!botTick.err){botTick.err=1;console.error(e)}}}
+    for(const[id,b]of BOTS)if(!live.has(id)){botDrop(b);BOTS.delete(id)}
+    if(MP.role==='host'){botTick.net=(botTick.net||0)-dt;if(botTick.net<=0){botTick.net=.1;botBroadcast()}}}
+  else{if(BOTS.size){for(const b of BOTS.values())botDrop(b);BOTS.clear()}const now=performance.now();for(const[id,r]of BOTP){if(now-r.seen>2500){scene.remove(r.g);BOTP.delete(id);continue}animPuppet(r,dt)}}}
+function mgVictims(){const out=[];if(MP.players)for(const r of MP.players.values())out.push(r);for(const b of BOTS.values())if(!b.dead&&b.r)out.push(b.r);for(const r of BOTP.values())if(!(r.flags&8))out.push(r);return out}
 // ---- spawn point item ----
 Object.assign(PF,{helipad(t){const g=G(),c=pc_('#3a3e46'),c2=pc_('#2e3138'),y=pc_('#f5d33f'),w=pc_('#eef1f5');for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++){const d=Math.hypot(x,z);if(d<=12.4)g.set(x,0,z,d>11.2?y:(d>10.4?c2:c))}for(let k=-5;k<=5;k++){g.set(-4,1,k,w);g.set(-3,1,k,w);g.set(3,1,k,w);g.set(4,1,k,w)}for(let x=-2;x<=2;x++){g.set(x,1,0,w);g.set(x,1,-1,w)}for(let k=0;k<12;k++){const a=k/12*Math.PI*2;g.set(Math.round(Math.cos(a)*11.8),1,Math.round(Math.sin(a)*11.8),gglow('#7affb0'))}return{g,sc:1/4,fixed:true,name:'Helipad'}},spawnpad(t){const col=MG_COLS[padColour(t)],g=G(),base=pc_('#3a3e46'),rim=pc_('#24262c'),gl=gglow(col),gl2=gglow(tone(col,1.5));for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){const d=Math.hypot(x,z);if(d<=7.4){g.set(x,0,z,d>6.4?rim:base);if(d>4.6&&d<5.8)g.set(x,1,z,gl);if(d<1.6)g.set(x,1,z,gl2)}}for(let k=0;k<4;k++){const a=k*Math.PI/2;for(let r=2;r<=4;r++)g.set(Math.round(Math.cos(a)*r),1,Math.round(Math.sin(a)*r),gl)}return{g,sc:1/8,fixed:true,name:cap(padColour(t))+' Spawn Point'}}});
 PROP_RE.unshift(['helipad',/\bheli ?pad\b|helicopter pad|landing pad/]);PROP_RE.unshift(['spawnpad',/spawn ?(point|pad|marker)s?|team spawn/]);
@@ -7944,7 +8115,7 @@ function mgPage(){const root0=$('mgBody');if(!root0)return;root0.textContent='';
   else mgEl('div','hsnote',Object.keys(MG.games).length?'Not in a minigame. Join one below.':'No minigames yet. Make one below.',s1);
   // list
   const s2=mgEl('div','mpsec',null,root);mgEl('b',null,'Minigames on this server',mgEl('div','mphead',null,s2));
-  for(const g of Object.values(MG.games)){const row=mgEl('div','mgrow',null,s2);const n=Object.keys(g.pl).length;mgEl('span','mgname',g.n,row);mgEl('small',null,MG_TPL[g.tpl].n+' · '+n+' playing · by '+pname(g.owner)+(MG.def===g.id?' · ★ default':''),row);const sp=mgEl('span','grow',null,row);
+  for(const g of Object.values(MG.games)){const row=mgEl('div','mgrow',null,s2);const n=mgHumans(g).length,nb=Object.keys(g.pl).length-n;mgEl('span','mgname',g.n,row);mgEl('small',null,MG_TPL[g.tpl].n+' · '+n+'/'+mgMax(g)+' players'+(nb?' + '+nb+' bot'+(nb>1?'s':''):'')+' · by '+pname(g.owner)+(MG.def===g.id?' · ★ default':''),row);const sp=mgEl('span','grow',null,row);
     if(g!==mine)mgBtn(row,'Join','go sm',()=>mgSend({op:'join',id:g.id}));if(mgCanEdit(g,me))mgBtn(row,MGX.edit===g.id?'Done':'Settings','sm',()=>{MGX.edit=MGX.edit===g.id?null:g.id;mgPage()});
     if(admin)mgBtn(row,MG.def===g.id?'★':'☆','sm',()=>mgSend({op:'setdef',id:MG.def===g.id?null:g.id})).title='Players who join the server go straight into the default minigame';
     if(mgCanEdit(g,me)){const d=mgBtn(row,'Delete','sm danger',()=>{if(d.dataset.arm){mgSend({op:'del',id:g.id})}else{d.dataset.arm=1;d.textContent='Sure?';setTimeout(()=>{d.dataset.arm='';d.textContent='Delete'},2500)}})}
@@ -7955,13 +8126,16 @@ function mgPage(){const root0=$('mgBody');if(!root0)return;root0.textContent='';
     const nm=mgEl('input',null,null,row);nm.placeholder='Name (optional)';nm.maxLength=28;nm.addEventListener('keydown',e=>e.stopPropagation());const ds=mgEl('div','hsnote',MG_TPL.tdm.d,s3);sel.onchange=()=>ds.textContent=MG_TPL[sel.value].d;
     mgBtn(row,'Create','go',()=>{mgSend({op:'create',tpl:sel.value,n:nm.value.trim()});MGX.editNext=true;MGX.tab='play'});{const own=Object.values(MG.games).filter(q=>q.owner===me).length;if(!admin)mgEl('div','hsnote','You run '+own+' of '+(MG.cap||3)+' allowed minigames.',s3)}}
   else mgEl('div','hsnote','Only admins can make minigames on this server.',root)}
-function mgEditor(par,g){const box=mgEl('div','mged',null,par);const p={n:g.n,pvp:g.pvp,ff:g.ff,chat:g.chat,ded:!!g.ded,hunger:g.hunger||'',goal:g.goal,teams:JSON.parse(JSON.stringify(g.teams))};let tm=0;const save=(now)=>{clearTimeout(tm);tm=setTimeout(()=>{mgSend({op:'edit',id:g.id,p});mgSavedFlash()},now?0:350)};
+function mgEditor(par,g){const box=mgEl('div','mged',null,par);const p={n:g.n,pvp:g.pvp,ff:g.ff,chat:g.chat,ded:!!g.ded,hunger:g.hunger||'',goal:g.goal,max:mgMax(g),bots:!!g.bots,skill:g.skill||'normal',teams:JSON.parse(JSON.stringify(g.teams))};let tm=0;const save=(now)=>{clearTimeout(tm);tm=setTimeout(()=>{mgSend({op:'edit',id:g.id,p});mgSavedFlash()},now?0:350)};
   const grid=mgEl('div','hsgrid',null,box);mgEl('label',null,'Name',grid);const nm=mgEl('input',null,null,grid);nm.value=p.n;nm.maxLength=28;nm.addEventListener('keydown',e=>e.stopPropagation());nm.oninput=()=>{p.n=nm.value;save()};
   const tog=(lab,k,tip)=>{mgEl('label',null,lab,grid);const sg=mgEl('div','seg',null,grid);for(const[v,t]of[[true,'On'],[false,'Off']]){const b=mgEl('button',p[k]===v?'on':'',t,sg);b.type='button';b.onclick=()=>{p[k]=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}if(tip)sg.title=tip};
   tog('Dedicated','ded','Dedicated minigames stay open with nobody in them. Others close when the last player leaves.');tog('PvP damage','pvp');tog('Friendly fire','ff');tog('Chat spawning','chat','When off, only the owner and admins can spawn things while in this minigame');
   mgEl('label',null,'Hunger',grid);{const sg=mgEl('div','seg',null,grid);for(const[v,t2]of[['','Off'],['slow','Slow'],['normal','Normal'],['fast','Fast']]){const b=mgEl('button',(p.hunger||'')===v?'on':'',t2,sg);b.type='button';b.onclick=()=>{p.hunger=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}sg.title='Players get hungry over time and have to eat. Running drains it faster, healing slows when hungry, and an empty stomach hurts.'}
   mgEl('label',null,'Paint colours',grid);palEditor(grid,g.pal,pal=>{mgSend({op:'pal',id:g.id,pal});mgSavedFlash()});
   mgEl('label',null,'Score to win',grid);const gr=mgEl('div','row2',null,grid);const gi=mgEl('input',null,null,gr);gi.type='range';gi.min=0;gi.max=100;gi.value=p.goal;const gv=mgEl('b',null,p.goal||'None',gr);gi.oninput=()=>{p.goal=+gi.value;gv.textContent=p.goal||'None';save()};
+  mgEl('label',null,'Max players',grid);{const r=mgEl('div','row2',null,grid);const i=mgEl('input',null,null,r);i.type='range';i.min=2;i.max=24;i.value=p.max;const v=mgEl('b',null,p.max,r);i.oninput=()=>{p.max=+i.value;v.textContent=p.max;save()};r.title='Players who try to join a full minigame are turned away'}
+  tog('Fill with bots','bots','Bots take every empty slot up to the max players, and step aside when real players join. They play the mode: they fight in deathmatches, hide or seek in Hide and Seek, run from zombies, guard or escape in Prison Break.');
+  mgEl('label',null,'Bot skill',grid);{const sg=mgEl('div','seg',null,grid);for(const[v,t2]of[['easy','Easy'],['normal','Normal'],['hard','Hard']]){const b=mgEl('button',p.skill===v?'on':'',t2,sg);b.type='button';b.onclick=()=>{p.skill=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}sg.title='How fast bots react, how well they aim and how far they see'}
   const tw=mgEl('div','mgteams',null,box);
   const drawTeams=()=>{tw.textContent='';p.teams.forEach((t,i)=>{const c=mgEl('div','mgteam',null,tw);c.style.borderColor=MG_COLS[t.c];const hd=mgEl('div','mgrow',null,c);const tn=mgEl('input',null,null,hd);tn.value=t.n;tn.maxLength=20;tn.addEventListener('keydown',e=>e.stopPropagation());tn.oninput=()=>{t.n=tn.value;save()};
       if(p.teams.length>1)mgBtn(hd,'✕','sm danger',()=>{p.teams.splice(i,1);drawTeams();save(true)}).title='Remove team';
@@ -9235,6 +9409,7 @@ function clientRecv(d){
     case'prm':applyPropRemove(d);break;
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
+    case'bots':botsRecv(d);break;
     case'sms':applySms(d);break;
     case'scr':applyScrMsg(d);break;
     case'paint':applyPaintMsg(d);break;
@@ -9274,20 +9449,7 @@ function mpTick(dt,inWater){
   if(MP.out.length){const e=MP.out;MP.out=[];sendUp({t:'e',e})}
   MP.st+=dt;if(MP.st>1/15){MP.st=0;sendUp({t:'s',i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0),em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined})}
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
-  for(const r of MP.players.values()){
-    const prev=r.g.position.clone();r.g.position.lerp(r.target,Math.min(1,dt*12));
-    let da=r.face-r.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));r.g.rotation.y+=da*Math.min(1,dt*12);
-    const sp=prev.distanceTo(r.g.position)/Math.max(dt,1e-3);r.phase+=dt*Math.min(sp,12)*1.6;
-    const sw=(r.flags&1)?Math.sin(r.phase)*Math.min(1,sp/5)*.8:0;
-    r.legL.rotation.x=sw;r.legR.rotation.x=-sw;r.armL.rotation.x=-sw*.9;r.armR.rotation.x=sw*.9;r.g.rotation.x=0;
-    if(r.flags&8){r.g.rotation.x=-Math.PI/2;r.legL.rotation.x=r.legR.rotation.x=r.armL.rotation.x=r.armR.rotation.x=0}
-    else if(r.flags&2){r.g.rotation.x=Math.min(.5,sp*.04);r.legL.rotation.x=r.legR.rotation.x=.3}
-    else if(r.flags&4){const t=clock.elapsedTime*7;r.armL.rotation.x=-1.6+Math.sin(t*.5)*1.2;r.armR.rotation.x=-1.6-Math.sin(t*.5)*1.2;r.g.rotation.x=Math.min(.9,sp*.2)}
-    else if(!(r.flags&1)){r.legL.rotation.x=.5;r.legR.rotation.x=-.3;r.armL.rotation.x=r.armR.rotation.x=-2.4}
-    for(const o of[r.legL,r.legR,r.armL,r.armR])if(o){o.rotation.y=0;o.rotation.z=0}
-    if(r.sg){remoteSpeciesTick(r,sp,dt);continue}
-    if(r.em==='roll'){const k=((clock.elapsedTime-r.emT)%.5)/.5;r.g.rotation.x=k*Math.PI*2}else if(r.em){const q=emotePose(r.em,r,clock.elapsedTime-r.emT);if(q.rx!=null)r.g.rotation.x=q.rx;r.g.rotation.y+=q.twist*Math.min(1,dt*6)}
-  }
+  for(const r of MP.players.values())animPuppet(r,dt);
 }
 $('mpHost').onclick=()=>{const m=$('hsMode').value;SRV.pickMode=null;closeMenu();if(m&&m!==worldMode)hostResetWorld(m);hostGame()};wireServerMenu();$('nwMode').value=forcedMode||'';
 $('mpJoin').onclick=()=>joinGame($('mpCode').value);
@@ -9390,7 +9552,7 @@ function step(dt){
   // ---- action animations (3rd person body + 1st person rig) ----
   martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
-  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);corpseTick(dt);if(tick%6===0)selIdleTick();
+  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);botTick(dt);corpseTick(dt);if(tick%6===0)selIdleTick();
   if(charging)charge=Math.min(1,charge+dt/chargeTime());
   let jn=0;const ce=charging?sm(charge):0,full=charging&&charge>=1,jit=()=>full?Math.sin(clock.elapsedTime*(9+jn)+(jn++)*1.9)*.009:0;
   armR.rotation.set(armR.rotation.x,0,0);armL.rotation.set(armL.rotation.x,0,0);

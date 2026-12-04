@@ -7820,9 +7820,9 @@ function mgCleanTeam(t){const c=MG_COLS[t.c]?t.c:'red';return{n:String(t.n||'Tea
 function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.games[op.id];let ch=true;
   switch(op.op){
     case'create':{if(MG.rights==='admins'&&!mgAdmin(pid))return mgTell(pid,'Only admins can make minigames here');{const cap=MG.cap||3;if(Object.values(MG.games).filter(q=>q.owner===pid).length>=cap&&!mgAdmin(pid))return mgTell(pid,'You can run up to '+cap+' minigame'+(cap>1?'s':'')+' at a time')}const tp=MG_TPL[op.tpl]?op.tpl:'custom',id='g'+Date.now().toString(36)+Math.floor(Math.random()*99);
-      MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,pvp:true,ff:false,chat:true,ded:false,max:8,bots:false,skill:'normal',goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);
+      MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,pvp:true,ff:false,chat:true,ded:false,max:8,bots:false,skill:'normal',tlim:180,rs:Date.now(),goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);
       for(const g2 of Object.values(MG.games))delete g2.pl[pid];MG.games[id].pl[pid]=0;break}
-    case'edit':{if(!mgCanEdit(g,pid))return;const p=op.p||{};if('n'in p)g.n=String(p.n).slice(0,28)||g.n;for(const k of['pvp','ff','chat','ded'])if(k in p)g[k]=!!p[k];if('hunger'in p)g.hunger=['slow','normal','fast'].includes(p.hunger)?p.hunger:'';if('goal'in p)g.goal=Math.max(0,Math.min(200,+p.goal||0));if('max'in p)g.max=Math.max(2,Math.min(24,+p.max||8));if('bots'in p)g.bots=!!p.bots;if('skill'in p)g.skill=BOT_SKILL[p.skill]?p.skill:'normal';
+    case'edit':{if(!mgCanEdit(g,pid))return;const p=op.p||{};if('n'in p)g.n=String(p.n).slice(0,28)||g.n;for(const k of['pvp','ff','chat','ded'])if(k in p)g[k]=!!p[k];if('hunger'in p)g.hunger=['slow','normal','fast'].includes(p.hunger)?p.hunger:'';if('goal'in p)g.goal=Math.max(0,Math.min(200,+p.goal||0));if('tlim'in p){g.tlim=Math.max(30,Math.min(900,+p.tlim||180));g.rs=Date.now()}if('max'in p)g.max=Math.max(2,Math.min(24,+p.max||8));if('bots'in p)g.bots=!!p.bots;if('skill'in p)g.skill=BOT_SKILL[p.skill]?p.skill:'normal';
       if(Array.isArray(p.teams)&&p.teams.length>=1&&p.teams.length<=6){g.teams=p.teams.map(mgCleanTeam);g.score=g.teams.map((_,i)=>g.score[i]||0);for(const k in g.pl)if(g.pl[k]>=g.teams.length)g.pl[k]=mgBalance(g)}break}
     case'del':{if(!mgCanEdit(g,pid))return;delete MG.games[op.id];if(MG.def===op.id)MG.def=null;break}
     case'join':{if(!g)return;if(g.pl[pid]==null&&mgHumans(g).length>=mgMax(g))return mgTell(pid,g.n+' is full ('+mgMax(g)+' players)');for(const g2 of Object.values(MG.games))delete g2.pl[pid];const tm=Number.isInteger(op.team)&&op.team>=0&&op.team<g.teams.length?op.team:mgBalance(g);g.pl[pid]=tm;break}
@@ -7850,7 +7850,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     default:ch=false}
   if(ch){mgPrune();MG.rev++;mgBroadcast()}}
 function mgPrune(){for(const g of Object.values(MG.games))if(!g.ded&&!mgHumans(g).length){delete MG.games[g.id];if(MG.def===g.id)MG.def=null;if(MGX.edit===g.id)MGX.edit=null}}
-function mgRoundEnd(g,msg){mgAnnounce(g,msg+' New round!');g.score=g.teams.map(()=>0);g.kills={};if(g.tpl==='infect'||g.tpl==='hide'){const ids=Object.keys(g.pl);for(const k of ids)delete g.pl[k];ids.sort(()=>Math.random()-.5).forEach(k=>{g.pl[k]=mgBalance(g)})}g.round=(g.round||0)+1}
+function mgRoundEnd(g,msg){g.rs=Date.now();mgAnnounce(g,msg+' New round!');g.score=g.teams.map(()=>0);g.kills={};if(g.tpl==='infect'||g.tpl==='hide'){const ids=Object.keys(g.pl);for(const k of ids)delete g.pl[k];ids.sort(()=>Math.random()-.5).forEach(k=>{g.pl[k]=mgBalance(g)})}g.round=(g.round||0)+1}
 function mgTell(pid,x){if(pid===myId())genDone(x,false);else if(MP.role==='host'){const c=MP.conns.get(pid);if(c)try{c.send({t:'mgmsg',x})}catch(e){}}}
 function mgAnnounce(g,x){for(const pid of Object.keys(g.pl))mgTell(pid,x)}
 function mgBroadcast(){if(MP.role==='host')bcast({t:'mg',s:MG});mgApplySelf();mgRefreshUI();try{mgSave()}catch(e){}}
@@ -7904,6 +7904,10 @@ const isBot=id=>typeof id==='string'&&id.startsWith('b:');
 const mgAuth=()=>!MP.role||MP.role==='host';
 function mgHumans(g){return Object.keys(g.pl).filter(k=>!isBot(k))}
 function mgMax(g){return Math.max(2,Math.min(24,+g.max||8))}
+function mgTimeLeft(g){return g.tpl==='infect'&&g.rs?Math.max(0,(g.tlim||180)-(Date.now()-g.rs)/1000):null}
+function mgClock(){for(const g of Object.values(MG.games)){if(g.tpl!=='infect')continue;const v=Object.values(g.pl);
+    if(!g.rs||!v.includes(1)||!v.includes(0)){if(!g.rs||Date.now()-g.rs>2000){g.rs=Date.now();MG.rev++;mgBroadcast()}continue}
+    if(mgTimeLeft(g)<=0){mgRoundEnd(g,'Time is up, the survivors held out!');MG.rev++;mgBroadcast()}}}
 function mgBotsSync(){let ch=false;
   for(const g of Object.values(MG.games)){const hum=mgHumans(g),bots=Object.keys(g.pl).filter(isBot);const want=g.bots&&hum.length?Math.max(0,mgMax(g)-hum.length):0;g.bn=g.bn||{};
     while(bots.length>want){const id=bots.pop();delete g.pl[id];delete g.bn[id];ch=true}
@@ -8066,7 +8070,7 @@ function botsRecv(d){if(!Array.isArray(d.b))return;const now=performance.now(),s
 function botTick(dt){
   for(let i=botFx.length-1;i>=0;i--){const f=botFx[i];f.t-=dt;if(f.t<=0){scene.remove(f.o);f.o.geometry.dispose();f.o.material.dispose();botFx.splice(i,1)}}
   if(mgAuth()){if(BOTP.size){for(const r of BOTP.values())scene.remove(r.g);BOTP.clear()}
-    botTick.sync=(botTick.sync||0)-dt;if(botTick.sync<=0){botTick.sync=1;mgBotsSync()}
+    botTick.sync=(botTick.sync||0)-dt;if(botTick.sync<=0){botTick.sync=1;mgBotsSync();mgClock()}
     const live=new Set();for(const g of Object.values(MG.games))for(const id in g.pl)if(isBot(id)){live.add(id);const b=BOTS.get(id)||botMake(id,g);try{botStep(b,g,dt)}catch(e){if(!botTick.err){botTick.err=1;console.error(e)}}}
     for(const[id,b]of BOTS)if(!live.has(id)){botDrop(b);BOTS.delete(id)}
     if(MP.role==='host'){botTick.net=(botTick.net||0)-dt;if(botTick.net<=0){botTick.net=.1;botBroadcast()}}}
@@ -8079,6 +8083,7 @@ PROP_RE.unshift(['helipad',/\bheli ?pad\b|helicopter pad|landing pad/]);PROP_RE.
 function mgHud(){let h=document.getElementById('mgHud');const me=mgMe();if(!me){if(h)h.remove();return}if(!h){h=document.createElement('div');h.id='mgHud';h.style.cssText="position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:6;display:flex;gap:10px;align-items:center;background:rgba(10,14,26,.74);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:6px 14px;color:#fff;font:600 14px 'Pixelify Sans',sans-serif;pointer-events:none";document.body.appendChild(h)}
   const g=me.g;h.textContent='';const add=(t,c,b)=>{const s=document.createElement(b?'b':'span');s.textContent=t;if(c)s.style.color=c;h.appendChild(s);return s};add(g.n,'#ffd76a',true);
   if(g.teams.length===1)add('Kills '+(g.kills[myId()]||0)+(g.goal?'/'+g.goal:''));else if(g.tpl==='infect'||g.tpl==='hide')g.teams.forEach((t,i)=>add(t.n+' '+Object.values(g.pl).filter(v=>v===i).length,MG_COLS[t.c]));else g.teams.forEach((t,i)=>add(t.n+' '+(g.score[i]||0)+(g.goal?'/'+g.goal:''),MG_COLS[t.c]));
+  {const tl=mgTimeLeft(g);if(tl!=null){const sp=add(Math.floor(tl/60)+':'+String(Math.floor(tl%60)).padStart(2,'0'));sp.style.fontVariantNumeric='tabular-nums';if(tl<20)sp.style.color='#ff8a7a'}}
   const y=add('You: '+me.t.n,MG_COLS[me.t.c]);y.style.opacity='.85';h.style.display=menuOpen?'none':'flex'}
 // ---- Minigames page in the Esc menu ----
 function mgEl(tag,cls,txt,par){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;if(par)par.appendChild(e);return e}
@@ -8134,13 +8139,14 @@ function mgPage(){const root0=$('mgBody');if(!root0)return;root0.textContent='';
     const nm=mgEl('input',null,null,row);nm.placeholder='Name (optional)';nm.maxLength=28;nm.addEventListener('keydown',e=>e.stopPropagation());const ds=mgEl('div','hsnote',MG_TPL.tdm.d,s3);sel.onchange=()=>ds.textContent=MG_TPL[sel.value].d;
     mgBtn(row,'Create','go',()=>{mgSend({op:'create',tpl:sel.value,n:nm.value.trim()});MGX.editNext=true;MGX.tab='play'});{const own=Object.values(MG.games).filter(q=>q.owner===me).length;if(!admin)mgEl('div','hsnote','You run '+own+' of '+(MG.cap||3)+' allowed minigames.',s3)}}
   else mgEl('div','hsnote','Only admins can make minigames on this server.',root)}
-function mgEditor(par,g){const box=mgEl('div','mged',null,par);const p={n:g.n,pvp:g.pvp,ff:g.ff,chat:g.chat,ded:!!g.ded,hunger:g.hunger||'',goal:g.goal,max:mgMax(g),bots:!!g.bots,skill:g.skill||'normal',teams:JSON.parse(JSON.stringify(g.teams))};let tm=0;const save=(now)=>{clearTimeout(tm);tm=setTimeout(()=>{mgSend({op:'edit',id:g.id,p});mgSavedFlash()},now?0:350)};
+function mgEditor(par,g){const box=mgEl('div','mged',null,par);const p={tlim:g.tlim||180,n:g.n,pvp:g.pvp,ff:g.ff,chat:g.chat,ded:!!g.ded,hunger:g.hunger||'',goal:g.goal,max:mgMax(g),bots:!!g.bots,skill:g.skill||'normal',teams:JSON.parse(JSON.stringify(g.teams))};let tm=0;const save=(now)=>{clearTimeout(tm);tm=setTimeout(()=>{mgSend({op:'edit',id:g.id,p});mgSavedFlash()},now?0:350)};
   const grid=mgEl('div','hsgrid',null,box);mgEl('label',null,'Name',grid);const nm=mgEl('input',null,null,grid);nm.value=p.n;nm.maxLength=28;nm.addEventListener('keydown',e=>e.stopPropagation());nm.oninput=()=>{p.n=nm.value;save()};
   const tog=(lab,k,tip)=>{mgEl('label',null,lab,grid);const sg=mgEl('div','seg',null,grid);for(const[v,t]of[[true,'On'],[false,'Off']]){const b=mgEl('button',p[k]===v?'on':'',t,sg);b.type='button';b.onclick=()=>{p[k]=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}if(tip)sg.title=tip};
   tog('Dedicated','ded','Dedicated minigames stay open with nobody in them. Others close when the last player leaves.');tog('PvP damage','pvp');tog('Friendly fire','ff');tog('Chat spawning','chat','When off, only the owner and admins can spawn things while in this minigame');
   mgEl('label',null,'Hunger',grid);{const sg=mgEl('div','seg',null,grid);for(const[v,t2]of[['','Off'],['slow','Slow'],['normal','Normal'],['fast','Fast']]){const b=mgEl('button',(p.hunger||'')===v?'on':'',t2,sg);b.type='button';b.onclick=()=>{p.hunger=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}sg.title='Players get hungry over time and have to eat. Running drains it faster, healing slows when hungry, and an empty stomach hurts.'}
   mgEl('label',null,'Paint colours',grid);palEditor(grid,g.pal,pal=>{mgSend({op:'pal',id:g.id,pal});mgSavedFlash()});
   mgEl('label',null,'Score to win',grid);const gr=mgEl('div','row2',null,grid);const gi=mgEl('input',null,null,gr);gi.type='range';gi.min=0;gi.max=100;gi.value=p.goal;const gv=mgEl('b',null,p.goal||'None',gr);gi.oninput=()=>{p.goal=+gi.value;gv.textContent=p.goal||'None';save()};
+  if(g.tpl==='infect'){mgEl('label',null,'Round time',grid);const r=mgEl('div','row2',null,grid);const i=mgEl('input',null,null,r);i.type='range';i.min=1;i.max=15;i.value=Math.round(p.tlim/60);const v=mgEl('b',null,i.value+' min',r);i.oninput=()=>{p.tlim=+i.value*60;v.textContent=i.value+' min';save()};r.title='Survivors win if anyone is still uninfected when time runs out'}
   mgEl('label',null,'Max players',grid);{const r=mgEl('div','row2',null,grid);const i=mgEl('input',null,null,r);i.type='range';i.min=2;i.max=24;i.value=p.max;const v=mgEl('b',null,p.max,r);i.oninput=()=>{p.max=+i.value;v.textContent=p.max;save()};r.title='Players who try to join a full minigame are turned away'}
   tog('Fill with bots','bots','Bots take every empty slot up to the max players, and step aside when real players join. They play the mode: they fight in deathmatches, hide or seek in Hide and Seek, run from zombies, guard or escape in Prison Break.');
   mgEl('label',null,'Bot skill',grid);{const sg=mgEl('div','seg',null,grid);for(const[v,t2]of[['easy','Easy'],['normal','Normal'],['hard','Hard']]){const b=mgEl('button',p.skill===v?'on':'',t2,sg);b.type='button';b.onclick=()=>{p.skill=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}sg.title='How fast bots react, how well they aim and how far they see'}

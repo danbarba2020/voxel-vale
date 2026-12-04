@@ -1,0 +1,63 @@
+// Bimajin accounts + join tickets. Uses the same D1 database (binding DB) as the server list.
+// Accounts: everyone starts as a Guest; registering gives an official game ID and the name Player<ID>, which can then be changed.
+// Tickets: a joining player asks for a one-time ticket; the host redeems it to learn a salted hash of the joiner's IP (never the IP itself),
+// their account ID and device ID, so bans survive new accounts.
+const H={'content-type':'application/json','cache-control':'no-store'};
+const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:H});
+const ID0=100000;let ready=false;
+async function setup(db){if(ready)return;
+  await db.prepare('CREATE TABLE IF NOT EXISTS accounts (rid INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lname TEXT NOT NULL UNIQUE, pw TEXT NOT NULL, salt TEXT NOT NULL, created INTEGER, renamed INTEGER)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS sessions (tok TEXT PRIMARY KEY, rid INTEGER NOT NULL, created INTEGER)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS tickets (tk TEXT PRIMARY KEY, iph TEXT, rid INTEGER, dev TEXT, created INTEGER)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER, t INTEGER)').run();ready=true}
+const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const rnd=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return hex(a)};
+const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+async function pbk(pw,salt){const k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:20000},k,256))}
+async function pepper(db){let r=await db.prepare('SELECT v FROM config WHERE k=?').bind('ipsalt').first();if(r)return r.v;const v=rnd(24);await db.prepare('INSERT OR IGNORE INTO config (k,v) VALUES (?,?)').bind('ipsalt',v).run();r=await db.prepare('SELECT v FROM config WHERE k=?').bind('ipsalt').first();return r.v}
+// names: 3-16 letters, numbers, spaces, _ - ; no swearing; Guest/Player prefixes are reserved
+const BAD=['fuck','shit','cunt','bitch','nigg','faggot','retard','rapist','nazi','hitler','whore','slut','wank','twat','pussy','asshole','penis','vagina','porn','dildo','pedo','paedo','molest','kike','spastic','tranny','jizz','bollock','killyourself','motherf','cocksuck'];
+const BADW=['sex','cum','anal','arse','dick','cock','tits','boob','piss','prick','fag','paki','dyke','kys','bastard','rape','chink','nonce','smeg'];
+function norm(t){return String(t).toLowerCase().replace(/0/g,'o').replace(/[1!|]/g,'i').replace(/3/g,'e').replace(/[4@]/g,'a').replace(/[5$]/g,'s').replace(/7/g,'t')}
+function badName(n){const t=norm(n),flat=t.replace(/[^a-z]/g,'');if(BAD.some(w=>flat.includes(w)))return true;const words=t.split(/[^a-z]+/).filter(Boolean);return words.some(w=>BADW.includes(w)||BADW.some(b=>w===b+'s'))}
+function checkName(n){n=String(n||'').replace(/\s+/g,' ').trim();if(n.length<3)return[null,'Names need at least 3 characters'];if(n.length>16)return[null,'Names can be up to 16 characters'];if(!/^[A-Za-z0-9 _-]+$/.test(n))return[null,'Use letters, numbers, spaces, _ or - only'];if(/^(guest|player)\s*\d*$/i.test(n)||/^(admin|moderator|mod|host|server|system|bimajin|anthropic|claude)$/i.test(n))return[null,'That name is reserved'];if(badName(n))return[null,"That name isn't allowed"];return[n,null]}
+async function limited(db,key,max,win){const now=Date.now(),r=await db.prepare('SELECT n,t FROM attempts WHERE k=?').bind(key).first();if(r&&now-r.t<win&&r.n>=max)return true;if(!r||now-r.t>=win)await db.prepare('INSERT INTO attempts (k,n,t) VALUES (?,1,?) ON CONFLICT(k) DO UPDATE SET n=1,t=excluded.t').bind(key,now).run();else await db.prepare('UPDATE attempts SET n=n+1 WHERE k=?').bind(key).run();return false}
+async function who(db,tok){if(!/^[a-f0-9]{64}$/.test(String(tok||'')))return null;const s=await db.prepare('SELECT a.rid,a.name FROM sessions s JOIN accounts a ON a.rid=s.rid WHERE s.tok=?').bind(await sha(tok)).first();return s?{id:ID0+s.rid,rid:s.rid,name:s.name}:null}
+async function newSession(db,rid){const tok=rnd(32);await db.prepare('INSERT INTO sessions (tok,rid,created) VALUES (?,?,?)').bind(await sha(tok),rid,Date.now()).run();return tok}
+export async function onRequest({request,env}){
+  if(!env.DB)return json({error:'Accounts need the DB binding'},503);
+  if(request.method!=='POST')return json({error:'method not allowed'},405);
+  const db=env.DB;try{await setup(db)}catch(e){return json({error:'db setup failed'},500)}
+  let b;try{b=JSON.parse((await request.text()).slice(0,3000))}catch(e){return json({error:'bad json'},400)}
+  const ip=request.headers.get('cf-connecting-ip')||request.headers.get('x-forwarded-for')||'0.0.0.0',ipk='ip:'+(await sha(ip)).slice(0,24);
+  const op=String(b.op||'');
+  try{
+    if(op==='register'){if(await limited(db,ipk+':reg',5,3600e3))return json({error:'Too many new accounts from here. Try again later.'},429);
+      const pw=String(b.password||'');if(pw.length<6||pw.length>100)return json({error:'Passwords need 6 to 100 characters'},400);
+      const salt=rnd(16),hash=await pbk(pw,salt),tmp='pending-'+rnd(8);
+      await db.prepare('INSERT INTO accounts (name,lname,pw,salt,created) VALUES (?,?,?,?,?)').bind(tmp,tmp,hash,salt,Date.now()).run();
+      const row=await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(tmp).first();const name='Player'+(ID0+row.rid);
+      await db.prepare('UPDATE accounts SET name=?,lname=? WHERE rid=?').bind(name,name.toLowerCase(),row.rid).run();
+      return json({ok:true,id:ID0+row.rid,name,token:await newSession(db,row.rid)})}
+    if(op==='login'){if(await limited(db,ipk+':login',12,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
+      const u=String(b.user||'').trim();let row=null;if(/^\d{6,9}$/.test(u))row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE rid=?').bind(+u-ID0).first();if(!row)row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE lname=?').bind(u.toLowerCase()).first();
+      if(!row||await pbk(String(b.password||''),row.salt)!==row.pw)return json({error:'Wrong name/ID or password'},401);
+      return json({ok:true,id:ID0+row.rid,name:row.name,token:await newSession(db,row.rid)})}
+    if(op==='me'){const w=await who(db,b.token);return w?json({ok:true,id:w.id,name:w.name}):json({error:'signed out'},401)}
+    if(op==='logout'){if(/^[a-f0-9]{64}$/.test(String(b.token||'')))await db.prepare('DELETE FROM sessions WHERE tok=?').bind(await sha(b.token)).run();return json({ok:true})}
+    if(op==='rename'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);const[n,err]=checkName(b.name);if(err)return json({error:err},400);
+      if(await limited(db,'rn:'+w.rid,6,3600e3))return json({error:'Too many name changes. Try later.'},429);
+      const ex=await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(n.toLowerCase()).first();if(ex&&ex.rid!==w.rid)return json({error:'Someone already has that name'},409);
+      await db.prepare('UPDATE accounts SET name=?,lname=?,renamed=? WHERE rid=?').bind(n,n.toLowerCase(),Date.now(),w.rid).run();return json({ok:true,id:w.id,name:n})}
+    if(op==='checkname'){const[n,err]=checkName(b.name);if(err)return json({ok:false,error:err});const ex=await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(n.toLowerCase()).first();return json({ok:!ex,error:ex?'Someone already has that name':null})}
+    // join tickets
+    if(op==='ticket'){const w=b.token?await who(db,b.token):null,dev=/^[a-z0-9]{8,40}$/.test(String(b.dev||''))?b.dev:'';const tk=rnd(20);
+      await db.prepare('INSERT INTO tickets (tk,iph,rid,dev,created) VALUES (?,?,?,?,?)').bind(tk,(await sha((await pepper(db))+ip)).slice(0,32),w?w.rid:null,dev,Date.now()).run();
+      if(Math.random()<.05)await db.prepare('DELETE FROM tickets WHERE created<?').bind(Date.now()-3600e3).run();return json({ok:true,ticket:tk,id:w?w.id:null,name:w?w.name:null})}
+    if(op==='redeem'){const tk=String(b.ticket||'');if(!/^[a-f0-9]{40}$/.test(tk))return json({error:'bad ticket'},400);const t=await db.prepare('SELECT t.iph,t.rid,t.dev,t.created,a.name FROM tickets t LEFT JOIN accounts a ON a.rid=t.rid WHERE t.tk=?').bind(tk).first();
+      if(!t||Date.now()-t.created>600e3)return json({error:'expired'},404);await db.prepare('DELETE FROM tickets WHERE tk=?').bind(tk).run();
+      return json({ok:true,iph:t.iph,id:t.rid!=null?ID0+t.rid:null,name:t.name||null,dev:t.dev||''})}
+    return json({error:'bad op'},400);
+  }catch(e){return json({error:String(e&&e.message||e).slice(0,160)},500)}
+}

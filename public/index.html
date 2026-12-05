@@ -3401,8 +3401,8 @@ function enterVehicle(e){
 let wasFp=false;
 function exitVehicle(){
   const e=P.drive;if(!e)return;P.drive=null;
-  if(e.b.type===CANNON.Body.KINEMATIC){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties();const mv=e.veh.mv;if(mv&&isFinite(mv.x)&&mv.lengthSq()<4000)e.b.velocity.set(mv.x,mv.y,mv.z);else e.b.velocity.set(0,0,0);if(e.veh.info&&e.veh.info.air&&mv&&mv.lengthSq()>4&&e.b.angularFactor)e.b.angularFactor.set(.4,1,.4);e.veh.pv=null}
-  e.b.wakeUp();const hd=e.veh.hd||0,side=e.veh.half.x+.9;
+  if(e.b.type===CANNON.Body.KINEMATIC){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties();const mv=e.veh.mv;if(mv&&isFinite(mv.x)&&mv.lengthSq()<4000)e.b.velocity.set(mv.x,e.veh.info&&e.veh.info.air?mv.y:Math.max(0,Math.min(mv.y,3)),mv.z);else e.b.velocity.set(0,0,0);if(!(e.veh.info&&e.veh.info.air))e.b.position.y+=.04;if(e.veh.info&&e.veh.info.air&&mv&&mv.lengthSq()>4&&e.b.angularFactor)e.b.angularFactor.set(.4,1,.4);e.veh.pv=null}
+  e.b.wakeUp();e.veh.exitT=performance.now();e.veh.lp=null;e.veh.mv=null;const hd=e.veh.hd||0,side=e.veh.half.x+.9;
   let x=e.b.position.x+Math.cos(hd)*side,z=e.b.position.z-Math.sin(hd)*side;
   let y=Math.max(groundAt(Math.floor(x),Math.floor(z)),e.b.position.y-e.veh.half.y);while(hit(x,y,z)&&y<H)y++;
   P.pos.set(x,y+.05,z);P.vel.set(0,0,0);player.visible=true;
@@ -8798,7 +8798,7 @@ function vehTick(dt){
   for(const e of dyn){const v=e.veh;if(!v)continue;
     if(e._rotor){const on=P.drive===e;e._rotor.w+=((on?34:0)-e._rotor.w)*Math.min(1,dt*(on?1.2:.35));e._rotor.main.rotation.y+=e._rotor.w*dt;e._rotor.tail.rotation.x+=e._rotor.w*1.6*dt}
     if(v.dead||e===P.drive||e.b.type!==CANNON.Body.DYNAMIC){v.pv=null;continue}const c=e.b.velocity;
-    if(v.pv&&!(v.info&&v.info.water&&e.b.position.y-(v.bottom||v.half.y)<WLS+1)){const sp=Math.hypot(v.pv.x,v.pv.y,v.pv.z),dv=Math.hypot(c.x-v.pv.x,c.y-v.pv.y,c.z-v.pv.z);if(sp>15&&dv>13)damageVehicle(e,v.hpMax*2)}
+    if(v.pv&&!(v.info&&v.info.water&&e.b.position.y-(v.bottom||v.half.y)<WLS+1)){const sp=Math.hypot(v.pv.x,v.pv.y,v.pv.z),dv=Math.hypot(c.x-v.pv.x,c.y-v.pv.y,c.z-v.pv.z);if(sp>15&&dv>(v.info&&v.info.air?13:22)&&performance.now()-(v.exitT||0)>1500)damageVehicle(e,v.hpMax*2)}
     if(c.lengthSquared()>1)v.pv={x:c.x,y:c.y,z:c.z};else v.pv=null}}
 function dismantleVehicle(e){if(!e||!e.veh)return;if(e.fromNet&&MP.role&&!mgAdmin(myId())&&!e.veh.dead){genDone('You can only dismantle vehicles you made',true);return}
   if(P.drive===e)exitVehicle();const p=e.b.position,h=e.veh.half||{x:1,y:1,z:1};for(let i=0;i<14;i++)puff(p.x+(Math.random()-.5)*h.x*2,p.y+(Math.random()-.5)*h.y*2,p.z+(Math.random()-.5)*h.z*2,.8,'#cfe6ff');sparkBurst(p.x,p.y,p.z,'#7affb0',24,6);SFX.play('magic',.6);
@@ -10333,7 +10333,7 @@ function step(dt){
   world.solver.iterations=RAGS.size?30:8;world.step(1/60,dt,3);
   try{vehTick(dt)}catch(e){}
   for(const e of dyn.slice()){
-    e.t+=dt;if(e.kind==='rag'){const ip=e.rag&&e.rag.frozen?e.b.position:e.b.interpolatedPosition,iq=e.rag&&e.rag.frozen?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq)}else{e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}
+    e.t+=dt;if(e.kind==='rag'){const ip=e.rag&&e.rag.frozen?e.b.position:e.b.interpolatedPosition,iq=e.rag&&e.rag.frozen?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq)}else if(e.veh&&e.b.interpolatedPosition&&(e.b.type===CANNON.Body.DYNAMIC||e===P.drive)){e.m.position.copy(e.b.interpolatedPosition);e.m.quaternion.copy(e.b.interpolatedQuaternion)}else{e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}
     if(e.b.position.y<-20){removeDyn(e);continue}
     if(e.kind==='rag'){const R2=e.rag;if(R2&&!R2.frozen){const b=e.b,av=b.angularVelocity,al=av.length();if(al>7)av.scale(7/al,av);
         if(e.t>1.3){const k=Math.exp(-dt*Math.min(5,(e.t-1.3)*1.1));av.scale(k,av);b.velocity.x*=k;b.velocity.z*=k;if(b.velocity.y>0)b.velocity.y*=k}

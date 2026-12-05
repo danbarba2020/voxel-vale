@@ -509,6 +509,7 @@ body:has(#camUI) #bar,body:has(#camUI) #cross,body:has(#camUI) #hp{opacity:0}
 #disHud.sick b{color:#e2c4f0}
 #disHud.calm{opacity:.82}
 #disHud[hidden]{display:none}
+body.camon #bar,body.camon #disHud,body.camon #hpw,body.camon #jetFuel,body.camon #cross,body.camon #hitm,body.camon #charge,body.camon #name,body.camon #toast{visibility:hidden!important}
 body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 50%,transparent 55%,rgba(40,16,48,.55) 100%);mix-blend-mode:multiply}
 #menu .mptabbed{position:relative}
 #menu .mptabbed>#mpHost{position:absolute;top:16px;right:18px;z-index:2}
@@ -5525,16 +5526,37 @@ function toggleDoor(x,y,z){
   let id=get(x,y,z)||getRaw(x,y,z);if(id===60||id===61){y--;id=getRaw(x,y,z)}
   if(id!==58&&id!==59)return false;const open=id===58;setV(x,y,z,open?59:58);if(getRaw(x,y+1,z)===60||getRaw(x,y+1,z)===61)setV(x,y+1,z,open?61:60);SFX.play(open?'draw':'place',.6);return true;
 }
-// torch light: a small pool of point lights moved to the nearest torches each frame
-const torchLights=[0,1,2,3].map(()=>{const l=new THREE.PointLight(0xffa04a,0,10,2);scene.add(l);return l});let torchScanT=0,torchNear=[];
+// world lights: torches, lantern and glow blocks, and placed light fixtures. A pool of point lights follows the nearest, brightest ones
+const LIGHT_BLOCK={55:[0xffa04a,1.7,12],56:[0xffa04a,1.7,12],52:[0xffc06a,1.9,13]};
+const torchLights=[0,1,2,3,4,5,6,7].map(()=>{const l=new THREE.PointLight(0xffa04a,0,10,1.6);scene.add(l);return l});let torchScanT=0,torchNear=[];
 function updateTorchLights(dt){
-  torchScanT-=dt;const px=P.pos.x,py=P.pos.y,pz=P.pos.z;
-  if(torchScanT<=0){torchScanT=.25;const arr=[];for(const k of torches){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));const d=(x-px)**2+(y-py)**2+(z-pz)**2;if(d<900)arr.push([d,x,y,z])}arr.sort((a,b)=>a[0]-b[0]);torchNear=arr.slice(0,4)}
-  const held=inv[sel]&&inv[sel].type==='torch'&&!P.dead&&!sleep;let i=0;const fl=t=>.85+Math.sin(clock.elapsedTime*13+t*7)*.08+Math.sin(clock.elapsedTime*29+t*3)*.05;
-  if(held){const l=torchLights[0];if(fp){const d=raycaster.ray.direction;l.position.copy(camera.position).addScaledVector(d,.6);l.position.y-=.2}else l.position.set(px+Math.sin(P.face)*.45,py+1.35,pz+Math.cos(P.face)*.45);l.intensity=1.5*fl(9);l.distance=12;i=1}
-  for(const[d,x,y,z]of torchNear){if(i>=torchLights.length)break;const l=torchLights[i];l.position.set(x+.5,y+.95,z+.5);l.intensity=1.25*fl(x+z);l.distance=11;i++}
+  torchScanT-=dt;const px=camera.position.x,py=camera.position.y,pz=camera.position.z;
+  if(torchScanT<=0){torchScanT=.25;const arr=[];
+    for(const k of torches){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));const d=(x-px)**2+(y-py)**2+(z-pz)**2;if(d<1600){const L=LIGHT_BLOCK[vox[k]]||LIGHT_BLOCK[55];arr.push([d/(L[1]*L[1]),x+.5,y+.95,z+.5,L[0],L[1],L[2],x+z])}}
+    for(const e of dyn){const L=e.light;if(!L||!e.b)continue;const q=e.b.position,d=(q.x-px)**2+(q.y-py)**2+(q.z-pz)**2;if(d<3600)arr.push([d/(L.i*L.i),q.x,q.y+(L.dy||0),q.z,L.c,L.i,L.r,q.x*3+q.z,L.steady])}
+    arr.sort((a,b)=>a[0]-b[0]);torchNear=arr.slice(0,8)}
+  const hi=inv[sel],held=hi&&(hi.type==='torch'||hi.light)&&!P.dead&&!sleep;let i=0;const fl=(t,steady)=>steady?1:.85+Math.sin(clock.elapsedTime*13+t*7)*.08+Math.sin(clock.elapsedTime*29+t*3)*.05;
+  if(held){const l=torchLights[0],L=hi.light;if(fp){const d=raycaster.ray.direction;l.position.copy(camera.position).addScaledVector(d,.6);l.position.y-=.2}else l.position.set(P.pos.x+Math.sin(P.face)*.45,P.pos.y+1.35,P.pos.z+Math.cos(P.face)*.45);
+    l.color.setHex(L?L.c:0xffa04a);l.intensity=(L?Math.min(2.2,L.i):1.7)*fl(9,L&&L.steady);l.distance=L?Math.min(16,L.r):12;i=1}
+  for(const[,x,y,z,c,I,R,t,steady]of torchNear){if(i>=torchLights.length)break;const l=torchLights[i];l.position.set(x,y,z);l.color.setHex(c);l.intensity=I*fl(t,steady);l.distance=R;i++}
   for(;i<torchLights.length;i++)torchLights[i].intensity=0;
 }
+// light fixtures you can spawn: each has a colour, a brightness and a reach. "bright", "dim", "huge" and colours change them
+const LIGHT_KINDS={
+  torch:null,
+  lantern:{n:'Lantern',c:0xffc06a,i:1.8,r:13,dy:.1,mk:(g,cg)=>{const ir=pc_('#2a2d33');g.box(-2,0,-2,5,1,5,ir);g.box(-2,1,-2,5,5,5,(x,y,z)=>(Math.abs(x)===2&&Math.abs(z)===2)?ir:cg);g.box(-2,6,-2,5,1,5,ir);g.box(0,7,0,1,2,1,ir)}},
+  walllight:{n:'Wall Light',c:0xffe0a8,i:1.7,r:12,steady:true,dy:.2,mk:(g,cg)=>{const m=pc_('#3a3e46');g.box(-2,0,0,5,6,1,m);g.box(-1,2,1,3,1,2,m);g.box(-2,3,1,5,4,4,(x,y,z)=>y===6?m:cg)}},
+  lamp:{n:'Floor Lamp',c:0xfff0c8,i:1.9,r:13,steady:true,dy:1.2,mk:(g,cg)=>{const m=pc_('#2a2d33');g.box(-2,0,-2,5,1,5,m);g.box(0,1,0,1,20,1,m);g.box(-3,21,-3,7,6,7,(x,y,z)=>(Math.abs(x)===3||Math.abs(z)===3)?pc_('#f1e6c8'):cg)}},
+  tablelamp:{n:'Table Lamp',c:0xffe6b0,i:1.4,r:10,steady:true,dy:.3,mk:(g,cg)=>{g.box(-2,0,-2,5,1,5,pc_('#7a5232'));g.box(0,1,0,1,5,1,pc_('#c9a24a'));g.box(-2,6,-2,5,4,5,(x,y,z)=>(Math.abs(x)===2||Math.abs(z)===2)?pc_('#e8dcc0'):cg)}},
+  ceiling:{n:'Ceiling Light',c:0xf4f8ff,i:2.2,r:15,steady:true,dy:-.2,mk:(g,cg)=>{g.box(-1,6,-1,3,1,3,pc_('#c9ced6'));g.box(0,3,0,1,3,1,pc_('#3a3e46'));g.box(-3,0,-3,7,3,7,(x,y,z)=>y===2?pc_('#c9ced6'):cg)}},
+  candle:{n:'Candle',c:0xffb060,i:.9,r:7,dy:.1,mk:(g,cg)=>{g.box(-1,0,-1,3,5,3,pc_('#f4efe0'));g.box(0,5,0,1,1,1,pc_('#2a2420'));g.box(0,6,0,1,2,1,gglow('#ffcf6a'))}},
+  spotlight:{n:'Spotlight',c:0xffffff,i:3,r:22,steady:true,dy:.4,mk:(g,cg)=>{const m=pc_('#2a2d33');g.box(-2,0,-2,5,1,5,m);g.box(0,1,0,1,4,1,m);g.box(-3,5,-3,7,5,7,(x,y,z)=>y===9||Math.abs(x)===3||Math.abs(z)===3?m:cg)}},
+  streetlamp:{n:'Street Lamp',c:0xffd89a,i:2.6,r:20,steady:true,dy:3.4,mk:(g,cg)=>{const m=pc_('#2a2d33');g.box(-2,0,-2,5,2,5,m);g.box(0,2,0,1,52,1,m);g.box(-3,54,-3,7,1,7,m);g.box(-2,50,-2,5,4,5,cg)}},
+  glowlight:{n:'Light',c:0xfff4d8,i:2,r:14,steady:true,dy:0,mk:(g,cg)=>{g.box(-3,0,-3,7,7,7,(x,y,z)=>(Math.abs(x)+Math.abs(y-3)+Math.abs(z))%5===0?pc_('#e8e8e8'):cg)}},
+  fairy:{n:'Fairy Lights',c:0xffe8b0,i:1.1,r:9,steady:false,dy:.2,mk:(g,cg)=>{for(let x=-8;x<=8;x++){const y=Math.round(4-Math.abs(x)*.35);g.set(x,y,0,pc_('#3a5a3a'));if(x%2===0)g.set(x,y-1,0,gglow(['#ff6a6a','#ffd23f','#6ad0ff','#7aff9a'][(x+8)/2%4]))}}}
+};
+function makeLightItem(kind,t){const K=LIGHT_KINDS[kind];const col=parseColors(t)[0],c=col?new THREE.Color(col).getHex():K.c,k=/\b(huge|massive|super ?bright|very bright|blinding)\b/.test(t)?1.8:/\bbright\b/.test(t)?1.35:/\b(dim|soft|faint|small)\b/.test(t)?.55:1;
+  const g=G();K.mk(g,gglow('#'+new THREE.Color(c).getHexString()));return{g,type:'prop',name:(col?cap(Object.keys(COLOR_WORDS).find(w=>COLOR_WORDS[w]===col)||'')+' ':'')+(k>1.3?'Bright ':k<.8?'Dim ':'')+K.n,extra:{light:{c,i:+(K.i*k).toFixed(2),r:Math.round(K.r*Math.sqrt(k)),dy:K.dy||0,steady:!!K.steady},fixedProp:true}}}
 // pick a shape, then click any material to get it in that shape
 let BSHAPE=0;const SHAPE_MODES=[[0,'Block'],[1,'Slab'],[11,'Vertical Slab'],[12,'Quarter'],[23,'Layer'],[2,'Stairs'],[28,'Step'],[17,'Outer Corner'],[18,'Inner Corner'],[16,'Slope'],[27,'Slope Corner'],[25,'Roof Ridge'],[19,'Arch'],[13,'Column'],[22,'Round Pillar'],[26,'Pilaster'],[30,'Pedestal'],[14,'Post'],[15,'Beam'],[29,'Cross Beam'],[3,'Wall'],[4,'Fence'],[5,'Gate'],[24,'Balustrade'],[6,'Pane'],[20,'Window Frame'],[21,'Lattice'],[7,'Bars'],[8,'Ladder'],[9,'Trapdoor'],[10,'Carpet']];
 const isMatEntry=what=>typeof what==='number'?!FURN.has(what)&&what!==38&&what!==58:(typeof what==='string'&&/^\*?#/.test(what));
@@ -5737,7 +5759,7 @@ hoe:t=>{const g=G(),W=pc_('#8a5a33'),Wd=pc_('#6e4626'),Gr=pc_('#3a2a1e'),S=pc_('
   g.box(3,20,0,3,2,2,Sd);g.box(5,19,0,1,1,2,Sd);
   for(let y=12;y<=20;y++){const half=y>17?3:y>14?3:2;for(let z=1-half;z<=half;z++){const edge=y===12;g.set(6,y,z,edge?Sl:(z===1-half||z===half)?Sd:S);if(y>13)g.set(7,y,z,Sd)}}
   return{g,type:'tool',power:.8}},
-lantern:t=>{const g=G();g.box(-2,0,-2,5,1,5,pc_('#2a2d33'));g.box(-2,1,-2,5,5,5,(x,y,z)=>(Math.abs(x)===2&&Math.abs(z)===2)?pc_('#2a2d33'):gglow('#ffc04a'));g.box(-2,6,-2,5,1,5,pc_('#2a2d33'));g.box(0,7,0,1,2,1,pc_('#2a2d33'));return{g,type:'torch',name:'Lantern',count:1}},
+lantern:t=>makeLightItem('lantern',t),
 flashlight:t=>{const g=G();g.cyl('z',0,0,0,1.6,10,pc_('#2a2d33'));g.cyl('z',0,0,10,2.4,2,(a,b,k,d)=>d<1.6?gglow('#fffbe0'):pc_('#9aa3ad'));return{g,type:'torch',name:'Flashlight',count:1}},
 };
 const ITEM_RE=[['apple',/\bapples?\b/],['banana',/banana/],['burger',/burger|hamburger|cheeseburger/],['pizza',/pizza/],['cake',/\bcake\b|cupcake/],['cookie',/cookie|biscuit/],['donut',/donut|doughnut/],
@@ -6920,6 +6942,9 @@ IT.hose=t=>{const g=G();for(let y=0;y<10;y++)g.set(0,y,0,y<3?pc_('#3a3e46'):pc_(
 IT.pancake=t=>{const g=G();for(let k=0;k<3;k++)g.cyl('y',0,k*2,0,4.5,2,pc_(k%2?'#c98a3a':'#e0b06a'));g.cyl('y',0,6,0,2,1,pc_('#f4e8a0'));g.set(1,7,0,pc_('#8a4a1a'));return{g,type:'food',heal:12,name:'Pancakes'}};
 IT.snowball=t=>{const g=G();g.sph(0,0,0,2.4,2.4,2.4,(x,y,z)=>(x+y+z)%4===0?pc_('#d8e8f4'):pc_('#f4f8fc'));return{g,type:'bomb',power:0,name:'Snowball'}};
 IT.horseshoe=t=>{const g=G();for(let a=0;a<=Math.PI*1.15;a+=.12)g.set(Math.round(Math.cos(a-.08)*4),Math.round(Math.sin(a-.08)*4),0,pc_('#9aa3ad'));return{g,type:'prop',name:'Horseshoe'}};
+for(const k of['walllight','lamp','tablelamp','ceiling','candle','spotlight','streetlamp','glowlight','fairy'])IT[k]=t=>makeLightItem(k,t);
+ITEM_RE.push(['glowlight',/\b(light ?bulb|bulb|glowing light|light)s?\b(?! ?(blue|green|red|pink|purple|grey|gray|brown|yellow|orange|weight|saber|sabre|house|ning|year|armou?r|sword|tank|cavalry|machine))/]);
+ITEM_RE.unshift(['walllight',/wall ?(light|lamp|sconce)|sconce/],['tablelamp',/(table|desk|bedside) ?lamp/],['lamp',/floor ?lamp|standing lamp|\blamp\b/],['ceiling',/ceiling ?(light|lamp)|chandelier|pendant light/],['candle',/\bcandles?\b/],['spotlight',/spot ?light|flood ?light|search ?light/],['streetlamp',/street ?(light|lamp)|lamp ?post/],['fairy',/fairy lights|string lights|christmas lights/]);
 ITEM_RE.unshift(['pancake',/pancakes?|crepe|waffle/],['snowball',/snow ?balls?/],['horseshoe',/horse ?shoe/],['hose',/\bhose(pipe)?\b|fire hose/]);
 const HELD_WEAPON={sword:14,cutlass:13,axe:16,cleaver:11,club:10,pickaxe:12,pitchfork:12,baton:9,shovel:10,wrench:8,gavel:6,mop:5,guitar:9,rod:4,pan:10,wand:6};
 function npcHand(m){return m.rig.armR&&m.rig.armR.children.find(c=>c.isGroup&&Math.abs(c.position.y+.6)<.01)}
@@ -7443,7 +7468,7 @@ function mdToNet(md){const pal=[],pm=new Map(),v=[];for(const[x,y,z,id]of md.lis
 function mdFromNet(n){if(!n||!Array.isArray(n.v)||n.v.length>160000)return null;const pal=(Array.isArray(n.pal)?n.pal:[]).slice(0,200).map(p=>p&&p[1]?colorIdGlow(String(p[0])):colorId(String(p&&p[0])));const m=new Map();
   for(let i=0;i+3<n.v.length;i+=4){const c=n.v[i+3]|0,id=c<39?c:pal[c-39];if(!id||id<0)continue;m.set((n.v[i]|0)+','+(n.v[i+1]|0)+','+(n.v[i+2]|0),id)}return packMap(m)}
 function netTag(e,d){if(!e)return e;if(MP.applying)e.fromNet=true;e.net=Object.assign({},d);delete e.net.q;if(d&&typeof d.pid==='string'&&PID_RE.test(d.pid))e.pid=d.pid;return e}
-function remotePlaced(d){try{const md=mdFromNet(d.md);if(!md)return null;const sc=Math.max(.01,Math.min(2,+d.sc||1/16));return netTag(spawnProp(md,sc,+d.x,+d.y,+d.z,+d.f||0,false),d)}catch(e){console.error(e);return null}}
+function remotePlaced(d){try{const md=mdFromNet(d.md);if(!md)return null;const sc=Math.max(.01,Math.min(2,+d.sc||1/16));const e=netTag(spawnProp(md,sc,+d.x,+d.y,+d.z,+d.f||0,false),d);if(e&&d.light&&typeof d.light==='object'){const L=d.light;e.light={c:+L.c||0xffe0a8,i:Math.max(0,Math.min(4,+L.i||1)),r:Math.max(2,Math.min(30,+L.r||10)),dy:+L.dy||0,steady:!!L.steady};e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}return e}catch(e){console.error(e);return null}}
 function spawnFromNet(d){if(!d||typeof d!=='object')return null;let e=null;MP.applying=true;
   try{e=d.t==='prop'?remoteProp(d):d.t==='pf'?remotePrefab(d):d.t==='kit'?remoteKit(d):d.t==='pp'?remotePlaced(d):null}finally{MP.applying=false}
   if(!e)return null;if(Array.isArray(d.q)&&d.q.length===4&&d.q.every(isFinite))e.b.quaternion.set(+d.q[0],+d.q[1],+d.q[2],+d.q[3]);
@@ -8015,7 +8040,7 @@ function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!
 
 // ================= PHONE CAMERA: a real camera mode with a rear lens and a selfie lens =================
 const CAMM={on:false,selfie:false,zoom:1};
-function camOpen(selfie){phoneClose();CAMM.on=true;CAMM.selfie=!!selfie;CAMM.zoom=1;camUI();if(!locked&&!coarse)requestLock(true)}
+function camOpen(selfie){phoneClose();CAMM.on=true;CAMM.t0=performance.now();CAMM.selfie=!!selfie;CAMM.zoom=1;camUI();if(!locked&&!coarse)requestLock(true)}
 function camClose(){if(!CAMM.on)return;CAMM.on=false;const el=document.getElementById('camUI');if(el)el.remove();camera.fov=60;camera.updateProjectionMatrix()}
 function camFlip(){CAMM.selfie=!CAMM.selfie;CAMM.zoom=1;camUI();SFX.play('uiClick',.4)}
 function camUI(){let el=document.getElementById('camUI');if(!el){el=document.createElement('div');el.id='camUI';el.innerHTML='<i class="cb tl"></i><i class="cb tr"></i><i class="cb bl"></i><i class="cb br"></i><div class="ctop"><span class="rec"></span><b></b><em></em></div><div class="cgrid"></div><div class="cbot"><img class="cthumb"><span>Click: photo &nbsp;·&nbsp; F or right-click: flip &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Esc: close</span><button class="cshut" type="button"></button></div><div class="cflash"></div>';document.body.appendChild(el)}
@@ -8026,14 +8051,14 @@ function camShoot(){const el=document.getElementById('camUI');if(el)el.style.vis
 function camPlace(){const head=new THREE.Vector3(P.pos.x,P.pos.y+(P.eyeH||1.62)*(P.sizeK||1)+P.stepOff,P.pos.z);
   if(!CAMM.selfie){camPos.copy(head);camera.position.copy(head);tgt.copy(head).sub(want);player.visible=false;return}
   const d=new THREE.Vector3(-want.x,Math.max(-.35,Math.min(.6,-want.y))+.12,-want.z).normalize(),side=new THREE.Vector3(d.z,0,-d.x).multiplyScalar(.22),k=1.25*(P.sizeK||1);
-  camPos.copy(head).addScaledVector(d,k).add(side);camera.position.copy(camPos);tgt.copy(head).add(new THREE.Vector3(0,.05,0));player.visible=true;P.face=Math.atan2(d.x,d.z)}
+  camPos.copy(head).addScaledVector(d,k).add(side);camera.position.copy(camPos);tgt.copy(head).add(new THREE.Vector3(0,.05,0));player.visible=true;P.face=Math.atan2(d.x,d.z);if(tpPhoneG)tpPhoneG.visible=false} // the phone is the camera, so it isn't in the shot
 function phoneMsg(id,t,me){(PHONE.threads[id]=PHONE.threads[id]||[]).push({t:String(t).slice(0,240),me});if(PHONE.open&&PHONE.app==='thread'&&PHONE.thread&&PHONE.thread.id===id)phoneGo('thread',PHONE.thread)}
 function phoneNotify(from,t){let n=document.getElementById('phoneNote');if(!n){n=document.createElement('div');n.id='phoneNote';document.body.appendChild(n)}n.textContent=from+': '+t.slice(0,90);n.classList.add('on');SFX.play('uiClick',.6);clearTimeout(n._t);n._t=setTimeout(()=>n.classList.remove('on'),4500)}
 function applySms(d){if(MP.role==='host'&&d.to!==MP.id){const c=MP.conns.get(d.to);if(c)try{c.send(d)}catch(e){}return}if(d.to!==MP.id)return;const id='pl:'+d.i;const nm=cleanName(d.n)||'Someone';phoneMsg(id,String(d.x||'').slice(0,200),false);if(!(PHONE.open&&PHONE.app==='thread'&&PHONE.thread&&PHONE.thread.id===id))phoneNotify(nm,String(d.x||''))}
 function phoneTorch(){if(PHONE.torch){scene.remove(PHONE.torch);PHONE.torch=null;genDone('Torch off',false);return}const L=new THREE.SpotLight(0xfff4d8,2.2,28,.45,.5,1.2);scene.add(L,L.target);PHONE.torch=L;genDone('Torch on',false)}
 function phoneClockText(){const h=Math.floor(dayT*24)%24,m=Math.floor((dayT*24-Math.floor(dayT*24))*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')}
 let tpPhoneG=null;
-function phoneTick(){if(CAMM.on&&CAMM.selfie){armR.rotation.set(-1.9,0,-.35)}if(tpPhoneG&&inv[sel]&&inv[sel].type==='phone'&&(!fp||CAMM.on)){const using=(PHONE.open||CAMM.on)&&!P.drive&&!sleep;if(using&&!CAMM.selfie){armR.rotation.x=-1.25}const want=using?-armR.rotation.x+.7:2.35;tpPhoneG.rotation.x+=(want-tpPhoneG.rotation.x)*.35}if(PHONE.open&&PHONE.el){const c=PHONE.el.querySelector('.clk'),t=phoneClockText();if(c&&c.textContent!==t)c.textContent=t}if(PHONE.torch){const d=raycaster.ray.direction;PHONE.torch.position.set(P.pos.x,P.pos.y+1.5,P.pos.z);PHONE.torch.target.position.set(P.pos.x+d.x*10,P.pos.y+1.5+d.y*10,P.pos.z+d.z*10)}}
+function phoneTick(){document.body.classList.toggle('camon',!!CAMM.on);if(tpPhoneG&&!(CAMM.on&&CAMM.selfie))tpPhoneG.visible=true;if(CAMM.on&&CAMM.selfie){armR.rotation.set(-1.9,0,-.35)}if(tpPhoneG&&inv[sel]&&inv[sel].type==='phone'&&(!fp||CAMM.on)){const using=(PHONE.open||CAMM.on)&&!P.drive&&!sleep;if(using&&!CAMM.selfie){armR.rotation.x=-1.25}const want=using?-armR.rotation.x+.7:2.35;tpPhoneG.rotation.x+=(want-tpPhoneG.rotation.x)*.35}if(PHONE.open&&PHONE.el){const c=PHONE.el.querySelector('.clk'),t=phoneClockText();if(c&&c.textContent!==t)c.textContent=t}if(PHONE.torch){const d=raycaster.ray.direction;PHONE.torch.position.set(P.pos.x,P.pos.y+1.5,P.pos.z);PHONE.torch.target.position.set(P.pos.x+d.x*10,P.pos.y+1.5+d.y*10,P.pos.z+d.z*10)}}
 addEventListener('keydown',e=>{if(!PHONE.open)return;const inInput=e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();phoneClose();return}
   if(!inInput&&/^Digit[1-9]$/.test(e.code)){phoneClose();return}if(!inInput&&(e.code==='KeyE'||e.code==='Tab'||e.code==='KeyQ')){e.preventDefault();e.stopPropagation();phoneClose()}},true);
 addEventListener('mousedown',e=>{if(PHONE.open&&PHONE.el&&!PHONE.el.contains(e.target)&&!(e.target.closest&&e.target.closest('#scrPanel,#menu'))){e.preventDefault();e.stopPropagation();phoneClose()}},true);
@@ -9196,7 +9221,7 @@ document.addEventListener('pointerlockchange',()=>{cnv.classList.remove('nocur')
   // Esc opens the menu; alt-tabbing away just frees the mouse
   if(locked)lockedAt=performance.now();
   if(!locked&&performance.now()-lockedAt<450)return; // the browser bounced the lock straight back off
-  if(!locked&&CAMM.on){camClose();return}
+  if(!locked&&CAMM.on){if(performance.now()-(CAMM.t0||0)>900)camClose();return} // only a real Esc closes it, not the lock settling right after opening
   if(!locked&&!chatOpen&&!menuOpen&&!invOpen&&!dlgOpen)setTimeout(()=>{if(!locked&&!chatOpen&&!menuOpen&&!invOpen&&!dlgOpen&&document.hasFocus()&&document.visibilityState==='visible'&&performance.now()-lastBlur>500)openMenu()},150);
 });
 let lastBlur=-1e9;addEventListener('blur',()=>{lastBlur=performance.now()});
@@ -9689,9 +9714,9 @@ function secondary(){
   if(it.type==='wearable'){const sl=slotOf(it),old=equip[sl];equip[sl]=it;inv[sel]=old;afterInv();SFX.play('place');return}
   if(!aim.hit)return;
   const{x,y,z,nx,ny,nz}=aim.hit,X=x+nx,Y=y+ny,Z=z+nz;
-  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;if(it.pf&&isTvText(it.pf.text)&&myTVs().length>=tvCap()){genDone((tvCap()>1?'You can only have '+tvCap()+' screens out at a time.':'You can only have one screen out at a time.')+' Look at your other one, press '+kbLabel(KB.use)+' and choose Pick up first',true);return}const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);if(it.prog&&e){if(!e.pid)e.pid=newPid();PROGS[e.pid]=JSON.parse(JSON.stringify(it.prog));ptRuntime(e.pid).started=false;if(MP.role)sendUp({t:'prog',k:e.pid,p:PROGS[e.pid]})}
+  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;if(it.pf&&isTvText(it.pf.text)&&myTVs().length>=tvCap()){genDone((tvCap()>1?'You can only have '+tvCap()+' screens out at a time.':'You can only have one screen out at a time.')+' Look at your other one, press '+kbLabel(KB.use)+' and choose Pick up first',true);return}const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);if(it.light&&e){e.light=Object.assign({},it.light);if(it.fixedProp){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}}if(it.prog&&e){if(!e.pid)e.pid=newPid();PROGS[e.pid]=JSON.parse(JSON.stringify(it.prog));ptRuntime(e.pid).started=false;if(MP.role)sendUp({t:'prog',k:e.pid,p:PROGS[e.pid]})}
     if(it.pf){const q=it.pf;if(q.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}const msg={t:'pf',text:q.text,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid,fixed:!!q.fixed};if(q.w!=null)msg.w=q.w;if(q.video&&q.video.id){msg.video=Object.assign({},q.video);if(msg.video.paused==null)msg.video.t0=Date.now()-tvStart(q.video)*1000}e.net=Object.assign({},msg);e.saveT=q.text;if(MP.role)sendUp(msg)}
-    else{const msg={t:'pp',md:mdToNet(md),sc,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid};e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}consume(it);SFX.play('place');return}
+    else{const msg={t:'pp',md:mdToNet(md),sc,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid};if(e.light)msg.light=e.light;e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}consume(it);SFX.play('place');return}
   if(it.type==='torch'){if(ny<0||!inB(X,Y,Z)||get(X,Y,Z))return;if(ny>0)setV(X,Y,Z,55);else{furnRot.set(I(X,Y,Z),((Math.round(Math.atan2(nx,nz)/(Math.PI/2))%4)+4)%4);setV(X,Y,Z,56)}consume(it);SFX.play('place');return}
   if(it.type==='block'){
     if(it.shape===SH.SLAB){const c0=shGet(x,y,z);if(shType(c0)===SH.SLAB&&vox[I(x,y,z)]===it.block&&((ny>0&&!shA(c0))||(ny<0&&shA(c0)))){setShape(x,y,z,0);consume(it);SFX.play('place');return}}

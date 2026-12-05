@@ -2470,7 +2470,8 @@ async function handleChat(text){
   if(!srvFree()&&MG.cd){const left=MG.cd-(performance.now()-SRVG.last)/1000;if(left>0){genDone('Wait '+Math.ceil(left)+'s before spawning again',true);return}}
   if(MP.role)sendUp({t:'chat',n:MP.name,text:text.slice(0,200)});SRVG.last=performance.now();
   const srvRun=fn=>{SRVG.on=true;SRVG.blocked=null;let r;try{r=fn()}catch(e){if(!SRVG.blocked)throw e}finally{SRVG.on=false}if(SRVG.blocked){const c=SRV_CATS.find(q=>q[0]===SRVG.blocked);genDone((c?c[1]:'That')+" can't be spawned on this server",true);SRVG.blocked=null;return'blocked'}return r};
-  const batch={kind:null,list:[]};curSpawn=batch;const finish=()=>{if(curSpawn===batch)curSpawn=null;if(batch.list.length||batch.kind==='struct')trackSpawn(batch)};
+  const meG=typeof mgMe==='function'&&mgMe(),tokUse=!!(meG&&!meG.g.chat&&!mgCanEdit(meG.g,myId())&&MGX.spawnTok>0);
+  const batch={kind:null,list:[]};curSpawn=batch;const finish=()=>{if(curSpawn===batch)curSpawn=null;if(batch.list.length||batch.kind==='struct'){trackSpawn(batch);if(tokUse){MGX.spawnTok--;const T=MGX.spawnTokT||60;setTimeout(()=>{const i=spawned.indexOf(batch);if(i>=0){spawned.splice(i,1);fizzle(batch)}},T*1000)}}};
   try{const r=srvRun(()=>tryGenerate(text));if(r==='blocked'){finish();return}if(r){finish();return}}catch(e){console.error(e)}
   if(!AI.ok){log(AI.loading?'The AI model is still downloading ('+AI.progress+'%), try again in a moment':"I don't know how to make that yet",'err');return}
   let route=null;
@@ -7312,7 +7313,8 @@ const PN={
  setvar:['Set Variable','vars',[['name','Name','text','score'],['scope','Kind','sel','player',['player|Session (resets when you leave)','saved|Client Variable (kept when you rejoin)','minigame|Minigame (while you play it)','block|This block (other blocks can read it)','server|Server (admins only, shared by everyone)']],['op','Do','sel','add',['set','add','subtract','multiply']],['val','Value','text','1']],['out']],
  varsw:['Check Variable','vars',[['name','Variable','text','x'],['a','1: equals','text','1'],['b','2: equals','text','2'],['c','3: equals','text','3']],['1','2','3','other']],
  ifvar:['If Variable','vars',[['name','Name','text','score'],['cmp','Is','sel','>=',['>=','>','=','<','<=','!=']],['val','Value','text','10']],['yes','no']],
- heal:['Heal Player','player',[['n','Amount','num',25]],['out']],
+ givespawn:['Give a Chat Spawn','player',[['n','How many','num',1],['t','Lasts (seconds)','num',60]]],
+  heal:['Heal Player','player',[['n','Amount','num',25]],['out']],
  damage:['Damage Player','player',[['n','Amount','num',15]],['out']],
  launch:['Launch Player','player',[['x','X','num',0],['y','Y (up)','num',16],['z','Z','num',0],['rel','Relative to facing','bool',false]],['out']],
  teleport:['Teleport Player','player',[['x','X','num',0],['y','Y','num',10],['z','Z','num',0],['mode','Mode','sel','offset from block',['offset from block','absolute']]],['out']],
@@ -7379,6 +7381,8 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;PT_CUR=k;const p=n.p|
    case'varsw':{const v=String(pvGet(p.name)).trim().toLowerCase(),eq=x=>String(x??'').trim().toLowerCase()===v;go(eq(p.a)?'1':eq(p.b)?'2':eq(p.c)?'3':'other');return}
    case'spawnany':{if(!PROGS[k].admin)break;const tx=pvFill(String(p.text||'')).trim();if(!tx)break;const reps=Math.max(1,Math.min(10,Math.round(num(p.n,1))));const cs=P.pos.clone(),cy=yaw,gv=MGX.giving;
       try{MGX.giving=true;for(let i=0;i<reps;i++){if(p.where!=='player'){P.pos.set(T.pos.x+(i?(Math.random()-.5)*4:0),T.pos.y,T.pos.z+3+(i?(Math.random()-.5)*4:0));yaw=0}tryGenerate(tx);P.pos.copy(cs);yaw=cy}}catch(e){console.error(e)}finally{MGX.giving=gv;P.pos.copy(cs);yaw=cy}break}
+   case'givespawn':{const me=mgMe();if(!me){genDone('Chat spawns from blocks only work inside a minigame',true);break}if(!PROGS[k].by||PROGS[k].by!==me.g.owner){genDone("This block isn't owned by the minigame's host",true);break}
+      const n=Math.max(1,Math.min(5,Math.round(num(p.n,1))));MGX.spawnTok=Math.min(5,(MGX.spawnTok||0)+n);MGX.spawnTokT=Math.max(5,Math.min(600,num(p.t,60)));MGX.spawnTokG=me.g.id;genDone('You can spawn '+(MGX.spawnTok===1?'1 thing':MGX.spawnTok+' things')+' with chat. It lasts '+MGX.spawnTokT+'s',false);SFX.play('uiClick',.6);break}
    case'heal':setHP(Math.min(100,P.hp+num(p.n,25)));sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#7affb0',12,3);break;
    case'damage':hurt(num(p.n,15),'Zapped by a block',T.pos);break;
    case'launch':{let x=num(p.x,0),y=num(p.y,16),z=num(p.z,0);if(p.rel){const fx=-Math.sin(yaw),fz=-Math.cos(yaw);const X=fx*z+(-fz)*x,Z=fz*z+fx*x;x=X;z=Z}P.vel.x+=x;P.vel.y=Math.max(P.vel.y,0)+y;P.vel.z+=z;P.ground=false;break}
@@ -7479,7 +7483,7 @@ const PT=(()=>{const st=document.createElement('style');st.textContent=`
   el.querySelector('.clr').onclick=()=>{prog.nodes=[];prog.links=[];render()};
   el.querySelector('.del').onclick=()=>{delete PROGS[key];delete PRT[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:null});close(true);genDone('Program removed')};
   el.querySelector('.go').onclick=()=>{commit();close(true);genDone(prog.nodes.length?'Program saved':'Program cleared')};
-  function commit(){prog.admin=mgAdmin(myId());if(!prog.admin)prog.nodes=prog.nodes.filter(n=>PN[n.type]&&PN[n.type][1]!=='admin');if(prog.nodes.length){PROGS[key]=prog;const R=ptRuntime(key);R.started=false;R.st={}}else delete PROGS[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:PROGS[key]||null})}
+  function commit(){prog.admin=mgAdmin(myId());prog.by=myId();if(!prog.admin)prog.nodes=prog.nodes.filter(n=>PN[n.type]&&PN[n.type][1]!=='admin');if(prog.nodes.length){PROGS[key]=prog;const R=ptRuntime(key);R.started=false;R.st={}}else delete PROGS[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:PROGS[key]||null})}
   function open(k,label){key=k;{const adm=mgAdmin(myId());for(const e of pal.querySelectorAll('[data-adm]'))e.hidden=!adm}prog=JSON.parse(JSON.stringify(PROGS[k]||{nodes:[],links:[]}));nid=1+prog.nodes.reduce((a,n)=>Math.max(a,+String(n.id).slice(1)||0),0);el.querySelector('.ttl').textContent='Power Tool · '+label;cancelCharge();for(const kk in keys)keys[kk]=false;if(locked)document.exitPointerLock();chatOpen=true;el.classList.add('on');render();if(!prog.nodes.length)ptMessage('Pick a template or add a trigger from the left',2.5)}
   function close(keep){el.classList.remove('on');chatOpen=false;relockAfterUI()}
   addEventListener('keydown',e=>{if(el.classList.contains('on')&&e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}},true);
@@ -8462,7 +8466,7 @@ function mgMe(){const g=gameOf(myId());return g?{g,t:g.teams[g.pl[myId()]]||g.te
 function mgApplySelf(){if(MG.limit&&!MP.applying)SPAWN_LIMIT=MG.limit;const me=mgMe(),key=me?me.g.id+':'+me.ti+':'+JSON.stringify(me.t)+':'+(me.g.round||0):'';if(key===MGX.key){mgHud();return}const was=MGX.key;MGX.key=key;
   if(me&&!was){MGX.stash={inv:inv.slice(),bag:bag.slice(),equip:Object.assign({},equip),species:P.species,abil:[...ABIL],pos:P.pos.clone(),av:avatarId}}
   if(me){const want=me.t.av||(MGX.stash&&MGX.stash.av)||avatarId;if(want!==avatarId)try{applyAvatar(want,true)}catch(e){}mgGear(me);mgTeleport(me);{const rk=me.g.id+':'+(me.g.round||0);if(rk!==MGX.rk){MGX.rk=rk;MGX.countT=me.g.tpl==='hide'&&me.ti===1?10:0;MGX.countPos=P.pos.clone()}}genDone(me.g.n+' · '+me.t.n,false)}
-  else if(MGX.stash){const s=MGX.stash;MGX.stash=null;for(let i=0;i<inv.length;i++)inv[i]=s.inv[i]||null;for(let i=0;i<bag.length;i++)bag[i]=s.bag[i]||null;Object.assign(equip,s.equip);if(s.av&&s.av!==avatarId)try{applyAvatar(s.av)}catch(e){}P.mgSpd=1;setPlayerSize(1);P.mgArmor=1;P.mgFly=false;setSpecies(s.species||null,true);try{renderBar();updateHand();updateEquip();if(invOpen)renderInv()}catch(e){}genDone('Left the minigame',false)}
+  else if(MGX.stash){const s=MGX.stash;MGX.stash=null;MGX.spawnTok=0;for(let i=0;i<inv.length;i++)inv[i]=s.inv[i]||null;for(let i=0;i<bag.length;i++)bag[i]=s.bag[i]||null;Object.assign(equip,s.equip);if(s.av&&s.av!==avatarId)try{applyAvatar(s.av)}catch(e){}P.mgSpd=1;setPlayerSize(1);P.mgArmor=1;P.mgFly=false;setSpecies(s.species||null,true);try{renderBar();updateHand();updateEquip();if(invOpen)renderInv()}catch(e){}genDone('Left the minigame',false)}
   mgHud()}
 function mgGear(me){const t=me.t;for(let i=0;i<inv.length;i++)inv[i]=null;for(let i=0;i<bag.length;i++)bag[i]=null;MGX.giving=true;try{const list=t.load.slice();if(t.rand){const pool=RAND_WEAPONS.slice().sort(()=>Math.random()-.5);list.push(pool[0],pool[1])}for(const x of list)try{tryGenerate(x)}catch(e){}}finally{MGX.giving=false}
   P.mgSpd=t.spd;setPlayerSize(t.size);P.mgArmor=100/t.hp;P.mgFly=t.fly;setHP(100);setSpecies(t.sp?{a:(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0],t:t.sp}:null,true);try{renderBar();updateHand();if(invOpen)renderInv()}catch(e){}}
@@ -8477,7 +8481,7 @@ function srvDenied(c){return!!(SRVG.on&&!MGX.giving&&!srvFree()&&MG.deny&&MG.den
 function srvGate(c){if(srvDenied(c)){SRVG.blocked=SRVG.blocked||c;throw new Error('srv-blocked')}}
 function srvItemCat(it){if(!it)return null;if(it.type==='bomb'||(it.type==='block'&&/\btnt\b/i.test(it.name||'')))return'exp';if(['gun','sword','dagger','bow','weapon'].includes(it.type))return'wep';return null}
 function tvCap(){return Math.max(1,(typeof MG!=='undefined'&&MG.tvCap)||1)}
-function mgBlockSpawn(){if(MGX.giving)return false;const me=mgMe();return!!(me&&!me.g.chat&&!mgCanEdit(me.g,myId()))}
+function mgBlockSpawn(){if(MGX.giving)return false;const me=mgMe();if(me&&MGX.spawnTok>0&&MGX.spawnTokG===me.g.id)return false;return!!(me&&!me.g.chat&&!mgCanEdit(me.g,myId()))}
 function mgCountUI(t){let el=document.getElementById('mgCount');if(t<=0){if(el)el.remove();return}if(!el){el=document.createElement('div');el.id='mgCount';el.style.cssText="position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(6,9,16,.9);color:#fff;font:700 22px 'Pixelify Sans',sans-serif;pointer-events:none;text-align:center";el.innerHTML='<div style="font-size:96px;line-height:1"></div><div>You are seeking. Count while the hiders hide</div>';document.body.appendChild(el)}el.firstChild.textContent=Math.ceil(t)}
 function mgTick(dt){const me=mgMe();if(!me||me.g.tpl!=='hide'||me.ti!==1){if(MGX.countT>0){MGX.countT=0;mgCountUI(0)}}if(!me)return;
   if(MGX.countT>0){MGX.countT-=dt;if(MGX.countPos){P.pos.x=MGX.countPos.x;P.pos.z=MGX.countPos.z}P.vel.x=P.vel.z=0;mgCountUI(MGX.countT)}if(P.mgFly&&!P.fly&&!P.ground&&keys.Space&&P.vel.y<2&&!P.dead)P.fly=true;

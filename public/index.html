@@ -8737,9 +8737,12 @@ function buildDoll(){
   const fit=()=>{const r=$('pvBox').getBoundingClientRect();if(r.width&&r.height){dollR.setSize(r.width,r.height,false);dollCam.aspect=r.width/r.height;dollCam.updateProjectionMatrix()}};fit();requestAnimationFrame(fit);
   if(doll){dollScene.remove(doll);doll.traverse(o=>o.geometry&&o.geometry.dispose())}
   doll=new THREE.Group();buildAvatarInto(doll,avatarId);const R=doll.userData.rag,h=new THREE.Group(),c=new THREE.Group(),b=new THREE.Group();
-  h.position.set(0,1.98,0);c.position.set(0,1.1,.22);b.position.set(0,1.15,-.3);const nk=new THREE.Group();nk.position.set(0,1.45,.2);const of=new THREE.Group();of.position.set(0,-.6,.06);if(R.armL)R.armL.add(of);doll.add(c,b,nk);attachEquip({head:h,chest:c,back:b,neck:nk,offhand:of},true);dressArmor(R,equip);fitHat(R,equip);try{doll.updateMatrixWorld(true);drawBelt(R,true)}catch(e){}
+  h.position.set(0,1.98,0);c.position.set(0,1.1,.22);b.position.set(0,1.15,-.3);const nk=new THREE.Group();nk.position.set(0,1.45,.2);const of=new THREE.Group();of.position.set(0,-.6,.06);if(R.armL)R.armL.add(of);doll.add(c,b,nk);attachEquip({head:h,chest:c,back:b,neck:nk,offhand:of},true);dressArmor(R,equip);{const ph=player.userData.rag&&player.userData.rag.head,hg=ph&&ph.children.find(o=>o.userData.hat);if(hg){const cl=hg.clone(true);cl.userData.hat=true;R.head.add(cl)}else fitHat(R,equip)}try{doll.updateMatrixWorld(true);drawBelt(R,true)}catch(e){}
   dollNeck=new THREE.Group();dollNeck.position.set(0,22*V,0);doll.add(dollNeck);R.head.position.y-=22*V;dollNeck.add(R.head);h.position.y-=22*V;dollNeck.add(h);
-  doll.userData.R=R;dollScene.add(doll);try{renderDyeBtn();const dp=$('dyePop');if(dp&&!dp.hidden)openDye()}catch(e){}
+  doll.userData.R=R;dollScene.add(doll);
+  // frame the whole outfit (hats, wings and capes included) instead of a fixed shot that crops anything tall
+  {doll.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(doll),sz=bb.getSize(new THREE.Vector3()),cy=(bb.min.y+bb.max.y)/2,half=Math.max(sz.y/2,sz.x/2/Math.max(.5,dollCam.aspect))*1.28,dist=half/Math.tan(dollCam.fov*Math.PI/360);
+    dollCam.position.set(0,cy-.1,Math.max(4.6,dist));dollCam.lookAt(0,cy-.12,0);dollCam.updateProjectionMatrix()}try{renderDyeBtn();const dp=$('dyePop');if(dp&&!dp.hidden)openDye()}catch(e){}
 }
 function renderDoll(t){
   if(!doll)return;doll.rotation.y+=(dollYaw-doll.rotation.y)*.2;const R=doll.userData.R;
@@ -9869,7 +9872,7 @@ function step(dt){
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
   bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);botTick(dt);try{jetTick(dt)}catch(e){}try{regenTick()}catch(e){}corpseTick(dt);if(tick%6===0)selIdleTick();
   if(charging)charge=Math.min(1,charge+dt/chargeTime());
-  let jn=0;const ce=charging?sm(charge):0,full=charging&&charge>=1,jit=()=>full?Math.sin(clock.elapsedTime*(9+jn)+(jn++)*1.9)*.009:0;
+  let jn=0;hand.rotation.x=0;const ce=charging?sm(charge):0,full=charging&&charge>=1,jit=()=>full?Math.sin(clock.elapsedTime*(9+jn)+(jn++)*1.9)*.009:0;
   armR.rotation.set(armR.rotation.x,0,0);armL.rotation.set(armL.rotation.x,0,0);
   let twist=0,lean=null,F=null;const itH=inv[sel];
   if(P.emote&&!act&&!charging){const r=emotePose(P.emote.k,{legL,legR,armL,armR},clock.elapsedTime-P.emote.t0);twist=r.twist;if(r.rx!=null)lean=r.rx;P.emoteDy=r.dy}
@@ -9883,14 +9886,16 @@ function step(dt){
     armL.rotation.set(-1.57+jit(),.35*ce,.12);armR.rotation.set(-1.57+.3*ce+jit(),-.35-.55*ce,.25*ce);twist=.35*ce;lean=-.04*ce;
     F=[jit(),-.12*ce,-.25,.12+jit()*.3,-.22+jit()*.3,-.58+.12*ce];
   }else if(charging){
-    armR.rotation.set(.5+2.3*ce+jit(),0,-.25*ce);armL.rotation.x=-.6*ce-.4*ce;armL.rotation.y=.3*ce;twist=.6*ce;lean=-.14*ce;
+    armR.rotation.set(.5+2.3*ce+jit(),0,-.25*ce);hand.rotation.x=ce*(-.79-armR.rotation.x); // keep the thrown thing pointing forward-up in the cocked hand
+    armL.rotation.x=-.6*ce-.4*ce;armL.rotation.y=.3*ce;twist=.6*ce;lean=-.14*ce;
     F=[-.65*ce+jit(),.18*ce,-.28*ce,.38+.16*ce,-.34+.3*ce,-.58+.02*ce];
   }else if(pointT>0){pointT=Math.max(0,pointT-dt);armR.rotation.set(-1.55+Math.max(-.7,Math.min(.7,pitch))*.8,0,-.05);twist=.25;F=[.45,0,0,.34,-.28,-.63]
   }else if(throwT>0){
     throwT=Math.max(0,throwT-dt);const k=1-throwT/(throwKind==='bow'?.22:.3),sk=Math.sin(k*Math.PI/2);
     if(throwKind==='bow'){armL.rotation.set(-1.57,.2*(1-k),.12);armR.rotation.set(-1.4,.4*(1-k)-.2,0);F=[0,.05*(1-k),-.25,.12,-.22,-.58+.12*(1-k)]}
     else if(throwKind==='hook'){armR.rotation.x=-2.6}
-    else{armR.rotation.x=2.8-4.3*sk;twist=.6-1.05*sm(k);lean=.3*Math.sin(k*Math.PI);armL.rotation.x=-.8+.6*k;F=[-.65+1.5*sk,.18-.18*sk,-.28+.28*sk,.54-.2*sk,-.04-.42*sk,-.56-.22*sk]}
+    else{armR.rotation.x=2.8+1.98*sk;hand.rotation.x=(1-sk)*(-.79-armR.rotation.x); // overarm: from cocked behind the head, forward over the top (not swinging down past the hip)
+      twist=.6-1.05*sm(k);lean=.3*Math.sin(k*Math.PI);armL.rotation.x=-.8+.6*k;F=[-.65+1.5*sk,.18-.18*sk,-.28+.28*sk,.54-.2*sk,-.04-.42*sk,-.56-.22*sk]}
   }else if(hook){const hx=hook.anchor.x-P.pos.x,hy=hook.anchor.y-(P.pos.y+1.4),hz=hook.anchor.z-P.pos.z,el=Math.atan2(hy,Math.hypot(hx,hz)||.001);if(!fp){let df=Math.atan2(hx,hz)-P.face;df=Math.atan2(Math.sin(df),Math.cos(df));P.face+=df*Math.min(1,dt*10);player.rotation.y=P.face}armR.rotation.x=Math.max(-3.05,Math.min(-.4,-Math.PI/2-el));F=[.45,0,0,.34,-.28,-.63]}
   else if(EAT){const k=Math.min(1,EAT.t/.18),ch=EAT.drink?Math.sin(EAT.t*5)*.012:Math.sin(EAT.t*17)*.028;
     if(EAT.drink){F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];if(fp){fpItem.rotation.x=-.55-.95*k;fpItem.position.y=.02+.13*k;fpItem.userData.eatTilt=1}armR.rotation.set(-2.5*k,0,-.35*k)}else{F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];armR.rotation.set(-2.15*k+ch*5,0,-.4*k)}twist=0}

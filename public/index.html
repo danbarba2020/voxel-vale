@@ -2556,6 +2556,17 @@ function spotFree(cx,cz,r,strict){
   let mn=99,mx=0;for(const a of[-1,0,1])for(const c of[-1,0,1]){const g=groundAt(Math.round(cx+a*r*.9),Math.round(cz+c*r*.9));mn=Math.min(mn,g);mx=Math.max(mx,g)}
   return mn>WL&&mx-mn<=(strict?3:6);
 }
+// on a rooftop, a balcony or indoors: put small things next to you on the same floor, not down in the street
+function localSpot(fk,h){if(fk.nx>12||fk.nz>12||P.dead)return null;const px=Math.floor(P.pos.x),pz=Math.floor(P.pos.z),fy0=floorAt(px,pz,P.pos.y+.05);if(fy0==null)return null;
+  const built=occ[px+W*pz]||groundAt(px,pz)>P.pos.y+2.5;if(!built)return null;const pt=ptOr();
+  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),r=Math.max(fk.nx,fk.nz)/2,H=Math.ceil(h)+1;
+  let top=0;const ok=(cx,cz,tol)=>{top=-1e9;for(let x=Math.floor(cx-r+.01);x<=Math.ceil(cx+r-.01)-1;x++)for(let z=Math.floor(cz-r+.01);z<=Math.ceil(cz+r-.01)-1;z++){const f=floorAt(x,z,fy0+1);if(f==null||Math.abs(f-fy0)>tol)return false;top=Math.max(top,f)}for(let x=Math.floor(cx-r+.01);x<=Math.ceil(cx+r-.01)-1;x++)for(let z=Math.floor(cz-r+.01);z<=Math.ceil(cz+r-.01)-1;z++)for(let k=0;k<H;k++)if(NAV_SOLID(getRaw(x,top+k,z)))return false;
+    if(Math.hypot(cx-P.pos.x,cz-P.pos.z)<r+.9)return false;for(const e of dyn){if(!e.b||e.kind==='debris')continue;if(Math.abs(e.b.position.y-fy0)<3&&Math.hypot(e.b.position.x-cx,e.b.position.z-cz)<r+.8)return false}return true};
+  const cands=[];if(pt&&Math.abs(pt.y-fy0)<2)cands.push([Math.round(pt.x),Math.round(pt.z)]);
+  for(let d=Math.ceil(r)+1;d<=Math.ceil(r)+6;d++)for(const a of[0,.5,-.5,1,-1,1.6,-1.6,2.4,-2.4,Math.PI]){const c=Math.cos(a),s2=Math.sin(a);cands.push([Math.round(P.pos.x+(fx*c-fz*s2)*d),Math.round(P.pos.z+(fz*c+fx*s2)*d)])}
+  for(const tol of[0,1,2])for(const[cx,cz]of cands)if(ok(cx,cz,tol))return[cx,cz,top];
+  // nowhere flat enough (a pitched roof): stand it right in front of you at your own level rather than sending it down to the street
+  return[Math.round(P.pos.x+fx*(r+1.2)),Math.round(P.pos.z+fz*(r+1.2)),fy0]}
 function ptOr(){const pt=typeof pointedSpot==='function'&&pointedSpot();return pt&&!pt.who&&!MP.applying?pt:null}
 function findSpot(md){
   {const pt=ptOr();if(pt){const r0=Math.max(md.nx,md.nz)/2,px=Math.round(pt.x),pz=Math.round(pt.z);for(let ring=0;ring<=8;ring+=2){const n=ring?Math.max(8,ring*3):1;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,cx=Math.round(px+Math.cos(a)*ring),cz=Math.round(pz+Math.sin(a)*ring);if(spotFree(cx,cz,r0,false))return[cx,cz]}}}}
@@ -5873,7 +5884,7 @@ const ROLE_TITLE=r=>(ROLES[r]&&ROLES[r].title||r).toLowerCase();
 // ---------- spawning ----------
 function spawnPrefab(md,o){
   const mods=parseMods(o.t||'');md=modifyModel(md,mods)||md;let sc=o.sc*(mods.scale||1);
-  const fake={nx:Math.max(2,Math.ceil(md.nx*sc)),nz:Math.max(2,Math.ceil(md.nz*sc))};const[cx,cz]=findSpot(fake);const gy=groundAt(cx,cz),x=cx+.5,z=cz+.5,y=gy+md.ny*sc/2+.02,face=Math.atan2(P.pos.x-x,P.pos.z-z);
+  const fake={nx:Math.max(2,Math.ceil(md.nx*sc)),nz:Math.max(2,Math.ceil(md.nz*sc))};const loc=localSpot(fake,md.ny*sc);const[cx,cz]=loc||findSpot(fake);const gy=loc?loc[2]:groundAt(cx,cz),x=cx+.5,z=cz+.5,y=gy+md.ny*sc/2+.02,face=Math.atan2(P.pos.x-x,P.pos.z-z);
   const e=spawnProp(md,sc,x,y,z,o.face!=null?o.face:face,false);if(mods.mats&&mods.mats.length)e.elem=mods.mats.map(q=>ELEM_OF(q.k)).find(Boolean)||null;if(o.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}
   if(o.fig){const f=o.fig;f.position.set(0,md.ny*sc/2-f.userData._minY,0);e.m.add(f)}
   phaseIn(e.m,.75);spawnBeam(x,gy,z,Math.max(md.nx,md.nz)*sc*.55,md.ny*sc+3);registerSpawn('dyn',e);puff(x,gy+1,z,1.4);
@@ -8102,7 +8113,7 @@ function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!
     let e=PHONE.tv&&tvs.includes(PHONE.tv)?PHONE.tv:tvs[0];PHONE.tv=e;
     if(tvs.length>1){const w=mk('div','chips');w.style.marginBottom='10px';tvs.forEach((t,i)=>{const ch=mk('span','chip','TV '+(i+1)+' · '+Math.round(t.b.position.distanceTo(P.pos))+'m',w);if(t===e)ch.style.borderColor='#7fd3a0';ch.onclick=()=>{PHONE.tv=t;phoneGo('tv')}})}
     const v=e.net.video;const now=mk('div',null,v&&v.id?(v.paused!=null?'Paused':'Now playing'):'Nothing playing');now.style.cssText='color:#9fb0d6;font-size:12px;margin-bottom:6px';
-    if(v&&v.id){const fr=mk('iframe');fr.style.height='158px';fr.allow='autoplay; encrypted-media';if(PHONE.watch===e){fr.src=ytSrc(v)}else{fr.remove();const wb=mk('button','btn2','Watch on phone');wb.type='button';wb.style.cssText='width:100%;height:34px;margin-bottom:8px';wb.onclick=()=>{PHONE.watch=e;phoneGo('tv')}}}
+    if(v&&v.id){const fr=mk('iframe');fr.style.height='158px';fr.allow='autoplay; encrypted-media';if(PHONE.watch===e){fr.src=ytSrc(v);const tb=mk('button','btn2','Watch on TV');tb.type='button';tb.style.cssText='width:100%;height:34px;margin:6px 0 8px';tb.onclick=()=>{PHONE.watch=null;phoneGo('tv')}}else{fr.remove();const wb=mk('button','btn2','Watch on phone');wb.type='button';wb.style.cssText='width:100%;height:34px;margin-bottom:8px';wb.onclick=()=>{PHONE.watch=e;phoneGo('tv')}}}
     const box=mk('div');const cc=tvControls(box,e,()=>phoneGo('tv'));if(PHONE.pendingYt){cc.inp.value=PHONE.pendingYt;PHONE.pendingYt=null}return}
   if(app==='camera'){nav('Camera');const sh=mk('button','btn2','Open camera');sh.type='button';sh.style.cssText='width:100%;height:40px;margin-bottom:6px';sh.onclick=()=>camOpen(false);const sf=mk('button','btn2','Selfie');sf.type='button';sf.style.cssText='width:100%;height:34px;margin-bottom:10px;background:#3a4666';sf.onclick=()=>camOpen(true);
     const g=mk('div','gal');for(const u of PHONE.shots){const im=mk('img',null,null,g);im.src=u;im.title='Click to download';im.onclick=()=>{const a=document.createElement('a');a.href=u;a.download='blockwise-photo.jpg';a.click()}}if(!PHONE.shots.length)mk('div',null,'No photos yet.').style.color='#9fb0d6';return}}

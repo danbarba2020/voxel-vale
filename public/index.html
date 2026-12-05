@@ -7184,6 +7184,7 @@ const PN={
  showvar:['Show Variable','vars',[['name','Variable','text','score'],['label','Label','text','Score'],['where','Where','sel','top',['top|Top of screen','left|Left side','right|Right side']],['col','Colour','color','#ffd76a'],['font','Font','sel','pixel',['pixel|Pixel','clean|Clean','heavy|Heavy','serif|Serif','mono|Mono']]],['out']],
  hidevar:['Hide Variable','vars',[['name','Variable','text','score']],['out']],
  setvar:['Set Variable','vars',[['name','Name','text','score'],['scope','Kind','sel','player',['player|Session (resets when you leave)','saved|Client Variable (kept when you rejoin)','minigame|Minigame (while you play it)','block|This block (other blocks can read it)','server|Server (admins only, shared by everyone)']],['op','Do','sel','add',['set','add','subtract','multiply']],['val','Value','text','1']],['out']],
+ varsw:['Check Variable','vars',[['name','Variable','text','x'],['a','1: equals','text','1'],['b','2: equals','text','2'],['c','3: equals','text','3']],['1','2','3','other']],
  ifvar:['If Variable','vars',[['name','Name','text','score'],['cmp','Is','sel','>=',['>=','>','=','<','<=','!=']],['val','Value','text','10']],['yes','no']],
  heal:['Heal Player','player',[['n','Amount','num',25]],['out']],
  damage:['Damage Player','player',[['n','Amount','num',15]],['out']],
@@ -7205,12 +7206,13 @@ const PN={
  npcmood:['Set NPC Mood','world',[['r','Radius','num',12],['mood','Mood','sel','aggressive',['aggressive','friendly','defensive','neutral','asleep']]],['out']],
  areahurt:['Damage Area','world',[['r','Radius','num',5],['n','Amount','num',15]],['out']],
  areaheal:['Heal Area','world',[['r','Radius','num',5],['n','Amount','num',15]],['out']],
+ spawnany:['Spawn Anything','admin',[['text','What (like chat, {x} fills in a variable)','text','a house'],['where','Where','sel','block',['block|At this block','player|In front of the player']],['n','How many times','num',1]],['out']],
  time:['Set Time of Day','world',[['t','Time','sel','night',['morning','noon','evening','night']]],['out']],
 };
 // output ports: a single one sits by the title; several stack down the side below the title bar, each with a readable tag outside the node
 function ptPortTop(def,i){return def[3].length>1?36+i*22:9}
 function progTakeHeld(){const it=inv[sel];if(!it)return;if((it.count||1)>1)it.count--;else inv[sel]=null;try{renderBar();updateHand();if(invOpen)renderInv()}catch(e){}}
-const PCAT={trigger:'#7affb0',logic:'#ffcf4a',vars:'#ff7ad1',player:'#5ad1ff',block:'#ff8a5a',world:'#c88aff'};
+const PCAT={trigger:'#7affb0',logic:'#ffcf4a',vars:'#ff7ad1',player:'#5ad1ff',block:'#ff8a5a',world:'#c88aff',admin:'#f2b64f'};
 const PTEMPL={
  'Door':{nodes:[['click',40,40],['door',280,40,{y:3,hold:3}],['sound',520,40,{name:'place'}]],links:[[0,1],[1,2]]},
  'Jump pad':{nodes:[['touch',40,40],['launch',280,40,{y:22}],['particles',520,40,{col:'#7affb0'}],['sound',520,200,{name:'jump'}]],links:[[0,1],[1,2],[1,3]]},
@@ -7248,6 +7250,9 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;PT_CUR=k;const p=n.p|
       case'hidevar':{pvHide(p.name);break}
    case'setvar':pvSet(p.scope,p.name,p.op,p.val);break;
    case'ifvar':go(pvCompare(pvGet(p.name),p.cmp,p.val)?'yes':'no');return;
+   case'varsw':{const v=String(pvGet(p.name)).trim().toLowerCase(),eq=x=>String(x??'').trim().toLowerCase()===v;go(eq(p.a)?'1':eq(p.b)?'2':eq(p.c)?'3':'other');return}
+   case'spawnany':{if(!PROGS[k].admin)break;const tx=pvFill(String(p.text||'')).trim();if(!tx)break;const reps=Math.max(1,Math.min(10,Math.round(num(p.n,1))));const cs=P.pos.clone(),cy=yaw,gv=MGX.giving;
+      try{MGX.giving=true;for(let i=0;i<reps;i++){if(p.where!=='player'){P.pos.set(T.pos.x+(i?(Math.random()-.5)*4:0),T.pos.y,T.pos.z+3+(i?(Math.random()-.5)*4:0));yaw=0}tryGenerate(tx);P.pos.copy(cs);yaw=cy}}catch(e){console.error(e)}finally{MGX.giving=gv;P.pos.copy(cs);yaw=cy}break}
    case'heal':setHP(Math.min(100,P.hp+num(p.n,25)));sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#7affb0',12,3);break;
    case'damage':hurt(num(p.n,15),'Zapped by a block',T.pos);break;
    case'launch':{let x=num(p.x,0),y=num(p.y,16),z=num(p.z,0);if(p.rel){const fx=-Math.sin(yaw),fz=-Math.cos(yaw);const X=fx*z+(-fz)*x,Z=fz*z+fx*x;x=X;z=Z}P.vel.x+=x;P.vel.y=Math.max(P.vel.y,0)+y;P.vel.z+=z;P.ground=false;break}
@@ -7322,8 +7327,8 @@ const PT=(()=>{const st=document.createElement('style');st.textContent=`
 #pt .help{padding:6px 12px;font-size:12px;opacity:.6;border-top:2px solid #2a3450}`;document.head.appendChild(st);
   const el=document.createElement('div');el.id='pt';el.innerHTML=`<div class="top"><span class="ttl">Power Tool</span><select class="tpl"><option value="">Templates…</option>${Object.keys(PTEMPL).map(k=>`<option>${k}</option>`).join('')}</select><button class="test">Test</button><button class="clr">Clear</button><button class="del">Remove program</button><button class="go">Save & close</button></div><div class="body"><div class="pal"></div><div class="cv"><div class="inner"><svg></svg></div></div></div><div class="help">Drag nodes by their title. Drag from a green dot on a node's right edge to another node to link them. A program runs from its green trigger nodes. Esc closes without saving.</div>`;document.body.appendChild(el);
   const pal=el.querySelector('.pal'),inner=el.querySelector('.inner'),svg=el.querySelector('svg');let key=null,prog=null,nid=1,drag=null,link=null;
-  for(const cat of['trigger','logic','vars','player','block','world']){const h=document.createElement('h4');h.textContent={trigger:'When…',logic:'Logic',player:'Player',block:'This block',world:'World & NPCs'}[cat];pal.appendChild(h);
-    for(const t in PN)if(PN[t][1]===cat){const d=document.createElement('div');d.textContent=PN[t][0];d.style.borderLeftColor=PCAT[cat];d.onclick=()=>{const cv=el.querySelector('.cv');addNode(t,cv.scrollLeft+80+Math.random()*120,cv.scrollTop+60+Math.random()*120)};pal.appendChild(d)}}
+  for(const cat of['trigger','logic','vars','player','block','world','admin']){const h=document.createElement('h4');if(cat==='admin')h.dataset.adm=1;h.textContent={trigger:'When…',logic:'Logic',vars:'Variables',player:'Player',block:'This block',world:'World & NPCs',admin:'Admin only'}[cat];pal.appendChild(h);
+    for(const t in PN)if(PN[t][1]===cat){const d=document.createElement('div');d.textContent=PN[t][0];d.style.borderLeftColor=PCAT[cat];if(cat==='admin')d.dataset.adm=1;d.onclick=()=>{const cv=el.querySelector('.cv');addNode(t,cv.scrollLeft+80+Math.random()*120,cv.scrollTop+60+Math.random()*120)};pal.appendChild(d)}}
   function addNode(type,x,y,p){const def=PN[type];const n={id:'n'+(nid++),type,x:Math.round(x),y:Math.round(y),p:{}};for(const[k,,,dv]of def[2])n.p[k]=dv;Object.assign(n.p,p||{});prog.nodes.push(n);render();return n}
   function render(){inner.querySelectorAll('.nd').forEach(e=>e.remove());for(const n of prog.nodes){const def=PN[n.type];if(!def)continue;const d=document.createElement('div');d.className='nd';d.style.left=n.x+'px';d.style.top=n.y+'px';d.dataset.id=n.id;
       d.innerHTML=`<div class="h" style="background:${PCAT[def[1]]}"><span>${def[0]}</span><b title="Delete">✕</b></div><div class="ps"></div>`;const ps=d.querySelector('.ps');
@@ -7348,8 +7353,8 @@ const PT=(()=>{const st=document.createElement('style');st.textContent=`
   el.querySelector('.clr').onclick=()=>{prog.nodes=[];prog.links=[];render()};
   el.querySelector('.del').onclick=()=>{delete PROGS[key];delete PRT[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:null});close(true);genDone('Program removed')};
   el.querySelector('.go').onclick=()=>{commit();close(true);genDone(prog.nodes.length?'Program saved':'Program cleared')};
-  function commit(){if(prog.nodes.length){PROGS[key]=prog;const R=ptRuntime(key);R.started=false;R.st={}}else delete PROGS[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:PROGS[key]||null})}
-  function open(k,label){key=k;prog=JSON.parse(JSON.stringify(PROGS[k]||{nodes:[],links:[]}));nid=1+prog.nodes.reduce((a,n)=>Math.max(a,+String(n.id).slice(1)||0),0);el.querySelector('.ttl').textContent='Power Tool · '+label;cancelCharge();for(const kk in keys)keys[kk]=false;if(locked)document.exitPointerLock();chatOpen=true;el.classList.add('on');render();if(!prog.nodes.length)ptMessage('Pick a template or add a trigger from the left',2.5)}
+  function commit(){prog.admin=mgAdmin(myId());if(!prog.admin)prog.nodes=prog.nodes.filter(n=>PN[n.type]&&PN[n.type][1]!=='admin');if(prog.nodes.length){PROGS[key]=prog;const R=ptRuntime(key);R.started=false;R.st={}}else delete PROGS[key];saveProgs();if(MP.role)sendUp({t:'prog',k:key,p:PROGS[key]||null})}
+  function open(k,label){key=k;{const adm=mgAdmin(myId());for(const e of pal.querySelectorAll('[data-adm]'))e.hidden=!adm}prog=JSON.parse(JSON.stringify(PROGS[k]||{nodes:[],links:[]}));nid=1+prog.nodes.reduce((a,n)=>Math.max(a,+String(n.id).slice(1)||0),0);el.querySelector('.ttl').textContent='Power Tool · '+label;cancelCharge();for(const kk in keys)keys[kk]=false;if(locked)document.exitPointerLock();chatOpen=true;el.classList.add('on');render();if(!prog.nodes.length)ptMessage('Pick a template or add a trigger from the left',2.5)}
   function close(keep){el.classList.remove('on');chatOpen=false;relockAfterUI()}
   addEventListener('keydown',e=>{if(el.classList.contains('on')&&e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}},true);
   el.addEventListener('mousedown',e=>e.stopPropagation());
@@ -9906,7 +9911,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='paint'){applyPaintMsg(d);bcast(d,conn)}
   else if(d.t==='ptfx'){applyPtFx(d);bcast(d,conn)}
   else if(d.t==='mob'){remoteMob(d);bcast(d,conn)}
-  else if(d.t==='prog'||d.t==='progmv'){if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid))for(const nd of d.p.nodes)if(nd&&nd.type==='setvar'&&nd.p&&nd.p.scope==='server')nd.p.scope='player';applyProgMsg(d);bcast(d,conn)}
+  else if(d.t==='prog'||d.t==='progmv'){if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid)){d.p.admin=false;d.p.nodes=d.p.nodes.filter(nd=>!(nd&&PN[nd.type]&&PN[nd.type][1]==='admin'))}if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid))for(const nd of d.p.nodes)if(nd&&nd.type==='setvar'&&nd.p&&nd.p.scope==='server')nd.p.scope='player';applyProgMsg(d);bcast(d,conn)}
   else if(d.t==='veh'){try{spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f})}catch(e){}bcast(d,conn)}
   else if(d.t==='fx'){MP.applying=true;explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1));MP.applying=false;bcast(d,conn)}
 }

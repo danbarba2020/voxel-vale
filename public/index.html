@@ -10305,8 +10305,10 @@ function step(dt){
     // driving: frame the whole vehicle, looking slightly down on it from behind
     if(P.drive){const v=P.drive.veh,bp=P.drive.b.interpolatedPosition||P.drive.b.position,hy=(v.half&&v.half.y)||1;tgt.set(bp.x,bp.y+hy+1.2,bp.z);const pd=Math.max(pitch,.16),c2=Math.cos(pd);want.set(Math.sin(yaw)*c2,Math.sin(pd),Math.cos(yaw)*c2)}
     const dist0=P.mount?Math.max(dist,P.mount.spec.a==='dragon'?13:7):P.drive?Math.max(dist,P.drive.veh.info.camD,((P.drive.veh.half&&Math.max(P.drive.veh.half.z,P.drive.veh.half.x))||2)*2.3+4.5):P.species&&SPX.len>2?Math.max(dist,SPX.len*1.4):dist+(2.3-dist)*adsK;if(adsK>.01){tgt.x+=Math.cos(yaw)*.65*adsK;tgt.z-=Math.sin(yaw)*.65*adsK;tgt.y+=.1*adsK}let dd=dist0;for(let t=.3;t<dist0;t+=.15){if(get(Math.floor(tgt.x+want.x*t),Math.floor(tgt.y+want.y*t),Math.floor(tgt.z+want.z*t))){dd=Math.max(1.2,t-.35);break}}
-    want.multiplyScalar(dd).add(tgt);
-    camPos.lerp(want,1-Math.exp(-dt*12));camera.position.copy(camPos);
+    // rigidly attached to the target (no positional lag, which wobbles at speed whenever frame times vary);
+    // only the boom length eases: it snaps in when something gets between you and the camera, then eases back out
+    if(!(CAM_DD>0)||dd<CAM_DD)CAM_DD=dd;else CAM_DD+=(dd-CAM_DD)*(1-Math.exp(-dt*5));
+    want.multiplyScalar(CAM_DD).add(tgt);camPos.copy(want);camera.position.copy(camPos);
   }
   const gIt=inv[sel],isGun=gIt&&gIt.type==='gun';if(!isGun||P.dead||P.drive)ads=false;adsK+=((ads?1:0)-adsK)*Math.min(1,dt*12);const scoped=isGun&&gIt.gclass==='sniper'&&adsK>.85;$('scope').hidden=!scoped;$('cross').style.opacity=scoped?0:1-adsK*.7;
   if(CAMM.on){const f=60/CAMM.zoom;if(Math.abs(camera.fov-f)>.05){camera.fov=f;camera.updateProjectionMatrix()}}
@@ -10626,7 +10628,7 @@ function frameErr(e){const k=String(e&&e.message||e);if(FRAME_ERRS.has(k))return
 // the camera is placed before physics runs; when driving, move it by however far the seat moved in this frame's physics step,
 // so the car and the camera stay locked together instead of the car jumping ahead and back at speed
 function driveCamSync(){if(!P.drive||P.dead)return;const x=P.pos.x,y=P.pos.y,z=P.pos.z;seatPlayer();camera.position.x+=P.pos.x-x;camera.position.y+=P.pos.y-y;camera.position.z+=P.pos.z-z}
-let FRAME_TS=0,FRAME_DT=1/60;
+let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0;
 function frame(ts){requestAnimationFrame(frame);const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;FRAME_DT=raw>0&&raw<.12?FRAME_DT+(raw-FRAME_DT)*.35:Math.min(Math.max(raw,0),.05);const dt=Math.min(FRAME_DT,.05);try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}
   try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});

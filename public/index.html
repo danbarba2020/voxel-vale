@@ -863,7 +863,7 @@ function genCityLayout(hm,reserved,T,S){
   const SQ={x0:LX(ci-1)+lineW(ci-1),z0:LZ(cj-1)+lineW(cj-1),x1:LX(ci+1)-1,z1:LZ(cj+1)-1};
   const inSQ=(x,z)=>x>=SQ.x0-1&&x<=SQ.x1+1&&z>=SQ.z0-1&&z<=SQ.z1+1;
   const gridX0=LX(I0),gridX1=LX(I1)+lineW(I1),gridZ0=LZ(J0),gridZ1=LZ(J1)+lineW(J1);
-  cityInfo={boxes:[],ground:{x0:gridX0,z0:gridZ0,x1:gridX1,z1:gridZ1,Pt,ox:gx0,oz:gz0}};
+  cityInfo={boxes:[],ground:{x0:gridX0,z0:gridZ0,x1:gridX1,z1:gridZ1,Pt,ox:gx0,oz:gz0},roads:{gx0,gz0,Pt,AV,ST,I0,I1,J0,J1,ci,cj,G,ids:new Set([C.asphalt,C.asphalt2,C.yellow,C.white,C.dark])}};
   // ---------- roads and sidewalks ----------
   const SW=3; // sidewalk width inside each block
   for(let x=gridX0;x<gridX1;x++)for(let z=gridZ0;z<gridZ1;z++){
@@ -3408,7 +3408,7 @@ const _q=new THREE.Quaternion(),_v3=new THREE.Vector3();
 function vehHeading(b){const f=b.quaternion.vmult(new CANNON.Vec3(0,0,1));return Math.atan2(f.x,f.z)}
 function nearestVehicle(){let best=null,bd=1e9;for(const e of dyn){if(!e.veh)continue;const p=e.b.position,d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z)-Math.max(e.veh.half.x,e.veh.half.z);if(d<2.2&&Math.abs(p.y-P.pos.y)<4&&d<bd){bd=d;best=e}}return best}
 function enterVehicle(e){
-  if(P.dead||P.drive||e.veh.dead)return;P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();e.veh.v=0;e.veh.hd=vehHeading(e.b);
+  if(P.dead||P.drive||e.veh.dead)return;if(e.ai)lcHijack(e);P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();e.veh.v=0;e.veh.hd=vehHeading(e.b);
   if(e.veh.info.air||!e.veh.info.water){e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0)}
   wasFp=fp;vehCamEnter(e);SFX.play('draw',.6);
 }
@@ -9289,9 +9289,9 @@ function updateHand(){
   tpRod=null;if(it.type==='rod'){m.userData.tip=rodTipOf(md);tpRod=m}
   if(it.type==='block'){m.scale.setScalar((mx>1?.42:.32)/mx);if(mx>1)m.position.y=-.1;hand.add(m);return}
   const s=(HSZ[it.type]?HSZ[it.type]:it.type==='bomb'||it.type==='food'||it.type==='fish'?.5:it.type==='sub'?.6:it.hsize?it.hsize:it.mclass?HAND_SIZE[it.mclass]||1.05:it.gclass?GUN_SIZE[it.gclass]||1.05:it.type==='rod'?1.6:it.type==='net'?1.25:1.05)/mx;m.scale.setScalar(s);
-  const g=new THREE.Group();g.rotation.x=Math.PI/2;m.position.y=((it.type==='gun'||it.type==='grapple')&&md.nz>=md.ny)?0:md.ny*s/2-.12;if(it.type==='spellbook')m.rotation.y=Math.PI;if(it.mclass==='scythe'){g.rotation.x=SCY_T[0];m.position.y=md.ny*s*SCY_T[1];m.rotation.y=SCY_T[2]}tpPhoneG=null;if(it.mclass==='scythe'){g.add(m);handL.add(g);return}if(it.type==='phone'){g.rotation.x=0;m.position.y=md.ny*s/2-.05;m.position.z=0;tpPhoneG=g}g.add(m);hand.add(g);
+  const g=new THREE.Group();g.rotation.x=Math.PI/2;m.position.y=((it.type==='gun'||it.type==='grapple')&&md.nz>=md.ny)?0:md.ny*s/2-.12;if(it.type==='spellbook')m.rotation.y=Math.PI;tpPhoneG=null;if(it.type==='phone'){g.rotation.x=0;m.position.y=md.ny*s/2-.05;m.position.z=0;tpPhoneG=g}g.add(m);hand.add(g);
 }
-let SCY_T=[.78,.2,Math.PI/2];const HAND_SIZE={dagger:.6,katana:1.25,greatsword:1.75,axe:1.4,hammer:1.3,mace:1.05,spear:2.1,scythe:1.85,staff:1.8,sword:1.12},GUN_SIZE={pistol:.62,revolver:.68,smg:.82,rifle:1.08,sniper:1.35,shotgun:1.12,minigun:1.3,launcher:1.35,laser:1.02,blaster:.82,flamethrower:1.15,wand:.75};
+const HAND_SIZE={dagger:.6,katana:1.25,greatsword:1.75,axe:1.4,hammer:1.3,mace:1.05,spear:2.1,scythe:1.85,staff:1.8,sword:1.12},GUN_SIZE={pistol:.62,revolver:.68,smg:.82,rifle:1.08,sniper:1.35,shotgun:1.12,minigun:1.3,launcher:1.35,laser:1.02,blaster:.82,flamethrower:1.15,wand:.75};
 let PW=.3,PH=1.78;
 function touchesWall(){return hit(P.pos.x+.35,P.pos.y+.6,P.pos.z)||hit(P.pos.x-.35,P.pos.y+.6,P.pos.z)||hit(P.pos.x,P.pos.y+.6,P.pos.z+.35)||hit(P.pos.x,P.pos.y+.6,P.pos.z-.35)}
 function hit(x,y,z){const shp=SHP.size>0;
@@ -10274,7 +10274,7 @@ function step(dt){
   // ---- action animations (3rd person body + 1st person rig) ----
   martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
-  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);botTick(dt);try{jetTick(dt)}catch(e){}try{regenTick()}catch(e){}corpseTick(dt);if(tick%6===0)selIdleTick();
+  bwTick();paintTick(dt);remotePointTick(dt);dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);botTick(dt);try{jetTick(dt)}catch(e){}try{regenTick()}catch(e){}try{livingTick(dt)}catch(e){console.error(e)}corpseTick(dt);if(tick%6===0)selIdleTick();
   if(charging)charge=Math.min(1,charge+dt/chargeTime());
   let jn=0;hand.rotation.x=0;const ce=charging?sm(charge):0,full=charging&&charge>=1,jit=()=>full?Math.sin(clock.elapsedTime*(9+jn)+(jn++)*1.9)*.009:0;
   armR.rotation.set(armR.rotation.x,0,0);armL.rotation.set(armL.rotation.x,0,0);
@@ -10309,7 +10309,7 @@ function step(dt){
   }else if(itH&&itH.type==='bow'){if(P.ground&&!P.fly)armL.rotation.set(-.9,.2,.1);F=[0,0,-.25,.12,-.22,-.58]}
   else if(itH&&!(swingT>0)&&((itH.type==='gun'&&TWO_HANDED.has(itH.gclass||'rifle'))||(/sword|dagger/.test(itH.type)&&TWO_MELEE.has(itH.mclass)))&&!(inWater&&!P.ground)){
     const sw3=P.ground?Math.sin(P.phase)*Math.min(1,hs/5)*.12:0,isGun=itH.type==='gun';
-    if(isGun){armR.rotation.set(-1.25+sw3,-.2,0);armL.rotation.set(-1.2+sw3,.78,.05)}else if(itH.mclass==='scythe'){armL.rotation.set(-.78+sw3,0,-.06);armR.rotation.set(-.5+sw3,-.5,-.12)}else{armR.rotation.set(-.55+sw3,-.2,0);armL.rotation.set(-1.05+sw3,.75,.12)}}
+    if(isGun){armR.rotation.set(-1.25+sw3,-.2,0);armL.rotation.set(-1.2+sw3,.78,.05)}else{armR.rotation.set(-.55+sw3,-.2,0);armL.rotation.set(-1.05+sw3,.75,.12)}}
   else if(P.mart){twist=martialPose(P.mart,armL,armR,legL,legR);if(swingT>0)swingT-=dt}
   else if(swingT>0){swingT-=dt;armR.rotation.x=-.4-1.8*Math.sin((1-swingT/.25)*Math.PI)}
   if(!sleep){player.rotation.y=P.face+twist;if(lean!==null&&!P.fly&&!(inWater&&!P.ground))player.rotation.x=lean}
@@ -10671,6 +10671,80 @@ function driveCamSync(){if(!P.drive||P.dead||CAMM.on)return;seatPlayer();const b
   if(fp){vehCam(0);camera.lookAt(tgt);return}
   camera.position.x+=bp.x-CAM_BT.x;camera.position.y+=bp.y-CAM_BT.y;camera.position.z+=bp.z-CAM_BT.z;CAM_BT.set(bp.x,bp.y,bp.z)}
 const CAM_BT=new THREE.Vector3();
+// ================= LIVING CITY: townsfolk on the pavements and traffic on the roads =================
+// Each player runs their own (nothing here is sent over the network). Cars drive on the left, turn at junctions,
+// stop for people and other cars, and can be hijacked: press E by one and the driver gets out.
+const LC={peds:[],cars:[],t:0,pedN:22,carN:11};
+const LC_ROLES=['business','business','police','chef','doctor','builder','firefighter','merchant','villager','villager','punk','scientist','guard','fisherman','business','villager'];
+const LC_CARS=['sedan','sedan','hatch','estate','suv','van','pickup','coupe','sports','convertible','mpv','saloon','sedan','hatch'],LC_COLS=['red','blue','white','black','silver','grey','green','yellow','orange','navy','maroon','teal','white','black'];
+function lcOn(){return isCityMode()&&cityInfo&&cityInfo.roads&&(!MP.role||MP.role==='host'||true)}
+function lcRoad(x,z){const R=cityInfo.roads;return R.ids.has(getRaw(Math.floor(x),R.G,Math.floor(z)))}
+const lcW=i=>i%4===0?cityInfo.roads.AV:cityInfo.roads.ST,lcLX=i=>cityInfo.roads.gx0+i*cityInfo.roads.Pt,lcLZ=j=>cityInfo.roads.gz0+j*cityInfo.roads.Pt;
+const lcK=w=>w===cityInfo.roads.AV?1.6:2.5;
+const lcLaneV=(i,d)=>lcLX(i)+lcW(i)/2+(d<0?-lcK(lcW(i)):lcK(lcW(i))),lcLaneH=(j,d)=>lcLZ(j)+lcW(j)/2+(d<0?lcK(lcW(j)):-lcK(lcW(j)));
+function lcSeen(x,z){const dx=x-camera.position.x,dz=z-camera.position.z,d=Math.hypot(dx,dz);if(d<30)return true;const fx=-Math.sin(yaw),fz=-Math.cos(yaw);return(dx*fx+dz*fz)/d>.45&&d<110}
+// ---- traffic ----
+function lcPlan(c){const R=cityInfo.roads,p=c.e.b.position;
+  if(c.ax==='V'){const i=c.line,x=lcLaneV(i,c.d),jc=Math.floor((p.z-R.gz0)/R.Pt),jn=c.d>0?jc+1:jc,wj=lcW(jn),z0=lcLZ(jn);
+    const E={x,z:c.d>0?z0-.5:z0+wj+.5},opts=[];
+    if(lcRoad(x,c.d>0?z0+wj+R.Pt/2:z0-R.Pt/2))opts.push(['S',3]);
+    for(const dx of[1,-1]){const lz=lcLaneH(jn,dx);if(lcRoad(dx>0?lcLX(i)+lcW(i)+R.Pt/2:lcLX(i)-R.Pt/2,lz))opts.push([dx,1.4])}
+    const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:lcLaneV(i,c.d),z:p.z+c.d*4}];return}
+    if(o==='S')c.wps=[E,{x,z:c.d>0?z0+wj+.5:z0-.5}];else{const lz=lcLaneH(jn,o);c.wps=[E,{x,z:lz,turn:1},{x:o>0?lcLX(i)+lcW(i)+.5:lcLX(i)-.5,z:lz}];c.next={ax:'H',line:jn,d:o}}}
+  else{const j=c.line,z=lcLaneH(j,c.d),ic=Math.floor((p.x-R.gx0)/R.Pt),inn=c.d>0?ic+1:ic,wi=lcW(inn),x0=lcLX(inn);
+    const E={x:c.d>0?x0-.5:x0+wi+.5,z},opts=[];
+    if(lcRoad(c.d>0?x0+wi+R.Pt/2:x0-R.Pt/2,z))opts.push(['S',3]);
+    for(const dz of[1,-1]){const lx=lcLaneV(inn,dz);if(lcRoad(lx,dz>0?lcLZ(j)+lcW(j)+R.Pt/2:lcLZ(j)-R.Pt/2))opts.push([dz,1.4])}
+    const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:p.x+c.d*4,z:lcLaneH(j,c.d)}];return}
+    if(o==='S')c.wps=[E,{x:c.d>0?x0+wi+.5:x0-.5,z}];else{const lx=lcLaneV(inn,o);c.wps=[E,{x:lx,z,turn:1},{x:lx,z:o>0?lcLZ(j)+lcW(j)+.5:lcLZ(j)-.5}];c.next={ax:'V',line:inn,d:o}}}}
+function lcPick(opts){if(!opts.length)return null;let t=opts.reduce((a,o)=>a+o[1],0)*Math.random();for(const o of opts){t-=o[1];if(t<=0)return o[0]}return opts[0][0]}
+function lcSpawnCar(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){
+    const ax=Math.random()<.5?'V':'H',d=Math.random()<.5?1:-1,ang=Math.random()*6.283,r=45+Math.random()*90,tx=P.pos.x+Math.cos(ang)*r,tz=P.pos.z+Math.sin(ang)*r;
+    let x,z,line;if(ax==='V'){line=Math.round((tx-R.gx0-lcW(0)/2)/R.Pt);x=lcLaneV(line,d);const j=Math.floor((tz-R.gz0)/R.Pt),off=tz-lcLZ(j);if(off<lcW(j)+6||off>R.Pt-6)continue;z=tz}
+    else{line=Math.round((tz-R.gz0-lcW(0)/2)/R.Pt);z=lcLaneH(line,d);const i=Math.floor((tx-R.gx0)/R.Pt),off=tx-lcLX(i);if(off<lcW(i)+6||off>R.Pt-6)continue;x=tx}
+    if(!lcRoad(x,z)||lcSeen(x,z))continue;if(LC.cars.some(c=>Math.hypot(c.e.b.position.x-x,c.e.b.position.z-z)<14))continue;
+    const kind=LC_CARS[Math.floor(Math.random()*LC_CARS.length)],col=LC_COLS[Math.floor(Math.random()*LC_COLS.length)];let st=null;try{st=detectVehicle(' a '+col+' '+kind+' ')}catch(e){}if(!st||st.type!=='car')continue;
+    const hd=ax==='V'?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2);let e=null;const cs=curSpawn;try{curSpawn=null;e=spawnVehicle(st,{x,y:R.G+3,z,f:hd})}catch(er){e=null}finally{curSpawn=cs}if(!e)return;
+    const b=e.b;b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);e.veh.hd=hd;b.position.y=R.G+1+(e.veh.bottom||e.veh.half.y);
+    const g=new THREE.Group(),Lk=personLook(LC_ROLES[Math.floor(Math.random()*LC_ROLES.length)],Math.floor(Math.random()*999));Lk.held=null;const rig=buildPerson(g,Lk);if(rig.legL){rig.legL.rotation.x=-1.4;rig.legR.rotation.x=-1.4}if(rig.armL){rig.armL.rotation.x=-1;rig.armR.rotation.x=-1}
+    g.position.set(e.veh.seat.x,e.veh.seat.y-.55,e.veh.seat.z);e.m.add(g);const c={e,ax,line,d,wps:[],v:0,max:8+Math.random()*5,drv:g,look:Lk,stuckT:0};e.ai=c;LC.cars.push(c);return}}
+function lcCarRemove(c,keepCar){const i=LC.cars.indexOf(c);if(i>=0)LC.cars.splice(i,1);if(c.drv&&c.drv.parent)c.drv.parent.remove(c.drv);c.e.ai=null;if(!keepCar&&dyn.includes(c.e))removeDyn(c.e)}
+// press E by a traffic car: the driver jumps out (and isn't happy about it)
+function lcHijack(e){const c=e.ai;if(!c)return;const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
+  const side=rv.multiplyScalar((e.veh.half.x||1)+1.1),x=b.position.x+side.x,z=b.position.z+side.z;lcCarRemove(c,true);
+  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=5;mobSay(m,["Hey! That's my car!",'Thief!','Help! Someone stop them!','My car!'][Math.floor(Math.random()*4)])}}catch(er){}finally{curSpawn=cs}}
+function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){lcCarRemove(c,true);return}
+  if(!c.wps.length){if(c.next){Object.assign(c,{ax:c.next.ax,line:c.next.line,d:c.next.d});c.next=null}lcPlan(c)}
+  const wp=c.wps[0];if(!wp)return;const dx=wp.x-p.x,dz=wp.z-p.z,dist=Math.hypot(dx,dz);if(dist<(wp.turn?2.2:1.4)){c.wps.shift();return}
+  const want=Math.atan2(dx,dz),err=Math.atan2(Math.sin(want-v.hd),Math.cos(want-v.hd));v.hd+=Math.max(-dt*2.4,Math.min(dt*2.4,err))*Math.min(1,c.v/3+.3);
+  // look ahead: other cars, you, anyone on foot
+  const fx=Math.sin(v.hd),fz=Math.cos(v.hd),reach=5+c.v*.7;let block=false;
+  const ahead=(x,z,r)=>{const ax=x-p.x,az=z-p.z,along=ax*fx+az*fz,side=Math.abs(ax*fz-az*fx);return along>0&&along<reach+r&&side<1.7+r};
+  for(const o of LC.cars)if(o!==c&&ahead(o.e.b.position.x,o.e.b.position.z,1)){block=true;break}
+  if(!block&&ahead(P.pos.x,P.pos.z,.3)&&Math.abs(P.pos.y-p.y)<4)block=true;
+  if(!block&&P.drive&&ahead(P.drive.b.position.x,P.drive.b.position.z,1))block=true;
+  if(!block)for(const m of mobs)if(!m.dead&&Math.abs(m.pos.y-p.y)<3&&ahead(m.pos.x,m.pos.z,.3)){block=true;break}
+  if(disIsOn&&disIsOn()&&DIS.ph==='active')block=true;
+  const tgt=block?0:Math.abs(err)>.5?4:c.max;c.v+=(tgt-c.v)*Math.min(1,dt*(tgt<c.v?4:1.2));if(c.v<.05)c.v=0;
+  c.stuckT=block?c.stuckT+dt:0;if(c.stuckT>25&&!lcSeen(p.x,p.z)){lcCarRemove(c);return}
+  p.x+=fx*c.v*dt;p.z+=fz*c.v*dt;p.y=cityInfo.roads.G+1+(v.bottom||v.half.y);_q.setFromEuler(new THREE.Euler(0,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
+  for(const w of v.wheels){w.spin.rotation.x+=c.v*dt/Math.max(.05,w.r);if(w.front)w.steer.rotation.y=Math.max(-.4,Math.min(.4,err))}
+  // a hard knock from the car you're driving: the driver loses control and the car becomes a wreck you can shove
+  if(P.drive&&P.drive.veh){const q=P.drive.b.position;if(Math.hypot(q.x-p.x,q.z-p.z)<(v.half.z+P.drive.veh.half.z)*.75&&Math.abs(P.drive.veh.v||0)>6){const mv=P.drive.veh.v;lcCarRemove(c,true);b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.velocity.set(Math.sin(P.drive.veh.hd)*mv*.6,1.5,Math.cos(P.drive.veh.hd)*mv*.6);b.wakeUp();damageVehicle(e,v.hpMax*.35);shake=Math.max(shake,.25);SFX.play('hit',.8)}}}
+// ---- people on the pavements ----
+function lcSpawnPed(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){const ang=Math.random()*6.283,r=25+Math.random()*95,tx=P.pos.x+Math.cos(ang)*r,tz=P.pos.z+Math.sin(ang)*r;
+    const i=Math.floor((tx-R.gx0)/R.Pt),j=Math.floor((tz-R.gz0)/R.Pt),bx=lcLX(i)+lcW(i),bz=lcLZ(j)+lcW(j),ex=lcLX(i+1)-1,ez=lcLZ(j+1)-1;if(i===R.ci-1||i===R.ci)if(j===R.cj-1||j===R.cj){}
+    // a point on the pavement ring of that block
+    const sd=Math.floor(Math.random()*4),t=Math.random();let x,z;if(sd===0){x=bx+1.5;z=bz+t*(ez-bz)}else if(sd===1){x=ex-.5;z=bz+t*(ez-bz)}else if(sd===2){z=bz+1.5;x=bx+t*(ex-bx)}else{z=ez-.5;x=bx+t*(ex-bx)}
+    const fy=floorAt(Math.floor(x),Math.floor(z),R.G+1);if(fy==null||Math.abs(fy-(R.G+1))>1)continue;if(lcSeen(x,z)&&Math.hypot(x-P.pos.x,z-P.pos.z)<60)continue;
+    const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:LC_ROLES[Math.floor(Math.random()*LC_ROLES.length)],seed:Math.floor(Math.random()*999)},{x,z,f:Math.random()*6.283});if(m){m.ambient=true;m.rt={st:'idle',t:Math.random()*4};LC.peds.push(m)}}catch(er){}finally{curSpawn=cs}return}}
+function lcPedRemove(m){const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}
+function livingTick(dt){if(!lcOn()){if(LC.cars.length||LC.peds.length){for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m)}return}
+  for(const c of LC.cars.slice())lcCarTick(c,dt);
+  LC.t-=dt;if(LC.t>0)return;LC.t=.6;
+  for(const c of LC.cars.slice()){const p=c.e.b.position;if(Math.hypot(p.x-P.pos.x,p.z-P.pos.z)>190&&!lcSeen(p.x,p.z))lcCarRemove(c)}
+  for(const m of LC.peds.slice()){if(!mobs.includes(m)){LC.peds.splice(LC.peds.indexOf(m),1);continue}if(Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z)>170&&!lcSeen(m.pos.x,m.pos.z))lcPedRemove(m)}
+  if(LC.cars.length<LC.carN)lcSpawnCar();if(LC.peds.length<LC.pedN)lcSpawnPed()}
 let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0,CAM_EASE=false;
 function frame(ts){requestAnimationFrame(frame);const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;FRAME_DT=raw>0&&raw<.12?FRAME_DT+(raw-FRAME_DT)*.35:Math.min(Math.max(raw,0),.05);const dt=Math.min(FRAME_DT,.05);try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}
   try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}}

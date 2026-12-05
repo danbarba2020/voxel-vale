@@ -1618,9 +1618,14 @@ function streamChunks(budget){
     for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>(VIEW+2)**2)unloadChunk(ci)}
   }
   let n=0;
-  for(const ci of dirty){buildChunk(ci);dirty.delete(ci);if(++n>=budget)return}
-  while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}
+  for(const ci of dirty){buildChunk(ci);dirty.delete(ci);if(++n>=Math.min(budget,2))break}
+  // new chunks stream on a time budget (a token bucket of ~6ms a frame), so fast travel through heavy city chunks
+  // spreads the work out evenly instead of spiking whole frames and shaking the camera
+  if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
+  streamTok=Math.min(12,streamTok+6);
+  while(streamTok>0&&streamQueue.length){const ci=streamQueue.pop()[1];if(loaded.has(ci))continue;const t0=performance.now();buildChunk(ci);streamTok-=performance.now()-t0}
 }
+let streamTok=0;
 function setV(x,y,z,id){
   if(!inB(x,y,z))return;const k=I(x,y,z);if(vox[k]===id)return;if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|((SHP.get(k)||0)<<8));vox[k]=id;own[k]=0;markDirty(x,z);if(SHP.size&&SHP.has(k)){SHP.delete(k);const sc=shCi(x,z);shpChunk[sc]=Math.max(0,shpChunk[sc]-1)}if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56)torches.add(k);else torches.delete(k);
   if(id===38)waterChunks.add(Math.floor(x/CS)+NCX*Math.floor(z/CS));

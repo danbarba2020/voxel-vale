@@ -5592,17 +5592,17 @@ function toggleDoor(x,y,z){
 }
 // world lights: torches, lantern and glow blocks, and placed light fixtures. A pool of point lights follows the nearest, brightest ones
 const LIGHT_BLOCK={55:[0xffa04a,1.7,12],56:[0xffa04a,1.7,12],52:[0xffc06a,1.9,13]};
-const torchLights=[0,1,2,3,4,5,6,7].map(()=>{const l=new THREE.PointLight(0xffa04a,0,10,1.6);scene.add(l);return l});let torchScanT=0,torchNear=[];
+const LIGHT_GAIN=1.45,LIGHT_REACH=1.35;const torchLights=[0,1,2,3,4,5,6,7,8,9].map(()=>{const l=new THREE.PointLight(0xffa04a,0,10,1.5);scene.add(l);return l});let torchScanT=0,torchNear=[];
 function updateTorchLights(dt){
   torchScanT-=dt;const px=camera.position.x,py=camera.position.y,pz=camera.position.z;
   if(torchScanT<=0){torchScanT=.25;const arr=[];
     for(const k of torches){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));const d=(x-px)**2+(y-py)**2+(z-pz)**2;if(d<1600){const L=LIGHT_BLOCK[vox[k]]||LIGHT_BLOCK[55];arr.push([d/(L[1]*L[1]),x+.5,y+.95,z+.5,L[0],L[1],L[2],x+z])}}
     for(const e of dyn){const L=e.light;if(!L||!e.b)continue;const q=e.b.position,d=(q.x-px)**2+(q.y-py)**2+(q.z-pz)**2;if(d<3600)arr.push([d/(L.i*L.i),q.x,q.y+(L.dy||0),q.z,L.c,L.i,L.r,q.x*3+q.z,L.steady])}
-    arr.sort((a,b)=>a[0]-b[0]);torchNear=arr.slice(0,8)}
+    arr.sort((a,b)=>a[0]-b[0]);torchNear=arr.slice(0,10)}
   const hi=inv[sel],held=hi&&(hi.type==='torch'||hi.light)&&!P.dead&&!sleep;let i=0;const fl=(t,steady)=>steady?1:.85+Math.sin(clock.elapsedTime*13+t*7)*.08+Math.sin(clock.elapsedTime*29+t*3)*.05;
   if(held){const l=torchLights[0],L=hi.light;if(fp){const d=raycaster.ray.direction;l.position.copy(camera.position).addScaledVector(d,.6);l.position.y-=.2}else l.position.set(P.pos.x+Math.sin(P.face)*.45,P.pos.y+1.35,P.pos.z+Math.cos(P.face)*.45);
-    l.color.setHex(L?L.c:0xffa04a);l.intensity=(L?Math.min(2.2,L.i):1.7)*fl(9,L&&L.steady);l.distance=L?Math.min(16,L.r):12;i=1}
-  for(const[,x,y,z,c,I,R,t,steady]of torchNear){if(i>=torchLights.length)break;const l=torchLights[i];l.position.set(x,y,z);l.color.setHex(c);l.intensity=I*fl(t,steady);l.distance=R;i++}
+    l.color.setHex(L?L.c:0xffa04a);l.intensity=(L?Math.min(2.2,L.i):1.7)*fl(9,L&&L.steady)*LIGHT_GAIN;l.distance=(L?Math.min(16,L.r):12)*LIGHT_REACH;i=1}
+  for(const[,x,y,z,c,I,R,t,steady]of torchNear){if(i>=torchLights.length)break;const l=torchLights[i];l.position.set(x,y,z);l.color.setHex(c);l.intensity=I*fl(t,steady)*LIGHT_GAIN;l.distance=R*LIGHT_REACH;i++}
   for(;i<torchLights.length;i++)torchLights[i].intensity=0;
 }
 // light fixtures you can spawn: each has a colour, a brightness and a reach. "bright", "dim", "huge" and colours change them
@@ -8783,7 +8783,7 @@ function mgSavedFlash(){const e=$('mgSaved');if(!e)return;e.textContent='✓ Sav
 function canPickUp(e){return!!(e&&e.kind==='prop'&&e.md&&e.net&&/^(pf|pp)$/.test(e.net.t)&&!e.npc&&!e.veh&&(!e.fromNet||!MP.role||mgAdmin(myId())))}
 function propName(e){const t=String(e.net.text||e.saveT||'').trim().replace(/^(a|an|the|some|my)\s+/i,'');if(e.net.t==='pf'){const tt=' '+t.toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){try{const r=PF[k](tt);if(r.name){return k==='tv'&&e.net.w?r.name+' ('+(e.net.w<3.2?Math.round(e.net.w/.0221)+'″':Math.round(e.net.w)+' blocks')+')':r.name}}catch(_){}break}}return t?cap(t).slice(0,28):'Prop'}
 function pickUpProp(e){if(!canPickUp(e)){genDone(e&&e.fromNet?'You can only pick up things you placed':"That can't be picked up",true);return false}
-  const it={prog:e.pid&&PROGS[e.pid]?JSON.parse(JSON.stringify(PROGS[e.pid])):undefined,name:propName(e),type:'prop',count:1,power:0,model:e.md,sc:e.sc||1/16,pf:e.net.t==='pf'?{text:e.net.text,fixed:!!(e.fixed||e.b.mass===0),w:e.net.w,video:e.net.video?Object.assign({},e.net.video):null}:null};
+  const it={prog:e.pid&&PROGS[e.pid]?JSON.parse(JSON.stringify(PROGS[e.pid])):undefined,name:e.light&&e.lightName||propName(e),light:e.light?Object.assign({},e.light):undefined,fixedProp:e.light?!!e.fixed:undefined,type:'prop',count:1,power:0,model:e.md,sc:e.sc||1/16,pf:e.net.t==='pf'?{text:e.net.text,fixed:!!(e.fixed||e.b.mass===0),w:e.net.w,video:e.net.video?Object.assign({},e.net.video):null}:null};
   if(!canHold(it)){genDone('Your inventory is full',true);return false}addItem(it);try{afterInv()}catch(_){}
   if(e.scr&&e.scr.obj&&cssR)cssR.scene.remove(e.scr.obj);puff(e.b.position.x,e.b.position.y,e.b.position.z,1);removeDyn(e);if(MP.role&&e.pid)sendUp({t:'prm',k:e.pid});SFX.play('pickup',.6);genDone('Picked up '+it.name,false);return true}
 function applyPropRemove(d){const e=dyn.find(q=>q.pid===d.k);if(!e)return;if(e.scr&&e.scr.obj&&cssR)cssR.scene.remove(e.scr.obj);removeDyn(e)}
@@ -9816,7 +9816,7 @@ function secondary(){
   if(it.type==='wearable'){const sl=slotOf(it),old=equip[sl];equip[sl]=it;inv[sel]=old;afterInv();SFX.play('place');return}
   if(!aim.hit)return;
   const{x,y,z,nx,ny,nz}=aim.hit,X=x+nx,Y=y+ny,Z=z+nz;
-  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;if(it.pf&&isTvText(it.pf.text)&&myTVs().length>=tvCap()){genDone((tvCap()>1?'You can only have '+tvCap()+' screens out at a time.':'You can only have one screen out at a time.')+' Look at your other one, press '+kbLabel(KB.use)+' and choose Pick up first',true);return}const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);if(it.light&&e){e.light=Object.assign({},it.light);if(it.fixedProp){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}}if(it.prog&&e){if(!e.pid)e.pid=newPid();PROGS[e.pid]=JSON.parse(JSON.stringify(it.prog));ptRuntime(e.pid).started=false;if(MP.role)sendUp({t:'prog',k:e.pid,p:PROGS[e.pid]})}
+  if(it.type==='prop'){const md=it.model,sc=it.sc||1/16;if(ny<0)return;if(it.pf&&isTvText(it.pf.text)&&myTVs().length>=tvCap()){genDone((tvCap()>1?'You can only have '+tvCap()+' screens out at a time.':'You can only have one screen out at a time.')+' Look at your other one, press '+kbLabel(KB.use)+' and choose Pick up first',true);return}const e=spawnProp(md,sc,X+.5,Y+md.ny*sc/2+.03,Z+.5,P.face+Math.PI,false);phaseIn(e.m,.4);if(it.light&&e){e.light=Object.assign({},it.light);e.lightName=it.name;if(it.fixedProp){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}}if(it.prog&&e){if(!e.pid)e.pid=newPid();PROGS[e.pid]=JSON.parse(JSON.stringify(it.prog));ptRuntime(e.pid).started=false;if(MP.role)sendUp({t:'prog',k:e.pid,p:PROGS[e.pid]})}
     if(it.pf){const q=it.pf;if(q.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}const msg={t:'pf',text:q.text,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid,fixed:!!q.fixed};if(q.w!=null)msg.w=q.w;if(q.video&&q.video.id){msg.video=Object.assign({},q.video);if(msg.video.paused==null)msg.video.t0=Date.now()-tvStart(q.video)*1000}e.net=Object.assign({},msg);e.saveT=q.text;if(MP.role)sendUp(msg)}
     else{const msg={t:'pp',md:mdToNet(md),sc,x:X+.5,y:Y+md.ny*sc/2+.03,z:Z+.5,f:P.face+Math.PI,pid:e.pid};if(e.light)msg.light=e.light;e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}consume(it);SFX.play('place');return}
   if(it.type==='torch'){if(ny<0||!inB(X,Y,Z)||get(X,Y,Z))return;if(ny>0)setV(X,Y,Z,55);else{furnRot.set(I(X,Y,Z),((Math.round(Math.atan2(nx,nz)/(Math.PI/2))%4)+4)%4);setV(X,Y,Z,56)}consume(it);SFX.play('place');return}

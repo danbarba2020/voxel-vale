@@ -77,7 +77,7 @@ canvas#game{display:block;position:fixed;inset:0;width:100%;height:100%;touch-ac
 #cross i{position:absolute;background:rgba(255,255,255,.92);border-radius:1px;box-shadow:0 0 0 1px rgba(0,0,0,.3);transition:transform .06s}
 #cross .t,#cross .bt{width:2px;height:7px;left:-1px}#cross .t{bottom:var(--g)}#cross .bt{top:var(--g)}
 #cross .l,#cross .r{height:2px;width:7px;top:-1px}#cross .l{right:var(--g)}#cross .r{left:var(--g)}
-body.locked #cross{display:block}
+body.locked #cross,body.softlock:not(.menu) #cross{display:block}
 body.title #hud,body.title #gen,body.title #hpw,body.menu-open #hpw{display:none}
 
 #hitm{position:fixed;left:50%;top:50%;width:30px;height:30px;margin:-15px;pointer-events:none;display:none}
@@ -7895,7 +7895,12 @@ function abilityText(text){const t=String(text||'').toLowerCase().trim();if(t.le
 let dashCd=0;function abilityTick(dt){if(dashCd>0)dashCd-=dt;if(P.ground)P.airJumps=ABIL.has('doublejump')?1:0;
   if(P.roll){P.roll.t+=dt;const k=P.roll.t/.55;if(k>=1){P.vel.x=P.roll.fx*P.roll.sp*.7;P.vel.z=P.roll.fz*P.roll.sp*.7;P.rollCarry=.35;P.roll=null}else{const sp=P.roll.sp*(1-k*.3);P.vel.x=P.roll.fx*sp;P.vel.z=P.roll.fz*sp}}
   if(!P.ground&&!P.fly&&ABIL.has('glide')&&keys.Space&&P.vel.y<-2.4)P.vel.y=-2.4;
-  if(ABIL.has('wallclimb')&&keys.Space&&!P.fly&&!P.drive){const fx=-Math.sin(P.face+Math.PI),fz=-Math.cos(P.face+Math.PI);if(hit(P.pos.x+fx*.35,P.pos.y+.2,P.pos.z+fz*.35)||hit(P.pos.x+Math.sin(P.face)*.35,P.pos.y+.2,P.pos.z+Math.cos(P.face)*.35))P.vel.y=Math.max(P.vel.y,5.5)}}
+  if(ABIL.has('wallclimb')&&keys.Space&&!P.fly&&!P.drive){
+    // climb while there's wall in front; at the top, vault forward over the ledge instead of hanging on it
+    const dirs=[[Math.sin(P.face),Math.cos(P.face)],[Math.sin(yaw+Math.PI),Math.cos(yaw+Math.PI)]];
+    for(const[dx,dz]of dirs){const w=h=>hit(P.pos.x+dx*.45,P.pos.y+h,P.pos.z+dz*.45);
+      if(w(.2)&&w(1.2)){P.vel.y=Math.max(P.vel.y,5.5);break}
+      if((w(.2)||w(-.25))&&!w(1.2)&&!w(2.1)){P.vel.y=Math.max(P.vel.y,6.2);P.vel.x=dx*4;P.vel.z=dz*4;break}}}}
 addEventListener('keydown',e=>{if(chatOpen||menuOpen||invOpen||P.dead||P.drive||e.repeat)return;if(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
   if(e.code==='Space'&&!P.ground&&!P.fly&&P.airJumps>0&&ABIL.has('doublejump')){P.airJumps--;P.vel.y=ABIL.has('superjump')?15:9.6;for(let i=0;i<5;i++)puff(P.pos.x+(Math.random()-.5),P.pos.y,P.pos.z+(Math.random()-.5),.6,'#e8f4ff');SFX.play('jump',.5)}
   if(e.code==='KeyC'&&ABIL.has('frontroll')&&P.ground&&!P.roll){const fx=-Math.sin(yaw),fz=-Math.cos(yaw),hs0=Math.hypot(P.vel.x,P.vel.z);P.roll={t:0,fx,fz,sp:Math.max(11,Math.min(22,hs0*1.2+3))};P.face=Math.atan2(fx,fz);stopEmote();SFX.play('toss',.5)}
@@ -8095,7 +8100,7 @@ function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!
 // ================= PHONE CAMERA: a real camera mode with a rear lens and a selfie lens =================
 const CAMM={on:false,selfie:false,zoom:1};
 function camOpen(selfie){phoneClose();CAMM.on=true;CAMM.t0=performance.now();CAMM.selfie=!!selfie;CAMM.zoom=1;camUI();if(!locked&&!coarse)requestLock(true)}
-function camClose(){if(!CAMM.on)return;CAMM.on=false;const el=document.getElementById('camUI');if(el)el.remove();camera.fov=60;camera.updateProjectionMatrix()}
+function camClose(){if(!CAMM.on)return;CAMM.on=false;const el=document.getElementById('camUI');if(el)el.remove();camera.fov=60;camera.updateProjectionMatrix();if(!locked)setTimeout(()=>{try{relockAfterUI()}catch(e){}},0)}
 function camFlip(){CAMM.selfie=!CAMM.selfie;CAMM.zoom=1;camUI();SFX.play('uiClick',.4)}
 function camUI(){let el=document.getElementById('camUI');if(!el){el=document.createElement('div');el.id='camUI';el.innerHTML='<i class="cb tl"></i><i class="cb tr"></i><i class="cb bl"></i><i class="cb br"></i><div class="ctop"><span class="rec"></span><b></b><em></em></div><div class="cgrid"></div><div class="cbot"><img class="cthumb"><span>Click: photo &nbsp;·&nbsp; F or right-click: flip &nbsp;·&nbsp; Scroll: zoom &nbsp;·&nbsp; Esc: close</span><button class="cshut" type="button"></button></div><div class="cflash"></div>';document.body.appendChild(el)}
   el.querySelector('.ctop b').textContent=CAMM.selfie?'SELFIE':'PHOTO';el.querySelector('.ctop em').textContent=CAMM.zoom>1.01?CAMM.zoom.toFixed(1)+'x':'1x';const th=el.querySelector('.cthumb');if(PHONE.shots[0]){th.src=PHONE.shots[0];th.style.display='block'}else th.style.display='none'}
@@ -9111,17 +9116,20 @@ function hurt(n,why,from){
   if(P.hp<=0)die(why||'You were defeated',from);
 }
 function die(why,from){
-  if(P.dead)return;if(sleep){try{wake()}catch(e){sleep=null;document.body.classList.remove('sleeping')}}if(P.drive)exitVehicle();if(P.mount)dismount();P.dead=true;P.deadAt=performance.now();setHP(0);if(subOn)toggleSub(null);if(hook)hook=null;if(bob)reelIn();cancelCharge();
+  if(P.dead)return;if(sleep){try{wake()}catch(e){sleep=null;document.body.classList.remove('sleeping')}}const vel0=P.drive&&P.drive.b?new THREE.Vector3(P.drive.b.velocity.x,P.drive.b.velocity.y,P.drive.b.velocity.z):P.vel.clone();if(P.drive)exitVehicle();if(P.mount)dismount();P.dead=true;P.deadAt=performance.now();setHP(0);if(subOn)toggleSub(null);if(hook)hook=null;if(bob)reelIn();cancelCharge();
   $('deathWhy').textContent=why||'';$('deathWhy').hidden=!why;$('death').classList.remove('ready');$('death').hidden=false;$('oob').hidden=true;SFX.play('boom',.5);
   // the body goes limp, held together by a skeleton
   player.updateMatrixWorld(true);
   const push=from?new THREE.Vector3(P.pos.x-from.x,0,P.pos.z-from.z).normalize().multiplyScalar(4):new THREE.Vector3(-Math.sin(P.face),0,-Math.cos(P.face)).multiplyScalar(1.5);
-  const v0=[P.vel.x*.5+push.x*.5,Math.max(0,P.vel.y*.4)+.4,P.vel.z*.5+push.z*.5];const r=P.species?null:makeRagdoll(player.userData.rag,{vel:()=>v0});if(r&&avatarId==='skeleton')setTimeout(()=>{if(rag===r)ragShatter(r,push.x*.25,push.z*.25)},140);
+  // the body carries on with most of the speed you had (flying, falling or driving), capped so it doesn't rocket off
+  const cap=v=>Math.max(-38,Math.min(38,v)),v0=[cap(vel0.x*.75+push.x*.5),cap(vel0.y*.6)+.4,cap(vel0.z*.75+push.z*.5)];
+  if(P.species&&SPX.g){try{const g=SPX.g.clone(true);g.position.copy(SPX.g.position);g.rotation.copy(SPX.g.rotation);g.scale.copy(SPX.g.scale);scene.add(g);SPX.g.visible=false;CORPSES.push({g,x:P.pos.x,y:P.pos.y,z:P.pos.z,vy:v0[1],vx:v0[0],vz:v0[2],t:0,side:Math.random()<.5?1:-1,lay:0,h:1,rig:null});if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}catch(e){console.error(e)}}
+  const r=P.species?null:makeRagdoll(player.userData.rag,{vel:()=>v0});if(r&&avatarId==='skeleton')setTimeout(()=>{if(rag===r)ragShatter(r,push.x*.25,push.z*.25)},140);
   rag=r;player.visible=false;
 }
 function respawn(){
   if(rag){removeRagdoll(rag);rag=null}
-  P.dead=false;$('death').hidden=true;setHP(100);HUNGER=100;EAT=null;spawn();try{setPlayerSize(1)}catch(e){}
+  P.dead=false;$('death').hidden=true;if(SPX.g)SPX.g.visible=true;setHP(100);HUNGER=100;EAT=null;spawn();try{setPlayerSize(1)}catch(e){}
   try{mgOnRespawn()}catch(e){console.error(e)}
   PVARS.player={};
 }
@@ -9305,7 +9313,7 @@ function openMenu(){resumeHint(false);try{camClose()}catch(e){}try{menuItems()}c
 let escRelock=false,menuClosedAt=-1e9,lockedAt=-1e9;
 // Escape never counts as a click to the browser, so the mouse can't always be captured again from the keyboard.
 // Try, and if the browser says no, show a clear "click to resume" prompt instead of leaving the player stuck.
-let softLock=false;function resumeHint(on){softLock=!!on&&!coarse;cnv.classList.toggle('nocur',softLock)}
+let softLock=false;function resumeHint(on){softLock=!!on&&!coarse;cnv.classList.toggle('nocur',softLock);document.body.classList.toggle('softlock',softLock)}
 function resumeLock(){if(coarse)return;resumeHint(true);requestLock(false)}
 addEventListener('keyup',e=>{if(e.code==='Escape'&&escRelock){escRelock=false;if(!menuOpen&&!invOpen&&!(typeof PHONE!=='undefined'&&PHONE.open))resumeLock()}},true);
 $('musicSlider').value=Math.round(MUSIC.volume*100);$('musicSlider').addEventListener('input',e=>MUSIC.setVolume(+e.target.value/100));
@@ -9355,7 +9363,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Enter'){e.preventDefault();openChat();return}
   if(e.code==='KeyI'){openInv();return}
   if(e.code==='Tab'){e.preventDefault();fp=!fp;if(!fp)pitch=Math.min(1.4,Math.max(-.35,pitch));return}
-  if(e.code==='Space'){e.preventDefault();if(!e.repeat){const now=performance.now();if(now-lastSpace<300){if(!disIsOn()){P.fly=!P.fly;P.vel.y=0}lastSpace=0}else lastSpace=now}}
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat){const now=performance.now();if(now-lastSpace<300){if(!flyBlocked()){P.fly=!P.fly;P.vel.y=0}lastSpace=0}else lastSpace=now}}
   if(/^Digit[1-9]$/.test(e.code))select(+e.code.slice(5)-1);
   if(e.code==='KeyF'&&inv[sel]&&/sword|dagger/.test(inv[sel].type)){sheathed=!sheathed;updateHand();swingT=.25}
   if(e.code==='KeyR'&&hook)releaseHook();
@@ -9417,7 +9425,7 @@ addEventListener('touchmove',e=>{
 cnv.addEventListener('touchstart',e=>{e.preventDefault();if(P.dead){if(performance.now()-P.deadAt>700)respawn();return}if(lookId===null){const t=e.changedTouches[0];lookId=t.identifier;lx=t.clientX;ly=t.clientY}},{passive:false});
 addEventListener('touchend',e=>{for(const t of e.changedTouches){if(t.identifier===joyId){joyId=null;joyV={x:0,y:0};knob.style.transform=''}if(t.identifier===lookId)lookId=null}if(e.touches.length<2)pinch=0});
 const tb=(id,down,up)=>{$(id).addEventListener('touchstart',e=>{e.preventDefault();down()},{passive:false});if(up)$(id).addEventListener('touchend',up)};
-tb('tJump',()=>{const now=performance.now();if(now-lastSpace<300){if(!disIsOn())P.fly=!P.fly;lastSpace=0}else lastSpace=now;keys.Space=true},()=>{keys.Space=false});
+tb('tJump',()=>{const now=performance.now();if(now-lastSpace<300){if(!flyBlocked())P.fly=!P.fly;lastSpace=0}else lastSpace=now;keys.Space=true},()=>{keys.Space=false});
 tb('tBreak',()=>primary(),()=>releaseCharge());tb('tUse',()=>secondary(),()=>{if(P.pointing){P.pointing=false;if(!inv[sel])doPoint()}if(hook&&inv[sel]&&inv[sel].type==='grapple')releaseHook()});tb('tMenu',()=>openMenu());tb('tChat',()=>openChat());
 
 // ---------- aiming & actions ----------
@@ -9484,16 +9492,17 @@ function updateSleep(dt){
 let throwKind='',act=null,combo=0,lastAtk=-9,swingT=0,charging=false,charge=0,chargeKind='',throwT=0,meleeT=0,meleeKind='',meleeCd=0,hook=null;
 const arcGeo=new THREE.BufferGeometry();arcGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(36*3),3));
 const arc=new THREE.Points(arcGeo,new THREE.PointsMaterial({color:0xffd76a,size:.2,transparent:true,opacity:.9,depthWrite:false}));arc.visible=false;arc.frustumCulled=false;scene.add(arc);
-const bowStat=()=>BOWS[(inv[sel]&&inv[sel].bow)||'bow']||BOWS.bow;
+const XBOW={n:'Crossbow',ch:1.1,sp:1.6,dmg:1.7};
+const bowStat=()=>inv[sel]&&inv[sel].gclass==='crossbow'?XBOW:BOWS[(inv[sel]&&inv[sel].bow)||'bow']||BOWS.bow;
 const chargeTime=()=>chargeKind==='bow'?bowStat().ch:1.1;
 const launchSpeed=()=>chargeKind==='bow'?(18+charge*44)*bowStat().sp:7+charge*19;
 const launchGrav=()=>chargeKind==='bow'?16:24;
-function startCharge(kind){charging=true;chargeKind=kind;charge=0;if(kind==='bow')SFX.play('draw')}
+function startCharge(kind){if(charging&&chargeKind===kind)return;charging=true;chargeKind=kind;charge=0;if(kind==='bow')SFX.play('draw')}
 function cancelCharge(){charging=false;arc.visible=false}
 function releaseCharge(){
   if(!charging)return;const it=inv[sel],sp=launchSpeed(),k=chargeKind,c=charge;cancelCharge();if(!it)return;
   if(k==='bomb'&&it.type==='bomb'){throwThing(it,sp,true);consume(it);throwT=.3;throwKind='bomb';SFX.play('toss',.6+c*.4)}
-  if(k==='bow'&&it.type==='bow'){const bs=BOWS[it.bow||'bow']||BOWS.bow,n=bs.multi||1;for(let q=0;q<n;q++)fireArrow(sp,c,(q-(n-1)/2)*.09,bs.dmg,it.fx);throwT=.22;throwKind='bow';SFX.play('twang',.5+c*.5);pitch-=.01*c;pitchRec+=.008*c}
+  if(k==='bow'&&(it.type==='bow'||it.gclass==='crossbow')){const bs=it.gclass==='crossbow'?XBOW:BOWS[it.bow||'bow']||BOWS.bow,n=bs.multi||1;for(let q=0;q<n;q++)fireArrow(sp,c,(q-(n-1)/2)*.09,bs.dmg,it.fx);throwT=.22;throwKind='bow';SFX.play('twang',.5+c*.5);pitch-=.01*c;pitchRec+=.008*c}
 }
 function launchOrigin(){const d=raycaster.ray.direction;return[P.pos.x+d.x*.8,P.pos.y+1.5,P.pos.z+d.z*.8]}
 function updateArc(){
@@ -9745,7 +9754,7 @@ function primary(){
   const it=inv[sel];
   if(it&&it.type==='food'){eatItem(it);return}
   if(it&&it.type==='bomb'){startCharge('bomb');return}
-  if(it&&it.type==='bow'){startCharge('bow');return}
+  if(it&&(it.type==='bow'||(it.type==='gun'&&it.gclass==='crossbow'))){startCharge('bow');return}
   if(it&&it.type==='grapple')return;
   if(it&&it.type==='rod'){castRod();return}
   if(it&&it.type==='net'){swingNet();return}
@@ -9830,7 +9839,7 @@ function buildWorld(){
   editsOn=false;EDITS.clear();MINE.clear();try{UNDO.length=0;REDO.length=0;undoRec=null}catch(e){}
   {const mode=pickMode(seed),sz=(mode==='city'||mode==='disaster')?CITY_W:(forcedSize||NAT_W);if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
    water.position.set(W/2,WL+.82,D/2);seabed.position.set(W/2,4.55,D/2);cityInfo=null}
-  generate();computeChunkTops();{const sp=worldMode==='space';water.visible=seabed.visible=!sp;planet.visible=sp;GRAVK=sp?.32:1;world.gravity.set(0,-24*GRAVK,0)}buildHorizon(seed);horizon.visible=worldMode!=='space';try{buildCityLOD()}catch(e){console.error(e)}editsOn=true;setTimeout(()=>{try{loadAbil()}catch(e){}try{loadSpecies()}catch(e){}try{pvLoad()}catch(e){}try{if(MP.role!=='client')mgLoad()}catch(e){}if(FRESH_BOOT){FRESH_BOOT=false;if(MP.role!=='client')try{localStorage.removeItem(LIFE_KEY());localStorage.removeItem(PKEY())}catch(e){}}try{restoreLife()}catch(e){console.error(e)}try{spawnGuide()}catch(e){console.error(e)}try{loadProgs()}catch(e){console.error(e)}},800);
+  generate();computeChunkTops();{const sp=worldMode==='space';water.visible=seabed.visible=!sp;planet.visible=sp;GRAVK=sp?.32:1;world.gravity.set(0,-24*GRAVK,0)}buildHorizon(seed);horizon.visible=worldMode!=='space';try{buildCityLOD()}catch(e){console.error(e)}editsOn=true;setTimeout(()=>{try{loadAbil()}catch(e){}try{loadSpecies()}catch(e){}try{pvLoad()}catch(e){}try{if(MP.role!=='client')mgLoad()}catch(e){}if(FRESH_BOOT){FRESH_BOOT=false;try{for(const k of Object.keys(localStorage))if(k.startsWith('vv-species-'))localStorage.removeItem(k)}catch(e){}if(MP.role!=='client')try{localStorage.removeItem(LIFE_KEY());localStorage.removeItem(PKEY())}catch(e){}}try{restoreLife()}catch(e){console.error(e)}try{spawnGuide()}catch(e){console.error(e)}try{loadProgs()}catch(e){console.error(e)}},800);
   clouds.length=0;
   for(let i=0;i<(worldMode==='space'?0:22);i++){
     const cw=10+Math.floor(rand()*14),cd=7+Math.floor(rand()*9),ch=4,g=new Uint8Array(cw*ch*cd),blobs=[];
@@ -10247,7 +10256,7 @@ function step(dt){
     if(EAT.drink){F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];if(fp){fpItem.rotation.x=-.55-.95*k;fpItem.position.y=.02+.13*k;fpItem.userData.eatTilt=1}armR.rotation.set(-2.5*k,0,-.35*k)}else{F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];armR.rotation.set(-2.15*k+ch*5,0,-.4*k)}twist=0}
   else if(itH&&(itH.type==='gun'||itH.type==='grapple')&&gunUp){
     const two=itH.type==='gun'&&TWO_HANDED.has(itH.gclass||'rifle');armR.rotation.set(-1.55+kick*.35-pitch*.6,-.12,0);if(two)armL.rotation.set(-1.5+kick*.3-pitch*.6,.78,.05);else armL.rotation.set(-1.5+kick*.3-pitch*.6,.42,.12);lean=-kick*.07;
-    const Fh=[.02+kick*.2,(Math.random()-.5)*kick*.03,0,.2,-.16+kick*.02,-.6+kick*.09],Fa=[kick*.1,0,0,0,-.13+kick*.01,-.5+kick*.06];F=Fh.map((v,i)=>v+(Fa[i]-v)*adsK);
+    const Fh=[.02+kick*.2,(Math.random()-.5)*kick*.03,0,.2,-.16+kick*.02,-.6+kick*.09],Fa=[kick*.1,0,0,.06,-.26+kick*.01,-.5+kick*.06];F=Fh.map((v,i)=>v+(Fa[i]-v)*adsK);
   }else if(itH&&itH.type==='bow'){if(P.ground&&!P.fly)armL.rotation.set(-.9,.2,.1);F=[0,0,-.25,.12,-.22,-.58]}
   else if(itH&&!(swingT>0)&&((itH.type==='gun'&&TWO_HANDED.has(itH.gclass||'rifle'))||(/sword|dagger/.test(itH.type)&&TWO_MELEE.has(itH.mclass)))&&!(inWater&&!P.ground)){
     const sw3=P.ground?Math.sin(P.phase)*Math.min(1,hs/5)*.12:0,isGun=itH.type==='gun';
@@ -10262,7 +10271,7 @@ function step(dt){
     const tk=Math.sin(Math.min(1,k*1.3)*Math.PI);legL.rotation.set(-2.2*tk,0,.08);legR.rotation.set(-2.2*tk,0,-.08);armL.rotation.set(-2.4*tk,0,.25*tk);armR.rotation.set(-2.4*tk,0,-.25*tk)}
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(trailT>0){trailT-=dt;trailMat.opacity=Math.max(0,trailMat.opacity-dt*3);trailPivot.scale.multiplyScalar(1+dt*.8);if(trailT<=0)trailMat.opacity=0}
-  fpRig.visible=fp&&!P.dead&&!P.drive&&!CAMM.on;updateTorchLights(dt);updateGrappleAim(dt);
+  fpRig.visible=fp&&!P.dead&&!P.drive&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);
   if(fp){
     const bob=(P.ground?Math.sin(P.phase)*Math.min(1,hs/5):0);
     if(!F){const sw2=swingT>0?Math.sin((1-swingT/.25)*Math.PI):0;F=[-sw2*1.1,sw2*.25,0,.34,-.34-sw2*.05,-.58-sw2*.08]}
@@ -10374,6 +10383,8 @@ const DIS_NAME=k=>(DIS_KINDS.find(q=>q[0]===k)||[0,'Disaster'])[1];
 function disCfg(){const d=MG.dis||(MG.dis={});if(d.dur==null)d.dur=1;if(d.brk==null)d.brk=1;if(d.chance==null)d.chance=100;if(!d.off)d.off={};return d}
 let DIS={k:null,ph:'calm',start:0,end:0,sub:0,next:-1,inf:[],seed:1},dayAbs=0,disLastDay=.3;
 const disIsOn=()=>worldMode==='disaster';
+// flying is off in the disasters world and in minigames whose kit says no flying
+const flyBlocked=()=>disIsOn()||(!!MGX.stash&&!P.mgFly);
 const gameNow=()=>dayAbs+dayT;
 function disInt(){const g=gameNow();if(DIS.ph==='active')return Math.min(1,(g-DIS.start)/.06);if(DIS.ph==='subside')return Math.max(0,1-(g-DIS.end)/Math.max(.01,DIS.sub-DIS.end));return 0}
 // ---- host: the calendar ----
@@ -10548,7 +10559,7 @@ function frameErr(e){const k=String(e&&e.message||e);if(FRAME_ERRS.has(k))return
 // the camera is placed before physics runs; when driving, move it by however far the seat moved in this frame's physics step,
 // so the car and the camera stay locked together instead of the car jumping ahead and back at speed
 function driveCamSync(){if(!P.drive||P.dead)return;const x=P.pos.x,y=P.pos.y,z=P.pos.z;seatPlayer();camera.position.x+=P.pos.x-x;camera.position.y+=P.pos.y-y;camera.position.z+=P.pos.z-z}
-function frame(){requestAnimationFrame(frame);const raw=clock.getDelta(),dt=Math.min(raw,.05);try{dynRes(Math.min(raw,.25));step(dt);driveCamSync()}catch(e){frameErr(e)}
+function frame(){requestAnimationFrame(frame);const raw=clock.getDelta(),dt=Math.min(raw,.05);try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}
   try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}

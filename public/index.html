@@ -8263,15 +8263,16 @@ function blockItemForId(id,n){if(!BID_KEY){BID_KEY=new Map();for(const[k,,what]o
   return{name,type:'block',block:id,count:n||1,power:0,model:FURN.has(id)?(furnModel(id)||oneVox(id)):oneVox(id)}}
 function canHold(it){return[...inv,...bag].some(s=>!s||(s.name===it.name&&s.type===it.type&&s.count<64))}
 function dropBlock(id,x,y,z,n,shape){if(!id||id===38||id===39)return;n=n||1;shape=shape||0;
-  for(const d of BDROPS)if(d.id===id&&(d.shape||0)===shape&&d.pos.distanceTo(new THREE.Vector3(x,y,z))<1.2&&d.n<64){d.n=Math.min(64,d.n+n);d.life=Math.max(d.life,300);d.build=true;return}
+  for(const d of BDROPS)if(!d.item&&d.id===id&&(d.shape||0)===shape&&d.pos.distanceTo(new THREE.Vector3(x,y,z))<1.2&&d.n<64){d.n=Math.min(64,d.n+n);d.life=Math.max(d.life,300);d.build=true;return}
   if(BDROPS.length>=160){const o=BDROPS.shift();scene.remove(o.g)}
   const d={id,n,shape,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3((Math.random()-.5)*2,3.2+Math.random()*1.5,(Math.random()-.5)*2),life:300,age:0,spin:Math.random()*6,g:new THREE.Group(),build:true};scene.add(d.g);BDROPS.push(d)}
-function bdropMesh(d){while(d.g.children.length)d.g.remove(d.g.children[0]);const md=d.shape?shapeItemModel(d.id,d.shape):FURN.has(d.id)?(furnModel(d.id)||oneVox(d.id)):oneVox(d.id),mx=Math.max(md.nx,md.ny,md.nz),k=d.n>16?3:d.n>1?2:1;
+function dropItemAt(it,x,y,z){if(!it)return;if(BDROPS.length>=160){const o=BDROPS.shift();scene.remove(o.g)}const d={id:-1,item:it,n:it.count||1,shape:0,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3((Math.random()-.5)*3,3.5+Math.random()*2,(Math.random()-.5)*3),life:600,age:0,spin:Math.random()*6,g:new THREE.Group(),build:true};scene.add(d.g);BDROPS.push(d)}
+function bdropMesh(d){while(d.g.children.length)d.g.remove(d.g.children[0]);if(d.item){try{const md=d.item.model;if(md&&md.nx){const m=modelMesh(md),mx=Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(.45/mx);m.traverse(o=>{o.castShadow=true});d.g.add(m)}}catch(e){}d.build=false;return}const md=d.shape?shapeItemModel(d.id,d.shape):FURN.has(d.id)?(furnModel(d.id)||oneVox(d.id)):oneVox(d.id),mx=Math.max(md.nx,md.ny,md.nz),k=d.n>16?3:d.n>1?2:1;
   for(let i=0;i<k;i++){const m=modelMesh(md);m.scale.setScalar(.27/mx);m.position.set(i*.07-.05*(k-1),i*.08,i*.05-.03*(k-1));m.traverse(o=>{o.castShadow=true});d.g.add(m)}d.build=false}
 function bSolid(x,y,z){const v=get(Math.floor(x),Math.floor(y),Math.floor(z));return!!v&&!NONSOLID.has(v)}
 function bdropTick(dt){for(let i=BDROPS.length-1;i>=0;i--){const d=BDROPS[i];d.age+=dt;d.life-=dt;if(d.life<=0){scene.remove(d.g);BDROPS.splice(i,1);continue}if(d.build)bdropMesh(d);
     const p=d.pos,dx=P.pos.x-p.x,dy=P.pos.y+.7-p.y,dz=P.pos.z-p.z,dist=Math.hypot(dx,dy,dz);
-    if(!P.dead&&d.age>.45&&dist<2.4){const it=d.shape?shapedItem(d.id,d.shape,d.n):blockItemForId(d.id,d.n);if(canHold(it)){if(dist<.75){addItem(it);try{afterInv()}catch(_){}SFX.play('uiClick',.35);scene.remove(d.g);BDROPS.splice(i,1);continue}const f=Math.min(1,dt*9);p.x+=dx*f;p.y+=dy*f;p.z+=dz*f;d.vel.set(0,0,0)}}
+    if(!P.dead&&d.age>.45&&dist<2.4){const it=d.item||(d.shape?shapedItem(d.id,d.shape,d.n):blockItemForId(d.id,d.n));if(d.item?[...inv,...bag].some(q=>!q):canHold(it)){if(dist<.75){addItem(it);try{afterInv()}catch(_){}SFX.play('uiClick',.35);scene.remove(d.g);BDROPS.splice(i,1);continue}const f=Math.min(1,dt*9);p.x+=dx*f;p.y+=dy*f;p.z+=dz*f;d.vel.set(0,0,0)}}
     else{d.vel.y-=18*dt;const nx=p.x+d.vel.x*dt,nz=p.z+d.vel.z*dt;if(!bSolid(nx,p.y-.12,p.z))p.x=nx;else d.vel.x*=-.3;if(!bSolid(p.x,p.y-.12,nz))p.z=nz;else d.vel.z*=-.3;
       const ny=p.y+d.vel.y*dt;if(bSolid(p.x,ny-.14,p.z)){if(d.vel.y<0){p.y=Math.floor(ny-.14)+1.14;d.vel.y=0;d.vel.x*=.6;d.vel.z*=.6}else d.vel.y=0}else p.y=ny;if(p.y<-10){d.life=0}}
     d.spin+=dt*1.6;d.g.position.set(p.x,p.y+Math.sin(d.age*2.6)*.06,p.z);d.g.rotation.y=d.spin;d.g.visible=d.life>12||Math.floor(d.life*5)%2===0}}
@@ -8413,7 +8414,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'cap':{if(!mgAdmin(pid))return;MG.cap=Math.max(1,Math.min(20,+op.n||3));break}
     case'var':{const g2=gameOf(pid);if(!g2||typeof op.n!=='string')return;const n=vName(op.n);if(!n)return;g2.vars=g2.vars||{};if(Object.keys(g2.vars).length>60&&!(n in g2.vars))return;g2.vars[n]=varOp(g2.vars[n],op.o,op.v);break}
     case'pal':{if(op.id){if(!mgCanEdit(g,pid))return;g.pal=cleanPal(op.pal)}else{if(!mgAdmin(pid))return;MG.pal=cleanPal(op.pal)}break}
-    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
+    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='dinv')MG.deathItems=['keep','reset','drop'].includes(v)?v:'keep';else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
     case'dis':{if(!mgAdmin(pid))return;const c=disCfg(),v=op.v;if(op.k==='dur')c.dur=Math.max(.5,Math.min(4,+v||1));else if(op.k==='brk')c.brk=Math.max(0,Math.min(4,+v||0));else if(op.k==='chance')c.chance=Math.max(5,Math.min(100,+v||100));
       else if(op.k==='toggle'&&DIS_KINDS.some(q=>q[0]===v)){c.off=Object.assign({},c.off);c.off[v]=!c.off[v];if(!c.off[v])delete c.off[v]}
       else if(op.k==='now'&&DIS_KINDS.some(q=>q[0]===v)){if(DIS.ph!=='calm'){DIS.ph='calm';disStop()}const g0=gameNow();Object.assign(DIS,{k:v,ph:'active',start:g0,end:g0+c.dur,sub:g0+c.dur+Math.min(.35,c.dur*.35),seed:Math.floor(Math.random()*1e9),inf:[]});if(v==='plague'){const ids=disPeople().map(p=>p.id);DIS.inf=[ids[Math.floor(Math.random()*ids.length)]]}sysChat(DIS_NAME(v)+'! '+DIS_KINDS.find(q=>q[0]===v)[2],true);disSendT=0}
@@ -8694,6 +8695,7 @@ function admPage(){const root=$('admBody');if(!root)return;const sc=root.closest
   seg(g,'Chat',[['global','Global'],['proximity','Nearby only']],MG.chatMode||'global',v=>mgSend({op:'chatmode',v}));
   seg(g,'PvP outside minigames',[[false,'Off'],[true,'On']],!!MG.wpvp,v=>mgSend({op:'srv',k:'wpvp',v}));
   slider(g,'Shot blocks grow back after',5,300,MG.regenT||30,n=>n<60?n+'s':Math.floor(n/60)+'m'+(n%60?' '+n%60+'s':''),v=>mgSend({op:'srv',k:'regen',v}),'Blocks knocked out by bullets come back after this long. Explosions and tools still break blocks for good.');
+  seg(g,'Items when you die',[['keep','Keep'],['reset','Reset'],['drop','Drop']],MG.deathItems||'keep',v=>mgSend({op:'srv',k:'dinv',v}));
   slider(g,'Bodies stay for',10,600,MG.corpseT||60,n=>n<60?n+'s':(n%60?Math.floor(n/60)+'m '+n%60+'s':n/60+' min'),v=>mgSend({op:'srv',k:'corpse',v}),'How long people and creatures stay on the ground after they die. You can shoot, kick or click bodies around until then.');
   // natural disasters
   if(worldMode==='disaster'){const c=disCfg();g=sec('Natural disasters','Each in-game day is about '+Math.round(DAYLEN/60)+' minutes. A disaster builds, lasts, eases off, and then the city gets a break before the next roll.');
@@ -9128,6 +9130,9 @@ function hurt(n,why,from){
 function die(why,from){
   if(P.dead)return;if(sleep){try{wake()}catch(e){sleep=null;document.body.classList.remove('sleeping')}}const vel0=P.drive&&P.drive.b?new THREE.Vector3(P.drive.b.velocity.x,P.drive.b.velocity.y,P.drive.b.velocity.z):P.vel.clone();let carSide=null;if(P.drive&&P.drive.b){const b=P.drive.b,v=P.drive.veh,q=b.quaternion,hx=(v.half&&v.half.x)||1,sd=Math.random()<.5?1:-1,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize().multiplyScalar((hx+.9)*sd);carSide=new THREE.Vector3(b.position.x+rv.x,b.position.y+.3,b.position.z+rv.z)}
   if(P.drive)exitVehicle();if(carSide){P.pos.copy(carSide);player.position.copy(P.pos)}if(P.mount)dismount();P.dead=true;P.deadAt=performance.now();setHP(0);if(subOn)toggleSub(null);if(hook)hook=null;if(bob)reelIn();cancelCharge();
+  {const mode=(typeof MG!=='undefined'&&MG.deathItems)||'keep';P.deathInv=mode;
+    // drop: everything but the core tools spills out where you fell (and stays for 10 minutes)
+    if(mode==='drop'&&!(typeof MGX!=='undefined'&&MGX.stash)){const core=new Set(['Life Wand','Build Tool','Power Tool','Phone','Spark Tool']);const out=a=>{for(let i=0;i<a.length;i++){const it=a[i];if(!it||core.has(it.name)||/^(life|build|power|spark)\b/i.test(it.name||''))continue;dropItemAt(it,P.pos.x,P.pos.y+1,P.pos.z);a[i]=null}};out(inv);out(bag);for(const k in equip)if(equip[k]){dropItemAt(equip[k],P.pos.x,P.pos.y+1,P.pos.z);equip[k]=null}try{renderBar();updateHand();afterInv()}catch(e){}}}
   $('deathWhy').textContent=why||'';$('deathWhy').hidden=!why;$('death').classList.remove('ready');$('death').hidden=false;$('oob').hidden=true;SFX.play('boom',.5);
   // the body goes limp, held together by a skeleton
   player.updateMatrixWorld(true);
@@ -9140,6 +9145,7 @@ function die(why,from){
 }
 function respawn(){
   if(rag){removeRagdoll(rag);rag=null}
+  if(P.deathInv==='reset'&&!(typeof MGX!=='undefined'&&MGX.stash)){try{makeStarter()}catch(e){}}P.deathInv=null;
   P.dead=false;SPX.corpse=null;$('death').hidden=true;if(SPX.g)SPX.g.visible=true;setHP(100);HUNGER=100;EAT=null;spawn();try{setPlayerSize(1)}catch(e){}
   try{mgOnRespawn()}catch(e){console.error(e)}
   PVARS.player={};

@@ -3518,7 +3518,7 @@ function driveStep(dt){
   const e=P.drive;if(!e)return;
   if(e.veh.st.mods&&e.veh.st.mods.broken&&Math.random()<dt*6)puff(e.b.position.x,e.b.position.y+e.veh.half.y,e.b.position.z,.8,'#3a3a3a');
   if(!dyn.includes(e)){P.drive=null;return}
-  const v=e.veh,b=e.b;b.wakeUp();if(v.dead){exitVehicle();return}const hr=.35+.65*v.hp/v.hpMax,I=Object.assign({},v.info,{max:v.info.max*hr,acc:v.info.acc*hr});
+  const v=e.veh,b=e.b;b.wakeUp();if(v.dead){exitVehicle();return}try{vehRunOver(e,v.v||0,v.hd,true)}catch(er){console.error(er)}const hr=.35+.65*v.hp/v.hpMax,I=Object.assign({},v.info,{max:v.info.max*hr,acc:v.info.acc*hr});
   const thr=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joyV.y,st=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0)-joyV.x;
   const up=keys.Space?1:0,down=keys.AltLeft||keys.AltRight||keys.KeyC?1:0;
   if(!I.air){
@@ -4040,7 +4040,7 @@ function buildPerson(parent,L){
     else if(h==='bow'){md=genMelee('staff',['#7fd8ff'],false);size=1.2}
     else if(h==='wand'){md=genGun('wand',['#b57bff']);size=.7}
     else{const cls={sword:'sword',katana:'katana',cutlass:'katana',axe:'axe',hammer:'hammer',spear:'spear',staff:'staff',dagger:'dagger'}[h]||'sword';md=genMelee(cls,[cls==='staff'?'#7ff6ff':null],false);size=HAND_SIZE[cls]||1.05}
-    if(md){const m=modelMesh(md),s=size/Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(s);const g2=new THREE.Group();g2.rotation.x=Math.PI/2;m.position.y=md.ny*s/2-.12;if(md.nz>=md.ny){m.rotation.y=Math.PI;m.position.y=0}g2.add(m);hand.add(g2)}}
+    if(md){const m=modelMesh(md),s=size/Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(s);const g2=new THREE.Group();g2.rotation.x=Math.PI/2;m.position.y=md.ny*s/2-.12;if(md.nz>=md.ny){m.rotation.y=Math.PI;m.position.y=0}g2.add(m);g2.userData.heldMd=md;hand.add(g2)}}
   parent.userData.rag={hips,torso,neck,head,legL,legR,armL,armR};
   return{legL,legR,armL,armR,head,cape,height:1.95};
 }
@@ -4575,7 +4575,7 @@ function hurtMob(m,n,from,hit){
   if(m.hp<=0)killMob(m,from);
 }
 const FALLEN=[];
-function noteFallen(m){if(!m.mine||m.guide||shotMobs.includes(m)||!m.spec)return;FALLEN.push({spec:m.spec,x:m.home?m.home.x:m.pos.x,z:m.home?m.home.z:m.pos.z,f:m.spawnYaw||0,name:m.name,lifeId:m.lifeId,mem:m.mem});if(FALLEN.length>80)FALLEN.shift()}
+function noteFallen(m){if(!m.mine||m.guide||shotMobs.includes(m)||!m.spec)return;const en={spec:m.spec,x:m.home?m.home.x:m.pos.x,z:m.home?m.home.z:m.pos.z,f:m.spawnYaw||0,name:m.name,lifeId:m.lifeId,mem:m.mem};FALLEN.push(en);if(FALLEN.length>80)FALLEN.shift();return en}
 function respawnMobs(){if(!FALLEN.length){log('No fallen creatures or people to bring back','chat');return}
   const list=FALLEN.splice(0),cs=curSpawn;let n=0;
   for(const d of list){try{curSpawn=null;const m=spawnMob(d.spec,{x:d.x,z:d.z,f:d.f});curSpawn=cs;if(!m)continue;if(d.name)m.name=d.name;if(d.lifeId){m.lifeId=d.lifeId;m.mem=d.mem}phaseIn(m.g,.7);spawnBeam(m.pos.x,m.pos.y,m.pos.z,Math.max(.7,m.r*1.6),(m.rig.height||2)+2.5);n++;
@@ -4610,16 +4610,86 @@ function corpseKick(dt){if(P.dead||P.drive)return;const hs=Math.hypot(P.vel.x,P.
   for(const r of corpseRags())for(const e of r.bodies){const p=e.b.position,dy=p.y-P.pos.y;if(dy<-.3||dy>1.3)continue;const dx=p.x-P.pos.x,dz=p.z-P.pos.z,dd=Math.hypot(dx,dz);if(dd>.62||(e.kickT&&now-e.kickT<160))continue;e.kickT=now;
     ragShove(r,e.b,P.vel.x*.5+dx/(dd||1)*.8,.6,P.vel.z*.5+dz/(dd||1)*.8,p.x-dx*.4,p.y,p.z-dz*.4)}
   for(const c of CORPSES){const dx=c.x-P.pos.x,dz=c.z-P.pos.z,dd=Math.hypot(dx,dz);if(dd<.75*(c.h||1)+.2&&Math.abs(c.y-P.pos.y)<1.2){c.vx=(c.vx||0)+P.vel.x*dt*6;c.vz=(c.vz||0)+P.vel.z*dt*6}}}
-function killMob(m,from){
-  noteFallen(m);m.dead=true;const R=m.g.userData.rag;
+function killMob(m,from,imp){
+  const src={spec:m.spec,x:m.pos.x,y:m.pos.y,z:m.pos.z,f:m.g.rotation.y,name:m.name,mem:m.mem,fall:noteFallen(m)};m.dead=true;
+  try{npcDropHeld(m)}catch(e){console.error(e)}
+  const R=m.g.userData.rag;
   if(R){m.g.updateMatrixWorld(true);const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;
-    const r=makeRagdoll(R,{vel:()=>[dx/dl*2,1,dz/dl*2]});r.born=performance.now();
+    const r=makeRagdoll(R,{vel:()=>imp?[imp.x,imp.y,imp.z]:[dx/dl*2,1,dz/dl*2]});r.born=performance.now();r.src=src;
     // skeletons clatter apart: the joints let go a moment after death and the bones scatter
     if(m.g.userData.skel||/skelet|bones/.test(((m.spec&&(m.spec.t||''))+' '+(m.role||'')).toLowerCase()))setTimeout(()=>{if(RAGS.has(r))ragShatter(r,dx/dl,dz/dl)},140);{const cr=corpseRags();if(cr.length>24)removeRagdoll(cr[0])}
     scene.remove(m.g);
-  }else{m.dying=1;CORPSES.push({g:m.g,x:m.pos.x,y:m.pos.y,z:m.pos.z,vy:Math.min(0,m.vy||0),t:0,side:Math.random()<.5?1:-1,lay:0,h:(m.rig&&m.rig.height||1)*(m.g.scale.x||1),rig:m.rig});if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}
+  }else{m.dying=1;CORPSES.push({g:m.g,x:m.pos.x,y:m.pos.y,z:m.pos.z,vy:imp?imp.y:Math.min(0,m.vy||0),vx:imp?imp.x:0,vz:imp?imp.z:0,t:0,side:Math.random()<.5?1:-1,lay:0,h:(m.rig&&m.rig.height||1)*(m.g.scale.x||1),rig:m.rig,src});if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}
   mobs.splice(mobs.indexOf(m),1);
 }
+
+// ---- NPC held items: when someone dies the item leaves their hand and becomes a world item you can pick up ----
+const HELD_PHRASE={rod:'fishing rod',mic:'microphone',brush:'paint brush',parcel:'parcel',bread:'loaf of bread',trowel:'trowel'};
+function npcDropHeld(m){
+  const rig=m.rig;if(!rig||!rig.armR||(m.spec&&m.spec.k!=='person'))return null;
+  const hand=npcHand(m);if(!hand||!hand.children.length)return null;
+  let hm=null;for(const c of hand.children)if(c.userData&&c.userData.heldMd)hm=c.userData.heldMd;
+  const lh=m.look&&m.look.held;let it=m.held||null;
+  if(!it&&lh){try{it=captureItem(HELD_PHRASE[lh]||lh)}catch(e){it=null}}
+  if(!it&&hm)it={type:'prop',name:String(lh||'item').replace(/^./,c=>c.toUpperCase()),model:hm,count:1};
+  while(hand.children.length)hand.remove(hand.children[0]);
+  m.held=null;if(m.look)m.look.held=null;
+  if(!it||!it.model)return null;it.count=it.count||1;
+  dropItemAt(it,m.pos.x+(Math.random()-.5)*.5,m.pos.y+1.2,m.pos.z+(Math.random()-.5)*.5);
+  return it}
+// ---- running things over: a moving vehicle hits people and creatures, who ragdoll and die ----
+function vehRunOver(e,sv,hd,mine){
+  const v=e&&e.veh;if(!v||v.dead)return;const spd=Math.abs(sv);if(spd<3)return;
+  const p=e.b.position,sn=Math.sin(hd),cs=Math.cos(hd),dir=sv<0?-1:1,mx=sn*dir,mz=cs*dir,now=performance.now(),
+    hz=(v.half.z||1.5)+.15,hx=(v.half.x||.9)+.1,vb=p.y-(v.bottom||v.half.y||1),top=vb+(v.half.y||1)*2+.6;
+  for(const m of mobs.slice()){
+    if(m.dead||m.guide||m===P.mount||m.throwT>0||(m._roT&&now-m._roT<350))continue;
+    const dx=m.pos.x-p.x,dz=m.pos.z-p.z;if(dx*dx+dz*dz>81)continue;
+    const along=dx*sn+dz*cs,side=dx*cs-dz*sn,r=(m.r||.4)*.8;
+    if(Math.abs(along)>hz+r||Math.abs(side)>hx+r||m.pos.y>top||m.pos.y<vb-2.2)continue;
+    m._roT=now;const lethal=spd>=5,k=Math.min(16,spd*1.1),sd=side>0?1:-1;
+    const imp={x:mx*k+cs*sd*2,y:3+Math.min(5,spd*.4),z:mz*k-sn*sd*2},from={x:m.pos.x-mx,z:m.pos.z-mz};
+    sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#c0302a',10,4);SFX.play('hit',.85);if(mine)shake=Math.max(shake,.16);
+    if(lethal){m.hp=0;if(m.spec&&m.spec.k==='person'&&m.lines)mobSay(m,['Aaagh!','Watch out!','No!'][Math.floor(Math.random()*3)]);killMob(m,from,imp)}
+    else{hurtMob(m,Math.round(spd*7),from);if(!m.dead){m.pos.x+=mx*.5;m.pos.z+=mz*.5;m.vy=Math.max(m.vy||0,3)}}}}
+// ---- Spark Tool on a body: bring them back as an ordinary (non-sentient) person; a second spark gives them life ----
+function reviveAim(){
+  if(!raycaster||P.dead)return false;const o=raycaster.ray.origin,d=raycaster.ray.direction,h=corpseHit(o.x,o.y,o.z,d.x,d.y,d.z,14,.8);if(!h)return false;
+  const src=(h.r&&h.r.src)||(h.c&&h.c.src);if(!src)return false;
+  let x=src.x,y=src.y,z=src.z;if(h.r){const q=h.r.torso&&h.r.torso.position;if(q){x=q.x;y=q.y;z=q.z}}else{x=h.c.x;y=h.c.y;z=h.c.z}
+  if(Math.hypot(x-P.pos.x,z-P.pos.z)>15)return false;
+  const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob(src.spec,{x,z,y:y+.3,f:src.f||0})}catch(e){m=null}finally{curSpawn=cs}
+  if(!m){genDone("They can't be brought back right now",true);return true}
+  if(h.r)removeRagdoll(h.r);else{if(h.c.g)scene.remove(h.c.g);const i=CORPSES.indexOf(h.c);if(i>=0)CORPSES.splice(i,1)}
+  if(src.fall){const i=FALLEN.indexOf(src.fall);if(i>=0)FALLEN.splice(i,1)}
+  m.alive=false;m.lifeOwner=null;m.revived=true;if(src.mem)m.mem=src.mem;if(src.name){try{renameMob(m,src.name.replace(/^✦ /,''))}catch(e){m.name=src.name}}
+  try{phaseIn(m.g,.7);spawnBeam(m.pos.x,m.pos.y,m.pos.z,Math.max(.7,m.r*1.6),(m.rig.height||2)+2.5)}catch(e){}
+  for(let k=0;k<3;k++)setTimeout(()=>sparkBurst(m.pos.x,m.pos.y+.8+k*.3,m.pos.z,k%2?'#ffe27a':'#7affb0',14,4),k*110);
+  SFX.play('magic',.9);
+  genDone(m.name.replace(/^✦ /,'')+(m.spec.k==='person'?' is back on their feet, but not truly alive yet. Spark them again to give them life':' is back on its feet. Spark it again to make it stay for good'),false);
+  if(MP.role&&!MP.applying){try{sendUp({t:'mob',spec:src.spec,x:+m.pos.x.toFixed(2),z:+m.pos.z.toFixed(2),f:+(src.f||0).toFixed(2)})}catch(e){}}
+  return true}
+// ---- people keep their distance: no more walking into each other and getting stuck together ----
+function mobSeparate(dt){
+  const n=mobs.length;if(n<2)return;
+  for(let i=0;i<n;i++){const a=mobs[i];if(a.dead||a.throwT>0||a===P.mount)continue;
+    for(let j=i+1;j<n;j++){const b=mobs[j];if(b.dead||b.throwT>0||b===P.mount)continue;
+      if(a.sleepT>0||b.sleepT>0||a.sit||b.sit)continue;
+      let dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z;if(dx>3||dx<-3||dz>3||dz<-3)continue;if(Math.abs(b.pos.y-a.pos.y)>1.7)continue;
+      const need=((a.r||.4)+(b.r||.4))*.95+.12,d=Math.hypot(dx,dz);
+      // walking toward someone: steer round them early instead of bumping
+      for(const[u,w,ex,ez]of[[a,b,dx,dz],[b,a,-dx,-dz]]){if(!u.walk||u.sleepT>0)continue;const sy=Math.sin(u.yaw),cy=Math.cos(u.yaw),ah=ex*sy+ez*cy,lat=ex*cy-ez*sy;
+        if(ah>0&&ah<need+.9&&Math.abs(lat)<need+.25){u.yaw+=(lat>0?-1:1)*Math.min(1.2,dt*5);if(u.turnT>0)u.turnT=0}}
+      if(d>=need){if(a.coT>0&&d>need+.4)a.coT=Math.max(0,a.coT-dt);if(b.coT>0&&d>need+.4)b.coT=Math.max(0,b.coT-dt);continue}
+      if(d<1e-3){const t=Math.random()*6.283;dx=Math.cos(t)*.01;dz=Math.sin(t)*.01}
+      const L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L,push=Math.min(need-d,dt*3.5+.02)*.5;
+      for(const[u,sx,sz]of[[a,-ux,-uz],[b,ux,uz]]){
+        const nx=u.pos.x+sx*push,nz=u.pos.z+sz*push,fx=Math.floor(nx),fz=Math.floor(nz);
+        const gy=(u.smart||u.indoor||u.disNav)?(floorAt(fx,fz,u.pos.y)??groundAt(fx,fz)):groundAt(fx,fz);
+        if(gy-u.pos.y>1.0||(gy<=WL&&!u.smart&&!(u.rig&&u.rig.frog))||nx<2||nz<2||nx>W-2||nz>D-2)continue;
+        u.pos.x=nx;u.pos.z=nz;u.g.position.x=nx;u.g.position.z=nz;
+        // still stuck together after a moment: each picks a fresh heading away from the other
+        u.coT=(u.coT||0)+dt;if(u.coT>1.1){u.coT=0;u.yaw=Math.atan2(sx,sz)+(Math.random()-.5)*1.4;u.walk=true;u.t=1.5+Math.random()*1.5;u.turnT=0}}}}}
 const CORPSES=[];
 function corpseTick(dt){{const life=corpseLife()*1000,now=performance.now();for(const r of corpseRags())if(now-r.born>life){const p=r.torso&&r.torso.position;if(p)puff(p.x,p.y,p.z,1.2,'#cfc6b8');removeRagdoll(r)}}try{corpseKick(dt)}catch(e){}
   for(let i=CORPSES.length-1;i>=0;i--){const c=CORPSES[i];c.t+=dt;
@@ -4654,6 +4724,12 @@ function updateMobs(dt){
       if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/car/.test(m.grudge.what)?['You! Where\'s my car?!','Car thief!','Don\'t you dare come near me.']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>25){m.said=clock.elapsedTime;mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)])}}
     else if(m.t<=0){m.walk=m.flee>0||!m.walk||Math.random()<.25;m.t=m.walk?2+Math.random()*3:1.5+Math.random()*3;if(m.walk){m.yaw+=(Math.random()-.5)*2.4;const hd=Math.hypot(p.x-m.home.x,p.z-m.home.z);if(hd>18)m.yaw=Math.atan2(m.home.x-p.x,m.home.z-p.z)}}
     if(m.smart&&!hostile&&m!==P.mount&&!m.disNav)lifeTick(m,dt,dpl);
+    if(m.chase){const ch=m.chase;ch.t+=dt;const ce=ch.e,cq=ce&&ce.b&&ce.b.position;
+      if(m.dead||!cq||!dyn.includes(ce)||ch.t>30||m.sleepT>0||m.throwT>0||hostile)m.chase=null;
+      else{const cx=cq.x-p.x,cz=cq.z-p.z,cd=Math.hypot(cx,cz);
+        if(cd>150){m.chase=null;mobSay(m,'Forget it...')}
+        else{const want=Math.atan2(cx,cz);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*7);m.walk=cd>2.5;m.t=1;m.flee=Math.max(m.flee,.4);m.turnT=0;
+          if(ch.t-(ch.s||0)>3.5&&Math.random()<dt*.6){ch.s=ch.t;mobSay(m,['Stop!','Get back here!','Thief!','My car!'][Math.floor(Math.random()*4)])}}}}
     sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.smart&&m.hurry)||m.disNav?1.9:1):0;
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
     if(rig.frog){m.hop-=dt;if(m.walk&&m.hop<=0&&m.vy===0){m.hop=.9;m.vy=4.5}sp=m.vy!==0?m.speed*1.6:0}
@@ -4666,6 +4742,7 @@ function updateMobs(dt){
     m.g.position.copy(p);if(m.sit&&!m.walk)m.g.position.y-=.5*(m.g.scale.y||1);{let d=m.yaw-m.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.g.rotation.y+=Math.abs(d)<.02?d:d*Math.min(1,dt*11)}
     mobAnim(m,rig,sp,p,dt,near,hostile,dpl);if(m.fl)mobFlinchStep(m,dt);
   }
+  try{mobSeparate(dt)}catch(e){console.error(e)}
 }
 function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
     m.phase+=dt*(sp>0?sp*3.2:0);const s=Math.sin(m.phase),cc=Math.cos(m.phase);
@@ -6859,7 +6936,7 @@ function giveLife(m,quiet){
     log(m.spec.k==='person'?'✦ '+m.name.replace(/^✦ /,'')+' has been given life. Click them with the Spark Tool to talk, or start a message with their name.':'✦ '+m.name+' will stay in the world for good','ok')}
   saveLife();
 }
-function useLifeWand(){const m=aimMob(14);if(!m){if(aim.e&&aim.e.pid&&aim.point&&aim.point.distanceTo(P.pos)<16){nameBlockPrompt(aim.e.pid,aim.point.clone());return}if(aim.hit&&Math.hypot(aim.hit.x+.5-P.pos.x,aim.hit.z+.5-P.pos.z)<16&&(MINE.has(I(aim.hit.x,aim.hit.y,aim.hit.z))||PROGS[bkey(aim.hit.x,aim.hit.y,aim.hit.z)])){const h=aim.hit;nameBlockPrompt(bkey(h.x,h.y,h.z),new THREE.Vector3(h.x+.5,h.y+1.2,h.z+.5));return}genDone('Point the Spark Tool at a creature or person to bring it to life, or at a block to name it',true);return}if(m.guide){mobSay(m,"I'm already very much alive, thank you!");genDone("The Spark Tool doesn't work on the guide",true);return}
+function useLifeWand(){const m=aimMob(14);if(!m&&reviveAim())return;if(!m){if(aim.e&&aim.e.pid&&aim.point&&aim.point.distanceTo(P.pos)<16){nameBlockPrompt(aim.e.pid,aim.point.clone());return}if(aim.hit&&Math.hypot(aim.hit.x+.5-P.pos.x,aim.hit.z+.5-P.pos.z)<16&&(MINE.has(I(aim.hit.x,aim.hit.y,aim.hit.z))||PROGS[bkey(aim.hit.x,aim.hit.y,aim.hit.z)])){const h=aim.hit;nameBlockPrompt(bkey(h.x,h.y,h.z),new THREE.Vector3(h.x+.5,h.y+1.2,h.z+.5));return}genDone('Point the Spark Tool at a creature or person to bring it to life, or at a block to name it',true);return}if(m.guide){mobSay(m,"I'm already very much alive, thank you!");genDone("The Spark Tool doesn't work on the guide",true);return}
   if(m.alive){const mine=m.lifeOwner===ACCT_OWNER()||!m.lifeOwner||(MP.role&&mgAdmin(myId()));if(mine&&(m.spec.k!=='person'||keys.ShiftLeft||keys.ShiftRight)){unLife(m);return}if(m.spec.k==='person'){DLG.open(m)}else{sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#7affb0',10,4);genDone(m.name.replace(/^✦ /,'')+' is already here to stay')}return}
   {const cap=(typeof MG!=='undefined'&&MG.lifeCap!=null)?MG.lifeCap:2,mine=mobs.filter(q=>q.alive&&!q.dead&&q.lifeOwner===ACCT_OWNER()).length;if(mine>=cap){genDone('You can only bring '+cap+' to life at a time'+(mgAdmin(myId())?' (change this in Esc > Minigames > Admin)':''),true);return}}
   m.lifeOwner=ACCT_OWNER();giveLife(m)}
@@ -10784,7 +10861,7 @@ const CAM_BT=new THREE.Vector3();
 // ================= LIVING CITY: townsfolk on the pavements and traffic on the roads =================
 // Each player runs their own (nothing here is sent over the network). Cars drive on the left, turn at junctions,
 // stop for people and other cars, and can be hijacked: press E by one and the driver gets out.
-const LC={peds:[],cars:[],t:0,pedN:22,carN:11};
+const LC={peds:[],cars:[],t:0,pedN:22,carN:11};let LC_ID=0;
 const LC_ROLES=['business','business','police','chef','doctor','builder','firefighter','merchant','villager','villager','punk','scientist','guard','fisherman','business','villager'];
 const LC_CARS=['sedan','sedan','hatch','estate','suv','van','pickup','coupe','sports','convertible','mpv','saloon','sedan','hatch'],LC_COLS=['red','blue','white','black','silver','grey','green','yellow','orange','navy','maroon','teal','white','black'];
 function lcOn(){return isCityMode()&&cityInfo&&cityInfo.roads&&(!MP.role||MP.role==='host'||true)}
@@ -10799,13 +10876,13 @@ function lcPlan(c){const R=cityInfo.roads,p=c.e.b.position;
     const E={x,z:c.d>0?z0-.5:z0+wj+.5},opts=[];
     if(lcRoad(x,c.d>0?z0+wj+R.Pt/2:z0-R.Pt/2))opts.push(['S',3]);
     for(const dx of[1,-1]){const lz=lcLaneH(jn,dx);if(lcRoad(dx>0?lcLX(i)+lcW(i)+R.Pt/2:lcLX(i)-R.Pt/2,lz))opts.push([dx,1.4])}
-    const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:lcLaneV(i,c.d),z:p.z+c.d*4}];return}
+    const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:lcLaneV(i,c.d),z:p.z+c.d*4,uturn:1}];return}
     if(o==='S')c.wps=[E,{x,z:c.d>0?z0+wj+.5:z0-.5}];else{const lz=lcLaneH(jn,o);c.wps=[E,{x,z:lz,turn:1},{x:o>0?lcLX(i)+lcW(i)+.5:lcLX(i)-.5,z:lz}];c.next={ax:'H',line:jn,d:o}}}
   else{const j=c.line,z=lcLaneH(j,c.d),ic=Math.floor((p.x-R.gx0)/R.Pt),inn=c.d>0?ic+1:ic,wi=lcW(inn),x0=lcLX(inn);
     const E={x:c.d>0?x0-.5:x0+wi+.5,z},opts=[];
     if(lcRoad(c.d>0?x0+wi+R.Pt/2:x0-R.Pt/2,z))opts.push(['S',3]);
     for(const dz of[1,-1]){const lx=lcLaneV(inn,dz);if(lcRoad(lx,dz>0?lcLZ(j)+lcW(j)+R.Pt/2:lcLZ(j)-R.Pt/2))opts.push([dz,1.4])}
-    const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:p.x+c.d*4,z:lcLaneH(j,c.d)}];return}
+    const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:p.x+c.d*4,z:lcLaneH(j,c.d),uturn:1}];return}
     if(o==='S')c.wps=[E,{x:c.d>0?x0+wi+.5:x0-.5,z}];else{const lx=lcLaneV(inn,o);c.wps=[E,{x:lx,z,turn:1},{x:lx,z:o>0?lcLZ(j)+lcW(j)+.5:lcLZ(j)-.5}];c.next={ax:'V',line:inn,d:o}}}}
 function lcPick(opts){if(!opts.length)return null;let t=opts.reduce((a,o)=>a+o[1],0)*Math.random();for(const o of opts){t-=o[1];if(t<=0)return o[0]}return opts[0][0]}
 function lcSpawnCar(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){
@@ -10817,30 +10894,52 @@ function lcSpawnCar(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){
     const hd=ax==='V'?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2);let e=null;const cs=curSpawn;try{curSpawn=null;e=spawnVehicle(st,{x,y:R.G+3,z,f:hd})}catch(er){e=null}finally{curSpawn=cs}if(!e)return;
     const b=e.b;b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);e.veh.hd=hd;b.position.y=R.G+1+(e.veh.bottom||e.veh.half.y);
     const g=new THREE.Group(),Lk=personLook(LC_ROLES[Math.floor(Math.random()*LC_ROLES.length)],Math.floor(Math.random()*999));Lk.held=null;const rig=buildPerson(g,Lk);if(rig.legL){rig.legL.rotation.x=-1.4;rig.legR.rotation.x=-1.4}if(rig.armL){rig.armL.rotation.x=-1;rig.armR.rotation.x=-1}
-    g.position.set(e.veh.seat.x,e.veh.seat.y-.55,e.veh.seat.z);e.m.add(g);const c={e,ax,line,d,wps:[],v:0,max:8+Math.random()*5,drv:g,look:Lk,stuckT:0};e.ai=c;LC.cars.push(c);return}}
+    g.position.set(e.veh.seat.x,e.veh.seat.y-.55,e.veh.seat.z);e.m.add(g);const c={e,ax,line,d,wps:[],v:0,max:8+Math.random()*5,drv:g,look:Lk,stuckT:0,id:++LC_ID,wpT:0,ghost:0};e.ai=c;LC.cars.push(c);return}}
+// a driver whose car is wrecked or knocked off the road is thrown out: a real person, ragdolling if it killed them
+function lcDriverEject(c,lethal,imp){
+  const g=c.drv;if(!g||!g.parent)return;
+  try{const wp=new THREE.Vector3();g.getWorldPosition(wp);const cs=curSpawn;let m=null;
+    try{curSpawn=null;m=spawnMob({k:'person',t:(c.look&&c.look.role)||'villager',seed:Math.floor(Math.random()*999)},{x:wp.x,z:wp.z,y:wp.y,f:Math.random()*6.283})}catch(er){m=null}finally{curSpawn=cs}
+    if(!m)return;m.ambient=true;m.pos.y=Math.max(m.pos.y,wp.y);m.g.position.copy(m.pos);
+    const v=imp||{x:(Math.random()-.5)*5,y:4.5,z:(Math.random()-.5)*5};
+    if(lethal){m.hp=0;killMob(m,{x:wp.x-v.x,z:wp.z-v.z},v)}
+    else{LC.peds.push(m);m.flee=6;m.vy=Math.max(m.vy||0,4);m.hp=Math.max(8,m.hp*.4);mobSay(m,['Ow!','My car!','What was that?!'][Math.floor(Math.random()*3)])}
+  }catch(er){console.error(er)}}
 function lcCarRemove(c,keepCar){const i=LC.cars.indexOf(c);if(i>=0)LC.cars.splice(i,1);if(c.drv&&c.drv.parent)c.drv.parent.remove(c.drv);c.e.ai=null;if(!keepCar&&dyn.includes(c.e))removeDyn(c.e)}
 // press E by a traffic car: the driver jumps out (and isn't happy about it)
 function lcHijack(e){const c=e.ai;if(!c)return;const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
   const side=rv.multiplyScalar((e.veh.half.x||1)+1.1),x=b.position.x+side.x,z=b.position.z+side.z;lcCarRemove(c,true);
-  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=5;npcGrudge(m,'stole my car: dragged me out of the driver\'s seat and drove off in it');mobSay(m,["Hey! That's my car!",'Thief!','Help! Someone stop them!','My car!'][Math.floor(Math.random()*4)])}}catch(er){}finally{curSpawn=cs}}
-function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){lcCarRemove(c,true);return}
+  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=5;m.chase={e,t:0};npcGrudge(m,'stole my car: dragged me out of the driver\'s seat and drove off in it');mobSay(m,["Hey! That's my car!",'Thief!','Help! Someone stop them!','My car!'][Math.floor(Math.random()*4)])}}catch(er){}finally{curSpawn=cs}}
+function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){if(v.dead&&dyn.includes(e)&&P.drive!==e)lcDriverEject(c,true);lcCarRemove(c,true);return}
   if(!c.wps.length){if(c.next){Object.assign(c,{ax:c.next.ax,line:c.next.line,d:c.next.d});c.next=null}lcPlan(c)}
-  const wp=c.wps[0];if(!wp)return;const dx=wp.x-p.x,dz=wp.z-p.z,dist=Math.hypot(dx,dz);if(dist<(wp.turn?2.2:1.4)){c.wps.shift();return}
+  const wp=c.wps[0];if(!wp)return;const dx=wp.x-p.x,dz=wp.z-p.z,dist=Math.hypot(dx,dz);c.wpT=(c.wpT||0)+dt;const hfx=Math.sin(v.hd),hfz=Math.cos(v.hd),passed=!wp.uturn&&(dx*hfx+dz*hfz)<0&&dist<Math.max(4.5,c.v*1.1);
+  if(dist<(wp.turn||wp.uturn?2.4:1.8)||passed||c.wpT>16){c.wps.shift();c.wpT=0;return}
   const want=Math.atan2(dx,dz),err=Math.atan2(Math.sin(want-v.hd),Math.cos(want-v.hd));v.hd+=Math.max(-dt*2.4,Math.min(dt*2.4,err))*Math.min(1,c.v/3+.3);
-  // look ahead: other cars, you, anyone on foot
-  const fx=Math.sin(v.hd),fz=Math.cos(v.hd),reach=5+c.v*.7;let block=false;
+  // look ahead: cars in front, crossing traffic, wrecks and parked cars, you, anyone on foot
+  const fx=Math.sin(v.hd),fz=Math.cos(v.hd),reach=5+c.v*.7;let block=false,cb=false;
   const ahead=(x,z,r)=>{const ax=x-p.x,az=z-p.z,along=ax*fx+az*fz,side=Math.abs(ax*fz-az*fx);return along>0&&along<reach+r&&side<1.7+r};
-  for(const o of LC.cars)if(o!==c&&ahead(o.e.b.position.x,o.e.b.position.z,1)){block=true;break}
-  if(!block&&ahead(P.pos.x,P.pos.z,.3)&&Math.abs(P.pos.y-p.y)<4)block=true;
+  for(const o of LC.cars)if(o!==c&&ahead(o.e.b.position.x,o.e.b.position.z,1)){cb=true;break}
+  // cars on a crossing course: the one with the lower id has right of way, the other waits, so nobody T-bones at a junction
+  if(!cb)for(const o of LC.cars){if(o===c||o.id>c.id)continue;const ov=o.e.veh,op=o.e.b.position,rx=op.x-p.x,rz=op.z-p.z;if(rx*rx+rz*rz>900)continue;
+    const ofx=Math.sin(ov.hd),ofz=Math.cos(ov.hd);if(Math.abs(fx*ofz-fz*ofx)<.5)continue;
+    const vx=ofx*o.v-fx*c.v,vz=ofz*o.v-fz*c.v,vv=vx*vx+vz*vz;let t=vv>.01?-(rx*vx+rz*vz)/vv:0;t=Math.max(0,Math.min(2.4,t));
+    const qx=rx+vx*t,qz=rz+vz*t,thr=(v.half.z+ov.half.z)*.8;if(qx*qx+qz*qz<thr*thr&&(rx*fx+rz*fz)>-1.5){cb=true;break}}
+  if(!cb)for(const q of dyn){if(!q.veh||q===e||q.ai)continue;const qp=q.b.position;if(Math.abs(qp.y-p.y)<4&&ahead(qp.x,qp.z,Math.max(q.veh.half.x,q.veh.half.z)*.9)){cb=true;break}}
+  if(ahead(P.pos.x,P.pos.z,.3)&&Math.abs(P.pos.y-p.y)<4)block=true;
   if(!block&&P.drive&&ahead(P.drive.b.position.x,P.drive.b.position.z,1))block=true;
   if(!block)for(const m of mobs)if(!m.dead&&Math.abs(m.pos.y-p.y)<3&&ahead(m.pos.x,m.pos.z,.3)){block=true;break}
   if(disIsOn&&disIsOn()&&DIS.ph==='active')block=true;
-  const tgt=block?0:Math.abs(err)>.5?4:c.max;c.v+=(tgt-c.v)*Math.min(1,dt*(tgt<c.v?4:1.2));if(c.v<.05)c.v=0;
-  c.stuckT=block?c.stuckT+dt:0;if(c.stuckT>25&&!lcSeen(p.x,p.z)){lcCarRemove(c);return}
+  if(c.ghost>0){c.ghost-=dt;cb=false}
+  const stop=block||cb,slowT=wp.turn&&dist<9?6:c.max,tgt=stop?0:Math.abs(err)>.9?3:Math.abs(err)>.5?4.5:slowT;
+  c.v+=(tgt-c.v)*Math.min(1,dt*(tgt<c.v?4:1.2));if(c.v<.05)c.v=0;
+  c.stuckT=stop?c.stuckT+dt:0;
+  if(cb&&c.stuckT>12&&!(c.ghost>0))c.ghost=4; // gridlock breaker: roll through other cars for a few seconds
+  if(c.stuckT>25&&!lcSeen(p.x,p.z)){lcCarRemove(c);return}
   p.x+=fx*c.v*dt;p.z+=fz*c.v*dt;p.y=cityInfo.roads.G+1+(v.bottom||v.half.y);_q.setFromEuler(new THREE.Euler(0,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
   for(const w of v.wheels){w.spin.rotation.x+=c.v*dt/Math.max(.05,w.r);if(w.front)w.steer.rotation.y=Math.max(-.4,Math.min(.4,err))}
+  if(c.v>3)try{vehRunOver(e,c.v,v.hd,false)}catch(er){}
   // a hard knock from the car you're driving: the driver loses control and the car becomes a wreck you can shove
-  if(P.drive&&P.drive.veh){const q=P.drive.b.position;if(Math.hypot(q.x-p.x,q.z-p.z)<(v.half.z+P.drive.veh.half.z)*.75&&Math.abs(P.drive.veh.v||0)>6){const mv=P.drive.veh.v;lcCarRemove(c,true);b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.velocity.set(Math.sin(P.drive.veh.hd)*mv*.6,1.5,Math.cos(P.drive.veh.hd)*mv*.6);b.wakeUp();damageVehicle(e,v.hpMax*.35);shake=Math.max(shake,.25);SFX.play('hit',.8)}}}
+  if(P.drive&&P.drive.veh){const q=P.drive.b.position;if(Math.hypot(q.x-p.x,q.z-p.z)<(v.half.z+P.drive.veh.half.z)*.75&&Math.abs(P.drive.veh.v||0)>6){const mv=P.drive.veh.v,mk=Math.min(14,Math.abs(mv))*Math.sign(mv);lcDriverEject(c,Math.abs(mv)>10,{x:Math.sin(P.drive.veh.hd)*mk,y:5,z:Math.cos(P.drive.veh.hd)*mk});lcCarRemove(c,true);b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.velocity.set(Math.sin(P.drive.veh.hd)*mv*.6,1.5,Math.cos(P.drive.veh.hd)*mv*.6);b.wakeUp();damageVehicle(e,v.hpMax*.35);shake=Math.max(shake,.25);SFX.play('hit',.8)}}}
 // ---- people on the pavements ----
 function lcSpawnPed(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){const ang=Math.random()*6.283,r=25+Math.random()*95,tx=P.pos.x+Math.cos(ang)*r,tz=P.pos.z+Math.sin(ang)*r;
     const i=Math.floor((tx-R.gx0)/R.Pt),j=Math.floor((tz-R.gz0)/R.Pt),bx=lcLX(i)+lcW(i),bz=lcLZ(j)+lcW(j),ex=lcLX(i+1)-1,ez=lcLZ(j+1)-1;if(i===R.ci-1||i===R.ci)if(j===R.cj-1||j===R.cj){}

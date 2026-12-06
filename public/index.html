@@ -3000,12 +3000,13 @@ function packMapC(m){ // like packMap but keeps CARVE cells for structures
 }
 const lerpProf=(pr,t)=>{for(let i=1;i<pr.length;i++)if(t<=pr[i][0]){const a=pr[i-1],b=pr[i],u=(t-a[0])/Math.max(1e-6,b[0]-a[0]);return a[1]+(b[1]-a[1])*u}return pr[pr.length-1][1]};
 function wheelAt(g,st,side,xOuter,ww,cy,cz,r,o){if(st&&st._wheels){st._wheels.push({side,xOuter,ww,cy,cz,r,o:o||{}});return}gWheel(g,side,xOuter,ww,cy,cz,r,o)}
-function gWheel(g,side,xOuter,ww,cy,cz,r,o={}){
-  const tyre=gcol(o.tyre||'#1d1f24'),tread=gcol('#2c2f36'),rim=gcol(o.rim||'#c9ced6'),rimD=gcol(tone(o.rim||'#c9ced6',.7)),hub=gcol('#3a3e46'),R=Math.ceil(r+.3);
+function gWheel(g,side,xOuter,ww,cy,cz,r0,o={}){
+  const r=o.rv!=null?o.rv:r0,tyre=gcol(o.tyre||'#1d1f24'),tread=gcol('#2c2f36'),rim=gcol(o.rim||'#c9ced6'),rimD=gcol(tone(o.rim||'#c9ced6',.7)),hub=gcol('#3a3e46'),R=Math.ceil(r+.3);
   for(let k=0;k<ww;k++){const x=side*(xOuter-k);
     for(let dy=-R;dy<=R;dy++)for(let dz=-R;dz<=R;dz++){const d=Math.hypot(dy,dz);if(d>r+.3)continue;
       const a=Math.atan2(dy,dz);let c;
-      if(d>r-1.3)c=(o.chunky&&d>r-.6&&Math.round(a*r*.9)%2)?tread:tyre;
+      if(o.spoke){if(d>r-1.2)c=tyre;else if(d<1.2)c=rim;else if(Math.abs(Math.sin(a*4))<.22)c=rim;else continue}
+      else if(d>r-1.3)c=(o.chunky&&d>r-.6&&Math.round(a*r*.9)%2)?tread:tyre;
       else if(k===0||k===ww-1){c=d<r*.3?hub:Math.abs(Math.sin(a*2.5))<.38?rim:rimD}
       else c=hub;
       g.set(x,cy+dy,cz+dz,c)}}
@@ -3447,7 +3448,7 @@ function vehStyle(v,t){
   return Object.assign({},v,{mods:parseMods(t),colors,stripes:/stripe|racing|race/.test(t),flames:/flame|hot ?rod/.test(t),spoiler:!/no spoiler/.test(t),rim:pc.wheel||pc.rim,tyre:pc.tyre,roof:pc.roof,glass:pc.window||pc.glass,lights:pc.headlight||pc.light,seat:pc.seat,basket:/basket/.test(t)});
 }
 function spawnVehicle(st,at){srvGate('veh');
-  const mods=st.mods||{scale:1},bt=st.wingsOf||st.type,wst=Object.assign({},st,{_rotor:bt==='heli'&&!st.shapeOf&&!st.custom?{}:null,type:bt,_wheels:(['car','race','tractor','lorry'].includes(bt)||st.shapeOf)?[]:null});let md=(st.shapeOf?genShapeVeh:st.custom&&VEH_CUSTOM[st.custom]?VEH_CUSTOM[st.custom]:VEH_GEN[bt])(wst);if(!md)return null;if(st.wingsOf){const ny0=md.ny;md=addWings(md,st.colors&&st.colors[1]);md._fyK=ny0/md.ny}md=modifyModel(md,mods);
+  const mods=st.mods||{scale:1},bt=st.wingsOf||st.type,wst=Object.assign({},st,{_rotor:bt==='heli'&&!st.shapeOf&&!st.custom?{}:null,type:bt,_wheels:(['car','race','tractor','lorry'].includes(bt)||st.shapeOf||(bt==='bike'&&!st.wingsOf&&(st.variant==='bicycle'||st.variant==='unicycle')))?[]:null});let md=(st.shapeOf?genShapeVeh:st.custom&&VEH_CUSTOM[st.custom]?VEH_CUSTOM[st.custom]:VEH_GEN[bt])(wst);if(!md)return null;if(st.wingsOf){const ny0=md.ny;md=addWings(md,st.colors&&st.colors[1]);md._fyK=ny0/md.ny}md=modifyModel(md,mods);
   let info=st.type==='bike'?VEH_INFO[st.variant==='bicycle'?'bike':st.variant]:VEH_INFO[st.type];if(st.wingsOf){const bi=bt==='bike'?VEH_INFO[st.variant==='bicycle'?'bike':st.variant]:VEH_INFO[bt];info=Object.assign({},VEH_INFO.plane,{sc:bi&&bi.sc,max:30})}if(st.custom&&VEH_INFO_C[st.custom])info=Object.assign({},info,VEH_INFO_C[st.custom]);if(mods.broken)info=Object.assign({},info,{max:info.max*.5,acc:info.acc*.6});const sc=(info.sc||1/6)*(mods.scale||1);let x,z,y;
   if(at){x=at.x;y=at.y;z=at.z}
   else{
@@ -3475,7 +3476,7 @@ function spawnVehicle(st,at){srvGate('veh');
     const tg=G();for(let k=-3;k<=3;k++){tg.set(0,k,0,dk);tg.set(0,0,k,dk)}const tm=modelMesh(tg.pack());tm.scale.setScalar(sc);const tr=new THREE.Group();tr.add(tm);tr.position.copy(P2(wst._rotor.tail));e.m.add(tr);e._rotor={main:rot,tail:tr,w:0}}
   if(!at){phaseIn(e.m,.8);spawnBeam(x,y-md.ny*sc/2,z,Math.max(md.nx,md.nz)*sc*.55,md.ny*sc+3)}registerSpawn('dyn',e);
   const big={bus:2.2,limo:1.4,monster:2,van:1.3,pickup:1.3,suv:1.3}[st.variant]||1,hp0=Math.round(({car:300,race:240,tractor:500,lorry:900,boat:320,plane:450,heli:380,rocket:420,bike:140}[st.type]||300)*big*Math.max(.5,(mods.scale||1)**2));
-  e.veh={hp:hp0,hpMax:hp0,wheels,pitch:0,roll:0,vy:0,st,type:st.type,info,v:0,sc,md,seat:new THREE.Vector3(0,(s.fy*(md._fyK||1)-.5)*md.ny*sc,(s.fz-.5)*md.nz*sc),show:s.show,half:new THREE.Vector3(md.nx*sc/2,md.ny*sc/2,md.nz*sc/2)};
+  e.veh={hp:hp0,hpMax:hp0,wheels,pitch:0,roll:0,vy:0,st,type:st.type,info,v:0,sc,md,seat:wst._seatAbs?new THREE.Vector3(0,((wst._seatAbs[0]-md.min[1])-md.ny/2)*sc,((wst._seatAbs[1]-md.min[2])-md.nz/2)*sc):new THREE.Vector3(0,(s.fy*(md._fyK||1)-.5)*md.ny*sc,(s.fz-.5)*md.nz*sc),show:s.show,half:new THREE.Vector3(md.nx*sc/2,md.ny*sc/2,md.nz*sc/2)};
   // wheels are separate meshes that hang below the body: ride on the lowest tyre, not the body's box
   let low=-md.ny*sc/2;if(wst._wheels)for(const w of wst._wheels){const cy=(w.cy-md.min[1]+.5-md.ny/2)*sc;low=Math.min(low,cy-(w.r+.5)*sc)}e.veh.bottom=-low;
   if(wst._wheels){for(const w of wst._wheels){const gx=w.side*(w.xOuter-(w.ww-1)/2),o=new CANNON.Vec3((gx-md.min[0]+.5-md.nx/2)*sc,(w.cy-md.min[1]+.5-md.ny/2)*sc,(w.cz-md.min[2]+.5-md.nz/2)*sc);e.b.addShape(new CANNON.Box(new CANNON.Vec3(Math.max(.05,w.ww*sc/2),(w.r+.5)*sc,(w.r+.3)*sc*.75)),o)}e.b.updateMassProperties();e.b.aabbNeedsUpdate=true}
@@ -3509,9 +3510,12 @@ function damageVehicle(e,n,from){
     if(from==='water'){for(let i=0;i<10;i++)puff(p.x+(Math.random()-.5)*2,p.y+v.half.y,p.z+(Math.random()-.5)*2,1,'#dfe8f0');if(P.drive===e||Math.hypot(P.pos.x-p.x,P.pos.z-p.z)<30)genDone('The engine flooded',true)}else{explode(p.x,p.y,p.z,Math.min(4,2+v.half.z*.4));e.b.velocity.y+=6;e.b.angularVelocity.set((Math.random()-.5)*3,(Math.random()-.5)*2,(Math.random()-.5)*3)}
     if(e.b.angularFactor)e.b.angularFactor.set(1,1,1)}
 }
+// the water surface height if the ground right under a vehicle's wheels is below the sea / lake / river plane, else a huge negative
+function seaUnder(x,z,botY){if(botY>WLS+1)return-1e9;let gy=Math.floor(botY+.3);while(gy>0&&!get(x,gy,z))gy--;return gy+1<WLS?WLS:-1e9}
 function vehicleFx(dt){for(const e of dyn){const v=e.veh;if(!v)continue;const r=v.hp/v.hpMax,p=e.b.position;
   // land vehicles flood: the engine takes damage once water reaches the body, and dies if left under
-  if(!v.dead&&v.type!=='boat'&&!/sub|amphib|hover/.test(String(v.st&&v.st.variant||''))&&worldMode!=='space'){const wx=Math.floor(p.x),wz=Math.floor(p.z),deep=getRaw(wx,Math.floor(p.y-v.half.y*.2),wz)===38,shallow=!deep&&getRaw(wx,Math.floor(p.y-(v.bottom||v.half.y)+.35),wz)===38;if((deep||shallow)&&(!e.fromNet||!MP.role||MP.role==='host'||P.drive===e)){v.wet=(v.wet||0)+dt;damageVehicle(e,v.hpMax*dt*(deep?(v.wet>1.5?.22:.08):.035),'water');if(Math.random()<dt*6)puff(p.x,p.y+v.half.y,p.z,.6,'#dfe8f0');if(P.drive===e&&v.wet>.3&&!v.wetTold){v.wetTold=1;genDone('Water is flooding the engine. Get out of the water!',true)}}else if(v.wet)v.wet=Math.max(0,v.wet-dt*2)}
+  if(!v.dead&&v.type!=='boat'&&!/sub|amphib|hover/.test(String(v.st&&v.st.variant||''))&&worldMode!=='space'){const wx=Math.floor(p.x),wz=Math.floor(p.z),vb=v.bottom||v.half.y,sea=seaUnder(wx,wz,p.y-vb), // natural water is the surface plane over low ground, not water voxels
+    deep=getRaw(wx,Math.floor(p.y-v.half.y*.2),wz)===38||sea>p.y-v.half.y*.2,shallow=!deep&&(getRaw(wx,Math.floor(p.y-vb+.35),wz)===38||sea>p.y-vb+.35);if((deep||shallow)&&(!e.fromNet||!MP.role||MP.role==='host'||P.drive===e)){v.wet=(v.wet||0)+dt;damageVehicle(e,v.hpMax*dt*(deep?(v.wet>1.5?.22:.08):.035),'water');if(Math.random()<dt*6)puff(p.x,p.y+v.half.y,p.z,.6,'#dfe8f0');if(P.drive===e&&v.wet>.3&&!v.wetTold){v.wetTold=1;genDone('Water is flooding the engine. Get out of the water!',true)}}else if(v.wet)v.wet=Math.max(0,v.wet-dt*2)}
   if(v.dead){if(Math.random()<dt*5)puff(p.x+(Math.random()-.5),p.y+v.half.y,p.z+(Math.random()-.5),1.1,'#2a2a2a');continue}
   if(r<.5&&Math.random()<dt*(1-r)*10)puff(p.x,p.y+v.half.y,p.z,.7+(.5-r),r<.2?'#2a2a2a':'#8a8a8a');if(r<.2&&Math.random()<dt*8)sparkBurst(p.x,p.y+v.half.y,p.z,'#ff7a2a',3,2)}}
 function driveStep(dt){
@@ -4850,9 +4854,15 @@ function genBike(st){
   const wheel=(cz,cy,R,fat)=>{const RR=Math.ceil(R);for(let k=-(fat?1:0);k<=(fat?1:0);k++)for(let a=-RR;a<=RR;a++)for(let b=-RR;b<=RR;b++){const d=Math.hypot(a,b);if(d>R+.3)continue;let c=null;
     if(d>R-1.2)c=tyre;else if(d<1.2)c=chrome;else if(!fat&&k===0&&Math.abs(Math.sin(Math.atan2(a,b)*4))<.22)c=chrome;else if(fat&&k===0&&d<R-2)c=chrome;else if(fat&&d<R-1.2)c=dark;if(c!=null)g.set(k,cy+a,cz+b,c)}};
   const tube=(a,b,c=fr,t=1)=>g.line([0,a[1],a[0]],[0,b[1],b[0]],c,t);
+  // bicycle + unicycle: wheels become separate spinning meshes (like car wheels); the body box is padded back out to the wheels so size and seat stay put
+  const detach=!!st._wheels&&(v==='bicycle'||v==='unicycle'),wext=[];
+  const wheelD=(cz,cy,R)=>{if(!detach){wheel(cz,cy,R,false);return}const r=Math.floor(R+.3),c=Math.round(cy);st._wheels.push({side:1,xOuter:0,ww:1,cy:c,cz,r,o:{spoke:true,rv:R,tyre:st.tyre||'#1d1f24',rim:st.rim||'#c9ced6'}});wext.push([c-r,c+r,cz-r,cz+r])};
+  const finishD=(topY,zc)=>{const md=g.pack();st._seatAbs=[topY,zc];if(!detach||!md)return md;let ylo=md.min[1],yhi=md.min[1]+md.ny-1,zlo=md.min[2],zhi=md.min[2]+md.nz-1;for(const e of wext){ylo=Math.min(ylo,e[0]);yhi=Math.max(yhi,e[1]);zlo=Math.min(zlo,e[2]);zhi=Math.max(zhi,e[3])}
+    const mn=[md.min[0],ylo,zlo],nx=md.nx,ny=yhi-ylo+1,nz=zhi-zlo+1,sh=[0,md.min[1]-ylo,md.min[2]-zlo],grid=new Uint8Array(nx*ny*nz),list=md.list.map(q=>{const n=q.slice();n[1]+=sh[1];n[2]+=sh[2];grid[n[0]+nx*(n[2]+nz*n[1])]=n[3];return n});
+    return{nx,ny,nz,grid,list,min:mn}};
   if(v==='segway'){for(const sx of[-5,5])for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){const d=Math.hypot(a,b);if(d>4.3)continue;for(const k of[0,sx>0?1:-1])g.set(sx+k,4+a,b,d>3.1?tyre:d<1.2?chrome:dark)}g.box(-4,3,-2,9,1,5,dark);tube([0,3],[1,20],chrome);for(let x=-4;x<=4;x++)g.set(x,20,1,Math.abs(x)>2?dark:chrome);g.box(-1,18,1,3,2,1,fr);return g.pack()}
   if(v==='hoverboard'){const deck=gcol(st.colors[0]),glow=gglow(st.colors[1]&&st.colors[1]!=='#f4f4f4'?st.colors[1]:'#5ad8ff');for(let z=0;z<22;z++){const w=(z<2||z>19)?2:3;for(let x=-w;x<=w;x++){g.set(x,4,z,deck);g.set(x,5,z,(z<2||z>19)?deck:dark);if((z===4||z===17)&&Math.abs(x)<2)g.set(x,3,z,glow)}}for(const z of[4,17])for(let x=-1;x<=1;x++)g.set(x,2,z,glow);return g.pack()}
-  if(v==='unicycle'){wheel(0,7,7,false);tube([0,7],[0,20]);for(let x=-2;x<=2;x++){g.set(x,21,0,seat);g.set(x,21,1,seat);g.set(x,21,-1,seat)}g.set(-2,7,0,dark);g.set(2,7,0,dark);g.set(-3,5,1,dark);g.set(3,9,-1,dark);return g.pack()}
+  if(v==='unicycle'){wheelD(0,7,7);tube([0,7],[0,20]);for(let x=-2;x<=2;x++){g.set(x,21,0,seat);g.set(x,21,1,seat);g.set(x,21,-1,seat)}g.set(-2,7,0,dark);g.set(2,7,0,dark);g.set(-3,5,1,dark);g.set(3,9,-1,dark);return finishD(22,.5)}
   if(v==='skateboard'){const deck=gcol(st.colors[0]),grip=gcol('#2a2d33'),truck=gcol('#c9ced6'),wh=gcol(st.tyre&&st.tyre!=='#1d1f24'?st.tyre:'#f1e6c8');
     for(let z=0;z<22;z++){const y=3+(z<2?2-z:z>19?z-19:0),w=(z<2||z>19)?1:2;for(let x=-w;x<=w;x++){g.set(x,y,z,deck);g.set(x,y+1,z,(z<2||z>19)?deck:grip)}}
     for(const z of[4,17]){for(let x=-2;x<=2;x++)g.set(x,2,z,truck);for(const x of[-3,3]){g.set(x,1,z,wh);g.set(x,0,z,wh);g.set(x,1,z+1,wh);g.set(x,0,z+1,wh)}}return g.pack()}
@@ -4864,14 +4874,14 @@ function genBike(st){
     for(let z=2;z<=12;z++)g.set(3,5+Math.round((12-z)*.15),z,chrome);g.set(0,10,3,gglow('#ff2a3a'));for(let z=2;z<=8;z++)g.set(0,10,z,fr);tube([5,5.5],[10,10],frD);tube([10,6],[21,13],frD);
     return g.pack();
   }
-  wheel(6,6.5,6.5,false);wheel(23,6.5,6.5,false);
+  wheelD(6,6.5,6.5);wheelD(23,6.5,6.5);
   const BB=[13,6],ST=[11,16],HT=[20,16],HB=[21,12],FH=[23,6.5],RH=[6,6.5];
   tube(BB,ST);tube(ST,HT);tube(BB,HB);tube(BB,RH,frD);tube(ST,RH,frD);tube(HB,FH,chrome);tube(HB,HT,fr);
   for(let x=-4;x<=4;x++)g.set(x,17,20,Math.abs(x)>2?dark:chrome);g.set(0,17,20,chrome);
   for(let z=9;z<=13;z++)for(let x=-1;x<=1;x++)g.set(x,17,z,seat);g.set(0,16,11,chrome);
   g.set(-2,6,13,dark);g.set(2,6,13,dark);g.set(-2,4,12,dark);g.set(2,8,14,dark);g.cyl('x',-1,6,13,2,1,chrome);
   if(st.basket){g.box(-3,13,22,7,4,5,(x,y,z)=>(x+z)%2?gcol('#c9a27a'):gcol('#a9825a'))}
-  return g.pack();
+  return finishD(18,11.5);
 }
 VEH_GEN.bike=genBike;
 Object.assign(VEH_INFO,{bike:{max:12,acc:8,turn:2.2,climb:1,camD:6,sc:1/12},motorbike:{max:30,acc:16,turn:2,climb:1,camD:7,sc:1/12},unicycle:{max:6,acc:5,turn:2.6,climb:1,camD:5,sc:1/12},scooter:{max:9,acc:6,turn:2.4,climb:1,camD:5,sc:1/12},skateboard:{max:11,acc:7,turn:2.7,climb:1,camD:5,sc:1/10}});
@@ -6685,12 +6695,23 @@ ITEM_RE.unshift(['tennisracket',/tennis racket|racket|racquet/],['hockeystick',/
 // wings bolted onto any vehicle model (vehicles run along +z, so wings stick out along x)
 function addWings(md,hex){
   if(!md)return md;const span=Math.max(8,Math.round(md.nz*.55)),c=gcol(hex||'#e8ecef'),cD=gcol(tone(hex||'#e8ecef',.78)),tip=gglow('#ff3a3a'),tip2=gglow('#3aff6a');
-  const list=md.list.map(v=>[v[0]+span,v[1],v[2],v[3],v[4]]),y0=Math.round(md.ny*.45),zc=Math.round(md.nz*.5),chord=Math.max(4,Math.round(md.nz*.28));
+  const chord=Math.max(4,Math.round(md.nz*.28)),zc=Math.round(md.nz*.5);
+  const list=md.list.map(v=>[v[0]+span,v[1],v[2],v[3],v[4]]),body=list.filter(v=>v[3]!==CARVE),occ=new Set(body.map(v=>v[0]+','+v[1]+','+v[2]));
+  const put=(x,y,z,col)=>{const k=x+','+y+','+z;if(occ.has(k))return;occ.add(k);list.push([x,y,z,col])};
+  // wings grow out of the body itself: the height is the body's own middle height under the wing, and each root touches the outermost body voxel at that height
+  // (the old code used a fraction of the bounding box, which left wings and the tail fin floating beside narrow things like bikes and skateboards)
+  const band=body.filter(v=>Math.abs(v[2]-zc)<=(chord>>1)+1);let y0=Math.round(md.ny*.45);
+  if(band.length){const ys=band.map(v=>v[1]).sort((a,b)=>a-b);y0=ys[ys.length>>1]}
+  const lv=band.filter(v=>Math.abs(v[1]-y0)<=1),pool=lv.length?lv:(band.length?band:body);let xl=1e9,xr=-1e9;for(const v of pool){xl=Math.min(xl,v[0]);xr=Math.max(xr,v[0])}
+  if(xl>xr){xl=span;xr=span+md.nx-1}
   for(let k=0;k<span;k++){const ch=Math.max(2,Math.round(chord*(1-k/span*.55))),sw=Math.round(k*.35);
-    for(let s=0;s<2;s++){const x=s?span+md.nx+k:span-1-k;for(let z=0;z<ch;z++)list.push([x,y0+Math.round(k*.12),zc-sw+z-(chord>>1),k===span-1?(s?tip2:tip):(z===0?cD:c)])}}
-  // tail fin at the back
-  for(let y=0;y<Math.round(md.ny*.6);y++)for(let z=0;z<Math.max(2,4-(y>>1));z++)list.push([span+(md.nx>>1),md.ny+y-2,z,c]);
-  const nx=md.nx+span*2,ny=md.ny+Math.round(md.ny*.6),nz=md.nz,grid=new Uint8Array(nx*ny*nz);const out=[];
+    for(let s=0;s<2;s++){const x=s?xr+1+k:xl-1-k;for(let z=0;z<ch;z++)put(x,y0+Math.round(k*.12),zc-sw+z-(chord>>1),k===span-1?(s?tip2:tip):(z===0?cD:c))}}
+  // tail fin: stands on the body's rear-most centre line, following its top edge, rather than hanging in the air at roof height
+  const cxm=span+(md.nx>>1),cen=body.filter(v=>Math.abs(v[0]-cxm)<=1),fh=Math.round(md.ny*.6);
+  if(cen.length){let zr=1e9;for(const v of cen)zr=Math.min(zr,v[2]);const top={};for(const v of cen)if(v[2]<zr+4)top[v[2]]=Math.max(top[v[2]]==null?-1:top[v[2]],v[1]);const hi=Math.max(...Object.values(top));
+    for(let zi=0;zi<4;zi++){const base=(top[zr+zi]!=null?top[zr+zi]:hi)+1;for(let y=0;y<fh;y++)if(zi<Math.max(2,4-(y>>1)))put(cxm,base+y,zr+zi,c)}}
+  else for(let y=0;y<fh;y++)for(let z=0;z<Math.max(2,4-(y>>1));z++)put(cxm,md.ny+y-2,z,c);
+  const nx=md.nx+span*2,ny=md.ny+fh,nz=md.nz,grid=new Uint8Array(nx*ny*nz);const out=[];
   for(const v of list){if(v[0]<0||v[1]<0||v[2]<0||v[0]>=nx||v[1]>=ny||v[2]>=nz)continue;out.push(v);if(v[3]!==CARVE)grid[v[0]+nx*(v[2]+nz*v[1])]=v[3]}
   return Object.assign({},md,{nx,ny,nz,grid,list:out,min:[(md.min?md.min[0]:0)-span,md.min?md.min[1]:0,md.min?md.min[2]:0]});
 }
@@ -7243,7 +7264,7 @@ function clearWork(m){if(m.station){STATIONS.delete(m.station);scene.remove(m.st
 function workFx(m,dt){const r=roleOf(m);m.workT=(m.workT||0)+dt;if(m.station){const s=m.station.position;const want=Math.atan2(s.x-m.pos.x,s.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*4)}
   if(m.rig.armR)m.rig.armR.rotation.x=-1.1+Math.sin(m.workT*(r==='chef'||r==='baker'?6:3))*.35;
   if(Math.random()<dt*2.5){const p=m.station?m.station.position:new THREE.Vector3(m.pos.x+Math.sin(m.yaw),m.pos.y+1,m.pos.z+Math.cos(m.yaw));
-    if(r==='chef'||r==='baker'||r==='barista'){puff(p.x,p.y+.6,p.z,.5,'#d8d2c8');if(Math.random()<.2)SFX.play('fuse',.08)}
+    if(r==='chef'||r==='baker'||r==='barista'){puff(p.x,p.y+.6,p.z,.5,'#d8d2c8');if(Math.random()<.2){const d=Math.hypot(p.x-P.pos.x,p.y-P.pos.y,p.z-P.pos.z),k=Math.max(0,1-d/12);if(k>.03)SFX.play('fuse',.08*k*k)}}
     else if(r==='firefighter'){const a=new THREE.Vector3(m.pos.x,m.pos.y+1.2,m.pos.z);for(let k=0;k<4;k++)puff(a.x+Math.sin(m.yaw)*(1+k*.7),a.y+.1-k*.15,a.z+Math.cos(m.yaw)*(1+k*.7),.35,'#9fd8ff')}
     else if(r==='musician'||r==='bard'||r==='rockstar')sparkBurst(m.pos.x,m.pos.y+2,m.pos.z,['#ff8ad8','#ffe27a','#8affd8'][Math.floor(Math.random()*3)],2,1.5);
     else if(r==='blacksmith'){sparkBurst(p.x,p.y+.4,p.z,'#ffb43a',6,3);SFX.play('place',.15)}
@@ -9421,9 +9442,12 @@ const handL=new THREE.Group();handL.position.set(0,-.6,.06);armL.add(handL);hand
 const back=new THREE.Group();back.position.set(0,1.22,-.26);back.rotation.set(0,0,.75);player.add(back);
 let sheathed=false;
 const HSZ={grapple:.62,phone:.4,spellbook:.4,paint:.55,money:.32,currency:.32,wearable:.45,prop:.55,placeable:.45};
+let scytheHeldL=false;
+function isScythe(it){return!!it&&it.type!=='gun'&&it.type!=='bow'&&(it.mclass==='scythe'||/scythe/i.test(it.name||''))}
 function updateHand(){
   if(subOn&&(!inv[sel]||inv[sel].type!=='sub'))toggleSub(null);
   for(const h of[hand,handL,fpItem,back])while(h.children.length){const c=h.children.pop();c.traverse(o=>o.geometry&&o.geometry.dispose())}
+  scytheHeldL=isScythe(inv[sel]);
   const sw=inv.find(i=>i&&i.type==='sword');
   if(sw&&(inv[sel]!==sw||sheathed)){const md=sw.model,m=modelMesh(md),s=.95/Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(s);m.rotation.z=Math.PI;back.add(m)}
   const it=inv[sel];if(!it||(sheathed&&(it.type==='sword'||it.type==='dagger')))return;
@@ -9446,13 +9470,18 @@ function updateHand(){
    fpArmL.userData.grip=false;if(it.type==='gun'&&fpArmL.userData.two&&pistolLike){m.updateMatrix();const bb=new THREE.Box3(),sk=m.scale.x,c=new THREE.Vector3();for(const a of[-1,1])for(const b2 of[-1,1])for(const d2 of[-1,1]){c.set(a*md.nx/2,b2*md.ny/2,d2*md.nz/2).multiplyScalar(1).applyMatrix4(m.matrix);bb.expandByPoint(c)}
      const G=new THREE.Vector3((bb.min.x+bb.max.x)/2,bb.min.y+(bb.max.y-bb.min.y)*.12,bb.min.z+(bb.max.z-bb.min.z)*.24),d0=new THREE.Vector3(.62,.34,-.7).normalize(),L=9*V;
      fpArmL.position.copy(G);fpArmL.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d0.clone().negate());fpArmL.userData.grip=true}
+   else if(isScythe(it)&&m.scale.x){
+     // scythe: the right hand grips the lower snath, the left hand rests higher up the same shaft, and both ride with the view bob
+     const sk=m.scale.x,len=md.ny*sk;m.position.y=len*.5-len*.22;
+     const G=new THREE.Vector3(0,len*.5,0).applyEuler(fpItem.rotation).add(fpItem.position),d0=new THREE.Vector3(.62,.34,-.7).normalize();
+     fpArmL.position.copy(G);fpArmL.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d0.clone().negate());fpArmL.userData.grip=true}
    else{fpArmL.rotation.set(2.1,-.62,.15);fpArmL.position.set(-.34,-.08,-.16)}}
   const md=it.model,m=modelMesh(md),mx=Math.max(md.nx,md.ny,md.nz);tpGun=null;it.pole=it.type!=='gun'&&it.type!=='bow'&&md.ny===mx&&md.ny>=2.2*Math.max(md.nx,md.nz)&&(it.mclass?(HAND_SIZE[it.mclass]||1)>=1.6:!!(it.hsize&&it.hsize>=1.5)||/scythe|staff|spear|pole|halberd|trident|lance|pike|polearm|glaive|naginata|quarterstaff/i.test(it.name||''));
   if(it.type==='gun'){m.userData.tip=gunTipOf(md);tpGun=m}
   tpRod=null;if(it.type==='rod'){m.userData.tip=rodTipOf(md);tpRod=m}
   if(it.type==='block'){m.scale.setScalar((mx>1?.42:.32)/mx);if(mx>1)m.position.y=-.1;hand.add(m);return}
   const s=(HSZ[it.type]?HSZ[it.type]:it.type==='bomb'||it.type==='food'||it.type==='fish'?.5:it.type==='sub'?.6:it.hsize?it.hsize:it.mclass?HAND_SIZE[it.mclass]||1.05:it.gclass?GUN_SIZE[it.gclass]||1.05:it.type==='rod'?1.6:it.type==='net'?1.25:1.05)/mx;m.scale.setScalar(s);
-  const g=new THREE.Group();g.rotation.x=Math.PI/2;m.position.y=((it.type==='gun'||it.type==='grapple')&&md.nz>=md.ny)?0:md.ny*s/2-.12;if(it.type==='spellbook')m.rotation.y=Math.PI;tpPhoneG=null;if(it.type==='phone'){g.rotation.x=0;m.position.y=md.ny*s/2-.05;m.position.z=0;tpPhoneG=g}g.add(m);hand.add(g);
+  const g=new THREE.Group();g.rotation.x=Math.PI/2;m.position.y=((it.type==='gun'||it.type==='grapple')&&md.nz>=md.ny)?0:md.ny*s/2-.12;if(it.type==='spellbook')m.rotation.y=Math.PI;tpPhoneG=null;if(it.type==='phone'){g.rotation.x=0;m.position.y=md.ny*s/2-.05;m.position.z=0;tpPhoneG=g}g.add(m);(scytheHeldL?handL:hand).add(g);
 }
 const HAND_SIZE={dagger:.6,katana:1.25,greatsword:1.75,axe:1.4,hammer:1.3,mace:1.05,spear:2.1,scythe:1.85,staff:1.8,sword:1.12},GUN_SIZE={pistol:.62,revolver:.68,smg:.82,rifle:1.08,sniper:1.35,shotgun:1.12,minigun:1.3,launcher:1.35,laser:1.02,blaster:.82,flamethrower:1.15,wand:.75};
 let PW=.3,PH=1.78;
@@ -9468,10 +9497,20 @@ function solidBoxes(x,y,z,cb){for(let ix=Math.floor(x-PW);ix<=Math.floor(x+PW);i
 function pFloorAt(x,y,z){let t=-1e9;solidBoxes(x,y,z,(b,tp)=>{if(tp<=y+PH*.5&&tp>t)t=tp});return t>-1e9?t:Math.floor(y)+1}
 function ceilAt(x,y,z){let t=1e9;solidBoxes(x,y,z,(b,tp)=>{if(b>=y+PH*.5&&b<t)t=b});return t<1e9?t:Math.floor(y+PH)}
 function stepTop(x,y,z){let t=-1e9,bad=false;solidBoxes(x,y,z,(b,tp)=>{if(tp>y+1.02)bad=true;else if(tp>t)t=tp});return bad||t<=y?null:t}
+// spawn helpers: a spot only counts if it is on the map, above the waterline and not inside a block
+function spawnDryAt(x,z){const gx=Math.floor(x),gz=Math.floor(z);if(gx<3||gz<3||gx>=W-3||gz>=D-3)return false;const t=groundAt(gx,gz);return t>WL+1&&getRaw(gx,t,gz)!==38&&getRaw(gx,t-1,gz)!==38}
+// when the planned spot is in the sea (e.g. after resetting a City world into Plains), look outwards from the middle of the map for the nearest dry ground
+function findDrySpawn(cx,cz){for(let r=0;r<=Math.max(W,D)/2;r+=3){const n=r?Math.max(8,Math.round(r*.9)):1;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,x=cx+Math.cos(a)*r+.5,z=cz+Math.sin(a)*r+.5;if(spawnDryAt(x,z))return[x,groundAt(Math.floor(x),Math.floor(z)),z]}}return null}
+// every player gets their own slot (host = 0, guests = their join number) so several people never appear on the exact same spot
+function spawnSlot(){const id=String((typeof MP!=='undefined'&&MP.id)||'h');if(id==='h')return 0;const n=parseInt(id.slice(1),10);return n>0?n:0}
 function spawn(){
   const v=villages[0];let x,z,y;
   if(hub){x=hub.spawn[0];z=hub.spawn[1];y=hub.base+1}
   else if(v){x=v.x+.5;z=v.z+3.5;y=v.base+1}else{x=W/2;z=D/2;y=groundAt(W/2,D/2)}
+  // never start in the ocean: if the planned spot is wet or off the map, use the nearest dry ground to the middle of the map
+  if(!spawnDryAt(x,z)){const f=findDrySpawn(hub?hub.x:W/2,hub?hub.z:D/2);if(f){x=f[0];y=f[1];z=f[2]}}
+  // spread players out: each slot gets its own place on rings around the spawn point (about 2.5 blocks apart)
+  {const slot=spawnSlot();if(slot>0){const bx=x,bz=z;for(let k=0;k<24;k++){const j=slot-1+k,ring=Math.floor(j/6)+1,ang=(j%6)/6*Math.PI*2+ring*.5,cx=bx+Math.cos(ang)*ring*2.5,cz=bz+Math.sin(ang)*ring*2.5;if(spawnDryAt(cx,cz)&&!hit(cx,groundAt(Math.floor(cx),Math.floor(cz))+.01,cz)){x=cx;z=cz;y=groundAt(Math.floor(cx),Math.floor(cz));break}}}}
   {const sp=disSafeSpawn(x,z);if(sp){x=sp[0];y=sp[1];z=sp[2]}}
   while(hit(x,y,z)&&y<H)y++;
   P.pos.set(x,y+.01,z);P.vel.set(0,0,0);P.face=Math.PI;P.fly=false;yaw=0;pitch=.3;camPos.set(x,y+8,z-12);
@@ -10475,7 +10514,7 @@ function step(dt){
     armL.rotation.set(-1.57+jit(),.35*ce,.12);armR.rotation.set(-1.57+.3*ce+jit(),-.35-.55*ce,.25*ce);twist=.35*ce;lean=-.04*ce;
     F=[jit(),-.12*ce,-.25,.12+jit()*.3,-.22+jit()*.3,-.58+.12*ce];
   }else if(charging){
-    armR.rotation.set(.5+2.3*ce+jit(),0,-.25*ce);hand.rotation.x=ce*(-.79-armR.rotation.x); // keep the thrown thing pointing forward-up in the cocked hand
+    armR.rotation.set(.5-3.98*ce+jit(),0,-.25*ce);hand.rotation.x=ce*(-.79-armR.rotation.x); // keep the thrown thing pointing forward-up in the cocked hand
     armL.rotation.x=-.6*ce-.4*ce;armL.rotation.y=.3*ce;twist=.6*ce;lean=-.14*ce;
     F=[-.65*ce+jit(),.18*ce,-.28*ce,.38+.16*ce,-.34+.3*ce,-.58+.02*ce];
   }else if(pointT>0){pointT=Math.max(0,pointT-dt);armR.rotation.set(-1.55+Math.max(-.7,Math.min(.7,pitch))*.8,0,-.05);twist=.25;F=[.45,0,0,.34,-.28,-.63]
@@ -10494,9 +10533,9 @@ function step(dt){
   }else if(itH&&itH.type==='bow'){if(P.ground&&!P.fly)armL.rotation.set(-.9,.2,.1);F=[0,0,-.25,.12,-.22,-.58]}
   else if(itH&&!(swingT>0)&&((itH.type==='gun'&&TWO_HANDED.has(itH.gclass||'rifle'))||(itH.mclass&&TWO_MELEE.has(itH.mclass)&&itH.type!=='gun')||itH.pole)&&!(inWater&&!P.ground)){
     const sw3=P.ground?Math.sin(P.phase)*Math.min(1,hs/5)*.12:0,isGun=itH.type==='gun';
-    if(isGun){armR.rotation.set(-1.25+sw3,-.2,0);armL.rotation.set(-1.2+sw3,.78,.05)}else{armR.rotation.set(-.55+sw3,-.2,0);armL.rotation.set(-1.05+sw3,.75,.12)}}
+    if(isGun){armR.rotation.set(-1.25+sw3,-.2,0);armL.rotation.set(-1.2+sw3,.78,.05)}else if(scytheHeldL){armL.rotation.set(-.55+sw3,.2,0);armR.rotation.set(-1.05+sw3,-.75,-.12)}else{armR.rotation.set(-.55+sw3,-.2,0);armL.rotation.set(-1.05+sw3,.75,.12)}}
   else if(P.mart){twist=martialPose(P.mart,armL,armR,legL,legR);if(swingT>0)swingT-=dt}
-  else if(swingT>0){swingT-=dt;armR.rotation.x=-.4-1.8*Math.sin((1-swingT/.25)*Math.PI)}
+  else if(swingT>0){swingT-=dt;(scytheHeldL?armL:armR).rotation.x=-.4-1.8*Math.sin((1-swingT/.25)*Math.PI)}
   armR.rotation.y*=-1;armR.rotation.z*=-1;armL.rotation.y*=-1;armL.rotation.z*=-1;twist=-twist;
   if(!sleep){player.rotation.y=P.face+twist;if(lean!==null&&!P.fly&&!(inWater&&!P.ground))player.rotation.x=lean}
   if(P.emote&&P.emoteDy)player.position.y+=P.emoteDy;

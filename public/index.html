@@ -3475,7 +3475,7 @@ function spawnVehicle(st,at){srvGate('veh');
     x=spot[0]+.5;z=spot[1]+.5;y=Math.max(groundAt(spot[0],spot[1]),info.water?WLS:0)+md.ny*sc/2+.3;
   }
   const face=at?at.f:Math.atan2(P.pos.x-x,P.pos.z-z)+Math.PI/2;
-  const e=spawnProp(md,sc,x,y,z,face);e.b.mass=Math.max(e.b.mass,60);e.b.updateMassProperties();e.b.angularDamping=.6;if(e.b.angularFactor)e.b.angularFactor.set(0,1,0);
+  const e=spawnProp(md,sc,x,y,z,face);e.b.mass=Math.max(e.b.mass,60);e.b.updateMassProperties();e.b.angularDamping=.6;if(!info.air&&!info.water){e.b.sleepSpeedLimit=.7;e.b.sleepTimeLimit=.35}if(e.b.angularFactor)e.b.angularFactor.set(0,1,0);
   const s=seatFor(st);
   const wheels=[];if(wst._wheels)for(const w of wst._wheels){const wg=G();gWheel(wg,1,w.ww-1,w.ww,0,0,w.r,w.o);const wmd=wg.pack(),wm=modelMesh(wmd);wm.scale.setScalar(sc);wm.traverse(o=>{o.castShadow=true});if(w.side<0)wm.rotation.y=Math.PI;
     const spin=new THREE.Group(),steer=new THREE.Group();spin.add(wm);steer.add(spin);const gx=w.side*(w.xOuter-(w.ww-1)/2);steer.position.set((gx-md.min[0]+.5-md.nx/2)*sc,(w.cy-md.min[1]+.5-md.ny/2)*sc,(w.cz-md.min[2]+.5-md.nz/2)*sc);e.m.add(steer);wheels.push({spin,steer,r:w.r*sc,front:w.cz-md.min[2]>md.nz*.5})}
@@ -3535,7 +3535,7 @@ function driveStep(dt){
   const up=keys.Space?1:0,down=keys.AltLeft||keys.AltRight||keys.KeyC?1:0;
   if(!I.air){
     const wet=b.position.y-(v.half?v.half.y:0)<WLS+.35,canGo=I.water?wet:true;
-    if(canGo){v.v+=thr*I.acc*dt;if(!thr)v.v*=Math.pow(.35,dt);if(thr&&Math.sign(thr)!==Math.sign(v.v)&&Math.abs(v.v)>.5)v.v+=thr*I.acc*dt*1.5}else v.v*=Math.pow(.05,dt);
+    if(canGo){v.v+=thr*I.acc*dt;if(!thr){v.v*=Math.pow(.35,dt);if(Math.abs(v.v)<.2)v.v=0}if(thr&&Math.sign(thr)!==Math.sign(v.v)&&Math.abs(v.v)>.5)v.v+=thr*I.acc*dt*1.5}else v.v*=Math.pow(.05,dt);
     v.v=Math.max(-I.max*.35,Math.min(I.max*(keys.ShiftLeft||keys.ShiftRight?1.25:1),v.v));
     v.hd+=st*I.turn*dt*Math.max(-1,Math.min(1,v.v/5));
     if(!I.water){ // smooth ground-following: no physics jitter, climbs a block, tilts with the terrain
@@ -9111,6 +9111,8 @@ function vehTick(dt){
   for(const e of dyn){const v=e.veh;if(!v)continue;
     if(e._rotor){const on=P.drive===e;e._rotor.w+=((on?34:0)-e._rotor.w)*Math.min(1,dt*(on?1.2:.35));e._rotor.main.rotation.y+=e._rotor.w*dt;e._rotor.tail.rotation.x+=e._rotor.w*1.6*dt}
     if(v.dead||e===P.drive||e.b.type!==CANNON.Body.DYNAMIC){v.pv=null;continue}const c=e.b.velocity;
+    // a parked car rests on a grid of terrain blocks and used to creep and bob on the seams between them: bleed off tiny motion so it settles and goes to sleep
+    if(!e.ai&&!v.info.air&&!v.info.water&&dt>0){const hs=Math.hypot(c.x,c.z);if(hs<1.6&&c.y<2){const k=Math.pow(.002,dt);c.x*=k;c.z*=k;if(c.y>0)c.y*=k;if(hs<.1&&Math.abs(c.y)<.5){c.x=0;c.z=0}}}
     if(v.pv&&!(v.info&&v.info.water&&e.b.position.y-(v.bottom||v.half.y)<WLS+1)){const sp=Math.hypot(v.pv.x,v.pv.y,v.pv.z),dv=Math.hypot(c.x-v.pv.x,c.y-v.pv.y,c.z-v.pv.z);if(sp>15&&dv>(v.info&&v.info.air?13:22)&&performance.now()-(v.exitT||0)>1500)damageVehicle(e,v.hpMax*2)}
     if(c.lengthSquared()>1)v.pv={x:c.x,y:c.y,z:c.z};else v.pv=null}}
 function dismantleVehicle(e){if(!e||!e.veh)return;if(e.fromNet&&MP.role&&!mgAdmin(myId())&&!e.veh.dead){genDone("That vehicle isn't yours, you can only dismantle vehicles you spawned",true);SFX.play('click',.4);return}
@@ -10920,6 +10922,7 @@ function step(dt){
   for(const e of dyn){const b=e.b;if(b.position.y<WLS+.3&&e.kind!=='debris'){if(!e.wet&&b.velocity.length()>3)splash(b.position.x,b.position.z,.8);e.wet=true}else e.wet=false}
   driveStep(dt);
   world.solver.iterations=RAGS.size?30:8;world.step(1/60,dt,3);
+  {const dd=P.drive;if(dd&&dd.b.type===CANNON.Body.KINEMATIC&&dd.b.interpolatedPosition){dd.b.interpolatedPosition.copy(dd.b.position);dd.b.interpolatedQuaternion.copy(dd.b.quaternion)}}
   try{vehTick(dt)}catch(e){}
   for(const e of dyn.slice()){
     e.t+=dt;if(e.kind==='rag'){const ip=e.rag&&e.rag.frozen?e.b.position:e.b.interpolatedPosition,iq=e.rag&&e.rag.frozen?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq)}else if(e.veh&&e.b.interpolatedPosition&&(e.b.type===CANNON.Body.DYNAMIC||e===P.drive)){e.m.position.copy(e.b.interpolatedPosition);e.m.quaternion.copy(e.b.interpolatedQuaternion)}else{e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}

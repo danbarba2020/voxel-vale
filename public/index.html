@@ -315,6 +315,13 @@ kbd{display:inline-block;background:#2b3552;color:#fff;border:1px solid #0a0e18;
 :root{--hbar:min(280px,calc(50vw - 10px))}
 @media (pointer:coarse){:root{--hbar:min(213px,calc(50vw - 10px))}}
 @media (max-width:800px){#ammo{left:50%;transform:translateX(-50%);bottom:calc(var(--hpb,94px) + 26px);text-align:center;padding:5px 12px 6px}#ammo .am-top{justify-content:center}#ammo b{font-size:26px}#jetFuel{right:auto;left:8px;bottom:96px}}
+/* ammo panel and jetpack fuel are exactly as tall as the hotbar and share its bottom edge (--barh/--barb are measured from #bar).
+   #ammo lives inside #hud, which is transformed, so its fixed offsets are relative to the hud box: bottom:0 = the hotbar's bottom edge. #jetFuel is on <body>, so it uses the measured offset. */
+#ammo{bottom:0;height:var(--barh,74px);box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
+#ammo[hidden]{display:none}
+#ammo i{position:absolute;left:13px;right:13px;bottom:8px;margin:0}
+#jetFuel{bottom:var(--barb,14px);height:var(--barh,74px)}
+@media (max-width:800px){#ammo{height:auto;display:block;bottom:calc(var(--hpb,94px) + 26px)}#ammo[hidden]{display:none}#ammo i{position:static;margin-top:6px}#jetFuel{bottom:96px;height:62px}}
 
 #camUI{position:fixed;inset:0;z-index:6;pointer-events:none;font-family:'Pixelify Sans',sans-serif;color:#fff}
 #camUI .cb{position:absolute;width:46px;height:46px;border:3px solid rgba(255,255,255,.85)}#camUI .tl{left:28px;top:28px;border-right:0;border-bottom:0}#camUI .tr{right:28px;top:28px;border-left:0;border-bottom:0}#camUI .bl{left:28px;bottom:28px;border-right:0;border-top:0}#camUI .br{right:28px;bottom:28px;border-left:0;border-top:0}
@@ -8637,12 +8644,14 @@ function mgCanHit(pid){const a=gameOf(myId()),b=gameOf(pid);if(!a&&!b)return!!(M
 function mgPvpHit(c,reach,dmg,kb,dir,arc){if(!MP.role&&!BOTS.size)return 0;let n=0;for(const r of mgVictims()){if(!mgCanHit(r.id))continue;const p=r.g.position,dx=p.x-c.x,dz=p.z-c.z,dl=Math.hypot(dx,dz);if(dl>reach+.5||Math.abs(p.y-c.y)>2.4)continue;if(dir&&(dx*dir[0]+dz*dir[1])/(dl+.001)<(arc??.3)&&dl>.9)continue;mgPvpSend(r.id,dmg,dx/(dl||1)*kb,dz/(dl||1)*kb);sparkBurst(p.x,p.y+1,p.z,'#c0302a',8,4);n++}if(n)hitMarker();return n}
 // where a shot lands on the body: head +15%, legs -15%
 function zoneMul(cy,y0,h){const r=(cy-y0)/(h||1.9);return r>.77?1.15:r<.42?.85:1}
-function mgPvpSend(to,dmg,kx,kz,by,bn,react){if(!by)dmg*=(P.disDealt||1);if(isBot(to)&&mgAuth()){mgPvpRecv({t:'pvp',to,by:by||myId(),d:dmg});return}const d={t:'pvp',to,by:by||myId(),bn:bn||MP.name,d:react?0:Math.round(Math.max(1,Math.min(200,dmg))),kx:+(kx||0).toFixed(2),kz:+(kz||0).toFixed(2)};if(react)d.r=1;if(MP.role==='host'){const c=MP.conns.get(to);if(c)try{c.send(d)}catch(e){}}else sendUp(d)}
+function mgPvpSend(to,dmg,kx,kz,by,bn,react,hit){if(!by)dmg*=(P.disDealt||1);if(isBot(to)&&mgAuth()){mgPvpRecv({t:'pvp',to,by:by||myId(),d:dmg});return}const d={t:'pvp',to,by:by||myId(),bn:bn||MP.name,d:react?0:Math.round(Math.max(1,Math.min(200,dmg))),kx:+(kx||0).toFixed(2),kz:+(kz||0).toFixed(2)};if(react)d.r=1;if(hit&&hit.p&&hit.d){d.hp=hit.p.map(v=>+(+v).toFixed(2));d.hd=hit.d.map(v=>+(+v).toFixed(3));d.fid=hit.fid}if(MP.role==='host'){const c=MP.conns.get(to);if(c)try{c.send(d)}catch(e){}}else sendUp(d)}
 function mgPvpRecv(d){if(isBot(d.to)){if(mgAuth()){const b=BOTS.get(d.to),g=b&&MG.games[b.gid];if(b&&g&&botCanBeHit(g,d.by,b))botDamage(b,Math.max(1,Math.min(200,+d.d||0)),d.by)}return}if(MP.role==='host'&&d.to!==MP.id){const c=MP.conns.get(d.to);if(c)try{c.send(d)}catch(e){}return}if(d.to!==MP.id||P.dead)return;const canHit=mgCanHit(d.by);if(!canHit&&!d.r)return;let react=!!d.r||!canHit;if(!react){const g0=gameOf(myId());if(g0){d.d=(+d.d||0)*mgDmgMul(g0,g0.pl[d.by],g0.pl[myId()]);if(d.d<=0)react=true}}
   // hit reaction: same shove an NPC gets, with or without damage (damage off / PvP off = shove only)
-  P.vel.x+=Math.max(-20,Math.min(20,+d.kx||0))*.6;P.vel.z+=Math.max(-20,Math.min(20,+d.kz||0))*.6;P.vel.y=Math.max(P.vel.y,2);if(react){sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#ff6b5b',6,4);return}hurt(+d.d||0,'Taken out by '+cleanName(d.bn||'someone'));if(P.dead)mgSend({op:'kill',by:d.by})}
+  P.vel.x+=Math.max(-20,Math.min(20,+d.kx||0))*.6;P.vel.z+=Math.max(-20,Math.min(20,+d.kz||0))*.6;P.vel.y=Math.max(P.vel.y,2);P.kbT=.5;
+  if(Array.isArray(d.hp)&&Array.isArray(d.hd)&&d.hp.length>=3&&d.hd.length>=2){const hp=d.hp.slice(0,3).map(Number),hd=d.hd.slice(0,2).map(Number);if(hp.concat(hd).every(isFinite))P.flOut={p:hp,d:hd,n:Math.max(8,+d.d||10),f:+d.fid||Math.floor(Math.random()*1e9)}} // tell everyone where the shot landed so they see the body react
+  if(react){sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#ff6b5b',6,4);return}hurt(+d.d||0,'Taken out by '+cleanName(d.bn||'someone'));if(P.dead)mgSend({op:'kill',by:d.by})}
 function mgProjHit(o,p0){if((!MP.role&&!BOTS.size)||o.owner)return false;for(const r of mgVictims()){const hitOk=mgCanHit(r.id);if(!hitOk&&(r.bot||isBot(r.id)||r.flags&8))continue;const q=r.g.position,dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((q.x-p0.x)*dx+(q.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t;
-    if(Math.hypot(q.x-cx,q.z-cz)<.5+o.q.size*.5&&cy>q.y-.15&&cy<q.y+1.95*(r.g.scale.y||1)){const L=Math.sqrt(L2);mgPvpSend(r.id,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*zoneMul(cy,q.y,1.95*(r.g.scale.y||1)),dx/L*o.q.knockback*.5,dz/L*o.q.knockback*.5,null,null,!hitOk);hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);return true}}return false}
+    if(Math.hypot(q.x-cx,q.z-cz)<.5+o.q.size*.5&&cy>q.y-.15&&cy<q.y+1.95*(r.g.scale.y||1)){const L=Math.sqrt(L2);const _dmg=(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*zoneMul(cy,q.y,1.95*(r.g.scale.y||1)),_hit={p:[cx,cy,cz],d:[dx/L,dz/L],fid:Math.floor(Math.random()*1e9)};mgPvpSend(r.id,_dmg,dx/L*o.q.knockback*.5,dz/L*o.q.knockback*.5,null,null,!hitOk,_hit);try{r.lastFid=_hit.fid;puppetFlinch(r,Math.max(8,_dmg),_hit)}catch(e){}hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);return true}}return false}
 // ================= MINIGAME BOTS: fill empty slots, play the mode =================
 // The host (or a single player) runs every bot; clients get 10 snapshots a second and draw puppets.
 const BOTS=new Map(),BOTP=new Map(),botFx=[],MGC=new Map();
@@ -8704,8 +8713,46 @@ function botLookKey(g,ti,id){const t=g.teams[ti]||g.teams[0];return[t.c,t.sp,t.s
 function botPuppet(id,g,ti,w){const t=g.teams[ti]||g.teams[0],col=MG_COLS[t.c]||'#888';const r=makeRemote(id,((g.bn||{})[id]||'Bot')+' [BOT]',col);r.bot=true;
   if(t.sp){const a=(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0];if(a)remoteSpecies(r,{sp:a+'|'+t.sp+'|1'})}r.g.scale.setScalar(t.size||1);botHeld(r,w);return r}
 // ---- puppet animation (shared with remote players) ----
+// Remote players: positions arrive as timestamped snapshots (~20/s). Instead of chasing the latest one (which stutters and
+// rubber-bands whenever a packet is late), the puppet is drawn slightly in the past and glides between the two snapshots around that moment.
+const PUP_DELAY=110;
+function puppetPush(r,d){
+  const now=performance.now(),x=+d.p[0],y=+d.p[1],z=+d.p[2];if(!isFinite(x+y+z))return;
+  let T=now;const ts=+d.ts;
+  if(isFinite(ts)&&ts>0){const sm=now-ts;r.off=r.off==null?sm:(sm<r.off?sm:r.off+(sm-r.off)*.005);T=ts+r.off} // sender clock -> our clock, locked to the fastest packets so jitter cancels out
+  const B=r.buf||(r.buf=[]);
+  if(B.length){const L=B[B.length-1];if(T<=L.t)return; /* stale or duplicate packet */ if(Math.hypot(x-L.x,y-L.y,z-L.z)>8)B.length=0}
+  B.push({t:T,x,y,z,f:+d.f||0});if(B.length>16)B.shift();
+}
+function puppetSample(r){
+  const B=r.buf,n=B.length;if(n===1)return B[0];
+  const rt=performance.now()-PUP_DELAY,L=B[n-1];
+  if(rt>=L.t){ // starved (late packets): keep gliding along the last velocity for a moment, then hold
+    const A=B[n-2],span=Math.max(1,L.t-A.t),k=Math.min(rt-L.t,120)/span;
+    return{x:L.x+(L.x-A.x)*k,y:L.y+(L.y-A.y)*k*.5,z:L.z+(L.z-A.z)*k,f:L.f}}
+  if(rt<=B[0].t)return B[0];
+  let i=n-2;while(i>0&&B[i].t>rt)i--;
+  const a=B[i],b=B[i+1],u=(rt-a.t)/Math.max(1,b.t-a.t);let df=b.f-a.f;df=Math.atan2(Math.sin(df),Math.cos(df));
+  return{x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,z:a.z+(b.z-a.z)*u,f:a.f+df*u};
+}
+// hit reaction for other players: the same body flinch NPCs get (chest/arm shoved back, head cranes back on a headshot)
+function puppetFlinch(r,n,hit){
+  if(!r||!r.g||(r.flags&8)||!hit||!Array.isArray(hit.p)||!Array.isArray(hit.d))return;
+  const px=+hit.p[0],py=+hit.p[1],pz=+hit.p[2],dx=+hit.d[0],dz=+hit.d[1];if(![px,py,pz,dx,dz].every(isFinite))return;
+  // the NPC flinch code works on a mob-shaped object: give it a private stand-in for this puppet (shares its group and limbs)
+  const m=r._fx||(r._fx={g:r.g,pos:r.g.position,r:.4}),rag=r.g.userData&&r.g.userData.rag;m.g=r.g;m.pos=r.g.position;m.rig={height:1.9,head:rag&&rag.head||null,armL:r.armL,armR:r.armR};
+  const L=Math.hypot(dx,dz)||1,gp=r.g.position;
+  mobFlinch(m,Math.max(4,Math.min(80,n)),{x:gp.x-dx/L*3,z:gp.z-dz/L*3},{p:[px,py,pz],d:[dx,0,dz]});
+}
 function animPuppet(r,dt){
-  const prev=r.g.position.clone();if(r.fresh||prev.distanceTo(r.target)>8){r.g.position.copy(r.target);r.fresh=false}else r.g.position.lerp(r.target,Math.min(1,dt*12));
+  const m=r._fx;if(m&&m.flA)mobUnflinch(m);
+  animPuppet0(r,dt);
+  if(m&&m.fl){if(r.flags&8)m.fl=null;else mobFlinchStep(m,dt)}
+}
+function animPuppet0(r,dt){
+  const prev=r.g.position.clone();
+  if(r.buf&&r.buf.length&&!r.fresh){const s=puppetSample(r);r.g.position.set(s.x,s.y,s.z);r.face=s.f}
+  else if(r.fresh||prev.distanceTo(r.target)>8){r.g.position.copy(r.target);r.fresh=false}else r.g.position.lerp(r.target,Math.min(1,dt*12));
   let da=r.face-r.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));r.g.rotation.y+=da*Math.min(1,dt*12);
   const sp=prev.distanceTo(r.g.position)/Math.max(dt,1e-3);r.phase+=dt*Math.min(sp,12)*1.6;
   const sw=(r.flags&1)?Math.sin(r.phase)*Math.min(1,sp/5)*.8:0;
@@ -9127,7 +9174,7 @@ async function vetJoin(conn,d){const ident={id:null,iph:null,dev:/^[a-z0-9]{8,40
 function modKick(who,by,why){if(MP.role!=='host')return;const r=MP.players.get(who);if(!r)return;sysChat(r.name+' was kicked'+(by?' by '+pname(by):''),true);const c=MP.conns.get(who);if(c){try{c.send({t:'deny',why:why||'You were kicked from the server.'})}catch(e){}}setTimeout(()=>hostKick(who),200)}
 function modBan(who,by){if(MP.role!=='host')return;const r=MP.players.get(who),i=(MP.idents||{})[who]||{};if(!r)return;HOSTBANS.push({id:i.id||null,iph:i.iph||null,dev:i.dev||'',name:r.name,at:Date.now(),by:pname(by)});bansSave();sysChat(r.name+' was banned'+(by?' by '+pname(by):''),true);
   const c=MP.conns.get(who);if(c){try{c.send({t:'deny',why:'You are banned from this server.'})}catch(e){}}setTimeout(()=>hostKick(who),200)}
-(()=>{const b=document.getElementById('bar');if(!b||!window.ResizeObserver)return;const set=()=>{const r=b.getBoundingClientRect();if(r.width>40){document.documentElement.style.setProperty('--barw',Math.round(r.width-16)+'px');if(!document.body.classList.contains('holster'))document.documentElement.style.setProperty('--hpb',Math.round(innerHeight-r.top+10)+'px')}};new ResizeObserver(set).observe(b);addEventListener('resize',set);setTimeout(set,500)})();
+(()=>{const b=document.getElementById('bar');if(!b||!window.ResizeObserver)return;const set=()=>{const r=b.getBoundingClientRect();if(r.width>40){document.documentElement.style.setProperty('--barw',Math.round(r.width-16)+'px');if(r.height>20&&!document.body.classList.contains('holster')){document.documentElement.style.setProperty('--barh',Math.round(r.height)+'px');document.documentElement.style.setProperty('--barb',Math.max(0,Math.round(innerHeight-r.bottom))+'px')}if(!document.body.classList.contains('holster'))document.documentElement.style.setProperty('--hpb',Math.round(innerHeight-r.top+10)+'px')}};new ResizeObserver(set).observe(b);addEventListener('resize',set);setTimeout(set,500)})();
 function spawnBuilding(gen,t){
   let md=gen(t,{});if(!md)return null;const mods=parseMods(t);md=modifyModel(md,mods);
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let best=0,bd=-9;for(let k=0;k<4;k++){const ang=k*Math.PI/2,nx=-Math.sin(ang),nz=-Math.cos(ang),d=nx*-fx+nz*-fz;if(d>bd){bd=d;best=k}}
@@ -10375,8 +10422,9 @@ function makeRemote(id,name,c){
 function updRemote(d){
   let r=MP.players.get(d.i);
   if(!r){if(MP.role!=='host')return;r=makeRemote(d.i,cleanName(d.n)||'Monk',d.c);MP.players.set(d.i,r)}
-  if(Array.isArray(d.p))r.target.set(+d.p[0],+d.p[1],+d.p[2]);r.face=+d.f||0;if(d.k&&Math.abs(r.g.scale.x-d.k)>.01)r.g.scale.setScalar(Math.max(.2,Math.min(4,+d.k)));r.flags=d.a|0;r.seen=performance.now();{const em=typeof d.em==='string'&&(d.em==='roll'||EMOTES.some(q=>q[0]===d.em))?d.em:null;if(em!==r.em){r.em=em;r.emT=clock.elapsedTime}}
+  if(Array.isArray(d.p)){r.target.set(+d.p[0],+d.p[1],+d.p[2]);puppetPush(r,d)}r.face=+d.f||0;if(d.k&&Math.abs(r.g.scale.x-d.k)>.01)r.g.scale.setScalar(Math.max(.2,Math.min(4,+d.k)));r.flags=d.a|0;r.seen=performance.now();{const em=typeof d.em==='string'&&(d.em==='roll'||EMOTES.some(q=>q[0]===d.em))?d.em:null;if(em!==r.em){r.em=em;r.emT=clock.elapsedTime}}
   if(r.fresh){r.g.position.copy(r.target);r.fresh=false}
+  if(d.fl&&typeof d.fl==='object'&&d.fl.f!==r.lastFid){r.lastFid=d.fl.f;try{puppetFlinch(r,+d.fl.n||10,d.fl)}catch(e){}}
   remoteSpecies(r,d);try{remoteAvatar(r,d)}catch(e){console.error(e)}
 }
 // other players show as the avatar they picked (and its dye), not a recoloured monk
@@ -10509,7 +10557,7 @@ function applyRemoteGear(r){
 function mpTick(dt,inWater){
   if(!MP.role)return;
   if(MP.out.length){const e=MP.out;MP.out=[];sendUp({t:'e',e})}
-  MP.st+=dt;if(MP.st>1/15){MP.st=0;sendUp({t:'s',i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),av:avatarId,dy:Object.keys(dyeOf(avatarId)).length?dyeOf(avatarId):undefined,a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0),em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined})}
+  MP.st+=dt;if(MP.st>=1/20-.002){MP.st=Math.min(MP.st-1/20,1/20);const _fl=P.flOut;P.flOut=null;sendUp({t:'s',ts:Math.round(performance.now()),fl:_fl||undefined,i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),av:avatarId,dy:Object.keys(dyeOf(avatarId)).length?dyeOf(avatarId):undefined,a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0),em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined})}
   mpGearTick(dt);
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
   for(const r of MP.players.values())animPuppet(r,dt);
@@ -10603,7 +10651,8 @@ function step(dt){
   if(!fp&&hs>1.2&&performance.now()-lastLook>450&&!charging&&!hook&&!act&&!(inv[sel]&&inv[sel].type==='gun'&&clock.elapsedTime-lastShot<1.4)){const tg=P.face+Math.PI,dd=Math.atan2(Math.sin(tg-yaw),Math.cos(tg-yaw));if(Math.abs(dd)<2.3)yaw+=dd*Math.min(1,dt*(P.fly?1.8:.8)*Math.min(1,hs/7))}
   const gunUp=inv[sel]&&(inv[sel].type==='gun'||(inv[sel].type==='grapple'&&(fp||holdBtn===0)))&&(fp||clock.elapsedTime-lastShot<Math.max(1.4,1/((inv[sel].proj&&inv[sel].proj.rate)||1)+.6)||holdBtn===0||ads)&&!(P.fly&&!ads&&!fp);
   if(fp||charging||act||throwT>0||pointT>0||swingT>0||gunUp)P.face=Math.atan2(fx,fz);
-  else if(hs>.3){const f=Math.atan2(P.vel.x,P.vel.z);let d=f-P.face;d=Math.atan2(Math.sin(d),Math.cos(d));P.face+=d*Math.min(1,dt*12)}
+  else if(hs>.3&&!(P.kbT>0)){const f=Math.atan2(P.vel.x,P.vel.z);let d=f-P.face;d=Math.atan2(Math.sin(d),Math.cos(d));P.face+=d*Math.min(1,dt*12)}
+  if(P.kbT>0)P.kbT-=dt; // knockback: the body is shoved, it doesn't turn to face the way it's sliding
   P.stepOff*=Math.exp(-dt*14);if(Math.abs(P.stepOff)<.01)P.stepOff=0;
   player.position.copy(P.pos);player.position.y+=P.stepOff;player.rotation.y=P.face;
   if(sleep){player.rotation.x=-Math.PI/2;legL.rotation.x=legR.rotation.x=armL.rotation.x=armR.rotation.x=0}

@@ -10086,6 +10086,7 @@ function rehostClear(){const c=MP.code;try{const s=rhStore();if(s)s.removeItem(R
 async function rehostSnap(){if(MP.role!=='host')return;rehostMark();try{const sn=snapshotWorld('__rehost');sn.code=MP.code;await IDB.put(rhSnapKey(MP.code),sn)}catch(e){}}
 setInterval(()=>{if(MP.role==='host')rehostMark()},3000);setInterval(()=>{if(MP.role==='host')rehostSnap()},15000);
 addEventListener('pagehide',()=>{if(MP.role==='host')rehostSnap()});
+addEventListener('pagehide',()=>{if(MP.role==='client'&&MP.hostConn&&MP.hostConn.open){const c=MP.hostConn;try{c.send({t:'bye'})}catch(e){}try{c.close({flush:true})}catch(e){}}});
 function rehostRead(){let r=null;try{const s=rhStore();r=JSON.parse((s&&s.getItem(REHOST_KEY))||'null')}catch(e){}
   if(!r||!/^[A-Z0-9]{6}$/.test(String(r.code||''))||Date.now()-(+r.t||0)>REHOST_WINDOW){if(r)rehostClear();return null}return r}
 async function rehostLoad(r){let snap=null;try{snap=await IDB.get(rhSnapKey(r.code))}catch(e){}
@@ -10178,6 +10179,7 @@ function acceptJoin(conn,d,ident){{
     log(name+' joined');mpUI();hostUI();try{conn.send({t:'you',n:name,aid:ident.id||null})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}return;
   }}
 function hostRecv2(conn,d,id){
+  if(d.t==='bye'){dropConn(conn);try{conn.close()}catch(e){}return}
   if(d.t==='e'&&Array.isArray(d.e)){applyEdits(d.e);for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}
   else if(d.t==='s'){d.i=id;updRemote(d);bcast(d,conn)}
   else if(d.t==='chat'){const n=cleanName(d.n);log(n+': '+String(d.text).slice(0,200),'chat');bcast({t:'chat',n,text:String(d.text).slice(0,200)},conn)}
@@ -10212,7 +10214,7 @@ function clientRecv(d){
   if(MP.building&&!['w','world','full','needpw','deny','kick','you','code'].includes(d.t)){(MP.bq||(MP.bq=[])).push(d);return}
   switch(d.t){
     case'w':try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
-      rebuildFor(d.seed,()=>{setWeather(d.wx,false);applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok')},d.mode,d.sz);break;
+      rebuildFor(d.seed,()=>{setWeather(d.wx,false);applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok');if(!MP.rejoin&&menuOpen)try{closeMenu(true);resumeLock()}catch(e){}},d.mode,d.sz);break;
     case'world':MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)},d.mode,d.sz);break;
     case'wx':setWeather(d.k,true);break;
     case'e':if(Array.isArray(d.e))applyEdits(d.e);break;

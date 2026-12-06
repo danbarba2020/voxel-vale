@@ -1645,6 +1645,18 @@ function worldColour(id,x,y,z,out){
 }
 
 // ---------- three.js scene ----------
+// three r128's Lambert multiplies the shadow mask over ALL direct light (sun and every lamp), so a lamp standing in the sun's shadow was shadowed too and lit nothing.
+// Split the sun out into its own varying so only the sun takes the shadow; lamps, torches and fixtures light shadowed ground at full strength.
+(()=>{try{const SC=THREE.ShaderChunk,SL=THREE.ShaderLib.lambert;let c=SC.lights_lambert_vertex;if(c.indexOf('vSunFront')>=0)return;
+  const i=c.indexOf('#if NUM_DIR_LIGHTS > 0'),j=c.indexOf('#if NUM_HEMI_LIGHTS > 0');if(i<0||j<0)return;
+  c=c.slice(0,i)+c.slice(i,j).replace(/vLightFront/g,'vSunFront').replace(/vLightBack/g,'vSunBack')+c.slice(j);
+  c=c.replace('vLightFront = vec3( 0.0 );','vLightFront = vec3( 0.0 );\nvSunFront = vec3( 0.0 );').replace('vLightBack = vec3( 0.0 );','vLightBack = vec3( 0.0 );\n\tvSunBack = vec3( 0.0 );');
+  const decl=s=>s.replace('varying vec3 vIndirectFront;','varying vec3 vIndirectFront;\nvarying vec3 vSunFront;').replace('varying vec3 vIndirectBack;','varying vec3 vIndirectBack;\n\tvarying vec3 vSunBack;');
+  const vs=decl(SL.vertexShader),fs=decl(SL.fragmentShader);
+  const oldF='reflectedLight.directDiffuse *= BRDF_Diffuse_Lambert( diffuseColor.rgb ) * getShadowMask();';
+  if(fs.indexOf(oldF)<0||vs.indexOf('vSunFront')<0)return;
+  SC.lights_lambert_vertex=c;SL.vertexShader=vs;
+  SL.fragmentShader=fs.replace(oldF,'reflectedLight.directDiffuse *= BRDF_Diffuse_Lambert( diffuseColor.rgb );\n\t#ifdef DOUBLE_SIDED\n\t\treflectedLight.directDiffuse += ( gl_FrontFacing ? vSunFront : vSunBack ) * BRDF_Diffuse_Lambert( diffuseColor.rgb ) * getShadowMask();\n\t#else\n\t\treflectedLight.directDiffuse += vSunFront * BRDF_Diffuse_Lambert( diffuseColor.rgb ) * getShadowMask();\n\t#endif')}catch(_){}})();
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -8473,7 +8485,7 @@ function tvResize(e,w){tvInit(e);w=tvW(w);e.net.w=w;const b=e.b,k=w/(48*e.scr.s0
   b.position.y+=(k-k0)*(e.scr.ny||37)*e.scr.s0/2;b.updateBoundingRadius();b.aabbNeedsUpdate=true;b.updateMassProperties();e.scr.k=k;if(e.scr.obj)e.scr.obj.scale.setScalar(w/640)}
 function tvStart(v){if(v.paused!=null)return Math.max(0,Math.floor(+v.paused||0));let s=Math.max(0,Math.floor((Date.now()-(v.t0||Date.now()))/1000));return s>6*3600?0:s}
 function ytSrc(v,extra){return'https://www.youtube.com/embed/'+v.id+'?autoplay='+(v.paused!=null?0:1)+'&start='+tvStart(v)+'&rel=0&playsinline=1&modestbranding=1&enablejsapi=1'+(extra||'')}
-function mountVideo(e){tvInit(e);const v=e.net.video||{};e.scr.vid=v.id||null;if(e.scr.obj){cssR&&cssR.scene.remove(e.scr.obj);e.scr.obj=null}if(!v.id)return;if(!ensureCss3d()){genDone("Video can't play on this device",true);return}
+function mountVideo(e){tvInit(e);const v=e.net.video||{};e.scr.vid=v.id||null;e.scr.dur=0;e.scr.dur0=0;if(e.scr.obj){cssR&&cssR.scene.remove(e.scr.obj);e.scr.obj=null}if(!v.id)return;if(!ensureCss3d()){genDone("Video can't play on this device",true);return}
   const wrap=document.createElement('div');wrap.style.cssText='width:640px;height:360px;background:#000';const fr=document.createElement('iframe');fr.width=640;fr.height=360;fr.style.cssText='border:0;pointer-events:none';
   fr.allow='autoplay; encrypted-media';fr.src=ytSrc(v,'&controls=0');fr.addEventListener('load',()=>{let n=0;const ping=()=>{try{fr.contentWindow.postMessage(JSON.stringify({event:'listening',id:'tv',channel:'widget'}),'*')}catch(_){}if(++n<6)setTimeout(ping,700)};ping()});wrap.appendChild(fr);const o=new THREE.CSS3DObject(wrap);cssR.scene.add(o);e.scr.obj=o;o.scale.setScalar(e.net.w/640);e.scr.vol=-9}
 function screenTick(){for(const e of dyn){if(!screenFor(e))continue;if(!e.scr){tvInit(e);if(!MP.applying&&!e.net.video&&performance.now()-(screenTick.tip||-1e9)>20000){screenTick.tip=performance.now();genDone('Look at the TV and press '+kbLabel(KB.use)+' (or use the TV app on a phone) to play YouTube for everyone',false)}}
@@ -8490,7 +8502,7 @@ function tvPlayState(e){const v=e.net.video;if(!v||!v.id)return;if(v.paused!=nul
 function setScreenPause(e,pause){const v=e.net.video;if(!v||!v.id)return;if(pause&&v.paused==null)v.paused=tvStart(v);else if(!pause&&v.paused!=null){v.t0=Date.now()-v.paused*1000;delete v.paused}tvPlayState(e);tvSend(e);if(PHONE.open&&PHONE.app==='tv')phoneGo('tv')}
 function setScreenVideo(e,url){tvInit(e);const id=url?ytId(url):null;if(url&&!id){genDone('That needs to be a YouTube link',true);return false}e.net.video=id?{id,t0:Date.now(),url}:null;mountVideo(e);tvSend(e);if(PHONE.open&&PHONE.app==='tv')phoneGo('tv');return true}
 // seeking: everyone watching jumps to the same moment
-function tvSeek(e,sec){const v=e.net.video;if(!v||!v.id)return;sec=Math.max(0,sec);const D=e.scr&&e.scr.dur;if(D)sec=Math.min(sec,Math.max(0,D-1));if(v.paused!=null)v.paused=sec;else v.t0=Date.now()-sec*1000;tvPlayState(e);tvSend(e)}
+function tvSeek(e,sec){const v=e.net.video;if(!v||!v.id)return;sec=Math.max(0,sec);const D=e.scr&&(e.scr.dur||e.scr.dur0);if(D)sec=Math.min(sec,Math.max(0,D-1));if(v.paused!=null)v.paused=sec;else v.t0=Date.now()-sec*1000;tvPlayState(e);tvSend(e)}
 // ask each video player for its length so the seek bar knows how long the video is
 addEventListener('message',ev=>{if(!/youtube\.com$/.test(String(ev.origin).replace(/^https?:\/\//,'').split(':')[0]))return;let d=ev.data;try{if(typeof d==='string')d=JSON.parse(d)}catch(_){return}if(!d||!d.info)return;
   for(const e of dyn){const f=e.scr&&e.scr.obj&&e.scr.obj.element.firstChild;if(f&&f.contentWindow===ev.source){if(d.info.duration>0)e.scr.dur=d.info.duration;break}}});
@@ -8509,11 +8521,11 @@ function tvControls(par,e,after){const mk=(tag,cls,txt,p)=>{const x=document.cre
   const ppSync=()=>{const v=e.net.video,on=!!(v&&v.id);pp.disabled=!on;pp.classList.toggle('pause',on&&v.paused==null);np.classList.toggle('on',on);
     if(on){th.src='https://i.ytimg.com/vi/'+v.id+'/mqdefault.jpg';ttl.textContent=v.title||'YouTube video';sub2.textContent=v.ch||'youtu.be/'+v.id}else{th.removeAttribute('src');ttl.textContent='Nothing playing';sub2.textContent='Search for a video or paste a YouTube link'}};
   pp.onclick=()=>{const v=e.net.video;if(!v||!v.id)return;setScreenPause(e,v.paused==null);ppSync()};
-  const upd=()=>{if(!row.isConnected){clearInterval(iv);return}const v=e.net.video,on=!!(v&&v.id);row.classList.toggle('off',!on);bar.disabled=!on;if(!on){bar.value=0;cur.textContent='0:00';tot.textContent='';return}if(drag)return;const D=e.scr&&e.scr.dur,t=tvStart(v);bar.max=D?Math.floor(D):Math.max(600,t+120);bar.value=Math.min(t,+bar.max);cur.textContent=ts(t);tot.textContent=D?ts(D):'';ppSync()};const iv=setInterval(upd,400);
+  let gone=0;const upd=()=>{if(!row.isConnected){if(++gone>25)clearInterval(iv);return}gone=0;const v=e.net.video,on=!!(v&&v.id);row.classList.toggle('off',!on);bar.disabled=!on;if(!on){bar.value=0;cur.textContent='0:00';tot.textContent='';return}if(drag)return;const D=e.scr&&(e.scr.dur||e.scr.dur0),t=tvStart(v);bar.max=D?Math.floor(D):Math.max(600,t+120);bar.value=Math.min(t,+bar.max);cur.textContent=ts(t);tot.textContent=D?ts(D):'';ppSync()};const iv=setInterval(upd,400);
   // search box: a YouTube link plays straight away, anything else searches
   const ur=mk('div','tvsearch');const inp=mk('input',null,null,ur);inp.placeholder='Search YouTube or paste a link';inp.value='';const sub=mk('button','tvgo','Search',ur);sub.type='button';
   const res=mk('div','tvres');res.hidden=true;
-  const play=(id,meta)=>{if(setScreenVideo(e,'https://youtu.be/'+id)){if(meta&&e.net.video){e.net.video.title=meta.title;e.net.video.ch=meta.ch}ppSync();upd();after&&after('play')}};
+  const play=(id,meta)=>{if(setScreenVideo(e,'https://youtu.be/'+id)){if(meta&&e.net.video){e.net.video.title=meta.title;e.net.video.ch=meta.ch;if(meta.len&&e.scr){const q=String(meta.len).split(':').map(Number);if(q.length&&q.every(isFinite)){const d=q.reduce((a,b)=>a*60+b,0);if(d>0)e.scr.dur0=d}}}ppSync();upd();after&&after('play')}};
   const search=async q=>{res.hidden=false;res.textContent='';mk('div','tvmsg','Searching…',res);
     try{const r=await fetch(CLOUD_URL.replace(/\/spawn$/,'/yt')+'?q='+encodeURIComponent(q));const j=await r.json();res.textContent='';const L=(j&&j.results)||[];
       if(!L.length){mk('div','tvmsg',j&&j.error?'Search isn’t available right now. Paste a YouTube link instead.':'No videos found for “'+q+'”.',res);return}

@@ -9206,7 +9206,7 @@ const pvCam=new THREE.OrthographicCamera(-.95,.95,1.35,-1.35,.1,50);pvCam.positi
 const AVATARS=[{id:'monk',label:'Monk',robe:'#f0902c'},{id:'samurai',label:'Samurai',role:'samurai',seed:7},{id:'knight',label:'Knight',role:'knight',seed:11},{id:'wizard',label:'Wizard',role:'wizard',seed:3},{id:'ninja',label:'Ninja',role:'ninja',seed:5},{id:'pirate',label:'Pirate',role:'pirate',seed:8},
   {id:'astronaut',label:'Astronaut',role:'astronaut',seed:2},{id:'robot',label:'Robot',role:'robot',seed:4},{id:'princess',label:'Princess',role:'princess',seed:6},{id:'cowboy',label:'Cowboy',role:'cowboy',seed:9},{id:'viking',label:'Viking',role:'viking',seed:12},{id:'explorer',label:'Explorer',role:'explorer',seed:14},{id:'superhero',label:'Hero',role:'superhero',seed:15},{id:'skeleton',label:'Skeleton',role:'skeleton',seed:1}];
 let avatarId='monk';try{avatarId=localStorage.getItem('vv-avatar')||'monk';if(avatarId==='skymonk')avatarId='samurai'}catch(e){}
-function buildAvatarInto(g,id){const av=AVATARS.find(a=>a.id===id)||AVATARS[0],d=(typeof DYE!=='undefined'&&DYE[av.id])||{};if(av.robe)return buildMonk(g,d.top||av.robe,d);const L=personLook(av.role,av.seed);L.held=null;
+function buildAvatarInto(g,id,dyeO){const av=AVATARS.find(a=>a.id===id)||AVATARS[0],d=dyeO||(typeof DYE!=='undefined'&&DYE[av.id])||{};if(av.robe)return buildMonk(g,d.top||av.robe,d);const L=personLook(av.role,av.seed);L.held=null;
   if(d.skin)L.skin=d.skin;if(d.hair)L.hair=d.hair;if(d.top)L.topC=d.top;if(d.bottom)L.botC=d.bottom;if(d.shoes)L.shoes=d.shoes;if(d.hat)L.hatC=d.hat;if(d.cape&&L.cape)L.cape=d.cape;return buildPerson(g,L)}
 // ---- dye individual body parts of your avatar (saved per avatar) ----
 var DYE={};try{DYE=JSON.parse(localStorage.getItem('vv-dye')||'{}')||{}}catch(e){DYE={}}
@@ -10340,20 +10340,33 @@ function nameTag(name,col){
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false,transparent:true}));sp.scale.set(1.6*cw/256,.4,1);sp.position.y=2.35;return sp;
 }
 function makeRemote(id,name,c){
-  const g=new THREE.Group();g.rotation.order='YXZ';const parts=buildMonk(g,c||'#3b7be0');g.add(nameTag(name,c||'#3b7be0'));g.position.set(0,-50,0);scene.add(g);
-  return Object.assign({id,name,c,g,target:new THREE.Vector3(0,-50,0),face:0,flags:0,phase:0,fresh:true},parts);
+  const g=new THREE.Group();g.rotation.order='YXZ';const parts=buildMonk(g,c||'#3b7be0');const avKids=g.children.slice();g.add(nameTag(name,c||'#3b7be0'));g.position.set(0,-50,0);scene.add(g);
+  return Object.assign({id,name,c,g,avKids,target:new THREE.Vector3(0,-50,0),face:0,flags:0,phase:0,fresh:true},parts);
 }
 function updRemote(d){
   let r=MP.players.get(d.i);
   if(!r){if(MP.role!=='host')return;r=makeRemote(d.i,cleanName(d.n)||'Monk',d.c);MP.players.set(d.i,r)}
   if(Array.isArray(d.p))r.target.set(+d.p[0],+d.p[1],+d.p[2]);r.face=+d.f||0;if(d.k&&Math.abs(r.g.scale.x-d.k)>.01)r.g.scale.setScalar(Math.max(.2,Math.min(4,+d.k)));r.flags=d.a|0;r.seen=performance.now();{const em=typeof d.em==='string'&&(d.em==='roll'||EMOTES.some(q=>q[0]===d.em))?d.em:null;if(em!==r.em){r.em=em;r.emT=clock.elapsedTime}}
   if(r.fresh){r.g.position.copy(r.target);r.fresh=false}
-  remoteSpecies(r,d);
+  remoteSpecies(r,d);try{remoteAvatar(r,d)}catch(e){console.error(e)}
+}
+// other players show as the avatar they picked (and its dye), not a recoloured monk
+const DYE_KEYS=['top','sash','skin','shoes','hair','bottom','hat','cape'];
+function remoteAvatar(r,d){
+  const id=typeof d.av==='string'&&AVATARS.some(a=>a.id===d.av)?d.av:null;if(!id)return;
+  const dye={};if(d.dy&&typeof d.dy==='object')for(const k of DYE_KEYS){const v=d.dy[k];if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))dye[k]=v}
+  const key=id+'|'+DYE_KEYS.map(k=>dye[k]||'').join(',');if(r.avKey===key)return;r.avKey=key;r.avatar=id;
+  for(const c of(r.avKids||[]).slice()){r.g.remove(c);c.traverse(o=>o.geometry&&o.geometry.dispose())}
+  const before=new Set(r.g.children);r.g.userData.skel=false;
+  const rig=buildAvatarInto(r.g,id,dye);
+  r.avKids=r.g.children.filter(c=>!before.has(c));
+  const sp=(r.spKey||'').split('|')[0];if(sp)for(const c of r.avKids)c.visible=false;
+  r.legL=rig.legL;r.legR=rig.legR;r.armL=rig.armL;r.armR=rig.armR;
 }
 function mpTick(dt,inWater){
   if(!MP.role)return;
   if(MP.out.length){const e=MP.out;MP.out=[];sendUp({t:'e',e})}
-  MP.st+=dt;if(MP.st>1/15){MP.st=0;sendUp({t:'s',i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0),em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined})}
+  MP.st+=dt;if(MP.st>1/15){MP.st=0;sendUp({t:'s',i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),av:avatarId,dy:Object.keys(dyeOf(avatarId)).length?dyeOf(avatarId):undefined,a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0),em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined})}
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
   for(const r of MP.players.values())animPuppet(r,dt);
 }

@@ -1951,6 +1951,26 @@ function spawnDebris(x,y,z,id,vel){
   const m=new THREE.Mesh(debrisGeo,dmat(id));m.castShadow=true;scene.add(m);world.addBody(b);
   const e={b,m,kind:'debris',t:0,life:4+Math.random()*3};m.userData.e=e;dyn.push(e);debrisCount++;
 }
+// a door is two voxels tall (58/59 bottom, 60/61 top): anything that removes one half takes the other with it
+const DOOR_BITS=new Set([58,59,60,61]);
+function withDoorPairs(rm){
+  const seen=new Set(rm.map(q=>I(q[0],q[1],q[2])));
+  for(const q of rm.slice()){const id=q[3];if(!DOOR_BITS.has(id))continue;
+    const top=id>=60,py=top?q[1]-1:q[1]+1;if(!inB(q[0],py,q[2]))continue;
+    const k=I(q[0],py,q[2]),pid=vox[k];
+    if((top?(pid===58||pid===59):(pid===60||pid===61))&&!seen.has(k)){seen.add(k);rm.push([q[0],py,q[2],pid])}}
+  return rm}
+// a broken door flies off as a door: the real door model, in its own colours and facing, instead of a plain cube
+function spawnDoorDebris(x,y,z,id,vel){
+  if(debrisCount>160)return;
+  const pr=furnMesh(id===59?59:58);if(!pr){spawnDebris(x+.5,y+1,z+.5,58,vel);return}
+  const ang=(furnRot.get(I(x,y,z))||0)*Math.PI/2,ca=Math.cos(ang),sa=Math.sin(ang);
+  const sz=new THREE.Box3().setFromObject(pr.m).getSize(new THREE.Vector3());
+  const px=x+.5+pr.c.x*ca+pr.c.z*sa,py=y+pr.c.y,pz=z+.5-pr.c.x*sa+pr.c.z*ca;
+  const b=new CANNON.Body({mass:1.2,shape:new CANNON.Box(new CANNON.Vec3(sz.x/2,sz.y/2,sz.z/2)),position:new CANNON.Vec3(px,py,pz),linearDamping:.05,angularDamping:.15,collisionFilterGroup:G_DEBRIS,collisionFilterMask:G_STATIC|G_BODY|G_PLAYER});
+  b.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0),ang);b.velocity.set(vel[0],vel[1],vel[2]);b.angularVelocity.set((Math.random()-.5)*3,(Math.random()-.5)*2,(Math.random()-.5)*3);
+  const m=new THREE.Group();const inner=pr.m.clone();inner.traverse(o=>{o.castShadow=true});m.add(inner);scene.add(m);world.addBody(b);
+  const e={b,m,kind:'debris',t:0,life:5+Math.random()*2};m.userData.e=e;dyn.push(e);debrisCount++}
 function removeDyn(e){
   const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);
   world.removeBody(e.b);scene.remove(e.m);
@@ -2218,11 +2238,13 @@ function checkFloating(seeds){
 }
 function breakVoxels(rm,blast,noDeb){
   if(!rm.length)return[];
+  withDoorPairs(rm);
   const seeds=[];
   for(const[x,y,z]of rm)setV(x,y,z,0);
   const prob=Math.min(1,(blast?55:14)/rm.length);
   for(const[x,y,z,id]of rm){
     for(const n of DIRS)if(get(x+n[0],y+n[1],z+n[2]))seeds.push([x+n[0],y+n[1],z+n[2]]);
+    if(DOOR_BITS.has(id)){if(!noDeb&&id<60&&Math.random()<Math.max(prob,.6)){let v=[(Math.random()-.5)*3,2+Math.random()*2,(Math.random()-.5)*3];if(blast){const dx=x+.5-blast.x,dy=y+1-blast.y,dz=z+.5-blast.z,L=Math.hypot(dx,dy,dz)+.3,f=blast.r*4/L;v=[dx/L*f+(Math.random()-.5)*3,dy/L*f+4+Math.random()*4,dz/L*f+(Math.random()-.5)*3]}spawnDoorDebris(x,y,z,id,v)}continue}
     if(!noDeb&&Math.random()<prob){
       let v=[(Math.random()-.5)*3,2+Math.random()*3,(Math.random()-.5)*3];
       if(blast){const dx=x+.5-blast.x,dy=y+.5-blast.y,dz=z+.5-blast.z,L=Math.hypot(dx,dy,dz)+.3,f=blast.r*4/L;v=[dx/L*f+(Math.random()-.5)*3,dy/L*f+4+Math.random()*4,dz/L*f+(Math.random()-.5)*3]}
@@ -2254,7 +2276,8 @@ function breakAt(x,y,z,r,drops,only){
   const rm=[];
   if(r<.6){const id=get(x,y,z);if(id&&y>=1&&(!only||blockMat(id)===only))rm.push([x,y,z,id])}
   else{const R=Math.ceil(r);for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){if(a*a+b*b+c*c>r*r)continue;const X=x+a,Y=y+b,Z=z+c;if(Y<1||!inB(X,Y,Z))continue;const id=vox[I(X,Y,Z)];if(id&&(!only||blockMat(id)===only))rm.push([X,Y,Z,id])}}
-  if(drops&&rm.length){const cnt=new Map();for(const q of rm)if(q[3]!==38){const st=SHP.size?shType(shGet(q[0],q[1],q[2])):0,kk=q[3]+st*256;cnt.set(kk,(cnt.get(kk)||0)+1)}let j=0;for(const[kk,n]of cnt){if(j++>40)break;dropBlock(kk&255,x+.5,y+.6,z+.5,Math.min(64,n),kk>>8)}return breakVoxels(rm,null,rm.length===1)}
+  withDoorPairs(rm);
+  if(drops&&rm.length){const cnt=new Map();for(const q of rm)if(q[3]!==38){if(q[3]===60||q[3]===61)continue;const st=SHP.size?shType(shGet(q[0],q[1],q[2])):0,kk=(q[3]===59?58:q[3])+st*256;cnt.set(kk,(cnt.get(kk)||0)+1)}let j=0;for(const[kk,n]of cnt){if(j++>40)break;dropBlock(kk&255,x+.5,y+.6,z+.5,Math.min(64,n),kk>>8)}return breakVoxels(rm,null,rm.length===1||rm.every(q=>DOOR_BITS.has(q[3])))}
   return breakVoxels(rm,null);
 }
 let WLS=WL+.82;let wasInWater=false,rippleT=0,shake=0,dayT=.3,timeLock=false;const DAYLEN=720;
@@ -4827,10 +4850,14 @@ function vehRunOver(e,sv,hd,mine){
     const dx=m.pos.x-p.x,dz=m.pos.z-p.z;if(dx*dx+dz*dz>81)continue;
     const along=dx*sn+dz*cs,side=dx*cs-dz*sn,r=(m.r||.4)*.8;
     if(Math.abs(along)>hz+r||Math.abs(side)>hx+r||m.pos.y>top||m.pos.y<vb-2.2)continue;
-    m._roT=now;const lethal=spd>=5,k=Math.min(34,spd*1.15+2),sd=side>0?1:-1; // body leaves faster than the car so it's flung clear instead of being dragged along
-    const imp={x:mx*k+cs*sd*2,y:3+Math.min(6,spd*.35),z:mz*k-sn*sd*2},from={x:m.pos.x-mx,z:m.pos.z-mz};
+    m._roT=now;const lethal=spd>=5,k=Math.min(44,spd*1.4+3),sd=side>0?1:-1; // body leaves much faster than the car so it's flung clear instead of being dragged along
+    const imp={x:mx*k+cs*sd*2,y:4+Math.min(8,spd*.45),z:mz*k-sn*sd*2},from={x:m.pos.x-mx,z:m.pos.z-mz};
     sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#c0302a',10,4);SFX.play('hit',.85);if(mine)shake=Math.max(shake,.16);
-    if(lethal){m.hp=0;if(m.spec&&m.spec.k==='person'&&m.lines)mobSay(m,['Aaagh!','Watch out!','No!'][Math.floor(Math.random()*3)]);killMob(m,from,imp)}
+    if(lethal){m.hp=0;if(m.spec&&m.spec.k==='person'&&m.lines)mobSay(m,['Aaagh!','Watch out!','No!'][Math.floor(Math.random()*3)]);killMob(m,from,imp);
+      // the new ragdoll starts inside the car's own collision box, and the contact solver would shove it out and eat its speed: let it pass through vehicles for a moment, and throw every part
+      try{const r=[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec&&!r.broken){const sp=Math.min(8,spd*.35),ax=(Math.random()<.5?-1:1);
+        for(const q of r.bodies){const b=q.b;b.collisionFilterMask&=~G_BODY;b.wakeUp();b.velocity.set(imp.x*(.92+Math.random()*.16),imp.y*(.9+Math.random()*.25),imp.z*(.92+Math.random()*.16));b.angularVelocity.set(mz*sp*ax+(Math.random()-.5)*3,(Math.random()-.5)*3,-mx*sp*ax+(Math.random()-.5)*3)}
+        setTimeout(()=>{if(RAGS.has(r))for(const q of r.bodies)q.b.collisionFilterMask|=G_BODY},380)}}catch(er){console.error(er)}}
     else{hurtMob(m,Math.round(spd*7),from);if(!m.dead){const nd=Math.min(2.2,.5+spd*.3);m.pos.x+=mx*nd;m.pos.z+=mz*nd;m.vy=Math.max(m.vy||0,3.5)}}}}
 // ---- Spark Tool on a body: stands them back up (and keeps them in the world, if they were kept before they died) ----
 function reviveAim(){
@@ -10038,15 +10065,30 @@ function sitDown(t){
   if(hook)releaseHook();cancelCharge();P.fly=false;st.yaw=q.yaw;st.last=new THREE.Vector3(q.x,q.y,q.z);P.seat=st;
   P.pos.copy(st.last);P.vel.set(0,0,0);P.face=q.yaw;P.stepOff=0;P.emote={k:'sit',t0:clock.elapsedTime};P.emoteDy=-.53*(P.sizeK||1);SFX.play('place',.35)}
 // leave the seat; back=false leaves you where you are (something else has moved you)
-function standUp(back){
+// where you step off to when you leave in a direction (W = ahead of the way you're looking, D = to the right...): just clear of the seat's edge on that side
+function seatExitSpot(st,dx,dz){
+  const L=Math.hypot(dx,dz);if(L<.01)return null;dx/=L;dz/=L;const sx=st.last.x,sz=st.last.z;let t0;
+  if(st.block){const[bx,,bz]=st.block;let t=1e9;if(Math.abs(dx)>1e-4)t=Math.min(t,((dx>0?bx+1:bx)-sx)/dx);if(Math.abs(dz)>1e-4)t=Math.min(t,((dz>0?bz+1:bz)-sz)/dz);t0=Math.max(0,t)+PW+.08}
+  else if(st.e){const b=st.e.b,yw=propYaw(st.e),c=Math.cos(yw),s=Math.sin(yw),X=propExtents(b),ax=sx-b.position.x,az=sz-b.position.z,px=ax*c-az*s,pz=ax*s+az*c,ldx=dx*c-dz*s,ldz=dx*s+dz*c;let t=1e9;
+    if(Math.abs(ldx)>1e-4)t=Math.min(t,((ldx>0?X.hi[0]:X.lo[0])-px)/ldx);if(Math.abs(ldz)>1e-4)t=Math.min(t,((ldz>0?X.hi[2]:X.lo[2])-pz)/ldz);t0=Math.max(0,t)+PW+.08}
+  else t0=.9;
+  const base=st.from.y;
+  for(let d=t0;d<=t0+1.6;d+=.25){const x=sx+dx*d,z=sz+dz*d;
+    for(let up=0;up<=1;up+=.25){if(hit(x,base+up,z))continue;let y=base+up,n=0;while(n++<12&&y>base-3&&!hit(x,y-.25,z))y-=.25;return{x,y,z}}}
+  return null}
+// leave the seat; back=false leaves you where you are (something else has moved you); dir={x,z} steps off that way
+function standUp(back,dir){
   const st=P.seat;if(!st)return;P.seat=null;
-  if(back){P.pos.copy(st.from);for(let i=0;i<20&&hit(P.pos.x,P.pos.y,P.pos.z);i++)P.pos.y+=.5;P.vel.set(0,0,0)}
+  if(back){const o=dir?seatExitSpot(st,dir.x,dir.z):null;
+    if(o)P.pos.set(o.x,o.y,o.z);else{P.pos.copy(st.from);for(let i=0;i<20&&hit(P.pos.x,P.pos.y,P.pos.z);i++)P.pos.y+=.5}
+    P.vel.set(0,0,0)}
   P.emote=null;P.emoteDy=0}
 function seatTick(){
   const st=P.seat;if(!st)return;
   if(P.dead||P.drive||P.mount||sleep||P.pos.distanceTo(st.last)>.5||P.vel.lengthSq()>1){standUp(false);return} // teleported, blasted or launched
   const moving=['KeyW','KeyA','KeyS','KeyD','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys[k])||Math.hypot(joyV.x,joyV.y)>.3;
-  const q=moving?null:seatSpot(st);if(!q){standUp(true);return}
+  let sdir=null;if(moving){const ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joyV.x,iz=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joyV.y,mx=-Math.sin(yaw)*iz+Math.cos(yaw)*ix,mz=-Math.cos(yaw)*iz-Math.sin(yaw)*ix;if(Math.hypot(mx,mz)>.2)sdir={x:mx,z:mz}}
+  const q=moving?null:seatSpot(st);if(!q){standUp(true,sdir);return}
   st.yaw=q.yaw;st.last.set(q.x,q.y,q.z);P.pos.copy(st.last)}
 
 // ---- what E does right now: the keycap and the key both come from here ----

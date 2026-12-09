@@ -1225,6 +1225,7 @@ function genCityLayout(hm,reserved,T,S){
 }
 function cityNearR(){return 96+40*Math.min(RDK,6.8)}
 function buildCityLOD(){
+  cityLoadArr=new Uint8Array(NCX*NCZ);cityLoadTex=new THREE.DataTexture(cityLoadArr,NCX,NCZ,THREE.LuminanceFormat,THREE.UnsignedByteType);cityLoadTex.magFilter=cityLoadTex.minFilter=THREE.NearestFilter;cityLoadTex.needsUpdate=true;
   if(cityLOD){scene.remove(cityLOD);cityLOD.traverse(o=>{if(o.geometry)o.geometry.dispose()})}cityLOD=null;
   if(!isCityMode()||!cityInfo)return;
   const pos=[],col=[],cc=new THREE.Color(),grp=new THREE.Group();
@@ -1235,10 +1236,11 @@ function buildCityLOD(){
   const S2=8;for(let x=0;x<W;x+=S2)for(let z=0;z<D;z+=S2){let hh=999;for(let a=0;a<S2;a+=4)for(let b=0;b<S2;b+=4)hh=Math.min(hh,groundAt(Math.min(W-1,x+a),Math.min(D-1,z+b))-1);if(hh<WL-1)continue;const id=getRaw(x+(S2>>1),hh,z+(S2>>1))||1,c=COL[id]||[.4,.6,.3];cc.setRGB(c[0],c[1],c[2]);quad([[x,hh+.85,z],[x,hh+.85,z+S2],[x+S2,hh+.85,z+S2],[x+S2,hh+.85,z]],cc,1)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
   const mat=new THREE.MeshLambertMaterial({vertexColors:true});
-  mat.onBeforeCompile=sh=>{sh.uniforms.uNear=cityLODNear;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vNY=normal.y;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;uniform vec3 uNear;').replace('void main() {','void main() {\nif(distance(vWP.xz,uNear.xy)<uNear.z)discard;\n').replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(abs(vNY)<.5&&mod(vWP.y,4.0)>1.6&&mod(vWP.y,4.0)<3.2&&mod(vWP.x+vWP.z,3.0)>1.0)gl_FragColor.rgb*=.72;')};
+  mat.onBeforeCompile=sh=>{sh.uniforms.uNear=cityLODNear;sh.uniforms.uLoad={value:cityLoadTex};sh.uniforms.uWorld={value:new THREE.Vector2(W,D)};sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vNY=normal.y;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;uniform vec3 uNear;uniform sampler2D uLoad;uniform vec2 uWorld;').replace('void main() {','void main() {\nif(distance(vWP.xz,uNear.xy)<uNear.z&&texture2D(uLoad,vWP.xz/uWorld).r>.5)discard;\n').replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(abs(vNY)<.5&&mod(vWP.y,4.0)>1.6&&mod(vWP.y,4.0)<3.2&&mod(vWP.x+vWP.z,3.0)>1.0)gl_FragColor.rgb*=.72;')};
   const m=new THREE.Mesh(g,mat);m.frustumCulled=false;grp.add(m);cityLOD=grp;scene.add(grp);
 }
+let cityLoadArr=null,cityLoadTex=null;const cityMask=(ci,v)=>{if(cityLoadArr&&cityLoadArr[ci]!==v){cityLoadArr[ci]=v;cityLoadTex.needsUpdate=true}};
 let cityLOD=null;const cityLODNear={value:new THREE.Vector3(0,0,150)};
 
 function sparseOwn(){const m=new Map();return new Proxy(m,{get:(t,k)=>{const v=t.get(k);return v===undefined?0:v},set:(t,k,v)=>{if(v)t.set(k,v);else t.delete(k);return true}})}
@@ -2042,6 +2044,7 @@ function buildChunk(ci){
   {const gg=mesh(getGlass,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS);if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;worldGroup.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
   buildChunkFurn(ci);buildChunkShapes(ci);
   if(fresh){loaded.add(ci);buildChunkDecor(ci)}
+  cityMask(ci,1);
 }
 // Builds a brand-new chunk in small slices (a few ms each) so streaming in a tall city chunk never costs one big frame.
 // The ground goes up in eight strips as they finish; the furniture, shaped blocks and decor follow on later slices.
@@ -2056,9 +2059,9 @@ function* buildChunkStagedGen(ci){
   {const gg=mesh(getGlass,terrainColour,x0,x0+CS,0,yTop,z0,z0+CS);if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;wg.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
   yield;buildChunkFurn(ci);yield;
   const sm=yield*buildChunkShapesGen(ci);if(sm){wg.add(sm);chunkShp[ci]=sm}
-  yield;buildChunkDecor(ci)}
+  yield;buildChunkDecor(ci);cityMask(ci,1)}
 function unloadChunk(ci){
-  if(streamJob&&streamJob.ci===ci)streamJob=null;
+  if(streamJob&&streamJob.ci===ci)streamJob=null;cityMask(ci,0);
   const m=chunkMeshes[ci];if(m){worldGroup.remove(m);disposeCM(m);chunkMeshes[ci]=null}if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
   if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
   if(chunkFurn[ci]){worldGroup.remove(chunkFurn[ci]);chunkFurn[ci].geometry&&chunkFurn[ci].geometry.dispose();chunkFurn[ci]=null}

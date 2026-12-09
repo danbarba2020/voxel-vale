@@ -2029,9 +2029,11 @@ const getVis=(x,y,z)=>{const v=get(x,y,z);if(v&&SHP.size&&shGet(x,y,z))return 0;
 // glass gets its own see-through pass: the solid mesh treats it as air (so what's behind is drawn), the glass mesh draws only glass
 const GLASS_IDS=new Set([11]),glassMat=voxelMaterial({transparent:true,opacity:.38,depthWrite:false}),chunkGlass=[];
 const getGlass=(x,y,z)=>{const v=get(x,y,z);return GLASS_IDS.has(v)&&!(SHP.size&&shGet(x,y,z))?v:0};
+const disposeCM=m=>{if(m.isGroup){for(const k of m.children)k.geometry.dispose()}else m.geometry.dispose()};
 function buildChunk(ci){
+  let fresh=!loaded.has(ci);if(streamJob&&streamJob.ci===ci){streamJob=null;fresh=true} // a sliced build in flight is replaced by this full one
   const cx=ci%NCX,cz=Math.floor(ci/NCX),old=chunkMeshes[ci];
-  if(old){worldGroup.remove(old);old.geometry.dispose()}
+  if(old){worldGroup.remove(old);disposeCM(old)}
   if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
   if(waterChunks.has(ci)){const gw=(x,y,z)=>getRaw(x,y,z)===38?38:0;const wm=new THREE.Mesh(mesh(gw,(id,x,y,z,o)=>{o[0]=.2;o[1]=.58;o[2]=.9},cx*CS,cx*CS+CS,0,H,cz*CS,cz*CS+CS,()=>3),waterMat);wm.renderOrder=2;worldGroup.add(wm);chunkWater[ci]=wm}
   const yTop=Math.min(H,chunkTop[ci]+2),m=new THREE.Mesh((()=>{MESH_WORLD=true;try{return mesh(getVis,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS)}finally{MESH_WORLD=false}})(),worldMat);
@@ -2039,10 +2041,25 @@ function buildChunk(ci){
   if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
   {const gg=mesh(getGlass,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS);if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;worldGroup.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
   buildChunkFurn(ci);buildChunkShapes(ci);
-  if(!loaded.has(ci)){loaded.add(ci);buildChunkDecor(ci)}
+  if(fresh){loaded.add(ci);buildChunkDecor(ci)}
 }
+// Builds a brand-new chunk in small slices (a few ms each) so streaming in a tall city chunk never costs one big frame.
+// The ground goes up in eight strips as they finish; the furniture, shaped blocks and decor follow on later slices.
+function* buildChunkStagedGen(ci){
+  const cx=ci%NCX,cz=Math.floor(ci/NCX),x0=cx*CS,z0=cz*CS,yTop=Math.min(H,chunkTop[ci]+2),wg=worldGroup,ter=new THREE.Group();
+  wg.add(ter);chunkMeshes[ci]=ter;
+  for(let s=0;s<8;s++){
+    const g=(()=>{MESH_WORLD=true;try{return mesh(getVis,terrainColour,x0,x0+CS,0,yTop,z0+s*2,z0+s*2+2)}finally{MESH_WORLD=false}})();
+    if(g.attributes.position&&g.attributes.position.count){const m=new THREE.Mesh(g,worldMat);m.castShadow=m.receiveShadow=true;ter.add(m)}else g.dispose();
+    yield}
+  if(waterChunks.has(ci)){const gw=(x,y,z)=>getRaw(x,y,z)===38?38:0;const wm=new THREE.Mesh(mesh(gw,(id,x,y,z,o)=>{o[0]=.2;o[1]=.58;o[2]=.9},x0,x0+CS,0,H,z0,z0+CS,()=>3),waterMat);wm.renderOrder=2;wg.add(wm);chunkWater[ci]=wm;yield}
+  {const gg=mesh(getGlass,terrainColour,x0,x0+CS,0,yTop,z0,z0+CS);if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;wg.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
+  yield;buildChunkFurn(ci);yield;
+  const sm=yield*buildChunkShapesGen(ci);if(sm){wg.add(sm);chunkShp[ci]=sm}
+  yield;buildChunkDecor(ci)}
 function unloadChunk(ci){
-  const m=chunkMeshes[ci];if(m){worldGroup.remove(m);m.geometry.dispose();chunkMeshes[ci]=null}if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
+  if(streamJob&&streamJob.ci===ci)streamJob=null;
+  const m=chunkMeshes[ci];if(m){worldGroup.remove(m);disposeCM(m);chunkMeshes[ci]=null}if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
   if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
   if(chunkFurn[ci]){worldGroup.remove(chunkFurn[ci]);chunkFurn[ci].geometry&&chunkFurn[ci].geometry.dispose();chunkFurn[ci]=null}
   if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);chunkShp[ci].geometry.dispose();chunkShp[ci]=null}
@@ -2050,12 +2067,16 @@ function unloadChunk(ci){
   loaded.delete(ci);dirty.delete(ci);
 }
 function markDirty(x,z){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx>=0&&cz>=0&&cx<NCX&&cz<NCZ&&loaded.has(cx+NCX*cz))dirty.add(cx+NCX*cz)}}
-let streamKey=-1,streamQueue=[];
+let streamKey=-1,streamQueue=[],streamJob=null;
 function streamChunks(budget){
+  if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
   const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS),key=pcx*1000+pcz;
   if(key!==streamKey){
-    streamKey=key;streamQueue=[];VIEW=isCityMode()&&cityLOD?Math.ceil(cityLODNear.value.z/CS)+1:Math.max(9,Math.min(72,Math.ceil((scene.fog&&scene.fog.far||264)/CS)+1));
-    for(let a=-VIEW;a<=VIEW;a++)for(let c=-VIEW;c<=VIEW;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ||a*a+c*c>VIEW*VIEW)continue;const ci=x+NCX*z;if(!loaded.has(ci))streamQueue.push([a*a+c*c,ci])}
+    streamKey=key;streamQueue=[];
+    // build what's ahead of you first: while driving the road in front matters, the road behind doesn't
+    let fwx=0,fwz=0,fwdBias=0;if(P.drive&&P.drive.veh&&P.drive.veh.hd!=null){fwx=Math.sin(P.drive.veh.hd);fwz=Math.cos(P.drive.veh.hd);if(P.drive.veh.v<0){fwx=-fwx;fwz=-fwz}fwdBias=Math.min(7,Math.abs(P.drive.veh.v||0)*.4)}else{const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>4){fwx=P.vel.x/sp;fwz=P.vel.z/sp;fwdBias=3}}
+    VIEW=isCityMode()&&cityLOD?Math.ceil(cityLODNear.value.z/CS)+1:Math.max(9,Math.min(72,Math.ceil((scene.fog&&scene.fog.far||264)/CS)+1));
+    for(let a=-VIEW;a<=VIEW;a++)for(let c=-VIEW;c<=VIEW;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ||a*a+c*c>VIEW*VIEW)continue;const ci=x+NCX*z;if(!loaded.has(ci))streamQueue.push([a*a+c*c-fwdBias*(a*fwx+c*fwz),ci])}
     streamQueue.sort((p,q)=>q[0]-p[0]);
     for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>(VIEW+2)**2)unloadChunk(ci)}
   }
@@ -2064,8 +2085,12 @@ function streamChunks(budget){
   // new chunks stream on a time budget (a token bucket of ~6ms a frame), so fast travel through heavy city chunks
   // spreads the work out evenly instead of spiking whole frames and shaking the camera
   if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
-  streamTok=Math.min(12,streamTok+6);
-  while(streamTok>0&&streamQueue.length){const ci=streamQueue.pop()[1];if(loaded.has(ci))continue;const t0=performance.now();buildChunk(ci);streamTok-=performance.now()-t0}
+  // fast travel (driving) gets a slightly bigger slice of the frame so the streamed edge keeps up with you
+  const fast=!!(P.drive&&Math.abs(P.drive.veh&&P.drive.veh.v||0)>10);streamTok=Math.min(fast?10:8,streamTok+(fast?7.5:6));
+  while(streamTok>0){
+    if(!streamJob){let ci=-1;while(streamQueue.length){const c=streamQueue.pop()[1];if(!loaded.has(c)){ci=c;break}}if(ci<0)break;loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkStagedGen(ci)}}
+    const t0=performance.now();let r;try{r=streamJob.gen.next()}catch(er){console.error(er);streamJob=null;continue}
+    streamTok-=performance.now()-t0;if(r.done)streamJob=null}
 }
 let streamTok=0;
 function setV(x,y,z,id){
@@ -2146,8 +2171,11 @@ function shBoxes(code,x,y,z,col){const t=shType(code),r=shRot(code),a=shA(code),
 // ---- meshing: shaped cells are skipped by the cube mesher and drawn here with the same look ----
 const chunkShp=[];
 function buildChunkShapes(ci){if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);chunkShp[ci].geometry.dispose();chunkShp[ci]=null}if(!shpChunk[ci])return;
+  const g=buildChunkShapesGen(ci);let r;while(!(r=g.next()).done);if(r.value){worldGroup.add(r.value);chunkShp[ci]=r.value}}
+// generator form: yields once per column of blocks so a chunk can be built a slice at a time; returns the mesh (not yet added to the scene)
+function* buildChunkShapesGen(ci){if(!shpChunk[ci])return null;
   const cx=ci%NCX,cz=Math.floor(ci/NCX),pos=[],nor=[],clr=[],aos=[],kinds=[],edg=[],idx=[],c=[0,0,0];
-  for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=0;y<H;y++){const code=shGet(x,y,z);if(!code)continue;const id=vox[I(x,y,z)];if(!id)continue;
+  for(let x=cx*CS;x<cx*CS+CS;x++){yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=0;y<H;y++){const code=shGet(x,y,z);if(!code)continue;const id=vox[I(x,y,z)];if(!id)continue;
     terrainColour(id,x,y,z,c);const kd=kindOf(id);
     for(const bx of shBoxes(code,x,y,z,false)){const x0=x+bx[0]/16,y0=y+bx[1]/16,z0=z+bx[2]/16,x1=x+bx[3]/16,y1=y+bx[4]/16,z1=z+bx[5]/16;
       const F=[[1,0,0,x1,[[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]]],[-1,0,0,x0,[[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]]],[0,1,0,y1,[[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]]],[0,-1,0,y0,[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]]],[0,0,1,z1,[[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]]],[0,0,-1,z0,[[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]]]];
@@ -2155,11 +2183,11 @@ function buildChunkShapes(ci){if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);c
         if((nx>0&&pl===x+1)||(nx<0&&pl===x)||(ny>0&&pl===y+1)||(ny<0&&pl===y)||(nz>0&&pl===z+1)||(nz<0&&pl===z)){if(shSolidFull(x+nx,y+ny,z+nz)&&getVis(x+nx,y+ny,z+nz)!==11)continue}
         const base=pos.length/3,sh=ny<0?.72:ny>0?1:(nx?.86:.93);
         for(const v of vs){pos.push(v[0],v[1],v[2]);nor.push(nx,ny,nz);clr.push(c[0]*sh,c[1]*sh,c[2]*sh);aos.push(1);kinds.push(kd);edg.push(0,0,0,0)}
-        idx.push(base,base+1,base+2,base,base+2,base+3)}}}
-  if(!idx.length)return;const geo=new THREE.BufferGeometry();
+        idx.push(base,base+1,base+2,base,base+2,base+3)}}}}
+  if(!idx.length)return null;const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(clr,3));
   geo.setAttribute('ao',new THREE.Float32BufferAttribute(aos,1));geo.setAttribute('kind',new THREE.Float32BufferAttribute(kinds,1));geo.setAttribute('edg',new THREE.Float32BufferAttribute(edg,4));geo.setIndex(idx);geo.computeBoundingSphere();
-  const m=new THREE.Mesh(geo,worldMat);m.castShadow=m.receiveShadow=true;worldGroup.add(m);chunkShp[ci]=m}
+  const m=new THREE.Mesh(geo,worldMat);m.castShadow=m.receiveShadow=true;return m}
 // ---- collision: player AABB against shape boxes; also reports the surface you land on / bump into ----
 let SH_TOP=-1e9,SH_BOT=1e9;
 function shHit(code,ix,iy,iz,x0,y0,z0,x1,y1,z1){let any=false;for(const b of shBoxes(code,ix,iy,iz,true)){const bx0=ix+b[0]/16,by0=iy+b[1]/16,bz0=iz+b[2]/16,bx1=ix+b[3]/16,by1=iy+b[4]/16,bz1=iz+b[5]/16;
@@ -3712,6 +3740,36 @@ function vehicleFx(dt){for(const e of dyn){const v=e.veh;if(!v)continue;const r=
     deep=getRaw(wx,Math.floor(p.y-v.half.y*.2),wz)===38||sea>p.y-v.half.y*.2,shallow=!deep&&(getRaw(wx,Math.floor(p.y-vb+.35),wz)===38||sea>p.y-vb+.35);if((deep||shallow)&&(!e.fromNet||!MP.role||MP.role==='host'||P.drive===e)){v.wet=(v.wet||0)+dt;damageVehicle(e,v.hpMax*dt*(deep?(v.wet>1?.55:.25):.14),'water');if(Math.random()<dt*6)puff(p.x,p.y+v.half.y,p.z,.6,'#dfe8f0');if(P.drive===e&&v.wet>.3&&!v.wetTold){v.wetTold=1;genDone('Water is flooding the engine. Get out of the water!',true)}}else if(v.wet)v.wet=Math.max(0,v.wet-dt*2)}
   if(v.dead){if(Math.random()<dt*5)puff(p.x+(Math.random()-.5),p.y+v.half.y,p.z+(Math.random()-.5),1.1,'#2a2a2a');continue}
   if(r<.5&&Math.random()<dt*(1-r)*10)puff(p.x,p.y+v.half.y,p.z,.7+(.5-r),r<.2?'#2a2a2a':'#8a8a8a');if(r<.2&&Math.random()<dt*8)sparkBurst(p.x,p.y+v.half.y,p.z,'#ff7a2a',3,2)}}
+// GTA-style car crashes: the driven car is moved by hand (no physics), so it used to ghost straight through other vehicles.
+// Oriented-box test against every other ground vehicle; the cars are pushed apart, trade momentum by weight, spin, take damage and shake the camera.
+function vehCollide(e,nx,nz){
+  const v=e.veh,b=e.b,now=performance.now(),sn=Math.sin(v.hd),cs=Math.cos(v.hd),hx=v.half.x*.92,hz=v.half.z*.96;
+  for(const q of dyn){
+    if(q===e||!q.veh||q.fromNet||q.veh.info.air||q.veh.info.water||q.b.type===CANNON.Body.STATIC)continue;
+    const w=q.veh,qb=q.b,qp=qb.position;if(Math.abs(qp.y-b.position.y)>v.half.y+w.half.y+.6)continue;
+    const dx=qp.x-nx,dz=qp.z-nz;if(dx*dx+dz*dz>(v.half.z+w.half.z+3)**2)continue;
+    const qh=q.ai?w.hd:vehHeading(qb),qs=Math.sin(qh),qc=Math.cos(qh),qx=w.half.x*.92,qz=w.half.z*.96;
+    let best=1e9,ax=0,az=0;
+    for(const[a0,a1]of[[sn,cs],[cs,-sn],[qs,qc],[qc,-qs]]){
+      const r1=hx*Math.abs(a0*cs-a1*sn)+hz*Math.abs(a0*sn+a1*cs),r2=qx*Math.abs(a0*qc-a1*qs)+qz*Math.abs(a0*qs+a1*qc),d=dx*a0+dz*a1,ov=r1+r2-Math.abs(d);
+      if(ov<=0){best=-1;break}if(ov<best){best=ov;ax=d<0?-a0:a0;az=d<0?-a1:a1}}
+    if(best<=0)continue;
+    // push the two cars apart (the driven one gives a little more)
+    nx-=ax*best*.6;nz-=az*best*.6;qp.x+=ax*best*.4;qp.z+=az*best*.4;
+    const c=q.ai,qv=c?{x:qs*c.v,z:qc*c.v}:{x:qb.velocity.x,z:qb.velocity.z},closing=(sn*v.v-qv.x)*ax+(cs*v.v-qv.z)*az;
+    if(closing<1.2||now-(q._crT||0)<250)continue;q._crT=now;
+    const mP=Math.max(60,b.mass||100),mQ=Math.max(60,qb.mass||100),rP=mQ/(mP+mQ),rQ=1-rP,nh=ax*sn+az*cs,side=ax*cs-az*sn;
+    v.v-=.85*closing*rP*nh;v.hd+=Math.max(-.3,Math.min(.3,side*closing*.012));
+    if(c){lcDriverEject(c,closing>10,{x:ax*closing*.9,y:5,z:az*closing*.9});lcCarRemove(c,true);qb.type=CANNON.Body.DYNAMIC;qb.updateMassProperties()}
+    qb.collisionFilterMask&=~G_BODY;setTimeout(()=>{qb.collisionFilterMask|=G_BODY},450); // let the shove carry it instead of the contact solver eating the speed
+    qb.wakeUp();const push=closing*2.2*rQ,fw=Math.abs(v.v)*.3*Math.sign(v.v||1);
+    qb.velocity.set(qv.x+ax*push+sn*fw,Math.max(qb.velocity.y,1.2+closing*.08),qv.z+az*push+cs*fw);
+    qb.angularVelocity.y+=(Math.random()-.5)*closing*.4-side*closing*.15;
+    const mx=(nx+qp.x)/2,mz=(nz+qp.z)/2;sparkBurst(mx,b.position.y+v.half.y*.6,mz,'#ffd08a',8+Math.round(closing),6);
+    if(closing>8)puff(mx,b.position.y+v.half.y,mz,1,'#555');
+    shake=Math.max(shake,Math.min(.8,closing*.045));SFX.play('hit',Math.min(1,.4+closing*.04));
+    damageVehicle(q,closing*closing*.8*rQ*1.6);damageVehicle(e,closing*closing*.3*rP*1.6)}
+  return[nx,nz]}
 function driveStep(dt){
   const e=P.drive;if(!e)return;
   if(e.veh.st.mods&&e.veh.st.mods.broken&&Math.random()<dt*6)puff(e.b.position.x,e.b.position.y+e.veh.half.y,e.b.position.z,.8,'#3a3a3a');
@@ -3725,7 +3783,8 @@ function driveStep(dt){
     v.v=Math.max(-I.max*.35,Math.min(I.max*(keys.ShiftLeft||keys.ShiftRight?1.25:1),v.v));
     v.hd+=st*I.turn*dt*Math.max(-1,Math.min(1,v.v/5));
     if(!I.water){ // smooth ground-following: no physics jitter, climbs a block, tilts with the terrain
-      const p=b.position,hz0=v.half.z*.72,vb=v.bottom||v.half.y,bottom=p.y-vb-(v.wOff||0),sn=Math.sin(v.hd),cs=Math.cos(v.hd),nx=p.x+sn*v.v*dt,nz=p.z+cs*v.v*dt,hx=v.half.x*.72,hz=v.half.z*.72;
+      const p=b.position,hz0=v.half.z*.72,vb=v.bottom||v.half.y,bottom=p.y-vb-(v.wOff||0),sn=Math.sin(v.hd),cs=Math.cos(v.hd),nx0=p.x+sn*v.v*dt,nz0=p.z+cs*v.v*dt,hx=v.half.x*.72,hz=v.half.z*.72;
+      const[nx,nz]=vehCollide(e,nx0,nz0);
       const hov=v.st.variant==='hover',surf=(x,z)=>{let y=Math.floor(bottom+(I.climb||1)+1.2);for(let k=0;k<10;k++,y--)if(get(Math.floor(x),y,Math.floor(z))&&!FURN.has(get(Math.floor(x),y,Math.floor(z))))return hov?Math.max(y+1,WLS+.15):y+1;return hov?Math.max(bottom-10,WLS+.15):bottom-10};
       const probe=(cx,cz)=>[[hx,hz],[-hx,hz],[hx,-hz],[-hx,-hz]].map(([a,d])=>surf(cx+cs*a+sn*d,cz-sn*a+cs*d));
       let pts=probe(nx,nz);const top=Math.max(...pts);
@@ -11848,9 +11907,7 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   if(c.stuckT>25&&!lcSeen(p.x,p.z)){lcCarRemove(c);return}
   p.x+=fx*c.v*dt;p.z+=fz*c.v*dt;p.y=cityInfo.roads.G+1+(v.bottom||v.half.y);_q.setFromEuler(new THREE.Euler(0,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
   for(const w of v.wheels){w.spin.rotation.x+=c.v*dt/Math.max(.05,w.r);if(w.front)w.steer.rotation.y=Math.max(-.4,Math.min(.4,err))}
-  if(c.v>3)try{vehRunOver(e,c.v,v.hd,false)}catch(er){}
-  // a hard knock from the car you're driving: the driver loses control and the car becomes a wreck you can shove
-  if(P.drive&&P.drive.veh){const q=P.drive.b.position;if(Math.hypot(q.x-p.x,q.z-p.z)<(v.half.z+P.drive.veh.half.z)*.75&&Math.abs(P.drive.veh.v||0)>6){const mv=P.drive.veh.v,mk=Math.min(14,Math.abs(mv))*Math.sign(mv);lcDriverEject(c,Math.abs(mv)>10,{x:Math.sin(P.drive.veh.hd)*mk,y:5,z:Math.cos(P.drive.veh.hd)*mk});lcCarRemove(c,true);b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.velocity.set(Math.sin(P.drive.veh.hd)*mv*.6,1.5,Math.cos(P.drive.veh.hd)*mv*.6);b.wakeUp();damageVehicle(e,v.hpMax*.35);shake=Math.max(shake,.25);SFX.play('hit',.8)}}}
+  if(c.v>3)try{vehRunOver(e,c.v,v.hd,false)}catch(er){}}
 // ---- people on the pavements ----
 function lcSpawnPed(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){const ang=Math.random()*6.283,r=25+Math.random()*95,tx=P.pos.x+Math.cos(ang)*r,tz=P.pos.z+Math.sin(ang)*r;
     const i=Math.floor((tx-R.gx0)/R.Pt),j=Math.floor((tz-R.gz0)/R.Pt),bx=lcLX(i)+lcW(i),bz=lcLZ(j)+lcW(j),ex=lcLX(i+1)-1,ez=lcLZ(j+1)-1;if(i===R.ci-1||i===R.ci)if(j===R.cj-1||j===R.cj){}

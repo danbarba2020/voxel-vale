@@ -2059,7 +2059,15 @@ function* buildChunkStagedGen(ci){
   {const gg=mesh(getGlass,terrainColour,x0,x0+CS,0,yTop,z0,z0+CS);if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;wg.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
   yield;buildChunkFurn(ci);yield;
   const sm=yield*buildChunkShapesGen(ci);if(sm){wg.add(sm);chunkShp[ci]=sm}
-  yield;buildChunkDecor(ci);cityMask(ci,1)}
+  yield;buildChunkDecor(ci);
+  // fold the ground strips into one mesh so a chunk costs a single draw call (and one shadow draw) again
+  if(chunkMeshes[ci]===ter&&wg===worldGroup&&ter.children.length>1){const gs=ter.children.map(m=>m.geometry),names=Object.keys(gs[0].attributes);let nv=0,ni=0;for(const g of gs){nv+=g.attributes.position.count;ni+=g.index.count}
+    const mg=new THREE.BufferGeometry(),ix=new Uint32Array(ni);
+    for(const n of names){const it=gs[0].attributes[n].itemSize,arr=new Float32Array(nv*it);let o=0;for(const g of gs){arr.set(g.attributes[n].array,o);o+=g.attributes[n].array.length}mg.setAttribute(n,new THREE.BufferAttribute(arr,it))}
+    let vo=0,io=0;for(const g of gs){const a=g.index.array;for(let i=0;i<a.length;i++)ix[io+i]=a[i]+vo;io+=a.length;vo+=g.attributes.position.count}
+    mg.setIndex(new THREE.BufferAttribute(ix,1));mg.computeBoundingSphere();
+    const mm=new THREE.Mesh(mg,worldMat);mm.castShadow=mm.receiveShadow=true;wg.remove(ter);for(const g of gs)g.dispose();wg.add(mm);chunkMeshes[ci]=mm}
+  cityMask(ci,1)}
 function unloadChunk(ci){
   if(streamJob&&streamJob.ci===ci)streamJob=null;cityMask(ci,0);
   const m=chunkMeshes[ci];if(m){worldGroup.remove(m);disposeCM(m);chunkMeshes[ci]=null}if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}

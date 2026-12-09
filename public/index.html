@@ -4900,6 +4900,11 @@ function npcDropHeld(m){
   dropItemAt(it,m.pos.x+(Math.random()-.5)*.5,m.pos.y+1.2,m.pos.z+(Math.random()-.5)*.5);
   return it}
 // ---- running things over: a moving vehicle hits people and creatures, who ragdoll and die ----
+function vehOccupant(m,self){
+  for(const q of dyn){if(q===self||!q.veh||q.veh.info.air)continue;const w=q.veh,qp=q.b.position;if(Math.abs(m.pos.y-qp.y)>w.half.y+1.2)continue;
+    const dx=m.pos.x-qp.x,dz=m.pos.z-qp.z;if(dx*dx+dz*dz>(w.half.z+w.half.x+1)**2)continue;
+    const h=q.ai?w.hd:vehHeading(q.b),sn=Math.sin(h),cs=Math.cos(h);if(Math.abs(dx*sn+dz*cs)<w.half.z+.2&&Math.abs(dx*cs-dz*sn)<w.half.x+.2)return true}
+  return false}
 function vehRunOver(e,sv,hd,mine){
   const v=e&&e.veh;if(!v||v.dead)return;const spd=Math.abs(sv);if(spd<3)return;
   const p=e.b.position,sn=Math.sin(hd),cs=Math.cos(hd),dir=sv<0?-1:1,mx=sn*dir,mz=cs*dir,now=performance.now(),
@@ -4907,6 +4912,7 @@ function vehRunOver(e,sv,hd,mine){
   for(const m of mobs.slice()){
     if(m.dead||m.guide||m===P.mount||m.throwT>0||(m._roT&&now-m._roT<350))continue;
     const dx=m.pos.x-p.x,dz=m.pos.z-p.z;if(dx*dx+dz*dz>81)continue;
+    if(vehOccupant(m,e))continue; // someone sitting inside another vehicle (or just thrown out of one) isn't a pedestrian
     const along=dx*sn+dz*cs,side=dx*cs-dz*sn,r=(m.r||.4)*.8;
     if(Math.abs(along)>hz+r||Math.abs(side)>hx+r||m.pos.y>top||m.pos.y<vb-2.2)continue;
     m._roT=now;const lethal=spd>=5,k=Math.min(44,spd*1.4+3),sd=side>0?1:-1; // body leaves much faster than the car so it's flung clear instead of being dragged along
@@ -11870,7 +11876,7 @@ function lcDriverEject(c,lethal,imp){
   const g=c.drv;if(!g||!g.parent)return;
   try{const wp=new THREE.Vector3();g.getWorldPosition(wp);const cs=curSpawn;let m=null;
     try{curSpawn=null;m=spawnMob({k:'person',t:(c.look&&c.look.role)||'villager',seed:Math.floor(Math.random()*999)},{x:wp.x,z:wp.z,y:wp.y,f:Math.random()*6.283})}catch(er){m=null}finally{curSpawn=cs}
-    if(!m)return;m.ambient=true;m.pos.y=Math.max(m.pos.y,wp.y);m.g.position.copy(m.pos);
+    if(!m)return;m.ambient=true;m._roT=performance.now()+1200;m.pos.y=Math.max(m.pos.y,wp.y);m.g.position.copy(m.pos);
     const v=imp||{x:(Math.random()-.5)*5,y:4.5,z:(Math.random()-.5)*5};
     if(lethal){m.hp=0;killMob(m,{x:wp.x-v.x,z:wp.z-v.z},v)}
     else{LC.peds.push(m);m.flee=6;m.vy=Math.max(m.vy||0,4);m.hp=Math.max(8,m.hp*.4);mobSay(m,['Ow!','My car!','What was that?!'][Math.floor(Math.random()*3)])}

@@ -964,7 +964,8 @@ COL.push([.64,.44,.24],[.58,.4,.22],[.86,.84,.8],[.36,.24,.14],[.6,.6,.62],[.55,
 // 39 table 40 chair 41 counter 42 bookshelf 43 stairs 44 bench 45 crate 46 barrel 47 sofa 48 plant pot | 49 sandstone 50 ice 51 cactus 52 paper lantern 53 asphalt 54 marble
 COL.push([.55,.36,.2],[.55,.36,.2],[.5,.33,.18],[.6,.4,.24],[.6,.4,.24],[.5,.5,.5],[.5,.5,.5],[.85,.2,.16]); // 62 tnt // 55 torch 56 wall torch 57 fence 58 door 59 open door 60/61 door tops
 COL.push([.2,.2,.22],[.2,.2,.22],[.3,.55,.3],[.3,.55,.3],[.8,.15,.15]); // 63 street lamp 64 traffic light 65 street tree 66 park tree 67 hydrant
-const FURN=new Set([36,37,39,40,41,42,43,44,45,46,47,48,55,56,57,58,59,60,61,62,63,64,65,66,67]);const FURN_SC={65:1/4,66:1/4};const torches=new Set();
+COL.push([.5,.33,.18],[.5,.33,.18]); // 68 double-door right leaf closed, 69 open (the mirrored twin of door 58/59)
+const FURN=new Set([36,37,39,40,41,42,43,44,45,46,47,48,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69]);const FURN_SC={65:1/4,66:1/4};const torches=new Set();
 const BED=new Set([36,37]);const BASE_PAL=COL.length;
 const GLOW=new Set([23,33,34,52]);const BOARD=new Set([8,12,22,32]),BRICK=new Set([13,14]);const kindOf=id=>id===1?1:GLOW.has(id)?2:BOARD.has(id)?5:BRICK.has(id)?6:0;
 const BLOCKNAME={1:'Grass',2:'Dirt',3:'Stone',5:'Sand',6:'Log',8:'Planks',11:'Glass',13:'Cobblestone',14:'Brick',29:'Plaster'};
@@ -1954,18 +1955,30 @@ function spawnDebris(x,y,z,id,vel){
   const e={b,m,kind:'debris',t:0,life:4+Math.random()*3};m.userData.e=e;dyn.push(e);debrisCount++;
 }
 // a door is two voxels tall (58/59 bottom, 60/61 top): anything that removes one half takes the other with it
-const DOOR_BITS=new Set([58,59,60,61]);
+const DOOR_BITS=new Set([58,59,60,61,68,69]);
+// a double door is a normal left-hinged leaf (58/59) with its mirrored twin (68/69) on the next cell along the door's own width.
+// returns the [x,z] of the other leaf, or null when this door stands alone
+function doorPartner(x,y,z){
+  const id=getRaw(x,y,z),left=id===58||id===59,right=id===68||id===69;if(!left&&!right)return null;
+  const rot=(furnRot.get(I(x,y,z))||0)&3,dx=[1,0,-1,0][rot],dz=[0,-1,0,1][rot],px=left?x+dx:x-dx,pz=left?z+dz:z-dz;
+  if(!inB(px,y,pz))return null;const pid=getRaw(px,y,pz);
+  if(!(left?(pid===68||pid===69):(pid===58||pid===59)))return null;
+  return((furnRot.get(I(px,y,pz))||0)&3)===rot?[px,pz]:null}
 function withDoorPairs(rm){
   const seen=new Set(rm.map(q=>I(q[0],q[1],q[2])));
   for(const q of rm.slice()){const id=q[3];if(!DOOR_BITS.has(id))continue;
-    const top=id>=60,py=top?q[1]-1:q[1]+1;if(!inB(q[0],py,q[2]))continue;
+    const top=id===60||id===61,py=top?q[1]-1:q[1]+1;if(!inB(q[0],py,q[2]))continue;
     const k=I(q[0],py,q[2]),pid=vox[k];
-    if((top?(pid===58||pid===59):(pid===60||pid===61))&&!seen.has(k)){seen.add(k);rm.push([q[0],py,q[2],pid])}}
+    if((top?(pid===58||pid===59||pid===68||pid===69):(pid===60||pid===61))&&!seen.has(k)){seen.add(k);rm.push([q[0],py,q[2],pid])}}
+  // a double door goes as a pair: breaking one leaf takes the other leaf (both halves) with it, and they drop as one Double Door
+  for(const q of rm.slice()){const id=q[3];if(id!==58&&id!==59&&id!==68&&id!==69)continue;const pp=doorPartner(q[0],q[1],q[2]);if(!pp)continue;
+    (rm.dd||(rm.dd=new Set())).add(I(q[0],q[1],q[2])).add(I(pp[0],q[1],pp[1]));
+    for(const yy of[q[1],q[1]+1]){const kk=I(pp[0],yy,pp[1]);if(!seen.has(kk)&&vox[kk]){seen.add(kk);rm.push([pp[0],yy,pp[1],vox[kk]])}}}
   return rm}
 // a broken door flies off as a door: the real door model, in its own colours and facing, instead of a plain cube
 function spawnDoorDebris(x,y,z,id,vel){
   if(debrisCount>160)return;
-  const pr=furnMesh(id===59?59:58);if(!pr){spawnDebris(x+.5,y+1,z+.5,58,vel);return}
+  const pr=furnMesh(id===59||id===68||id===69?id:58);if(!pr){spawnDebris(x+.5,y+1,z+.5,58,vel);return}
   const ang=(furnRot.get(I(x,y,z))||0)*Math.PI/2,ca=Math.cos(ang),sa=Math.sin(ang);
   const sz=new THREE.Box3().setFromObject(pr.m).getSize(new THREE.Vector3());
   const px=x+.5+pr.c.x*ca+pr.c.z*sa,py=y+pr.c.y,pz=z+.5-pr.c.x*sa+pr.c.z*ca;
@@ -1994,6 +2007,9 @@ function computeChunkTops(){for(let ci=0;ci<NCX*NCZ;ci++){const cx=ci%NCX,cz=Mat
 const waterMat=voxelMaterial({transparent:true,opacity:.72,depthWrite:false});
 const furnRot=new Map(),furnProto=new Map(),chunkFurn=[];
 const FW='#a8743e',FWD='#7a5028',FWL='#c99a62';
+function doubleDoorModel(){const g=G(),w=gcol(FW),wd=gcol(FWD),hc=gcol('#e0b13a');
+  for(const[ox,mir]of[[-4,0],[4,1]]){g.box(ox-4,0,-4,8,16,2,(x,y,z)=>(x===ox-4||x===ox+3||y===0||y===15||y===8)?wd:(z===-3&&(x===ox-3||x===ox+2||y===1||y===7||y===9||y===14))?wd:w);const hx=mir?ox-3:ox+2;g.set(hx,7,-2,hc);g.set(hx,7,-5,hc)}
+  return g.pack()}
 function furnModel(id){
   const g=G(),c=h=>gcol(h),w=c(FW),wd=c(FWD),wl=c(FWL);
   switch(id){
@@ -2012,6 +2028,8 @@ function furnModel(id){
     case 56:g.box(-1,3,-4,2,2,1,gcol('#3a3e46'));for(let k=0;k<5;k++)g.box(-1,1+k,-3+Math.floor(k*.6),2,1,1,k%2?w:wd);g.box(-1,6,-1,2,1,2,gcol('#3a3e46'));g.box(-1,7,-1,2,2,2,gglow('#ff9a2a'));g.set(0,9,0,gglow('#ffe27a'));break;
     case 57:{const v=arguments[1]||0;g.box(-1,0,-1,2,9,2,(x,y)=>y===8?wl:wd);for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]])if(v&bit)for(let s=1;s<=3;s++)for(const y of[3,6]){const x=dx>0?s:dx<0?-1-s:0,z=dz>0?s:dz<0?-1-s:0;g.set(x,y,z,w);if(dx)g.set(x,y,-1,w);else g.set(-1,y,z,w)}break}
     case 58:g.box(-4,0,-4,8,16,2,(x,y,z)=>(x===-4||x===3||y===0||y===15||y===8)?wd:(z===-3&&(x===-3||x===2||y===1||y===7||y===9||y===14))?wd:w);g.set(2,7,-2,gcol('#e0b13a'));g.set(2,7,-5,gcol('#e0b13a'));break;
+    case 68:g.box(-4,0,-4,8,16,2,(x,y,z)=>(x===-4||x===3||y===0||y===15||y===8)?wd:(z===-3&&(x===-3||x===2||y===1||y===7||y===9||y===14))?wd:w);g.set(-3,7,-2,gcol('#e0b13a'));g.set(-3,7,-5,gcol('#e0b13a'));break;
+    case 69:g.box(2,0,-4,2,16,8,(x,y,z)=>(z===-4||z===3||y===0||y===15||y===8)?wd:w);g.set(1,7,2,gcol('#e0b13a'));break;
     case 59:g.box(-4,0,-4,2,16,8,(x,y,z)=>(z===-4||z===3||y===0||y===15||y===8)?wd:w);g.set(-2,7,2,gcol('#e0b13a'));break;
     case 36:{g.box(-4,0,-3,8,3,15,wd);for(const[a,c2]of[[-4,-3],[3,-3],[-4,11],[3,11]])g.set(a,0,c2,wd);g.box(-4,3,-3,8,2,15,(x,y,z)=>z<=0?c('#f4f1ea'):((x+z)%4===0?c('#a82a36'):c('#c0313f')));g.box(-3,5,-3,6,1,3,c('#ffffff'));g.box(-4,0,-4,8,9,1,(x,y)=>y===8?wl:(y%3===0?wl:wd));g.box(-4,0,11,8,5,1,(x,y)=>y===4?wl:wd);break}
   }
@@ -2283,7 +2301,7 @@ function breakVoxels(rm,blast,noDeb){
   const prob=Math.min(1,(blast?55:14)/rm.length);
   for(const[x,y,z,id]of rm){
     for(const n of DIRS)if(get(x+n[0],y+n[1],z+n[2]))seeds.push([x+n[0],y+n[1],z+n[2]]);
-    if(DOOR_BITS.has(id)){if(!noDeb&&id<60&&Math.random()<Math.max(prob,.6)){let v=[(Math.random()-.5)*3,2+Math.random()*2,(Math.random()-.5)*3];if(blast){const dx=x+.5-blast.x,dy=y+1-blast.y,dz=z+.5-blast.z,L=Math.hypot(dx,dy,dz)+.3,f=blast.r*4/L;v=[dx/L*f+(Math.random()-.5)*3,dy/L*f+4+Math.random()*4,dz/L*f+(Math.random()-.5)*3]}spawnDoorDebris(x,y,z,id,v)}continue}
+    if(DOOR_BITS.has(id)){if(!noDeb&&(id<60||id===68||id===69)&&Math.random()<Math.max(prob,.6)){let v=[(Math.random()-.5)*3,2+Math.random()*2,(Math.random()-.5)*3];if(blast){const dx=x+.5-blast.x,dy=y+1-blast.y,dz=z+.5-blast.z,L=Math.hypot(dx,dy,dz)+.3,f=blast.r*4/L;v=[dx/L*f+(Math.random()-.5)*3,dy/L*f+4+Math.random()*4,dz/L*f+(Math.random()-.5)*3]}spawnDoorDebris(x,y,z,id,v)}continue}
     if(!noDeb&&Math.random()<prob){
       let v=[(Math.random()-.5)*3,2+Math.random()*3,(Math.random()-.5)*3];
       if(blast){const dx=x+.5-blast.x,dy=y+.5-blast.y,dz=z+.5-blast.z,L=Math.hypot(dx,dy,dz)+.3,f=blast.r*4/L;v=[dx/L*f+(Math.random()-.5)*3,dy/L*f+4+Math.random()*4,dz/L*f+(Math.random()-.5)*3]}
@@ -2294,7 +2312,7 @@ function breakVoxels(rm,blast,noDeb){
   return checkFloating(seeds);
 }
 // ---- which tool breaks which block: earth needs a shovel or hoe, wood an axe, stone a pickaxe ----
-const EARTH_IDS=new Set([1,2,4,5]),WOOD_IDS=new Set([6,7,8,12,15,16,17,27,28,51,36,37,39,40,41,42,44,45,46,47,48,57,58,59,60,61,65,66]);let MAT_OF_COL=null;
+const EARTH_IDS=new Set([1,2,4,5]),WOOD_IDS=new Set([6,7,8,12,15,16,17,27,28,51,36,37,39,40,41,42,44,45,46,47,48,57,58,59,60,61,65,66,68,69]);let MAT_OF_COL=null;
 function blockMat(id){if(!id)return null;if(EARTH_IDS.has(id))return'earth';if(WOOD_IDS.has(id)||(typeof FURN!=='undefined'&&FURN.has(id)))return'wood';
   if(id>=BASE_PAL){if(!MAT_OF_COL){MAT_OF_COL=new Map();for(const[k,l,w]of BLOCK_CAT){if(typeof w!=='string'||!/^#/.test(w))continue;const c=colorId(w),t=(k+' '+l).toLowerCase();MAT_OF_COL.set(c,/plank|wood|bamboo|log/.test(t)?'wood':/mud|clay|gravel|dirt|soil|moss|sand(?!stone)|snow|grass/.test(t)?'earth':'stone')}}const m=MAT_OF_COL.get(id);if(m)return m}
   return'stone'}
@@ -2316,7 +2334,7 @@ function breakAt(x,y,z,r,drops,only){
   if(r<.6){const id=get(x,y,z);if(id&&y>=1&&(!only||blockMat(id)===only))rm.push([x,y,z,id])}
   else{const R=Math.ceil(r);for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){if(a*a+b*b+c*c>r*r)continue;const X=x+a,Y=y+b,Z=z+c;if(Y<1||!inB(X,Y,Z))continue;const id=vox[I(X,Y,Z)];if(id&&(!only||blockMat(id)===only))rm.push([X,Y,Z,id])}}
   withDoorPairs(rm);
-  if(drops&&rm.length){const cnt=new Map();for(const q of rm)if(q[3]!==38){if(q[3]===60||q[3]===61)continue;const st=SHP.size?shType(shGet(q[0],q[1],q[2])):0,kk=(q[3]===59?58:q[3])+st*256;cnt.set(kk,(cnt.get(kk)||0)+1)}let j=0;for(const[kk,n]of cnt){if(j++>40)break;dropBlock(kk&255,x+.5,y+.6,z+.5,Math.min(64,n),kk>>8)}return breakVoxels(rm,null,rm.length===1||rm.every(q=>DOOR_BITS.has(q[3])))}
+  if(drops&&rm.length){const cnt=new Map();for(const q of rm)if(q[3]!==38){if(q[3]===60||q[3]===61)continue;const dd=rm.dd&&rm.dd.has(I(q[0],q[1],q[2]));if(dd&&(q[3]===58||q[3]===59))continue;const st=SHP.size?shType(shGet(q[0],q[1],q[2])):0,kk=(q[3]===59?58:q[3]===69?(dd?68:58):q[3]===68&&!dd?58:q[3])+st*256;cnt.set(kk,(cnt.get(kk)||0)+1)}let j=0;for(const[kk,n]of cnt){if(j++>40)break;dropBlock(kk&255,x+.5,y+.6,z+.5,Math.min(64,n),kk>>8)}return breakVoxels(rm,null,rm.length===1||rm.every(q=>DOOR_BITS.has(q[3])))}
   return breakVoxels(rm,null);
 }
 let WLS=WL+.82;let wasInWater=false,rippleT=0,shake=0,dayT=.3,timeLock=false;const DAYLEN=720;
@@ -5019,7 +5037,7 @@ function updateMobs(dt){
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
     if(rig.frog){m.hop-=dt;if(m.walk&&m.hop<=0&&m.vy===0){m.hop=.9;m.vy=4.5}sp=m.vy!==0?m.speed*1.6:0}
     if(sp>0){const nx=p.x+Math.sin(m.yaw)*sp*dt,nz=p.z+Math.cos(m.yaw)*sp*dt;let g2;
-      if(m.smart||m.indoor||m.disNav){const fx=Math.floor(nx),fz=Math.floor(nz);if(getRaw(fx,Math.floor(p.y),fz)===58||getRaw(fx,Math.floor(p.y)+1,fz)===58){const dy=getRaw(fx,Math.floor(p.y),fz)===58?Math.floor(p.y):Math.floor(p.y)+1;try{toggleDoor(fx,dy,fz)}catch(e){}}const f=floorAt(fx,fz,p.y);g2=f==null?p.y+5:f}else g2=groundAt(Math.floor(nx),Math.floor(nz));
+      if(m.smart||m.indoor||m.disNav){const fx=Math.floor(nx),fz=Math.floor(nz);const isCD=v=>v===58||v===68;if(isCD(getRaw(fx,Math.floor(p.y),fz))||isCD(getRaw(fx,Math.floor(p.y)+1,fz))){const dy=isCD(getRaw(fx,Math.floor(p.y),fz))?Math.floor(p.y):Math.floor(p.y)+1;try{toggleDoor(fx,dy,fz)}catch(e){}}const f=floorAt(fx,fz,p.y);g2=f==null?p.y+5:f}else g2=groundAt(Math.floor(nx),Math.floor(nz));
       if(g2<=WL&&!rig.frog&&!m.smart&&!m.disNav||g2-p.y>1.1||nx<2||nz<2||nx>W-2||nz>D-2){if(m.smart&&m.path||m.disNav){m.stuck=(m.stuck||0)+dt;if(m.stuck>.6&&m.vy===0&&g2-p.y<=2.2)m.vy=m.disNav?7.6:5.5}else{m.yaw+=Math.PI*(.6+Math.random()*.6);m.t=Math.min(m.t,1)}}else{p.x=nx;p.z=nz;if(m.smart||m.disNav)m.stuck=0}}
     const gy=(m.smart||m.indoor||m.disNav)?(floorAt(Math.floor(p.x),Math.floor(p.z),p.y)??groundAt(Math.floor(p.x),Math.floor(p.z))):groundAt(Math.floor(p.x),Math.floor(p.z));
     if(p.y>gy+.01||m.vy>0){m.vy-=20*dt;p.y+=m.vy*dt;if(p.y<=gy){p.y=gy;m.vy=0}}else{p.y+=(gy-p.y)*Math.min(1,dt*12);m.vy=0}
@@ -5964,7 +5982,7 @@ const BUILD_RE2=[['hut',/\bhut\b|mud hut|straw hut/,genHut],['cabin',/log cabin|
 const BUILD_RE_BASE=[['mansion',/mansion|manor|palace|villa|estate house/,genMansion],['modern',/modern house|modern home|minimalist|contemporary/,genModern],['school',/school|academy|college|university|classroom/,genSchool],['pool',/swimming pool|\bpool\b|lido|hot tub|jacuzzi/,genPool],['skyscraper',/skyscraper|tower block|office (block|building|tower)|high ?rise/,genSkyscraper],['barn',/\bbarn\b|stable|farmhouse barn/,genBarn],['shop',/\bshop\b|store|cafe|coffee shop|bakery|restaurant|diner|market stall/,genShop],['lighthouse',/lighthouse/,genLighthouse],['windmill',/windmill/,genWindmill],['treehouse',/tree ?house/,genTreehouse]];
 const BUILD_RE=[...BUILD_RE_BASE,...BUILD_RE2,['house',/\bhouse\b|\bhome\b|dwelling/,genHouse]];
 // ---------- blocks, shapes, torches, doors ----------
-const NONSOLID=new Set([55,56,59,61]);
+const NONSOLID=new Set([55,56,59,61,69]);
 const BLOCK_MAT={stone:3,cobble:13,cobblestone:13,'stone brick':13,stonebrick:13,brick:14,bricks:14,'red brick':14,wood:8,wooden:8,plank:8,planks:8,oak:8,'dark wood':12,'dark oak':12,spruce:12,log:6,glass:11,marble:54,quartz:54,sandstone:49,ice:50,snow:4,dirt:2,grass:1,sand:5,asphalt:53,concrete:19,cactus:51,leaves:7,lantern:52,glowstone:23};
 const BLOCK_CAT=[ // key, label, what
   ['grass','Grass',1],['dirt','Dirt',2],['stone','Stone',3],['cobble','Stone Brick',13],['brick','Brick',14],['planks','Planks',8],['darkwood','Dark Planks',12],['log','Log',6],['leaves','Leaves',7],
@@ -5975,7 +5993,7 @@ const BLOCK_CAT=[ // key, label, what
   ['lantern','Paper Lantern',52],['glow','Glow Block',23],['glowc','Cyan Glow',33],['glowm','Magenta Glow',34],
   ['s_arch','Arch','arch'],['s_bigarch','Big Arch','bigarch'],['s_pillar','Pillar','pillar'],['s_wall','Wall','wall'],['s_window','Window','window'],['s_doorway','Doorway','doorway'],
   ['sp_red','Red Spawn','spawn:red'],['sp_blue','Blue Spawn','spawn:blue'],['sp_green','Green Spawn','spawn:green'],['sp_yellow','Yellow Spawn','spawn:yellow'],['sp_orange','Orange Spawn','spawn:orange'],['sp_purple','Purple Spawn','spawn:purple'],['sp_pink','Pink Spawn','spawn:pink'],['sp_white','White Spawn','spawn:white'],['sp_black','Black Spawn','spawn:black'],['sp_cyan','Cyan Spawn','spawn:cyan'],
-  ['tnt','TNT',62],['door','Door',58],['fence','Fence',57],['stairs','Stairs',43],['torch','Torch','torch'],
+  ['tnt','TNT',62],['door','Door',58],['ddoor','Double Door',68],['fence','Fence',57],['stairs','Stairs',43],['torch','Torch','torch'],
   ['table','Table',39],['chair','Chair',40],['counter','Counter',41],['bookshelf','Bookshelf',42],['bench','Bench',44],['crate','Crate',45],['barrel','Barrel',46],['sofa','Sofa',47],['pot','Plant Pot',48],['bed','Bed',36]];
 const SHAPE_DEF={arch:54,bigarch:54,pillar:54,wall:13,window:8,doorway:13};
 function shapeModel(kind,id){
@@ -5996,7 +6014,7 @@ function blockItem(key,count){
   if(typeof what==='string'&&what.startsWith('spawn:')){const t=what.slice(6)+' spawn point',r=PF.spawnpad(' '+t+' ');return{name:r.name,type:'prop',count:count||1,power:0,model:r.g.pack(),sc:r.sc,pf:{text:t,fixed:true}}}
   if(typeof what==='string'&&SHAPE_DEF[what]!=null){const id=SHAPE_DEF[what];return{name:label,type:'placeable',orient:true,count:count||1,power:0,model:shapeModel(what,id)}}
   const id=typeof what==='number'?what:what[0]==='*'?gglow(what.slice(1)):colorId(what);
-  return{name:label+(typeof what==='number'&&FURN.has(id)||/block|glow|lantern/i.test(label)?'':' Block'),type:'block',block:id,count:count||1,power:0,model:FURN.has(id)?(furnModel(id)||oneVox(id)):oneVox(id)};
+  return{name:label+(typeof what==='number'&&FURN.has(id)||/block|glow|lantern/i.test(label)?'':' Block'),type:'block',block:id,count:count||1,power:0,model:id===68?doubleDoorModel():FURN.has(id)?(furnModel(id)||oneVox(id)):oneVox(id)};
 }
 // "64 red blocks", "10 blue arches", "a stone wall", "20 torches"
 function parseBlockReq(text){
@@ -6017,7 +6035,7 @@ function parseBlockReq(text){
   if(shp){const sid=id!=null?id:SHAPE_DEF[shp];const nm=(adj?adj.split(' ').map(cap).join(' ')+' ':'')+{arch:'Arch',bigarch:'Big Arch',pillar:'Pillar',wall:'Wall',window:'Window',doorway:'Doorway'}[shp];
     return{name:nm,type:'placeable',orient:true,count:n||1,power:0,model:shapeModel(shp,sid)}}
   if(/torch/.test(noun))return blockItem('torch',n||1);
-  if(/^door/.test(noun))return Object.assign(blockItem('door',n||1),{name:'Door'});
+  if(/^door/.test(noun)){if(/double|pair|twin/.test(adj))return Object.assign(blockItem('ddoor',n||1),{name:'Double Door'});return Object.assign(blockItem('door',n||1),{name:'Door'})}
   if(/fence/.test(noun))return Object.assign(blockItem('fence',n||1));
   if(/stair|steps/.test(noun))return blockItem('stairs',n||1);
   if(/lantern/.test(noun))return blockItem('lantern',n||1);
@@ -6031,6 +6049,9 @@ function placeBlockItem(it,X,Y,Z,hitRec){
   const id=it.block;
   if(FURN.has(id)||id===58){furnRot.set(I(X,Y,Z),rotToward(X,Z))}
   if(id===36){const dx=X+.5-P.pos.x,dz=Z+.5-P.pos.z,ax=Math.abs(dx)>Math.abs(dz),fx=ax?Math.sign(dx):0,fz=ax?0:Math.sign(dz);if(!inB(X+fx,Y,Z+fz)||get(X+fx,Y,Z+fz))return false;setV(X,Y,Z,36);setV(X+fx,Y,Z+fz,37);return true}
+  if(id===68){if(!inB(X,Y+1,Z)||get(X,Y+1,Z))return false;const rot=(furnRot.get(I(X,Y,Z))||0)&3,dx=[1,0,-1,0][rot],dz=[0,-1,0,1][rot],free=(x,z)=>inB(x,Y+1,z)&&!get(x,Y,z)&&!get(x,Y+1,z);
+    let lx,lz,rx,rz;if(free(X+dx,Z+dz)){lx=X;lz=Z;rx=X+dx;rz=Z+dz}else if(free(X-dx,Z-dz)){rx=X;rz=Z;lx=X-dx;lz=Z-dz}else return false;
+    for(const[x,z,b]of[[lx,lz,58],[rx,rz,68]]){furnRot.set(I(x,Y,z),rot);furnRot.set(I(x,Y+1,z),rot);setV(x,Y,z,b);setV(x,Y+1,z,60)}return true}
   if(id===58){if(!inB(X,Y+1,Z)||get(X,Y+1,Z))return false;furnRot.set(I(X,Y+1,Z),furnRot.get(I(X,Y,Z)));setV(X,Y,Z,58);setV(X,Y+1,Z,60);return true}
   setV(X,Y,Z,id);if(it.shape)setShape(X,Y,Z,shPlaceCode(it.shape,hitRec||aim.hit,-Math.sin(yaw),-Math.cos(yaw)));return true;
 }
@@ -6058,9 +6079,10 @@ let eatCd=0;setInterval(()=>{eatCd=Math.max(0,eatCd-.1)},100);
 function igniteTNT(x,y,z,fuse=2.6){if(getRaw(x,y,z)!==62)return;setV(x,y,z,0);const md=furnModel(62),s=1/8,m=modelMesh(md);m.scale.setScalar(s);const g=new THREE.Group();g.add(m);scene.add(g);
   const b=new CANNON.Body({mass:4,shape:new CANNON.Box(new CANNON.Vec3(.45,.5,.45)),position:new CANNON.Vec3(x+.5,y+.55,z+.5),collisionFilterGroup:G_BODY,collisionFilterMask:G_STATIC|G_BODY|G_DEBRIS});b.velocity.set(0,2.5,0);world.addBody(b);
   const e={b,m:g,kind:'bomb',t:0,fuse,power:4.6,tnt:true};g.traverse(o=>o.userData.e=e);dyn.push(e);SFX.play('fuse',.8);return e}
-function toggleDoor(x,y,z){
+function toggleDoor(x,y,z,quiet){
   let id=get(x,y,z)||getRaw(x,y,z);if(id===60||id===61){y--;id=getRaw(x,y,z)}
-  if(id!==58&&id!==59)return false;const open=id===58;setV(x,y,z,open?59:58);if(getRaw(x,y+1,z)===60||getRaw(x,y+1,z)===61)setV(x,y+1,z,open?61:60);SFX.play(open?'draw':'place',.6);return true;
+  if(id!==58&&id!==59&&id!==68&&id!==69)return false;const open=id===58||id===68,mir=id>=68;setV(x,y,z,mir?(open?69:68):(open?59:58));if(getRaw(x,y+1,z)===60||getRaw(x,y+1,z)===61)setV(x,y+1,z,open?61:60);
+  if(!quiet){const pp=doorPartner(x,y,z);if(pp){const pid=getRaw(pp[0],y,pp[1]);if((pid===58||pid===68)===open)toggleDoor(pp[0],y,pp[1],true)}SFX.play(open?'draw':'place',.6)}return true;
 }
 // world lights: torches, lantern and glow blocks, and placed light fixtures. A pool of point lights follows the nearest, brightest ones
 const LIGHT_BLOCK={55:[0xffa04a,1.7,12],56:[0xffa04a,1.7,12],52:[0xffc06a,1.9,13]};
@@ -7432,7 +7454,7 @@ function navPath(sx,sy,sz,tx,tz,maxN=9000){
   const DIRS=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
   while(heap.length&&n++<maxN){const[,k]=pop();const x=x0+k%w,z=z0+((k/w)|0),y=Y[k];const hh=h(x,z);if(hh<bh){bh=hh;best=k}if(hh<1.2)break;
     for(const[dx,dz,c]of DIRS){const nx=x+dx,nz=z+dz;if(nx<x0||nz<z0||nx>x1||nz>z1)continue;const ny=floorAt(nx,nz,y);if(ny==null||ny-y>1||y-ny>3)continue;
-      if(dx&&dz&&(floorAt(x+dx,z,y)==null||floorAt(x,z+dz,y)==null))continue;const nk=K(nx,nz),door=getRaw(nx,ny,nz)===58||getRaw(nx,ny+1,nz)===60,ng=g[k]+c+(door?2:0)+(ny!==y?.5:0)+(ny<=WL?6:0);
+      if(dx&&dz&&(floorAt(x+dx,z,y)==null||floorAt(x,z+dz,y)==null))continue;const nk=K(nx,nz),door=getRaw(nx,ny,nz)===58||getRaw(nx,ny,nz)===68||getRaw(nx,ny+1,nz)===60,ng=g[k]+c+(door?2:0)+(ny!==y?.5:0)+(ny<=WL?6:0);
       if(ng<g[nk]){g[nk]=ng;Y[nk]=ny;from[nk]=k;push(nk,ng+h(nx,nz))}}}
   const pts=[];let k=best;while(k>=0&&k!==s){pts.push({x:x0+k%w+.5,y:Y[k],z:z0+((k/w)|0)+.5});k=from[k]}pts.reverse();
   // thin the path: keep turns only
@@ -8783,8 +8805,8 @@ function screenPanel(e){tvInit(e);const old=document.getElementById('scrPanel');
 // ================= Broken blocks drop as floating pick-ups (Minecraft-style) =================
 const BDROPS=[];let BID_KEY=null;
 function blockItemForId(id,n){if(!BID_KEY){BID_KEY=new Map();for(const[k,,what]of BLOCK_CAT){if(what==='torch'||(typeof what==='string'&&what.startsWith('spawn:'))||(typeof what==='string'&&SHAPE_DEF[what]!=null))continue;try{const i2=typeof what==='number'?what:what[0]==='*'?gglow(what.slice(1)):colorId(what);if(!BID_KEY.has(i2))BID_KEY.set(i2,k)}catch(_){}}}
-  if(id===55||id===56)return blockItem('torch',n);if(id===37)id=36;if(id===60||id===61)id=58;const k=BID_KEY.get(id);if(k){const it=blockItem(k,n);if(it)return it}
-  const FN={36:'Bed',39:'Table',40:'Chair',41:'Counter',42:'Bookshelf',43:'Stairs',44:'Bench',45:'Crate',46:'Barrel',47:'Sofa',48:'Plant Pot',57:'Fence',58:'Door',59:'Door',62:'TNT',63:'Street Lamp',64:'Traffic Light',65:'Street Tree',66:'Park Tree',67:'Fire Hydrant'};
+  if(id===55||id===56)return blockItem('torch',n);if(id===37)id=36;if(id===60||id===61)id=58;if(id===69)id=68;const k=BID_KEY.get(id);if(k){const it=blockItem(k,n);if(it)return it}
+  const FN={36:'Bed',39:'Table',40:'Chair',41:'Counter',42:'Bookshelf',43:'Stairs',44:'Bench',45:'Crate',46:'Barrel',47:'Sofa',48:'Plant Pot',57:'Fence',58:'Door',59:'Door',68:'Double Door',69:'Double Door',62:'TNT',63:'Street Lamp',64:'Traffic Light',65:'Street Tree',66:'Park Tree',67:'Fire Hydrant'};
   let name=FN[id];if(!name){const c=COL[id]||[.6,.6,.6];let best='Grey',bd=1e9;for(const w of['red','orange','yellow','lime','green','teal','cyan','blue','navy','purple','pink','magenta','brown','tan','beige','cream','white','grey','black','gold','silver','maroon']){const h=COLOR_WORDS[w];if(typeof h!=='string'||h[0]!=='#')continue;const r=parseInt(h.slice(1,3),16)/255,g2=parseInt(h.slice(3,5),16)/255,b2=parseInt(h.slice(5,7),16)/255,d=(r-c[0])**2+(g2-c[1])**2+(b2-c[2])**2;if(d<bd){bd=d;best=cap(w)}}name=best+(GLOW.has(id)?' Glow Block':' Block')}
   return{name,type:'block',block:id,count:n||1,power:0,model:FURN.has(id)?(furnModel(id)||oneVox(id)):oneVox(id)}}
 function canHold(it){return[...inv,...bag].some(s=>!s||(s.name===it.name&&s.type===it.type&&s.count<64))}
@@ -10168,7 +10190,7 @@ function seatTick(){
   st.yaw=q.yaw;st.last.set(q.x,q.y,q.z);P.pos.copy(st.last)}
 
 // ---- what E does right now: the keycap and the key both come from here ----
-const DOOR_IDS=[58,59,60,61];
+const DOOR_IDS=[58,59,60,61,68,69];
 function blockUse(x,y,z){
   let id=get(x,y,z);const mid=(dy=.5)=>new THREE.Vector3(x+.5,y+dy,z+.5);
   if(SEAT_BLOCKS[id])return{kind:'seat',pt:mid(.8),run:()=>sitDown({block:[x,y,z]})};
@@ -10821,7 +10843,7 @@ function secondary(){
   if(aim.e&&aim.e.bed){trySleepProp(aim.e);return}
   if(aim.hit&&BED.has(get(aim.hit.x,aim.hit.y,aim.hit.z))){trySleep(aim.hit);return}
   if(aim.hit&&SHP.size){const tc=shType(shGet(aim.hit.x,aim.hit.y,aim.hit.z));if((tc===SH.GATE||tc===SH.TRAPDOOR)&&!(inv[sel]&&inv[sel].type==='block'&&keys.ShiftLeft)){shToggle(aim.hit.x,aim.hit.y,aim.hit.z);return}}
-  if(aim.hit&&[58,59,60,61].includes(get(aim.hit.x,aim.hit.y,aim.hit.z))&&!(inv[sel]&&/block|placeable|torch/.test(inv[sel].type)&&keys.ShiftLeft)){toggleDoor(aim.hit.x,aim.hit.y,aim.hit.z);return}
+  if(aim.hit&&[58,59,60,61,68,69].includes(get(aim.hit.x,aim.hit.y,aim.hit.z))&&!(inv[sel]&&/block|placeable|torch/.test(inv[sel].type)&&keys.ShiftLeft)){toggleDoor(aim.hit.x,aim.hit.y,aim.hit.z);return}
   const it=inv[sel];if(!it){P.pointing=true;P.pointStart=performance.now();pointT=.3;tintPointMark();return}if(it.type!=='grapple')swingT=.25;
   if(it.type==='bomb'&&it.power===0){throwThing(it,14,false);consume(it);throwT=.3;return}
   if(it.type==='bomb'){throwThing(it,13,true);consume(it);throwT=.3;return}

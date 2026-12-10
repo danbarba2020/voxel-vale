@@ -697,7 +697,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lver">v1.032</div><div class="lmid"><div class="ltitle">Blockwise</div><div class="lbar"><i></i></div></div></div>
+<div id="loading"><div class="lver">v1.034</div><div class="lmid"><div class="ltitle">Blockwise</div><div class="lbar"><i></i></div></div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -8613,6 +8613,8 @@ const ABIL_DEF={superjump:{n:'Super Jump',re:/super ?jump|mega ?jump|high ?jump|
 let ABIL=new Set();const ABIL_KEY=()=>'vv-abil-'+seed+'-'+worldMode;
 function saveAbil(){try{localStorage.setItem(ABIL_KEY(),JSON.stringify([...ABIL]))}catch(e){}}
 function loadAbil(){ABIL=new Set();try{for(const k of JSON.parse(localStorage.getItem(ABIL_KEY())||'[]'))if(ABIL_DEF[k])ABIL.add(k)}catch(e){}}
+// a new server starts everyone clean: no abilities, creature form or size change carried over
+function resetPerks(){ABIL.clear();saveAbil();P.airJumps=0;P.airRolled=false;P.roll=null;try{setSpecies(null,true);setPlayerSize(1)}catch(e){console.error(e)}}
 function abilityText(text){const t=String(text||'').toLowerCase().trim();if(t.length>70)return null;const keys2=Object.keys(ABIL_DEF).filter(k=>ABIL_DEF[k].re.test(t));if(!keys2.length)return null;
   if(/\b(a|an)\b.*\b(boots?|shoes?|potion|ring|cape|wings?|pad|platform|trampoline|ramp)\b/.test(t))return null;
   const off=/\b(remove|lose|disable|turn off|take away|no more|stop|without|get rid of|cancel)\b/.test(t);const names=[];
@@ -10968,8 +10970,8 @@ const POSE={
   slam:{w:[-3.3,0,-.2,0,-.38],s:[.25,0,.1,0,.6],wf:[1.55,0,0,.34,0,-.45],sf:[-1.35,0,0,.3,-.66,-.62]},
   lunge:{w:[.6,0,0,.3,-.16],s:[-1.7,0,0,-.15,.38],wf:[.3,0,0,.36,-.36,-.36],sf:[-.2,0,0,.22,-.26,-1.15]}
 };
-const N3=[-.3,0,0,0,0],NF=[0,0,0,.34,-.34,-.58];
-function blendPose(N,Wv,Sv,k){const w=sm(Math.min(1,k/.25)),st=sm(Math.max(0,Math.min(1,(k-.25)/.2))),r=sm(Math.max(0,Math.min(1,(k-.62)/.38)));return N.map((n,i)=>{let v=n+(Wv[i]-n)*w;v+=(Sv[i]-v)*st;v+=(n-v)*r;return v})}
+const NF=[0,0,0,.34,-.34,-.58];
+function blendPose(N,Wv,Sv,k,h=.62){const w=sm(Math.min(1,k/.25)),st=sm(Math.max(0,Math.min(1,(k-.25)/.2))),r=sm(Math.max(0,Math.min(1,(k-h)/(1-h))));return N.map((n,i)=>{let v=n+(Wv[i]-n)*w;v+=(Sv[i]-v)*st;v+=(n-v)*r;return v})}
 const trailMat=new THREE.MeshBasicMaterial({color:0xfff2c8,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending});
 const trailPivot=new THREE.Group();scene.add(trailPivot);let trailMesh=null,trailT=0;
 function showTrail(a){
@@ -11421,7 +11423,7 @@ function hostNewCode(tries=0){if(MP.role!=='host')return;const code=genCode();le
   p2.on('error',e=>{if(e.type==='unavailable-id'&&tries<4){try{p2.destroy()}catch(_){}hostNewCode(tries+1)}else{SRV.note="Couldn't change the code ("+e.type+')';hostUI()}});
   hostWire(p2)}
 function setWorldType(mode){forcedMode=mode||null;try{mode?localStorage.setItem('vv-mode',mode):localStorage.removeItem('vv-mode')}catch(e){}}
-function hostResetWorld(mode){if(MP.role==='client')return;seed=Math.floor(Math.random()*1e9);try{localStorage.setItem('vv-seed',seed)}catch(e){}setWorldType(mode);loadingOn();
+function hostResetWorld(mode){if(MP.role==='client')return;resetPerks();seed=Math.floor(Math.random()*1e9);try{localStorage.setItem('vv-seed',seed)}catch(e){}setWorldType(mode);loadingOn();
   setTimeout(()=>{buildWorld();makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,sz:W,mode:worldMode});srvPublish(true)}loadingOff();closeMenu()},40)}
 function hostUI(){if(!$('hsName'))return;const H=MP.role==='host',C=MP.role==='client';
   if(document.activeElement!==$('hsName'))$('hsName').value=srvName();
@@ -11555,7 +11557,7 @@ function clientRecv(d){
   switch(d.t){
     case'w':try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
       rebuildFor(d.seed,()=>{setWeather(d.wx,false);applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}for(const m of[...mobs])if(!m.guide&&!m.ambient)mobGone(m);for(const q of Array.isArray(d.ents)?d.ents.slice(0,300):[])applyEnt(q);dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok');if(!MP.rejoin&&menuOpen)try{closeMenu(true);resumeLock()}catch(e){}},d.mode,d.sz);break;
-    case'world':MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)},d.mode,d.sz);break;
+    case'world':resetPerks();MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)},d.mode,d.sz);break;
     case'wx':setWeather(d.k,true);break;
     case'e':if(Array.isArray(d.e))applyEdits(d.e);break;
     case's':if(d.i!==MP.id)updRemote(d);break;
@@ -11755,7 +11757,7 @@ function mpTick(dt,inWater){
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
   for(const r of MP.players.values())animPuppet(r,dt);
 }
-$('mpHost').onclick=()=>{const m=$('hsMode').value;SRV.pickMode=null;closeMenu();if(m&&m!==worldMode)hostResetWorld(m);hostGame()};wireServerMenu();
+$('mpHost').onclick=()=>{const m=$('hsMode').value;SRV.pickMode=null;closeMenu();resetPerks();if(m&&m!==worldMode)hostResetWorld(m);hostGame()};wireServerMenu();
 $('mpJoin').onclick=()=>joinGame($('mpCode').value);
 $('mpCode').addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();if(e.key==='Enter')joinGame(e.target.value)});
 $('mpName').addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});
@@ -11869,8 +11871,13 @@ function step(dt){
   if(!charging&&!(throwT>0))hand.rotation.x=0;
   if(P.emote&&!act&&!charging){const r=emotePose(P.emote.k,{legL,legR,armL,armR},clock.elapsedTime-P.emote.t0);twist=r.twist;if(r.rx!=null)lean=r.rx;P.emoteDy=P.seat?-.53*(P.sizeK||1):r.dy}
   else if(act){
-    act.t+=dt;const k=Math.min(1,act.t/act.d),PZ=POSE[act.type],a3=blendPose(N3,PZ.w,PZ.s,k);F=blendPose(NF,PZ.wf,PZ.sf,k);
-    armR.rotation.set(a3[0],a3[1],a3[2]);twist=a3[3];lean=a3[4];if(act.kind==='heavy'||act.kind==='spear'||act.kind==='staff')armL.rotation.set(a3[0]+.18,-a3[1]*.4,-a3[2]-.1);else armL.rotation.x=-.35-.4*Math.sin(k*Math.PI);
+    act.t+=dt;const k=Math.min(1,act.t/act.d),PZ=POSE[act.type],h=act.kind==='spear'?.5:.62; // h: where the swing starts settling back (thrusts get longer to draw back)
+    // rest = how the weapon is held when not attacking (same numbers as the idle hold below), so there is no snap at either end of the swing
+    const pole=itH&&((itH.mclass&&TWO_MELEE.has(itH.mclass)&&itH.type!=='gun')||itH.pole)&&!(inWater&&!P.ground),sw3=P.ground?Math.sin(P.phase)*Math.min(1,hs/5)*.12:0;
+    const restR=pole?[-.55+sw3,-.2,0]:[armR.rotation.x,0,0],restL=pole?[-1.05+sw3,.75,.12]:[armL.rotation.x,0,0];
+    const a3=blendPose([...restR,0,0],PZ.w,PZ.s,k,h);F=blendPose(scytheHeldL?[0,0,0,.27,-.2,-.5]:NF,PZ.wf,PZ.sf,k,h);
+    const offL=act.kind==='heavy'||act.kind==='spear'||act.kind==='staff'?[a3[0]+.18,-a3[1]*.4,-a3[2]-.1]:[-.35-.4*Math.sin(k*Math.PI),0,0],mL=sm(Math.min(1,k/.25))*(1-sm(Math.max(0,Math.min(1,(k-h)/(1-h)))));
+    armR.rotation.set(a3[0],a3[1],a3[2]);twist=a3[3];lean=a3[4];armL.rotation.set(...restL.map((v,i)=>v+(offL[i]-v)*mL));
     if(act.type==='spin')twist=Math.PI*2*sm(Math.max(0,Math.min(1,(k-.2)/.5)));
     if(!act.hit&&k>=.38){act.hit=true;meleeStrike()}
     if(k>=1)act=null;

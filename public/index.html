@@ -697,7 +697,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lver">v1.034</div><div class="lmid"><div class="ltitle">Blockwise</div><div class="lbar"><i></i></div></div></div>
+<div id="loading"><div class="lver">v1.035</div><div class="lmid"><div class="ltitle">Blockwise</div><div class="lbar"><i></i></div></div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -3748,7 +3748,7 @@ const _q=new THREE.Quaternion(),_v3=new THREE.Vector3();
 function vehHeading(b){const f=b.quaternion.vmult(new CANNON.Vec3(0,0,1));return Math.atan2(f.x,f.z)}
 function nearestVehicle(){let best=null,bd=1e9;for(const e of dyn){if(!e.veh)continue;const p=e.b.position,d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z)-Math.max(e.veh.half.x,e.veh.half.z);if(d<2.2&&Math.abs(p.y-P.pos.y)<4&&d<bd){bd=d;best=e}}return best}
 function enterVehicle(e){
-  if(P.dead||P.drive||e.veh.dead)return;if(e.ai)lcHijack(e);P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();const rolling=COAST.delete(e);e.coast=false;if(!rolling)e.veh.v=0;e.veh.hd=vehHeading(e.b);
+  if(P.dead||P.floored||P.drive||e.veh.dead)return;if(e.ai)lcHijack(e);P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();const rolling=COAST.delete(e);e.coast=false;if(!rolling)e.veh.v=0;e.veh.hd=vehHeading(e.b);
   if(e.veh.info.air||!e.veh.info.water){e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0)}
   wasFp=fp;vehCamEnter(e);SFX.play('draw',.6);
 }
@@ -5171,6 +5171,7 @@ function updateMobs(dt){
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
     if(m.sleepT>0){m.sleepT-=dt;m.walk=false;m.t=1;m.flee=0;m.g.rotation.z+=(1.45-m.g.rotation.z)*Math.min(1,dt*4);if(Math.random()<dt*.3)mobSay(m,'Zzz...');if(m.sleepT<=0)m.g.rotation.z=0}
+    if(m.jack)jackStep(m,dt);
     const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.sleepT>0)&&!(m.stunT>0)&&!(P.hiddenT>0)&&!P.dead&&!P.drive&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&dpl<26;
     if(!hostile&&m.march&&disMarch(m,dt)){}
     else if(!hostile&&disNpc(m,dt)){}
@@ -9803,6 +9804,11 @@ function dismantleVehicle(e){if(!e||!e.veh)return;if(e.fromNet&&MP.role&&!mgAdmi
   if(P.drive===e)exitVehicle();const p=e.b.position,h=e.veh.half||{x:1,y:1,z:1};for(let i=0;i<14;i++)puff(p.x+(Math.random()-.5)*h.x*2,p.y+(Math.random()-.5)*h.y*2,p.z+(Math.random()-.5)*h.z*2,.8,'#cfe6ff');sparkBurst(p.x,p.y,p.z,'#7affb0',24,6);SFX.play('magic',.6);
   removeDyn(e);if(MP.role&&e.pid)sendUp({t:'prm',k:e.pid});genDone(e.veh.dead?'Wreck cleared':'Vehicle dismantled',false)}
 // Build Tool left click: back to full health, even from a burnt-out wreck (same ownership rule as dismantling)
+// Build Tool right click on a prop you placed (camera, parcel, furniture...): same ownership rule as dismantling a vehicle
+function dismantleProp(e){if(!e||e.kind!=='prop'||e.veh||e.npc||!e.net)return false;
+  if(e.fromNet&&MP.role&&!mgAdmin(myId())){genDone("That isn't yours, you can only remove things you placed",true);SFX.play('click',.4);return true}
+  const p=e.b.position;for(let i=0;i<8;i++)puff(p.x+(Math.random()-.5),p.y+(Math.random()-.5)*.8,p.z+(Math.random()-.5),.6,'#9be3ba');sparkBurst(p.x,p.y,p.z,'#7affb0',12,5);
+  if(e.scr&&e.scr.obj&&cssR)cssR.scene.remove(e.scr.obj);removeDyn(e);if(MP.role&&e.pid)sendUp({t:'prm',k:e.pid});SFX.play('place',.4);genDone('Removed',false);return true}
 function repairVehicle(e){const v=e&&e.veh;if(!v)return;
   if(e.fromNet&&MP.role&&!mgAdmin(myId())){genDone("That vehicle isn't yours, you can only repair vehicles you spawned",true);SFX.play('click',.4);return}
   if(!v.dead&&v.hp>=v.hpMax){genDone('That vehicle is already at full health',false);return}
@@ -10304,6 +10310,7 @@ function die(why,from){
   // the body carries on with most of the speed you had (flying, falling or driving), capped so it doesn't rocket off
   const cap=v=>Math.max(-38,Math.min(38,v)),v0=[cap(vel0.x*.75+push.x*.5),cap(vel0.y*.6)+.4,cap(vel0.z*.75+push.z*.5)];
   if(P.species&&SPX.g){try{const g=SPX.g.clone(true);g.position.copy(SPX.g.position);g.rotation.copy(SPX.g.rotation);g.scale.copy(SPX.g.scale);scene.add(g);SPX.g.visible=false;CORPSES.push(SPX.corpse={g,x:P.pos.x,y:P.pos.y,z:P.pos.z,vy:v0[1],vx:v0[0],vz:v0[2],t:0,side:Math.random()<.5?1:-1,lay:0,h:1,rig:null});if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}catch(e){console.error(e)}}
+  if(rag){removeRagdoll(rag);rag=null}P.floored=0;
   const r=P.species?null:makeRagdoll(player.userData.rag,{vel:()=>v0});if(r&&avatarId==='skeleton')setTimeout(()=>{if(rag===r)ragShatter(r,push.x*.25,push.z*.25)},140);
   rag=r;player.visible=false;
 }
@@ -10316,6 +10323,7 @@ function respawn(){
 }
 function updateLife(dt){
   if(P.dead){for(const k in keys)keys[k]=false;$('death').classList.toggle('ready',performance.now()-P.deadAt>700);return}
+  if(P.floored)floorTick(dt);
   P.hurtT+=dt;{const hr=hungerRate(),k=hr?(HUNGER>=60?1:HUNGER>=25?.35:0):1;if(P.hurtT>5&&P.hp<100&&k)setHP(P.hp+dt*6*k)}updateEat(dt);updateHunger(dt);
   const out=Math.max(0,-P.pos.x,P.pos.x-W,-P.pos.z,P.pos.z-D);$('oob').hidden=out<=0;
   if(out>0)hurt((6+out*.9)*dt,'Lost to the open sea');
@@ -11214,9 +11222,9 @@ function primary(){
     const bodies=breakAt(aim.hit.x,aim.hit.y,aim.hit.z,power<.6?0:power,true,mt);for(const e of bodies){const f=e.b.mass*1.2;e.b.applyImpulse(new CANNON.Vec3(d.x*f,0,d.z*f),new CANNON.Vec3(0,1,0))}}
 }
 function secondary(){
-  if(P.dead)return;
+  if(P.dead||P.floored)return;
   if(P.species&&!P.drive&&!P.mount){speciesSecondary();return}
-  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){breakAt(h.x,h.y,h.z,0,true);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('The Build Tool only removes blocks you placed',true)}return}
+  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.e&&aim.e.kind==='prop'&&aim.point&&aim.point.distanceTo(P.pos)<16&&dismantleProp(aim.e))return;if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){breakAt(h.x,h.y,h.z,0,true);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('The Build Tool only removes blocks you placed',true)}return}
   if(inv[sel]&&inv[sel].type==='spellbook'){if(inv[sel].spells.length>1)cycleSpell(inv[sel]);return}
 
   if(inv[sel]&&inv[sel].type==='lifewand'){const m=aimMob(14);if(m&&m.alive&&m.spec.k==='person')DLG.open(m);return}
@@ -11806,7 +11814,7 @@ function step(dt){
     if(dd<2.3&&hook.t>.25)releaseHook(1.25)}
   P.vel.y=Math.max(P.vel.y,-40);
   if(SHP.size&&!P.fly&&!P.drive&&!P.mount&&!sleep&&onLadder()){P.vel.y=(keys.KeyW||keys.Space)?3.6:keys.ShiftLeft?-3.2:Math.max(P.vel.y,-1.4);P.vel.x*=.85;P.vel.z*=.85}
-  if(P.dead||P.seat){P.vel.set(0,0,0)}
+  if(P.dead||P.seat||P.floored){P.vel.set(0,0,0)}
   // sub-step fast movement (grapple swings, falls, launches) so you can't tunnel through thin walls and floors
   const SUB=sleep?1:Math.min(8,Math.max(1,Math.ceil(Math.hypot(P.vel.x,P.vel.y,P.vel.z)*dt/.35)));const sdt=dt/SUB;let landed=false;
   for(let si=0;si<SUB;si++){
@@ -11926,10 +11934,10 @@ function step(dt){
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(!started){yaw+=dt*.05;pitch=.62;dist=34}
   const cp=Math.cos(pitch);want.set(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
-  player.visible=!fp&&!P.dead&&!(P.drive&&!P.drive.veh.show);
+  player.visible=!fp&&!P.dead&&!P.floored&&!(P.drive&&!P.drive.veh.show);
   if(P.species)speciesTick(dt);
   if(CAMM.on&&!P.dead&&!P.drive)camPlace();
-  else if(P.dead&&(rag||SPX.corpse)){const tp=rag?(rag.frozen?rag.torso.position:rag.torso.interpolatedPosition):SPX.corpse;if(!rag.camT)rag.camT=new THREE.Vector3(tp.x,tp.y+.4,tp.z);const k=1-Math.exp(-dt*9);rag.camT.x+=(tp.x-rag.camT.x)*k;rag.camT.y+=(tp.y+.4-rag.camT.y)*k;rag.camT.z+=(tp.z-rag.camT.z)*k;tgt.copy(rag.camT);want.multiplyScalar(7).add(tgt);camPos.lerp(want,1-Math.exp(-dt*6));camera.position.copy(camPos)}
+  else if((P.dead||P.floored)&&(rag||SPX.corpse)){const tp=rag?(rag.frozen?rag.torso.position:rag.torso.interpolatedPosition):SPX.corpse;if(!rag.camT)rag.camT=new THREE.Vector3(tp.x,tp.y+.4,tp.z);const k=1-Math.exp(-dt*9);rag.camT.x+=(tp.x-rag.camT.x)*k;rag.camT.y+=(tp.y+.4-rag.camT.y)*k;rag.camT.z+=(tp.z-rag.camT.z)*k;tgt.copy(rag.camT);want.multiplyScalar(7).add(tgt);camPos.lerp(want,1-Math.exp(-dt*6));camera.position.copy(camPos)}
   else if(fp&&P.drive)vehCam(dt);
   else if(fp){camPos.set(P.pos.x,P.pos.y+(P.eyeH||1.62)*(P.sizeK||1)+(P.mount?.15:P.stepOff)+(P.seat?P.emoteDy||0:0),P.pos.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
   else{
@@ -11964,7 +11972,7 @@ function step(dt){
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   updateAim();if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false;updateArrows(dt);updateOrbs(dt);ammoTick(dt);updateRope(dt);
-  if(P.dead){holdBtn=-1;act=null;charging=false}
+  if(P.dead||P.floored){holdBtn=-1;act=null;charging=false}
   if(fp){const two=fpArmL.userData.two;fpArmL.visible=two&&adsK<.5;fpArmG.visible=adsK<.5}
   if(holdBtn>=0&&locked){holdT-=dt;if(holdT<=0){const it=inv[sel];holdT=it&&it.type==='gun'?0:.25;holdBtn===0?primary():secondary()}}
   // physics
@@ -12364,7 +12372,31 @@ function lcCarRemove(c,keepCar){const i=LC.cars.indexOf(c);if(i>=0)LC.cars.splic
 // press E by a traffic car: the driver jumps out (and isn't happy about it)
 function lcHijack(e){const c=e.ai;if(!c)return;const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
   const side=rv.multiplyScalar((e.veh.half.x||1)+1.1),x=b.position.x+side.x,z=b.position.z+side.z;lcCarRemove(c,true);
-  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=5;m.chase={e,t:0};npcGrudge(m,'stole my car: dragged me out of the driver\'s seat and drove off in it');mobSay(m,["Hey! That's my car!",'Thief!','Help! Someone stop them!','My car!'][Math.floor(Math.random()*4)])}}catch(er){}finally{curSpawn=cs}}
+  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=5;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,'stole my car: dragged me out of the driver\'s seat and drove off in it');mobSay(m,["Hey! That's my car!",'Thief!','Help! Someone stop them!','My car!'][Math.floor(Math.random()*4)])}}catch(er){}finally{curSpawn=cs}}
+// carjacked driver: if you just sit in the stolen car he walks back, drags you out, and you ragdoll for a moment while he lays into you.
+// Not possible straight after the carjack (grace period) and only once you've been sat still for a bit. If you get out near him he attacks anyway (m.angry).
+function jackStep(m,dt){const j=m.jack;if(!j)return;const e=j.e;
+  if(m.dead||!dyn.includes(e)||e.veh.dead||P.dead||j.t>28||P.drive!==e){m.jack=null;return}
+  j.t+=dt;const sp=Math.abs(e.veh.v||0);j.still=sp<1.2?j.still+dt:0;
+  const cp=e.b.position,d=Math.hypot(cp.x-m.pos.x,cp.z-m.pos.z);
+  if(j.t>=3&&j.still>=1.2&&d<(e.veh.half.x||1)+3.2&&!(m.sleepT>0)&&!(m.stunT>0)&&!m.knock){
+    m.jack=null;m.angry=Math.max(m.angry||0,300);m.chase=null;m.flee=0;
+    exitVehicle();floorPlayer(m.pos,1.7);mobSay(m,['Get out of my car!','Gotcha, thief!','Out! Now!'][Math.floor(Math.random()*3)])}}
+function floorPlayer(from,dur){
+  if(P.dead||P.floored||rag)return false;
+  if(P.species){P.vel.x+=(P.pos.x-from.x)*2;P.vel.z+=(P.pos.z-from.z)*2;P.vel.y=Math.max(P.vel.y,4);return false}
+  try{if(P.mount)dismount();player.updateMatrixWorld(true);
+    const dx=P.pos.x-from.x,dz=P.pos.z-from.z,dl=Math.hypot(dx,dz)||1,v0=[dx/dl*5,4,dz/dl*5];
+    const r=makeRagdoll(player.userData.rag,{vel:()=>v0});if(!r)return false;
+    rag=r;player.visible=false;P.floored=performance.now()+dur*1000;P.vel.set(0,0,0);P.fly=false;shake=Math.max(shake,.25);SFX.play('hit',.6);return true}
+  catch(er){console.error(er);return false}}
+function floorTick(dt){
+  for(const k in keys)keys[k]=false;
+  const T=rag&&rag.torso;if(!T||!RAGS.has(rag)){P.floored=0;rag=null;player.visible=true;return}
+  const p=T.position;P.pos.set(p.x,p.y,p.z);P.vel.set(0,0,0);
+  if(performance.now()<P.floored)return;
+  const x=p.x,z=p.z;let y=floorAt(Math.floor(x),Math.floor(z),p.y);if(y==null)y=p.y-.3;
+  removeRagdoll(rag);rag=null;P.floored=0;P.pos.set(x,y+.05,z);P.vel.set(0,0,0);player.visible=true}
 function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){if(v.dead&&dyn.includes(e)&&P.drive!==e)lcDriverEject(c,true);lcCarRemove(c,true);return}
   if(!c.wps.length){if(c.next){Object.assign(c,{ax:c.next.ax,line:c.next.line,d:c.next.d});c.next=null}lcPlan(c)}
   const wp=c.wps[0];if(!wp)return;const dx=wp.x-p.x,dz=wp.z-p.z,dist=Math.hypot(dx,dz);c.wpT=(c.wpT||0)+dt;const hfx=Math.sin(v.hd),hfz=Math.cos(v.hd),passed=!wp.uturn&&(dx*hfx+dz*hfz)<0&&dist<Math.max(4.5,c.v*1.1);

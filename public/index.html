@@ -12272,7 +12272,33 @@ const CAM_BT=new THREE.Vector3();
 // Each player runs their own (nothing here is sent over the network). Cars drive on the left, turn at junctions,
 // stop for people and other cars, and can be hijacked: press E by one and the driver gets out.
 const LC={peds:[],cars:[],t:0,pedN:22,carN:11};let LC_ID=0;
-const LC_ROLES=['business','business','police','chef','doctor','builder','firefighter','merchant','villager','villager','punk','scientist','guard','fisherman','business','villager'];
+// Everyone who can turn up on the pavements: [role, weight] (bigger = more common). Every role here must resolve to itself in ROLE_RE,
+// because a driver thrown out of a car is respawned from look.role.
+const LC_POOL=[
+  // suits, press and civic life
+  ['business',6],['politician',1],['mayor',.5],['reporter',2],['teacher',2],['librarian',1],
+  // law and order, and the other side of it
+  ['police',5],['security',3],['detective',2],['spy',.5],['mobster',3.5],['thief',2],
+  // emergency and health
+  ['firefighter',2],['paramedic',2],['doctor',1.5],['nurse',2],['pharmacist',1],['dentist',.7],
+  // shops, food and trades
+  ['chef',2],['baker',1],['barista',3],['waiter',2],['butcher',1],['merchant',1.5],['delivery',3],['postman',2],['refuse',1.5],['janitor',2],
+  ['mechanic',2],['builder',3],['bricklayer',1],['electrician',1],['plumber',1],['carpenter',1],['welder',1],['housekeeper',1],['scientist',1],
+  // everyday people
+  ['student',4],['tourist',3],['grandma',2],['grandpa',2],['athlete',2],['yoga',1],['skater',2],['punk',2],['rapper',2],['hippie',1],['hacker',1],['gamer',1],['villager',1.5],
+  // arts and nightlife
+  ['painter',1],['musician',1.5],['rockstar',.7],['dj',1],['mime',.7],
+  // travellers
+  ['pilot',1],['stewardess',1]
+];
+const LC_ROLES=LC_POOL.map(p=>p[0]); // flat list for seed-indexed picks (car drivers)
+const LC_RECENT=[];
+// Weighted pick that avoids the last few roles and thins out roles already walking around nearby, so the crowd keeps changing
+function lcPickRole(){
+  const alive=new Map();for(const m of LC.peds){const r=m.look&&m.look.role;if(r)alive.set(r,(alive.get(r)||0)+1)}
+  const w=LC_POOL.map(([r,b])=>b*(LC_RECENT.includes(r)?.1:1)/(1+(alive.get(r)||0)*1.5));
+  let x=Math.random()*w.reduce((a,b)=>a+b,0),i=0;for(;i<w.length-1;i++){x-=w[i];if(x<=0)break}
+  const role=LC_POOL[i][0];LC_RECENT.push(role);if(LC_RECENT.length>8)LC_RECENT.shift();return role}
 const LC_CARS=['sedan','sedan','hatch','estate','suv','van','pickup','coupe','sports','convertible','mpv','saloon','sedan','hatch'],LC_COLS=['red','blue','white','black','silver','grey','green','yellow','orange','navy','maroon','teal','white','black'];
 function lcOn(){return isCityMode()&&cityInfo&&cityInfo.roads&&MP.role!=='client'}
 function lcRoad(x,z){const R=cityInfo.roads;return R.ids.has(getRaw(Math.floor(x),R.G,Math.floor(z)))}
@@ -12370,7 +12396,7 @@ function lcSpawnPed(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){c
     // a point on the pavement ring of that block
     const sd=Math.floor(Math.random()*4),t=Math.random();let x,z;if(sd===0){x=bx+1.5;z=bz+t*(ez-bz)}else if(sd===1){x=ex-.5;z=bz+t*(ez-bz)}else if(sd===2){z=bz+1.5;x=bx+t*(ex-bx)}else{z=ez-.5;x=bx+t*(ex-bx)}
     const fy=floorAt(Math.floor(x),Math.floor(z),R.G+1);if(fy==null||Math.abs(fy-(R.G+1))>1)continue;if(lcSeen(x,z)&&Math.hypot(x-P.pos.x,z-P.pos.z)<60)continue;
-    const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:LC_ROLES[Math.floor(Math.random()*LC_ROLES.length)],seed:Math.floor(Math.random()*999)},{x,z,f:Math.random()*6.283});if(m){m.ambient=true;m.rt={st:'idle',t:Math.random()*4};LC.peds.push(m)}}catch(er){}finally{curSpawn=cs}return}}
+    const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:lcPickRole(),seed:Math.floor(Math.random()*999)},{x,z,f:Math.random()*6.283});if(m){m.ambient=true;m.rt={st:'idle',t:Math.random()*4};LC.peds.push(m)}}catch(er){}finally{curSpawn=cs}return}}
 function lcPedRemove(m){const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}
 function livingTick(dt){if(!lcOn()){if(LC.cars.length||LC.peds.length){for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m)}return}
   for(const c of LC.cars.slice())lcCarTick(c,dt);

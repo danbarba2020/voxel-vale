@@ -5201,6 +5201,7 @@ function updateMobs(dt){
     const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.sleepT>0)&&!(m.stunT>0)&&!(P.hiddenT>0)&&!P.dead&&!P.drive&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&dpl<26;
     if(!hostile&&m.march&&disMarch(m,dt)){}
     else if(!hostile&&disNpc(m,dt)){}
+    else if(!hostile&&npcReboard(m,dt)){}
     else if(!hostile&&npcFearStep(m,dt,dpl)){}
     else if(hostile){m.flee=0;m.t=1;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*8);m.walk=dpl>1.45;
       m.atkT=(m.atkT||0)-dt;const w0=m.spec.k==='person'?npcWeapon(m):null;if(w0&&w0.kind==='gun'&&dpl>3&&dpl<24){m.walk=false;if(m.atkT<=0){m.atkT=1/Math.max(.6,Math.min(5,w0.q.rate||2));npcShoot(m,P.pos.x,P.pos.y+1.2,P.pos.z,w0.q)}}
@@ -12469,7 +12470,7 @@ function lcSpawnCar(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){
 // a driver whose car is wrecked or knocked off the road is thrown out: a real person, ragdolling if it killed them
 function lcDriverEject(c,lethal,imp,spd){
   const g=c.drv;if(!g||!g.parent)return;
-  try{const wp=new THREE.Vector3();g.getWorldPosition(wp);const cs=curSpawn;let m=null;
+  try{try{c.e.m.updateMatrix();c.e.m.updateMatrixWorld(true)}catch(_){}const wp=new THREE.Vector3();g.getWorldPosition(wp);if(Math.hypot(wp.x-c.e.b.position.x,wp.z-c.e.b.position.z)>4)wp.set(c.e.b.position.x,c.e.b.position.y+.5,c.e.b.position.z);const cs=curSpawn;let m=null;
     try{curSpawn=null;m=spawnMob({k:'person',t:(c.look&&c.look.role)||'villager',seed:Math.floor(Math.random()*999)},{x:wp.x,z:wp.z,y:wp.y,f:Math.random()*6.283})}catch(er){m=null}finally{curSpawn=cs}
     if(!m)return;m.ambient=true;m._roT=performance.now()+1200;m.pos.y=Math.max(m.pos.y,wp.y);m.g.position.copy(m.pos);
     // thrown out in the direction of the hit, faster than the car (a wreck with no hit just pops them up and out)
@@ -12479,7 +12480,7 @@ function lcDriverEject(c,lethal,imp,spd){
       // same fix as running someone over: the new ragdoll starts inside the car's own collision box and the contact solver would eat its speed,
       // so let it pass through vehicles for a moment and throw every part
       try{const r=[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec&&!r.broken)ragLaunch(r,v,spd||10)}catch(er){console.error(er)}}
-    else{LC.peds.push(m);m.flee=6;m.hp=Math.max(8,spd==null?m.hp*.4:m.hp-vehHitDmg(spd)*.6);mobSay(m,['Ow!','My car!','What was that?!'][Math.floor(Math.random()*3)]);
+    else{LC.peds.push(m);m.flee=6;m.reboard={c,e:c.e,t:0};m.hp=Math.max(8,spd==null?m.hp*.4:m.hp-vehHitDmg(spd)*.6);mobSay(m,['Ow!','My car!','What was that?!'][Math.floor(Math.random()*3)]);
       // fly out: the same tumbling throw a pedestrian gets from a hard hit, along the impact direction (shorter throws if a wall is in the way)
       let thrown=false;
       if(imp&&(spd==null||spd>=5))thrown=knockMob(m,v,spd||10); // flung out as a real ragdoll that gets back up (a slow nudge just steps out)
@@ -12488,11 +12489,26 @@ function lcDriverEject(c,lethal,imp,spd){
         if(!thrown){m.thr=null;m.throwT=0}}
       if(!thrown)m.vy=Math.max(m.vy||0,4)}
   }catch(er){console.error(er)}}
+// a driver knocked out of their car gets up, walks back to it and drives off, as long as it's upright, not wrecked and nobody else took it
+function npcReboard(m,dt){const R=m.reboard;if(!R)return false;const e=R.e,b=e&&e.b;R.t+=dt;
+  if(m.dead||!b||!dyn.includes(e)||e.veh.dead||P.drive===e||e.ai||R.t>45||m.jack){m.reboard=null;return false}
+  if(m.knock||m.rise||m.throwT>0||m.stunT>0||R.t<1.2)return false;
+  const q=b.quaternion,upY=1-2*(q.x*q.x+q.z*q.z);if(upY<.75||b.velocity.length()>2.5){m.walk=false;m.t=1;return true}
+  const gap=carGap(e,m.pos);if(gap>1.4){const want=Math.atan2(b.position.x-m.pos.x,b.position.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*7);m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);m.fear=null;
+    if(!R.said&&R.t>1.5){R.said=1;mobSay(m,['My car!','Hold on...','Ugh, my head.','Right, home time.'][Math.floor(Math.random()*4)])}return true}
+  // climb in: the walker becomes the seated driver again and the car rejoins traffic
+  const c=R.c,v=e.veh,hd=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.y*q.y+q.x*q.x));m.reboard=null;
+  const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}
+  b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);v.hd=hd;_q.setFromEuler(new THREE.Euler(0,hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);
+  if(cityInfo&&cityInfo.roads)b.position.y=cityInfo.roads.G+1+(v.bottom||v.half.y);
+  if(c.drv&&!c.drv.parent)e.m.add(c.drv);c.wps=[];c.next=null;c.v=0;c.spin=0;c.stuckT=0;c.wpT=0;c.bumpT=0;
+  {const Rr=cityInfo.roads,ax=Math.abs(Math.sin(hd))>Math.abs(Math.cos(hd))?'H':'V';c.ax=ax;c.d=ax==='V'?(Math.cos(hd)>0?1:-1):(Math.sin(hd)>0?1:-1);c.line=ax==='V'?Math.round((b.position.x-Rr.gx0-lcW(0)/2)/Rr.Pt):Math.round((b.position.z-Rr.gz0-lcW(0)/2)/Rr.Pt)}
+  e.ai=c;e.traffic=true;if(!LC.cars.includes(c))LC.cars.push(c);SFX.play('place',.5);return true}
 function lcCarRemove(c,keepCar){const i=LC.cars.indexOf(c);if(i>=0)LC.cars.splice(i,1);if(c.drv&&c.drv.parent)c.drv.parent.remove(c.drv);c.e.ai=null;if(!keepCar&&dyn.includes(c.e))removeDyn(c.e)}
 // press E by a traffic car: the driver jumps out (and isn't happy about it)
 function lcHijack(e){const c=e.ai;if(!c)return;const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
   const side=rv.multiplyScalar((e.veh.half.x||1)+1.6),x=b.position.x+side.x,z=b.position.z+side.z;lcCarRemove(c,true);
-  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=5;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,'stole my car: dragged me out of the driver\'s seat and drove off in it');mobSay(m,["Hey! That's my car!",'Thief!','Help! Someone stop them!','My car!'][Math.floor(Math.random()*4)])}}catch(er){}finally{curSpawn=cs}}
+  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,'stole my car: dragged me out of the driver\'s seat and drove off in it');mobSay(m,["Hey! That's my car!",'Thief!','Help! Someone stop them!','My car!'][Math.floor(Math.random()*4)])}}catch(er){}finally{curSpawn=cs}}
 // carjacked driver: if you just sit in the stolen car he walks back, drags you out, and you ragdoll for a moment while he lays into you.
 // Not possible straight after the carjack (grace period) and only once you've been sat still for a bit. If you get out near him he attacks anyway (m.angry).
 // gap between a point and the car's body (oriented box, ignoring height): <=0 means touching/inside
@@ -12503,7 +12519,7 @@ function jackStep(m,dt){const j=m.jack;if(!j)return;const e=j.e;
   if(m.dead||!dyn.includes(e)||e.veh.dead||P.dead||j.t>28||P.drive!==e){m.jack=null;return}
   j.t+=dt;const sp=Math.abs(e.veh.v||0);j.still=sp<1.2?j.still+dt:0;
   const cp=e.b.position,d=Math.hypot(cp.x-m.pos.x,cp.z-m.pos.z);
-  if(j.t>=3&&j.still>=1.2&&d<Math.max(e.veh.half.x||1,e.veh.half.z||1.5)+3.2&&!(m.sleepT>0)&&!(m.stunT>0)&&!m.knock){
+  if(j.t>=1.4&&j.still>=.55&&d<Math.max(e.veh.half.x||1,e.veh.half.z||1.5)+3.6&&!(m.sleepT>0)&&!(m.stunT>0)&&!m.knock){
     m.jack=null;m.angry=Math.max(m.angry||0,300);m.chase=null;m.flee=0;
     exitVehicle();
     // the model is still in the seat at this point: stand it beside the car before it ragdolls, and throw it away from the car

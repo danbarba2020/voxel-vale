@@ -2927,7 +2927,34 @@ let _ammoMsgT=-1e9;function ammoMsg(t){const n=performance.now();if(n-_ammoMsgT<
 function ammoDry(sp){gunCd=.35;SFX.play('click',.5);ammoMsg('Out of '+AMMO_KINDS[sp.k][0].toLowerCase())}
 function startReload(it,quiet){const sp=gunPrep(it);if(!sp||!sp.mag||sp.inf||RL.it)return false;if(it.mag>=sp.mag)return false;
   if(ammoHave(sp.k)<=0){if(!quiet)ammoMsg('No '+AMMO_KINDS[sp.k][0].toLowerCase()+' left');return false}
-  RL.it=it;RL.t=0;RL.dur=Math.max(.2,sp.rl);ads=false;SFX.play('click',.5);kick=Math.min(1,kick+.5);return true}
+  RL.it=it;RL.t=0;RL.dur=Math.max(.2,sp.rl);RL.style=reloadStyle(it,sp);RL.snd=0;ads=false;SFX.play('click',.5);return true}
+// how each kind of gun reloads: magazine swap, revolver cylinder, shell by shell, bolt action, a rocket, a fuel tank or an ammo box
+function reloadStyle(it,sp){const g=it.gclass||'rifle';return sp.shell?'shell':g==='revolver'?'revolver':g==='sniper'?'bolt':/launcher|missile|mortar/.test(g)?'rocket':g==='flamethrower'?'tank':g==='minigun'||g==='mg'?'box':/laser|blaster|wand/.test(g)?'cell':g==='pistol'?'pistol':'mag'}
+const sm2=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+function reloadPose(it,F){const st=RL.it===it?RL.style:'pump',k=RL.it===it?Math.min(1,RL.t/RL.dur):1-Math.max(0,RL.pump)/.42,two=TWO_HANDED.has(it.gclass||'rifle');
+  // tilt: roll and dip of the gun; hand: where the off hand is (0 on the gun, 1 down at the belt / back of the gun); rack: a pull on the slide, bolt, pump or handle
+  let tilt=0,dip=0,hand=0,rack=0,lift=0,mag=0;const io=sm2(0,.14,k)*(1-sm2(.86,1,k));
+  switch(st){
+    case'pistol':case'mag':case'cell':case'box':tilt=io;dip=.5*io;hand=sm2(.12,.3,k)*(1-sm2(.48,.66,k));mag=k>.3&&k<.72?1:0;lift=Math.max(0,Math.sin(Math.max(0,Math.min(1,(k-.64)/.1))*Math.PI))*.6;rack=st==='cell'?0:Math.sin(Math.max(0,Math.min(1,(k-.76)/.14))*Math.PI);if(st==='box'){dip=1.2*io;tilt=.4*io}break;
+    case'revolver':tilt=1.5*io;dip=-.6*sm2(.18,.3,k)*(1-sm2(.34,.42,k))+.3*io;hand=sm2(.36,.5,k)*(1-sm2(.62,.76,k));mag=k>.45&&k<.8?1:0;rack=Math.sin(Math.max(0,Math.min(1,(k-.84)/.1))*Math.PI)*.6;break;
+    case'shell':tilt=.9;dip=.15;hand=Math.sin(k*Math.PI);mag=k<.6?1:0;lift=k>.55&&k<.8?.4:0;break;
+    case'pump':tilt=.3*(1-k);rack=Math.sin(k*Math.PI);break;
+    case'bolt':tilt=io*.6;dip=.4*io;hand=sm2(.1,.28,k)*(1-sm2(.46,.62,k));mag=k>.28&&k<.66?1:0;lift=k>.6&&k<.7?.5:0;rack=Math.sin(Math.max(0,Math.min(1,(k-.74)/.18))*Math.PI)*1.4;break;
+    case'rocket':dip=1.1*io;tilt=.2*io;hand=sm2(.1,.35,k)*(1-sm2(.55,.8,k));mag=k>.3&&k<.75?1:0;lift=k>.7&&k<.82?.6:0;break;
+    case'tank':dip=.9*io;tilt=.5*io;hand=sm2(.12,.35,k)*(1-sm2(.6,.82,k));break}
+  // sounds at the beats: mag out, mag in, rack
+  const beats=st==='shell'||st==='pump'?[]:[.3,.68,.82];for(let i=0;i<beats.length;i++)if(RL.it===it&&k>=beats[i]&&!(RL.snd&1<<i)){RL.snd|=1<<i;SFX.play('click',i===2?.75:.5)}
+  // third person (pre-mirror values, same as the gun hold): gun drops and rolls, off hand to the belt and back up to the magwell
+  armR.rotation.set(-1.35+dip*.55,-.12-tilt*.25,0);
+  armL.rotation.set(-1.3+dip*.4+hand*1.05-rack*.25,(two?.7:.4)-hand*.55-rack*.2,.05+hand*.12);
+  // first person: the whole gun rolls in toward you and dips; the left hand leaves frame for a fresh magazine and comes back with it
+  const ud=fpArmL.userData;if(!ud.rlOff){ud.rlBase=fpArmL.position.clone();ud.rlVis=fpArmL.visible;ud.rlOff=1}
+  ud.rlHide=hand>.3;fpArmL.position.set(ud.rlBase.x-.03*hand,ud.rlBase.y-.22*hand-.03*rack,ud.rlBase.z+.1*rack+.04*hand);
+  if(mag&&!ud.rlMag){const g=G(),col=st==='cell'?'#38d0ff':st==='shell'||st==='pump'?'#c8302a':st==='rocket'?'#5a6a3a':'#2a2d33';
+    if(st==='shell')g.box(0,0,0,2,4,2,(x,y)=>y===0?pc_('#d8a838'):pc_(col));else if(st==='rocket'){g.box(0,0,0,3,10,3,pc_(col));g.box(1,10,1,1,2,1,pc_('#c9ced6'))}else g.box(0,0,0,3,7,2,(x,y)=>y===6?pc_('#d8a838'):pc_(col));
+    const mm=modelMesh(g.pack());mm.scale.setScalar(st==='rocket'?.035:.022);mm.position.set(0,-.02,.0);mm.rotation.set(.4,0,0);fpArmL.add(mm);ud.rlMag=mm}
+  else if(!mag&&ud.rlMag){fpArmL.remove(ud.rlMag);ud.rlMag=null}
+  if(!F)F=[0,0,-.25,.2,-.2,-.58];return[F[0]-dip*.45+lift*.18+rack*.05,F[1]+tilt*.25,F[2]+tilt*.65,F[3]-.04*tilt,F[4]-.08*dip+.03*lift,F[5]+.04*dip+.03*rack]}
 function reloadKey(){const it=inv[sel];if(!it||it.type!=='gun'||P.dead||P.drive||sleep)return;startReload(it)}
 // called before a shot: null = no ammo rules for this item, false = can't fire, otherwise the ammo spec
 function ammoGate(it){if(!it||it.type!=='gun')return null;const sp=gunPrep(it);if(!sp)return null;
@@ -2943,8 +2970,9 @@ function ammoTick(dt){
     if(!sp||inv[sel]!==it||P.dead||P.drive||sleep)RL.it=null;
     else{RL.t+=dt;if(RL.t>=RL.dur){
       if(sp.shell){if(ammoHave(sp.k)>0&&it.mag<sp.mag){it.mag+=ammoTake(sp.k,1);SFX.play('click',.45);kick=Math.min(1,kick+.25);RL.t=0}
-        if(it.mag>=sp.mag||ammoHave(sp.k)<=0){RL.it=null;SFX.play('click',.7)}}
-      else{const take=ammoTake(sp.k,sp.mag-it.mag);it.mag+=take;RL.it=null;SFX.play('click',.7);kick=Math.min(1,kick+.4)}}}}
+        if(it.mag>=sp.mag||ammoHave(sp.k)<=0){RL.it=null;RL.pump=.42;RL.pumpIt=it;SFX.play('click',.7)}}
+      else{const take=ammoTake(sp.k,sp.mag-it.mag);it.mag+=take;RL.it=null;SFX.play('click',.7);kick=Math.min(1,kick+.15)}}}}
+  if(RL.pump>0){RL.pump-=dt;if(RL.pump<=.2&&RL.pump+dt>.2)SFX.play('click',.6)}
   ammoHud()}
 let _ahKey='';
 function ammoHud(){const el=$('ammo');if(!el)return;const it=inv[sel],sp=it&&!P.dead&&(it.type==='gun'||it.type==='bow')?gunPrep(it):null;
@@ -10728,6 +10756,7 @@ function propUse(e){
   const p=e.b.position,at=()=>new THREE.Vector3(p.x,p.y+.3,p.z);
   if(e.bed)return{kind:'bed',pt:at(),run:()=>trySleepProp(e)};
   if(seatKind(e)&&propUpright(e))return{kind:'seat',pt:at(),run:()=>sitDown({e})};
+  {const tx=' '+String((e.net&&e.net.text)||e.saveT||'').toLowerCase()+' ';if(/\bharp\b/.test(tx))return{kind:'play',pt:at(),run:()=>playStart({prop:'harp',e})};if(/\b(organ|harpsichord)\b/.test(tx))return{kind:'play',pt:at(),run:()=>playStart({prop:'organ',e})}}
   return null}
 const hasClick=k=>!!(k&&PROGS[k]&&PROGS[k].nodes.some(n=>n.type==='click'));
 function aimedUse(){
@@ -12054,6 +12083,7 @@ function step(dt){
     if(isGun){armR.rotation.set(-1.25+sw3,-.2,0);armL.rotation.set(-1.2+sw3,.78,.05)}else{armR.rotation.set(-.55+sw3,-.2,0);armL.rotation.set(-1.05+sw3,.75,.12)}}
   else if(P.mart){twist=martialPose(P.mart,armL,armR,legL,legR);if(swingT>0)swingT-=dt}
   else if(swingT>0){swingT-=dt;armR.rotation.x=-.4-1.8*Math.sin((1-swingT/.25)*Math.PI)}
+  if(itH&&itH.type==='gun'&&(RL.it===itH||RL.pump>0&&RL.pumpIt===itH))F=reloadPose(itH,F)||F;else if(fpArmL.userData.rlOff){fpArmL.position.copy(fpArmL.userData.rlBase);fpArmL.userData.rlHide=false;fpArmL.visible=!!fpArmL.userData.rlVis;fpArmL.userData.rlOff=0;if(fpArmL.userData.rlMag){fpArmL.remove(fpArmL.userData.rlMag);fpArmL.userData.rlMag=null}}
   if(PLAY.on&&PLAY.prop){const k=PLAY.hit,s2=Math.sin(clock.elapsedTime*(PLAY.prop==='drumkit'?20:14)),dr=PLAY.prop==='drumkit';armR.rotation.set(-1.15-(dr?Math.max(0,s2)*.55*k:Math.abs(s2)*.1*k),0,-.28);armL.rotation.set(-1.15-(dr?Math.max(0,-s2)*.55*k:Math.abs(Math.cos(clock.elapsedTime*14))*.1*k),0,.28)}
   armR.rotation.y*=-1;armR.rotation.z*=-1;armL.rotation.y*=-1;armL.rotation.z*=-1;twist=-twist;
   if(!sleep){player.rotation.y=P.face+twist;if(lean!==null&&!P.fly&&!(inWater&&!P.ground))player.rotation.x=lean}
@@ -12113,7 +12143,7 @@ function step(dt){
   // aim + held actions
   updateAim();if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false;updateArrows(dt);updateOrbs(dt);ammoTick(dt);updateRope(dt);
   if(P.dead||P.floored){holdBtn=-1;act=null;charging=false}
-  if(fp){const two=fpArmL.userData.two;fpArmL.visible=two&&adsK<.5;fpArmG.visible=adsK<.5}
+  if(fp){const two=fpArmL.userData.two;fpArmL.visible=(two||!!fpArmL.userData.rlOff)&&!fpArmL.userData.rlHide&&adsK<.5;fpArmG.visible=adsK<.5}
   if(holdBtn>=0&&locked){holdT-=dt;if(holdT<=0){const it=inv[sel];holdT=it&&it.type==='gun'?0:.25;holdBtn===0?primary():secondary()}}
   // physics
   tick++;
@@ -12843,7 +12873,7 @@ const INS_VFIX=D=>D&&D.v==='didge';
 function playFlash(code,up){if(!PLAY.el)return;const b=PLAY.el.querySelector('[data-k="'+code+'"]');if(b)b.classList.toggle('on',!up)}
 // the didgeridoo is one drone note: keys change its vowel instead
 function didgeKey(code,down){if(!down){const s=PLAY.held.get(code);if(s)s.forEach(f=>f());PLAY.held.delete(code);return}if(PLAY.held.has(code))return;const idx=Object.keys(PK_WHITE).indexOf(code);const s=IA.note('didge',PLAY.ins.b+(idx>=0?[0,0,12,0,7,0,12,0,0,0,0][idx]||0:0),1);PLAY.held.set(code,s?[s]:[]);playHit(0);playFlash(code)}
-function playStart(o){const D=o.prop?INS_PROP[o.prop]:INS[o.key];if(!D)return;IA.init();PLAY.on=true;PLAY.key=o.key||null;PLAY.prop=o.prop||null;PLAY.ins=D;PLAY.oct=0;PLAY.held.clear();for(const k in keys)keys[k]=false;
+function playStart(o){const D=o.prop?INS_PROP[o.prop]:INS[o.key];if(!D)return;IA.init();PLAY.on=true;PLAY.key=o.key||null;PLAY.prop=o.prop||null;PLAY.propE=o.e||null;PLAY.ins=D;PLAY.oct=0;PLAY.held.clear();for(const k in keys)keys[k]=false;
   if(D.v==='bagpipe'){PLAY.drone=IA.droneOn([45,57])}
   playUI(D);SFX.play('uiClick',.4)}
 function playStop(){if(!PLAY.on)return;PLAY.on=false;for(const s of PLAY.held.values())s.forEach(f=>f());PLAY.held.clear();if(PLAY.drone){PLAY.drone();PLAY.drone=null}if(PLAY.el){PLAY.el.remove();PLAY.el=null}PLAY.prop=null}
@@ -12878,7 +12908,7 @@ function instrClick(it){const D=INS[it.ins];if(!D)return;IA.init();const t0=perf
   const sc=[0,2,4,7,9,12],start=Math.floor(Math.random()*3);for(let i=0;i<4;i++)setTimeout(()=>{const s=IA.note(D.v,D.b+sc[(start+i)%6],1);PLAY.hit=1;if(s)setTimeout(s,200)},i*230)}
 // hear other players' instruments
 function instrRemote(d){const D=INS[d.k]||INS_PROP[d.k];if(!D)return;const dist=Math.hypot(d.x-P.pos.x,d.z-P.pos.z);if(dist>60)return;if(D.perc){IA.hit(d.n);return}const s=IA.note(D.v,d.n,Math.max(.15,1-dist/60));if(s)setTimeout(s,350)}
-function instrTick(dt){PLAY.hit=Math.max(0,PLAY.hit-dt*5);if(PLAY.on){const it=inv[sel];const sk=P.seat&&P.seat.e&&seatKind(P.seat.e);if(PLAY.key&&(!it||it.type!=='instrument'||it.ins!==PLAY.key)||PLAY.prop&&sk!==PLAY.prop||P.dead||P.drive)playStop()}}
+function instrTick(dt){PLAY.hit=Math.max(0,PLAY.hit-dt*5);if(PLAY.on){const it=inv[sel];const sk=P.seat&&P.seat.e&&seatKind(P.seat.e);if(PLAY.key&&(!it||it.type!=='instrument'||it.ins!==PLAY.key)||PLAY.prop&&(PLAY.propE?!dyn.includes(PLAY.propE)||PLAY.propE.b.position.distanceTo(P.pos)>4.5:sk!==PLAY.prop)||P.dead||P.drive)playStop()}}
 
 let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0,CAM_SNAP=true,CAM_LD=0;const CAM_LT=new THREE.Vector3(),CAM_OFF=new THREE.Vector3();
 function frame(ts){requestAnimationFrame(frame);const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}

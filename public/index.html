@@ -4876,7 +4876,9 @@ const BLOOD={d:[],s:[],di:0,si:0,geo:new THREE.BoxGeometry(.09,.09,.09),flat:new
 const bloodOn=()=>MG.blood!==false,bloodless=m=>!!(m.g&&m.g.userData.skel)||/skelet|bones|robot|ghost|golem|slime|snowman|statue|dummy/i.test(((m.spec&&(m.spec.t||m.spec.a))||'')+' '+(m.role||''));
 function bloodBurst(x,y,z,n,dx=0,dz=0){if(!bloodOn())return;for(let i=0;i<n;i++){let o=BLOOD.d[BLOOD.di];if(!o){o=BLOOD.d[BLOOD.di]={m:new THREE.Mesh(BLOOD.geo,BLOOD.mat),v:new THREE.Vector3()};scene.add(o.m)}BLOOD.di=(BLOOD.di+1)%200;
   o.m.position.set(x,y,z);o.m.visible=true;o.m.scale.setScalar(.6+Math.random());o.t=0;o.v.set(dx*(1+Math.random()*4)+(Math.random()-.5)*4,1+Math.random()*4,dz*(1+Math.random()*4)+(Math.random()-.5)*4)}}
-function bloodSplat(x,y,z,size,grow){let o=BLOOD.s[BLOOD.si];if(!o){o=BLOOD.s[BLOOD.si]={m:new THREE.Mesh(BLOOD.flat,BLOOD.pool)};scene.add(o.m)}BLOOD.si=(BLOOD.si+1)%160;
+// only a full, solid block top holds a splat (not furniture, fences, shaped blocks, glass panes or water), so nothing hangs in the air
+function bloodSolid(X,Y,Z){const id=get(X,Y,Z);return!!id&&id!==38&&!FURN.has(id)&&!NONSOLID.has(id)&&!(SHP.size&&shGet(X,Y,Z))}
+function bloodSplat(x,y,z,size,grow){if(!bloodSolid(Math.floor(x),Math.floor(y-.05),Math.floor(z)))return null;let o=BLOOD.s[BLOOD.si];if(!o){o=BLOOD.s[BLOOD.si]={m:new THREE.Mesh(BLOOD.flat,BLOOD.pool)};scene.add(o.m)}BLOOD.si=(BLOOD.si+1)%160;
   o.m.position.set(x,y+.012+Math.random()*.01,z);o.m.rotation.y=Math.random()*6.283;o.size=size;o.grow=grow||.08;o.t=0;o.m.visible=true;o.m.scale.setScalar(.01);o.id=BLOOD.n=(BLOOD.n||0)+1;return o}
 // pools only form under a body that has come to rest, stop spreading if it's moved or removed, and start again where it ends up
 const BLEED=new Set();
@@ -4885,10 +4887,11 @@ function bleedTick(dt){for(const r of BLEED){const B=r.bleed,q=RAGS.has(r)&&r.to
     if(!q||!bloodOn()||performance.now()-r.born>25000){BLEED.delete(r);continue}
     const moved=B.last?Math.hypot(q.x-B.last.x,q.y-B.last.y,q.z-B.last.z):1;B.last={x:q.x,y:q.y,z:q.z};B.rest=moved<.7*dt?B.rest+dt:0;
     if(B.o||B.rest<.5||B.n>=3)continue;const y=floorAt(Math.floor(q.x),Math.floor(q.z),q.y);if(y==null||q.y-y>.9)continue;
-    B.o=bloodSplat(q.x,y,q.z,B.n++?.9:1.5,6);B.id=B.o.id;B.x=q.x;B.z=q.z}}
+    const o2=bloodSplat(q.x,y,q.z,B.n?.9:1.5,6);if(!o2){B.rest=0;continue}B.n++;B.o=o2;B.id=o2.id;B.x=q.x;B.z=q.z}}
 function bloodTick(dt){bleedTick(dt);for(const o of BLOOD.d){if(!o.m.visible)continue;o.t+=dt;o.v.y-=18*dt;const p=o.m.position;p.addScaledVector(o.v,dt);const X=Math.floor(p.x),Y=Math.floor(p.y),Z=Math.floor(p.z);
-    if(get(X,Y,Z)){o.m.visible=false;if(o.v.y<0&&!get(X,Y+1,Z))bloodSplat(p.x,Y+1,p.z,.15+Math.random()*.3)}else if(o.t>3)o.m.visible=false}
-  for(const o of BLOOD.s){if(!o.m.visible)continue;o.t+=dt;const k=Math.min(1,o.t/o.grow)*Math.max(0,Math.min(1,(45-o.t)/5));o.m.scale.set(o.size*k,1,o.size*k*.8);if(o.t>45)o.m.visible=false}}
+    const id=get(X,Y,Z);if(id&&id!==38){o.m.visible=false;if(o.v.y<0&&bloodSolid(X,Y,Z)&&!get(X,Y+1,Z))bloodSplat(p.x,Y+1,p.z,.15+Math.random()*.3)}else if(id===38||o.t>3)o.m.visible=false}
+  BLOOD.chk=(BLOOD.chk||0)-dt;const chk=BLOOD.chk<=0;if(chk)BLOOD.chk=.4;
+  for(const o of BLOOD.s){if(!o.m.visible)continue;if(chk){const q=o.m.position;if(!bloodSolid(Math.floor(q.x),Math.floor(q.y-.05),Math.floor(q.z))){o.m.visible=false;continue}}o.t+=dt;const k=Math.min(1,o.t/o.grow)*Math.max(0,Math.min(1,(45-o.t)/5));o.m.scale.set(o.size*k,1,o.size*k*.8);if(o.t>45)o.m.visible=false}}
 function bloodClear(){for(const o of BLOOD.d.concat(BLOOD.s))o.m.visible=false}
 {const _h=hurtMob;hurtMob=function(m,n,from,...a){if(m&&!m.dead&&!m.guide&&n>=3&&!bloodless(m)){let dx=from?m.pos.x-from.x:0,dz=from?m.pos.z-from.z:0;const L=Math.hypot(dx,dz)||1;bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,Math.min(24,4+Math.round(n/4)),dx/L,dz/L)}return _h.call(this,m,n,from,...a)};
 const _k=killMob;killMob=function(m,...a){const live=m&&!m.dead&&!bloodless(m),down=m&&m.knock,res=_k.call(this,m,...a);if(live&&bloodOn()){const r=down||[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec){bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,18);

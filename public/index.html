@@ -755,7 +755,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.056</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.057</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -1077,8 +1077,10 @@ function genCityLayout(hm,reserved,T,S){
     ground(x,z,C.grass);reserved[x+W*z]=1}
   // ---------- street furniture ----------
   for(const bk of blocks){const{bx,bz,ex,ez,i,j}=bk;if(inSquare(i,j)||seaNear(bx+20,bz+20,24))continue;
-    const avX=i%4===0,avZ=j%4===0,corners=[[bx,bz,0],[ex,bz,1],[ex,ez,2],[bx,ez,3]];
-    for(const[x,z,k]of corners){if(isSea(x,z))continue;F(x,G+1,z,(avX||avZ)&&(i+j)%2===0?64:63,k)}
+    // corner -> [lamp rot, signal rot, junction road lines]: each corner of a junction on an avenue gets a traffic light on the near-side kerb,
+    // facing the traffic that arrives from that side (left-hand traffic), with its arm over that lane
+    const corners=[[bx,bz,0,1,i,j],[ex,bz,1,0,i+1,j],[ex,ez,2,3,i+1,j+1],[bx,ez,3,2,i,j+1]];
+    const avZ=j%4===0;for(const[x,z,k,sk,I2,J2]of corners){if(isSea(x,z))continue;const sig=I2%4===0||J2%4===0;F(x,G+1,z,sig?64:63,sig?sk:k)}
     const side=(t,fn)=>{for(let k=8;k<ex-bx-6;k+=t)fn(k)};
     side(12,k=>{for(const[x,z,rot]of[[bx+k,bz,2],[bx+k,ez,0],[bx,bz+k,3],[ex,bz+k,1]]){if(isSea(x,z))continue;const xi=x+(rot===1?-1:rot===3?1:0),zi=z+(rot===0?-1:rot===2?1:0);
       if(k%24===8){F(x,G+1,z,63,rot)}else{P(xi,G,zi,C.dirt);ctree(xi,G+1,zi,false)}}});
@@ -2281,15 +2283,85 @@ function furnModel(id){
   return g.pack();
 }
 function furnMesh(id,v=0){const key=id*100+v;if(!furnProto.has(key)){const md=furnModel(id,v);if(!md){furnProto.set(key,null);return null}const m=modelMesh(md),fs=FURN_SC[id]||1/8;m.scale.setScalar(fs);m.traverse(o=>{o.castShadow=true;o.receiveShadow=true});const c=new THREE.Vector3(md.min[0]+md.nx/2,md.min[1]+md.ny/2,md.min[2]+md.nz/2).multiplyScalar(fs);furnProto.set(key,{m,c})}return furnProto.get(key)}
+// ================= TRAFFIC SIGNALS =================
+// Every traffic light is the same placeable block (64), whether the city put it there or a player did. Lights register themselves when their
+// chunk is built; lights within a few blocks of each other form a junction that runs one cycle (one road green, then the other), a light on
+// its own runs green / amber / red so people can cross. Traffic stops at a light that faces it, people wait at the kerb, and Power Tool
+// programs can read and override any light.
+const TL={ch:new Map(),all:[],near:[],groups:[],dirty:true,nearAt:null,nearT:0,ov:new Map(),tim:new Map(),ovl:null,sig:''};
+const TL_BACK=7.5; // a car's front stops this far before the light (the painted stop line at a city junction)
+// lit lens overlay: [which, x, y, z in model voxels (the face of the lens), faces local 'z' or 'x', width, height] (must match furnModel case 64)
+const TL_LENS=[['g',20.5,32,3,'z',4.2,3.6],['a',20.5,37,3,'z',4.2,3.6],['r',20.5,42,3,'z',4.2,3.6],
+  ['g',0,18.5,5,'z',3.4,2.8],['a',0,22.5,5,'z',3.4,2.8],['r',0,26.5,5,'z',3.4,2.8],['pg',5,8.5,0,'x',2.2,2.6],['pr',5,12.5,0,'x',2.2,2.6]];
+const TL_COL={r:[2.4,.22,.12],a:[2.3,1.15,.08],g:[.25,2.2,.8],pr:[2.2,.3,.15],pg:[.5,2.2,.9]};
+function tlRoadId(id){return id===53||!!(cityInfo&&cityInfo.roads&&cityInfo.roads.ids.has(id))}
+// the arm goes over the road: mirror it when the road is on the other side
+function tlMirror(x,y,z,rot){const a=(rot&3)*Math.PI/2,rx=Math.round(Math.cos(a)),rz=Math.round(-Math.sin(a));
+  const road=s=>{for(const d of[2,4]){const X=x+rx*d*s,Z=z+rz*d*s;for(let dy=-1;dy>=-2;dy--)if(tlRoadId(getRaw(X,y+dy,Z)))return true}return false};
+  return!road(1)&&road(-1)?1:0}
+function tlChunk(ci,list){const had=TL.ch.get(ci);if(!list.length&&!had)return;
+  if(list.length)TL.ch.set(ci,list.map(([x,y,z,rot,mir])=>{const a=rot*Math.PI/2,fx=Math.round(Math.sin(a)),fz=Math.round(Math.cos(a));
+    return{bk:x+','+y+','+z,x,y,z,rot,mir,a,fx,fz,ax:fx?'x':'z',wx:x+.5,wz:z+.5,st:'r',g:null}}));else TL.ch.delete(ci);TL.dirty=true}
+function tlReset(){TL.ch.clear();TL.all=[];TL.near=[];TL.groups=[];TL.dirty=true;TL.sig='';if(TL.ovl)TL.ovl.count=0}
+function tlHash(x,z){let h=(x*73856093)^(z*19349663);h=(h^(h>>>13))*1274126177;return((h>>>0)%1000)/1000}
+// lights close together are one junction
+function tlGroups(){const L=[],prev=new Map(TL.all.map(o=>[o.bk,o.st]));for(const l of TL.ch.values())for(const q of l){if(prev.has(q.bk))q.st=prev.get(q.bk);L.push(q)}TL.all=L;
+  const par=L.map((_,i)=>i),f=i=>par[i]===i?i:(par[i]=f(par[i]));
+  L.sort((a,b)=>a.x-b.x);for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length&&L[j].x-L[i].x<=17;j++){const a=L[i],b=L[j];if(Math.abs(a.x-b.x)<=17&&Math.abs(a.z-b.z)<=17&&Math.abs(a.y-b.y)<=6&&Math.hypot(a.x-b.x,a.z-b.z)<=17)par[f(i)]=f(j)}
+  const G=new Map();for(let i=0;i<L.length;i++){const r=f(i);if(!G.has(r))G.set(r,{ls:[],axes:new Set()});const g=G.get(r);g.ls.push(L[i]);g.axes.add(L[i].ax);L[i].g=g}
+  TL.groups=[...G.values()];for(const g of TL.groups){let cx=0,cz=0,gt=12,at=2.5,pt=7;for(const l of g.ls){cx+=l.wx;cz+=l.wz;const t=TL.tim.get(l.bk);if(t){gt=t.g;at=t.a;pt=t.p}}
+    g.cx=cx/g.ls.length;g.cz=cz/g.ls.length;g.gt=Math.max(1,gt);g.at=Math.max(.5,at);g.pt=Math.max(1,pt);
+    g.seq=g.axes.size>1?[['x','g',g.gt],['x','a',g.at],[null,'r',1.6],['z','g',g.gt],['z','a',g.at],[null,'r',1.6]]:[[[...g.axes][0],'g',g.gt],[[...g.axes][0],'a',g.at],[[...g.axes][0],'r',g.pt]];
+    g.cyc=g.seq.reduce((s,q)=>s+q[2],0);g.off=tlHash(Math.round(g.cx),Math.round(g.cz))*g.cyc}
+  TL.dirty=false;TL.nearAt=null}
+// shared wall clock, so every player in a game sees the same colours
+const tlNow=()=>Date.now()/1000;
+function tlAxisState(g,ax,t){if(!g.axes.has(ax))return null;let u=(t+g.off)%g.cyc;for(const[a,s,d]of g.seq){if(u<d)return a===ax?s:a===null?'r':g.seq.length===3?s:'r';u-=d}return'r'}
+function tlStateOf(l,t){const o=TL.ov.get(l.bk);if(o){if(t<o.until)return o.m==='flash'?((t*1.6|0)%2?'f':'fo'):o.m;TL.ov.delete(l.bk)}return l.g?tlAxisState(l.g,l.ax,t)||'r':'r'}
+function tlMesh(){if(TL.ovl)return TL.ovl;const geo=new THREE.CylinderGeometry(.5,.5,1,16);geo.rotateX(Math.PI/2);
+  const m=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),2400);m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(2400*3),3);m.instanceColor.setUsage(THREE.DynamicDrawUsage);m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(m);TL.ovl=m;return m}
+const _tlM=new THREE.Matrix4(),_tlQ=new THREE.Quaternion(),_tlV=new THREE.Vector3(),_tlS=new THREE.Vector3(),_tlC=new THREE.Color(),_tlY=new THREE.Vector3(0,1,0);
+function tlDraw(){const m=tlMesh();let n=0;
+  for(const l of TL.near){const s=l.st;if(s==='o')continue;const lit=new Set(s==='f'?['a']:s==='fo'?[]:[s]);lit.add(s==='r'?'pg':'pr');
+    const ca=Math.cos(l.a),sa=Math.sin(l.a);
+    for(const[k,x0,y,z,fc,w,h]of TL_LENS){if(!lit.has(k))continue;if(n>=2400)break;const x=l.mir?-x0:x0,lx=x/8+(fc==='x'?(l.mir?-.012:.012):0),lz=z/8+(fc==='z'?.012:0);
+      _tlV.set(l.wx+lx*ca+lz*sa,l.y+y/8,l.wz-lx*sa+lz*ca);_tlQ.setFromAxisAngle(_tlY,l.a+(fc==='x'?Math.PI/2:0));_tlS.set(w/8,h/8,.03);
+      m.setMatrixAt(n,_tlM.compose(_tlV,_tlQ,_tlS));const c=TL_COL[k.length>1?k:k];m.setColorAt(n,_tlC.setRGB(c[0],c[1],c[2]));n++}}
+  m.count=n;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
+function tlTick(dt){if(TL.dirty)tlGroups();if(!TL.all.length){if(TL.ovl&&TL.ovl.count){TL.ovl.count=0}return}
+  const cp=(P&&P.pos)||camera.position;TL.nearT-=dt;
+  if(!TL.nearAt||TL.nearT<=0||Math.hypot(cp.x-TL.nearAt.x,cp.z-TL.nearAt.z)>30){TL.nearT=.8;TL.nearAt={x:cp.x,z:cp.z};TL.near=TL.all.filter(l=>Math.abs(l.wx-cp.x)<230&&Math.abs(l.wz-cp.z)<230);TL.sig=''}
+  const t=tlNow();let sig='';
+  for(const l of TL.near){const s=tlStateOf(l,t);if(s!==l.st){const was=l.st;l.st=s;if(PROGS[l.bk]&&was&&s!=='fo'&&s!=='f')try{tlFire(l.bk,s)}catch(e){console.error(e)}}sig+=s[0]}
+  if(sig!==TL.sig){TL.sig=sig;tlDraw()}}
+function tlFire(k,s){const pr=PROGS[k];if(!pr)return;const nm={g:'green',a:'amber',r:'red',o:'off'}[s];for(const n of pr.nodes)if(n.type==='tlchange'){const to=(n.p||{}).to||'any';if(to==='any'||to===nm)ptExec(k,n,0)}}
+// traffic: the nearest light ahead that faces this car. Returns the most it may be doing (Infinity = carry on)
+function tlCarCheck(c,p,fx,fz,v){c.sigWait=false;if(!TL.near.length)return Infinity;const hz=(v.half&&v.half.z)||1.5;let best=null,bd=1e9;
+  for(const L of TL.near){const rx=L.wx-p.x,rz=L.wz-p.z,al=rx*fx+rz*fz;if(al<-2||al>70)continue;if(L.fx*fx+L.fz*fz>-.7)continue;
+    if(Math.abs(rx*fz-rz*fx)>9||Math.abs(L.y-p.y)>6)continue;const d=al-TL_BACK-hz;if(d<-1.2)continue;if(d<bd){bd=d;best=L}}
+  if(!best){c.sigGo=null;return Infinity}
+  const s=best.st;if(s!=='r'&&s!=='a'){if(c.sigGo!==best.bk)c.sigGo=null;return Infinity}
+  if(c.sigGo===best.bk)return Infinity;
+  const d=Math.max(0,bd),need=c.v*c.v/(2*Math.max(d,.05));
+  if(need>(s==='a'?5.5:14)&&c.v>2){c.sigGo=best.bk;return Infinity} // too close to stop on amber: carry on through rather than stopping in the junction (on red only if it truly can't stop)
+  c.sigWait=true;return d<.15?0:Math.sqrt(10*d)}
+// people on foot: don't step off the kerb near a junction while the traffic you'd walk across has a green
+function tlPedHold(m,p){if(!TL.near.length)return false;const fx=Math.sin(m.yaw),fz=Math.cos(m.yaw),y=Math.floor(p.y)-1;
+  if(tlRoadId(getRaw(Math.floor(p.x),y,Math.floor(p.z))))return false;const nx=p.x+fx*.9,nz=p.z+fz*.9;if(!tlRoadId(getRaw(Math.floor(nx),y,Math.floor(nz))))return false;
+  const cax=Math.abs(fx)>Math.abs(fz)?'z':'x';
+  for(const L of TL.near){if(L.ax!==cax)continue;const dx=L.wx-nx,dz=L.wz-nz;if(dx*dx+dz*dz>18*18||Math.abs(L.y-p.y)>4)continue;if(L.st==='g'||L.st==='a'||L.st[0]==='f')return true}
+  return false}
+// Power Tool: the lights this program drives (its own block if it is a light, otherwise every light in range)
+function tlTargets(k,T,r){const own=TL.all.find(l=>l.bk===k);if(own)return[own];const ps=T.pos;return TL.all.filter(l=>Math.hypot(l.wx-ps.x,l.wz-ps.z)<=r&&Math.abs(l.y-ps.y)<8)}
 function buildChunkFurn(ci){
   if(chunkFurn[ci]){worldGroup.remove(chunkFurn[ci]);chunkFurn[ci].geometry&&chunkFurn[ci].geometry.dispose();chunkFurn[ci]=null}
-  const cx=ci%NCX,cz=Math.floor(ci/NCX),top=Math.min(H,(chunkTop[ci]||H)+16);let grp=null;const parts=[];
+  const cx=ci%NCX,cz=Math.floor(ci/NCX),top=Math.min(H,(chunkTop[ci]||H)+16);let grp=null;const parts=[],tlF=[];
   for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const id=vox[I(x,y,z)];if(!FURN.has(id)||id===37||id===DECOR||id===DECOR_T)continue;if(slideAnim.size&&SLIDE_IDS.has(id)&&slideAnim.has(I(x,y,z)))continue;
     let rot=furnRot.get(I(x,y,z))||0,ang=rot*Math.PI/2;if(id===36){for(const[dx,dz]of[[0,-1],[-1,0],[0,1],[1,0]])if(get(x+dx,y,z+dz)===37){ang=Math.atan2(dx,dz);break}}
-    let fv=0;if(id===DECOR||id===DECOR_T)fv=furnVar.get(I(x,y,z))||0;if(id===57){ang=0;for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]]){const n=get(x+dx,y,z+dz);if(n===57||(n&&!FURN.has(n)&&n!==38))fv|=bit}}
+    let fv=0;if(id===DECOR||id===DECOR_T)fv=furnVar.get(I(x,y,z))||0;if(id===64){fv=tlMirror(x,y,z,rot);tlF.push([x,y,z,rot&3,fv])}if(id===57){ang=0;for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]]){const n=get(x+dx,y,z+dz);if(n===57||(n&&!FURN.has(n)&&n!==38))fv|=bit}}
     const pr=furnMesh(id,fv);if(!pr)continue;const piv=new THREE.Group();piv.position.set(x+.5,y,z+.5);piv.rotation.y=ang;const m=pr.m.clone();m.position.copy(pr.c);piv.add(m);piv.updateMatrixWorld(true);const inner=m.children[0];parts.push([inner.geometry,inner.matrixWorld.clone()])}
   if(parts.length){const mm=new THREE.Mesh(mergeGeos(parts),worldMat);mm.castShadow=mm.receiveShadow=true;worldGroup.add(mm);chunkFurn[ci]=mm}
-  buildChunkInt(ci);
+  tlChunk(ci,tlF);buildChunkInt(ci);
 }
 // interior decor (decor ids 103/104) is drawn only in the chunks round you: a furnished city has hundreds of thousands of pieces, and you only see them up close
 const chunkInt=[],INT_R=2;let intAt=-1,intQ=[];
@@ -2352,7 +2424,7 @@ function unloadChunk(ci){
   if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
   if(chunkFurn[ci]){worldGroup.remove(chunkFurn[ci]);chunkFurn[ci].geometry&&chunkFurn[ci].geometry.dispose();chunkFurn[ci]=null}
   if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);chunkShp[ci].geometry.dispose();chunkShp[ci]=null}
-  dropChunkInt(ci);
+  dropChunkInt(ci);tlChunk(ci,[]);
   const d=chunkDecor[ci];if(d){for(const im of d.meshes){worldGroup.remove(im);im.dispose()}for(const c of d.cells)decorMap.delete(c);chunkDecor[ci]=null}
   loaded.delete(ci);dirty.delete(ci);
 }
@@ -4297,6 +4369,8 @@ function tryGenerate0(text){
   const t=' '+text.toLowerCase()+' ',cols=parseColors(t);
   // instruments are plain nouns: "a violin" is the instrument, unless it's someone playing one
   if(!/\b(with|wearing|holding|playing|guy|man|woman|person|npc|player|band|shop|store|statue|busker|musician)\b/.test(t)){const nm=tryInstrument(t);if(nm){log('✦ '+nm,'ok');return true}}
+  // traffic lights are the same placeable signal the city uses
+  if(/\b(traffic ?(lights?|signals?)|stop ?lights?)\b/.test(t)&&!/\b(with|wearing|holding|costume|hat|shirt)\b/.test(t)){const n=Math.min(16,Math.max(1,parseInt((t.match(/\b(\d+)\b/)||[])[1])||1)),it=blockItem('trafficlight',n);if(it){addItem(it);try{afterInv()}catch(_){}log('✦ '+(n>1?n+'× ':'')+'Traffic Light. Place it facing the traffic it should stop (it faces you). Lights close together run as one junction','ok');return true}}
   // light fixtures come first so "a lantern" or "a street lamp" is a real light, not a block or a building
   {const words=t.trim().replace(/^(an?|the|some)\s+/,'');if(words.split(/\s+/).length<=6&&!/\b(with|wearing|holding|guy|man|woman|person|npc|shop|store|house|car|truck)\b/.test(words)){const LR=[['walllight',/wall ?(light|lamp)|sconce/],['tablelamp',/(table|desk|bedside) ?lamp/],['ceiling',/ceiling ?(light|lamp)|chandelier|pendant light/],['streetlamp',/street ?(light|lamp)|lamp ?post/],['spotlight',/spot ?light|flood ?light|search ?light/],['fairy',/fairy lights|string lights|christmas lights/],['candle',/\bcandles?\b/],['lantern',/\blanterns?\b(?! ?fish)/],['lamp',/\b(floor ?)?lamps?\b/],['glowlight',/\b(light ?bulb|lightbulb|bulb|lights?)\b$/]];
     for(const[k,re]of LR)if(re.test(words)&&!/paper lantern|sea lantern/.test(words)){const r=makeLightItem(k,t);const n=Math.min(20,parseInt((words.match(/\b(\d{1,2})\b/)||[])[1])||1);addItem(Object.assign({name:r.name,type:'prop',count:n,power:0,model:r.g.pack(),sc:1/16},r.extra));log('✦ '+(n>1?n+'× ':'')+r.name+'. Place it, it lights up the area','ok');return true}}}
@@ -5577,6 +5651,7 @@ function updateMobs(dt){
     sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.smart&&m.hurry)||m.disNav?1.9:1):0;
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
     if(rig.frog){m.hop-=dt;if(m.walk&&m.hop<=0&&m.vy===0){m.hop=.9;m.vy=4.5}sp=m.vy!==0?m.speed*1.6:0}
+    if(sp>0&&TL.near.length&&m.spec.k==='person'&&!(m.flee>0)&&!hostile&&!m.chase&&m!==P.mount&&m.vy===0&&tlPedHold(m,p))sp=0; // waiting to cross
     if(sp>0){const nx=p.x+Math.sin(m.yaw)*sp*dt,nz=p.z+Math.cos(m.yaw)*sp*dt;let g2;
       if(m.smart||m.indoor||m.disNav){const fx=Math.floor(nx),fz=Math.floor(nz);const isCD=v=>DOOR_CLOSED.has(v);if(isCD(getRaw(fx,Math.floor(p.y),fz))||isCD(getRaw(fx,Math.floor(p.y)+1,fz))){const dy=isCD(getRaw(fx,Math.floor(p.y),fz))?Math.floor(p.y):Math.floor(p.y)+1;try{toggleDoor(fx,dy,fz)}catch(e){}}const f=floorAt(fx,fz,p.y);g2=f==null?p.y+5:f}else g2=groundAt(Math.floor(nx),Math.floor(nz));
       // fountains and ponds: people don't wade into water they could get stuck in, and anyone already in it can scramble out over a rim
@@ -6558,7 +6633,8 @@ const BLOCK_CAT=[ // key, label, what
   ['s_arch','Arch','arch'],['s_bigarch','Big Arch','bigarch'],['s_pillar','Pillar','pillar'],['s_wall','Wall','wall'],['s_window','Window','window'],['s_doorway','Doorway','doorway'],
   ['sp_red','Red Spawn','spawn:red'],['sp_blue','Blue Spawn','spawn:blue'],['sp_green','Green Spawn','spawn:green'],['sp_yellow','Yellow Spawn','spawn:yellow'],['sp_orange','Orange Spawn','spawn:orange'],['sp_purple','Purple Spawn','spawn:purple'],['sp_pink','Pink Spawn','spawn:pink'],['sp_white','White Spawn','spawn:white'],['sp_black','Black Spawn','spawn:black'],['sp_cyan','Cyan Spawn','spawn:cyan'],
   ['tnt','TNT',62],['door','Door',58],['ddoor','Double Door',68],['sdoor','Sliding Door',70],['sddoor','Sliding Double Door',72],['gardoor','Garage Door',76],['gldoor','Glass Door',79],['glddoor','Glass Double Door',83],['stldoor','Steel Door',81],['stlddoor','Steel Double Door',85],['barndoor','Barn Door',87],['barnddoor','Barn Double Door',89],['saloon','Saloon Doors',93],['cathdoor','Cathedral Door',95],['cathddoor','Cathedral Double Door',97],['frdoor','French Door',99],['frddoor','French Double Door',101],['sign','Sign',75],['signpost','Sign Post',74],['fence','Fence',57],['stairs','Stairs',43],['torch','Torch','torch'],
-  ['table','Table',39],['chair','Chair',40],['counter','Counter',41],['bookshelf','Bookshelf',42],['bench','Bench',44],['crate','Crate',45],['barrel','Barrel',46],['sofa','Sofa',47],['pot','Plant Pot',48],['bed','Bed',36]];
+  ['table','Table',39],['chair','Chair',40],['counter','Counter',41],['bookshelf','Bookshelf',42],['bench','Bench',44],['crate','Crate',45],['barrel','Barrel',46],['sofa','Sofa',47],['pot','Plant Pot',48],['bed','Bed',36],
+  ['trafficlight','Traffic Light',64],['streetlampb','Street Lamp',63],['hydrant','Fire Hydrant',67],['streettree','Street Tree',65],['parktree','Park Tree',66]];
 const SHAPE_DEF={arch:54,bigarch:54,pillar:54,wall:13,window:8,doorway:13};
 function shapeModel(kind,id){
   const g=G(),glass=11;
@@ -6980,7 +7056,8 @@ function tryPrefab(text){
   for(const[k,re]of HAT_RE)if(re.test(t)&&!/hat ?stand|hat ?rack/.test(t)&&!/hatch|chat|what|that/.test(t.replace(/\bhat\b/,''))){const col=partColors(t).hat||parseColors(t)[0];const it={type:'wearable',slot:'head',count:1,power:0,hat:{kind:k,color:col},name:(parseColors(t)[0]?cap(Object.keys(COLOR_WORDS).find(w=>COLOR_WORDS[w]===parseColors(t)[0]))+' ':'')+({tophat:'Top Hat',cowboy:'Cowboy Hat',wizard:/witch/.test(t)?'Witch Hat':'Wizard Hat',crown:'Crown',tiara:'Tiara',chef:'Chef Hat',party:'Party Hat',santa:'Santa Hat',beanie:'Beanie',cap:'Cap',hardhat:'Hard Hat',beret:'Beret',fedora:/\bhat\b/.test(t)&&!/fedora|trilby/.test(t)?'Hat':'Fedora',straw:/sombrero/.test(t)?'Sombrero':'Straw Hat',tricorn:'Pirate Hat',viking:'Viking Helmet',sailor:'Sailor Hat',halo:'Halo',headband:'Headband',headphones:'Headphones',miner:'Miner Helmet',space:'Space Helmet',pith:'Pith Helmet',roman:'Roman Helmet',nemes:'Pharaoh Headdress',army:'Army Helmet',ninja:'Ninja Mask',hood:'Hood'}[k])};
     it.model=hatIconModel(k,col||(HAT_DEF_C[k]||'#7a5028'));addItem(it);return it.name}
   // world props
-  for(const[k,re]of PROP_RE)if(re.test(t)){const r=PF[k](t);const md=dropSpecks(r.g.pack(),2);if(!md)continue;
+  for(const[k,re]of PROP_RE)if(re.test(t)){
+    const r=PF[k](t);const md=dropSpecks(r.g.pack(),2);if(!md)continue;
     if((k==='bucket'||k==='toolbox')&&!/\b(place|put|set down|on the|floor|ground|[2-9]|several|some)\b/.test(t)){const pm=parseMods(t),md2=modifyModel(md,pm)||md,cw=parseColors(t)[0];const it={name:(cw?cap(Object.keys(COLOR_WORDS).find(w=>COLOR_WORDS[w]===cw))+' ':'')+(k==='bucket'?(/water/.test(t)?'Bucket of Water':'Bucket'):'Toolbox'),type:'prop',count:1,power:0,model:md2,sc:r.sc*(pm.scale||1),hsize:k==='bucket'?.6:.62,pf:{text:t,fixed:false}};if(canHold(it)){addItem(it);return it.name}}const many=Math.min(4,Math.max(1,parseInt((t.match(/\b(\d)\b/)||[])[1])||1));
     if(k==='tv'){let out=0,kept=0;for(let i=0;i<many;i++){if(myTVs().length+out<tvCap()){const e=spawnPrefab(md,{sc:r.sc,fixed:true,t});if(e)e.saveT=t;out++;continue}const pm=parseMods(t),md2=modifyModel(md,pm)||md;const it={name:r.name||'TV',type:'prop',count:1,power:0,model:md2,sc:r.sc*(pm.scale||1),pf:{text:t,fixed:true,w:tvWidthFromText(t),video:null}};if(canHold(it)){addItem(it);kept++}}
       try{afterInv()}catch(_){}if(kept)genDone(out?'You can only have one screen out at a time, so '+(kept>1?'the others are':'the other one is')+' in your inventory':'You already have a screen out, so this one went to your inventory. Pick that one up to place this',false);return r.name||'TV'}
@@ -8656,6 +8733,7 @@ const PN={
  loop:['Every N Seconds','trigger',[['sec','Seconds','num',2]],['out']],
  start:['On Start','trigger',[],['out']],
  signal:['On Signal','trigger',[['ch','Channel','text','a']],['out']],
+ tlchange:['When Light Changes','trigger',[['to','Changes to','sel','any',['any|Any colour','green','amber','red']]],['out']],
  npcnear:['When NPC Near','trigger',[['range','Range (m)','num',5]],['out']],
  hitby:['When Hit by Projectile','trigger',[['src','Hit by','sel','any',['any|Anything','arrow|Arrows & bolts','dart|Darts','thrown|Other thrown weapons','bullet|Bullets','magic|Magic & energy','explosive|Rockets & explosives']],['by','Fired by','sel','anyone',['anyone|Anyone','me|Only me','npc|Only NPCs']]],['out']],
  wait:['Wait','logic',[['sec','Seconds','num',1]],['out']],
@@ -8687,6 +8765,8 @@ const PN={
  move:['Move Block','block',[['x','X','num',0],['y','Y','num',3],['z','Z','num',0],['sec','Over seconds','num',1]],['out']],
  door:['Move Like a Door','block',[['x','X','num',0],['y','Y','num',3],['z','Z','num',0],['hold','Stay open (s)','num',3]],['out']],
  vanish:['Disappear','block',[['sec','For seconds (0=forever)','num',3]],['out']],
+ tlset:['Set Traffic Light','block',[['mode','Show','sel','auto',['auto|Automatic','green','amber','red','flash|Flashing amber','off|Off']],['sec','For seconds (0 = until changed)','num',0],['r','Range if not on a light','num',6]],['out']],
+ tltime:['Traffic Light Timing','block',[['g','Green (s)','num',12],['a','Amber (s)','num',2.5],['ped','Crossing (s)','num',7],['r','Range if not on a light','num',6]],['out']],
  recolour:['Change Colour','block',[['col','Colour','color','#ff3a5a'],['mode','Mode','sel','set',['set','random','glow']]],['out']],
  explode:['Explode','block',[['r','Radius','num',3]],['out']],
  particles:['Particles','world',[['col','Colour','color','#ffe27a'],['n','Amount','num',20]],['out']],
@@ -8758,6 +8838,8 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;PT_CUR=k;const p=n.p|
    case'move':ptMoveTarget(k,T,num(p.x,0),num(p.y,3),num(p.z,0),num(p.sec,1),()=>go());return;
    case'door':{const dx=num(p.x,0),dy=num(p.y,3),dz=num(p.z,0);if(R.doorBusy)return;R.doorBusy=true;ptMoveTarget(k,T,dx,dy,dz,.6,nk=>{setTimeout(()=>{const T2=ptTarget(nk);if(T2)ptMoveTarget(nk,T2,-dx,-dy,-dz,.6,()=>{ptRuntime(k).doorBusy=false;ptRuntime(nk).doorBusy=false})},num(p.hold,3)*1000)});go();return}
    case'vanish':ptVanish(k,T,num(p.sec,3));break;
+   case'tlset':{const ls=tlTargets(k,T,num(p.r,6)),m={green:'g',amber:'a',red:'r',flash:'flash',off:'o'}[p.mode],sec=num(p.sec,0);for(const l of ls){if(!m)TL.ov.delete(l.bk);else TL.ov.set(l.bk,{m,until:sec>0?tlNow()+sec:Infinity})}break}
+   case'tltime':{const ls=tlTargets(k,T,num(p.r,6));for(const l of ls)TL.tim.set(l.bk,{g:num(p.g,12),a:num(p.a,2.5),p:num(p.ped,7)});TL.dirty=true;break}
    case'recolour':ptRecolour(k,T,p.mode==='random'?'#'+new THREE.Color().setHSL(Math.random(),.75,.55).getHexString():p.col||'#ff3a5a',p.mode==='glow');break;
    case'explode':explode(T.pos.x,T.pos.y,T.pos.z,Math.min(8,num(p.r,3)));break;
    case'particles':sparkBurst(T.pos.x,T.pos.y+.5,T.pos.z,p.col||'#ffe27a',Math.min(80,num(p.n,20)),4);break;
@@ -9100,9 +9182,23 @@ const _furnModel0=furnModel;furnModel=function(id,v){
   switch(id){
     case 63:{g.cyl('y',0,0,0,3,2,()=>dk);for(let y=2;y<46;y++)g.box(-1,y,-1,2,1,2,y%12===0?mt:dk);g.box(-2,8,-2,4,1,4,dk2);
       for(let z=0;z<=14;z++){const y=44+Math.round(Math.sin(z/14*Math.PI)*2);g.box(-1,y,z,2,1,1,dk)}g.box(-3,39,11,6,3,6,dk2);g.box(-2,38,12,4,1,4,gl('#fff2c2'));g.box(-1,42,13,2,2,2,dk);return g.pack()}
-    case 64:{const red=gl('#ff3a3a'),amb=c('#7a5a1a'),grn=gl('#3aff6a');g.cyl('y',0,0,0,3,2,()=>dk);for(let y=2;y<44;y++)g.box(-1,y,-1,2,1,2,dk);for(let z=0;z<22;z++)g.box(-1,42,z,2,2,1,dk);
-      g.box(-3,26,17,6,15,4,dk2);for(const[y,col]of[[37,red],[32,amb],[27,grn]]){g.box(-2,y,16,4,3,1,col);g.box(-2,y,21,4,3,1,col);g.box(-3,y+3,15,6,1,2,dk)}
-      g.box(-3,16,-3,6,8,2,dk2);g.box(-2,20,-4,4,3,1,red);g.box(-2,17,-4,4,2,1,c('#2a4a2a'));g.box(2,14,-1,2,4,2,c('#c9ced6'));return g.pack()}
+    case 64:{ // traffic signal: lenses face local +z (towards the traffic it controls), arm over the road along +x (variant 1 mirrors it to -x).
+      // Lenses are drawn unlit here; the live colours are an overlay (TL_LENS must match these coordinates)
+      const M=(v&3)===1,B=(x,y,z,w,h,d,col)=>g.box(M?-x-w:x,y,z,w,h,d,col),S=(x,y,z,col)=>g.set(M?-x-1:x,y,z,col);
+      const blk=c('#1c1e22'),wht=c('#e9ecef'),yl=c('#e0b13a'),lr=c('#4a1612'),la=c('#4a3612'),lg=c('#12381e');
+      g.cyl('y',0,0,0,3,2,()=>dk);B(-2,2,-2,4,2,4,dk2);B(-1,2,-1,2,48,2,dk);B(-2,50,-2,4,1,4,dk2);for(const y of[14,31])B(-2,y,-2,4,1,4,mt);
+      // arm and brace
+      B(0,46,-1,27,2,2,dk);B(26,45,-1,1,4,2,dk2);for(let k=0;k<10;k++)B(1+k,37+k,-1,1,2,2,dk);
+      // main head on a backboard with a white border
+      B(15,27,-2,11,20,1,(x,y)=>{const X=M?-x-1:x;return X===15||X===25||y===27||y===46?wht:blk});
+      B(17,29,-1,7,16,3,blk);B(19,45,-1,3,1,2,dk);
+      for(const[y,col]of[[30,lg],[35,la],[40,lr]]){B(18,y,2,5,4,1,col);B(18,y+4,2,5,1,3,blk);B(17,y,2,1,4,2,blk);B(23,y,2,1,4,2,blk)}
+      // repeater on the pole at driver height
+      B(-3,16,1,6,14,3,blk);for(const[y,col]of[[17,lg],[21,la],[25,lr]]){B(-2,y,4,4,3,1,col);B(-2,y+3,4,4,1,2,blk)}
+      // crossing signal facing across the road, and the push button
+      B(1,6,-2,3,9,4,blk);B(4,11,-1,1,3,2,lr);B(4,7,-1,1,3,2,lg);B(4,14,-2,2,1,4,blk);B(4,10,-2,1,1,4,blk);
+      B(-3,8,-1,2,3,2,yl);S(-4,9,-1,blk);S(-4,9,0,blk);
+      return g.pack()}
     case 65:case 66:{const big=id===66,bark=c('#5a3a22'),barkL=c('#7a5236'),L=[c('#3f8f3a'),c('#4fa046'),c('#2f7a32'),c('#5fb04f')],H0=big?20:14;
       if(!big)for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++)if(Math.abs(x)===3||Math.abs(z)===3)g.set(x,0,z,c('#3a3e46'));
       for(let y=0;y<H0;y++)g.box(big?-1:-1,y,big?-1:-1,big?3:2,1,big?3:2,(x,yy,z)=>(x+z+y)%3?bark:barkL);
@@ -12102,7 +12198,7 @@ function buildWorld(){
   try{for(const s of STATIONS){scene.remove(s);s.traverse(o=>{if(o.geometry)o.geometry.dispose()})}STATIONS.clear()}catch(e){}
   for(const[,c]of colliders)world.removeBody(c.b);colliders.clear();
   scene.remove(worldGroup);worldGroup.traverse(o=>{if(o.geometry)o.geometry.dispose()});
-  worldGroup=new THREE.Group();scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;chunkInt.length=0;intAt=-1;intQ=[];furnRot.clear();furnVar.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
+  worldGroup=new THREE.Group();scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;chunkInt.length=0;intAt=-1;intQ=[];tlReset();furnRot.clear();furnVar.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
   editsOn=false;EDITS.clear();MINE.clear();try{UNDO.length=0;REDO.length=0;undoRec=null}catch(e){}
   {const mode=pickMode(seed),sz=(mode==='city'||mode==='disaster')?CITY_W:(forcedSize||NAT_W);if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
    water.position.set(W/2,WL+.82,D/2);seabed.position.set(W/2,4.55,D/2);cityInfo=null}
@@ -12583,7 +12679,7 @@ mpUI();
 
 // ---------- loop ----------
 const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(),clock=new THREE.Clock();
-function step(dt){try{intTick()}catch(e){}
+function step(dt){try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick();
   updateLife(dt);
@@ -13240,7 +13336,7 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   // look ahead: cars in front, crossing traffic, wrecks and parked cars, you, anyone on foot
   const fx=Math.sin(v.hd),fz=Math.cos(v.hd),reach=5+c.v*.7;let block=false,cb=false;
   const ahead=(x,z,r)=>{const ax=x-p.x,az=z-p.z,along=ax*fx+az*fz,side=Math.abs(ax*fz-az*fx);return along>0&&along<reach+r&&side<1.7+r};
-  for(const o of LC.cars)if(o!==c&&ahead(o.e.b.position.x,o.e.b.position.z,1)){cb=true;break}
+  c.blk=null;for(const o of LC.cars)if(o!==c&&ahead(o.e.b.position.x,o.e.b.position.z,1)){cb=true;c.blk=o;break}
   // cars on a crossing course: the one with the lower id has right of way, the other waits, so nobody T-bones at a junction
   if(!cb)for(const o of LC.cars){if(o===c||o.id>c.id)continue;const ov=o.e.veh,op=o.e.b.position,rx=op.x-p.x,rz=op.z-p.z;if(rx*rx+rz*rz>900)continue;
     const ofx=Math.sin(ov.hd),ofz=Math.cos(ov.hd);if(Math.abs(fx*ofz-fz*ofx)<.5)continue;
@@ -13254,9 +13350,11 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   if(disIsOn&&disIsOn()&&DIS.ph==='active')block=true;
   if(c.ghost>0){c.ghost-=dt;cb=false}
   if(c.sl){const k=Math.pow(.1,dt);c.sl.x*=k;c.sl.z*=k;if(Math.hypot(c.sl.x,c.sl.z)<.2)c.sl=null}
-  const stop=block||cb,slowT=wp.turn&&dist<9?6:c.max,tgt=stop?0:Math.abs(err)>.9?3:Math.abs(err)>.5?4.5:slowT;
-  if(c.bumpT>0){c.bumpT-=dt;c.v*=Math.pow(.5,dt)}else{c.v+=(tgt-c.v)*Math.min(1,dt*(tgt<c.v?4:1.2));if(c.v<.05)c.v=0}
-  c.stuckT=stop?c.stuckT+dt:0;
+  const sgV=tlCarCheck(c,p,fx,fz,v);c.queued=!!(cb&&c.blk&&(c.blk.sigWait||c.blk.queued));
+  const stop=block||cb,slowT=wp.turn&&dist<9?6:c.max,tgt=Math.min(sgV,stop?0:Math.abs(err)>.9?3:Math.abs(err)>.5?4.5:slowT);
+  if(c.bumpT>0){c.bumpT-=dt;c.v*=Math.pow(.5,dt)}else{c.v+=(tgt-c.v)*Math.min(1,dt*(tgt<c.v?4:1.2));if(sgV<c.v)c.v=Math.max(sgV,c.v-10*dt);if(c.v<.05)c.v=0}
+  // waiting at a red, or queued behind someone who is, isn't being stuck
+  c.stuckT=(stop||sgV<.05)&&!c.sigWait&&!c.queued?c.stuckT+dt:0;
   if(cb&&c.stuckT>12&&!(c.ghost>0))c.ghost=4; // gridlock breaker: roll through other cars for a few seconds
   if(c.stuckT>25&&!lcSeen(p.x,p.z)){lcCarRemove(c);return}
   {const mx=fx*c.v+(c.sl?c.sl.x:0),mz=fz*c.v+(c.sl?c.sl.z:0),L=Math.hypot(mx,mz),rr=v.half.x;

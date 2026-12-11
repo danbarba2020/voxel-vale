@@ -755,7 +755,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.071</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.072</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -3113,6 +3113,19 @@ const SFX=(()=>{
   function setWater(l){if(!ctx||vol<=0)return;if(!waterG){const b=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate),d=b.getChannelData(0);let lp=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;lp=lp*.6+w*.4;d[i]=lp*(.75+.25*Math.sin(i/ctx.sampleRate*Math.PI*2*1.3))}
       const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=1500;f.Q.value=.5;const f2=ctx.createBiquadFilter();f2.type='highshelf';f2.frequency.value=4000;f2.gain.value=-8;const g=ctx.createGain();g.gain.value=0;s.connect(f).connect(f2).connect(g).connect(master);s.start();waterG=g}
     waterG.gain.setTargetAtTime(Math.max(0,l)*.2,ctx.currentTime,.5)}
+  // RADIO: three generative stations played by a little sequencer, on their own volume
+  const RAD={st:null,vol:.6,bus:null,next:0,step:0,iv:null};
+  function rnote(t,f,dur,g,type,atk=.01){const o=ctx.createOscillator(),a=ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(Math.max(.0002,g),t+atk);a.gain.setValueAtTime(Math.max(.0002,g),t+Math.max(atk,dur*.6));a.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(a).connect(RAD.bus);o.start(t);o.stop(t+dur+.05)}
+  function rnoise(t,dur,f,g,type){const s=ctx.createBufferSource();s.buffer=nb;const fl=ctx.createBiquadFilter();fl.type=type;fl.frequency.value=f;const a=ctx.createGain();a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(fl).connect(a).connect(RAD.bus);s.start(t,Math.random()*.5);s.stop(t+dur+.05)}
+  const mf=m=>440*Math.pow(2,(m-69)/12);
+  const PROG={chill:[[57,60,64,67],[53,57,60,64],[48,52,55,59],[55,59,62,65]],upbeat:[[45,57,60,64],[41,53,57,60],[48,55,60,64],[43,55,59,62]],classical:[[48,52,55,60],[45,48,52,57],[41,45,48,53],[43,47,50,55]]};
+  const BPM={chill:74,upbeat:122,classical:92};
+  function radioStep(t,st,k){const ch=PROG[st][Math.floor(k/16)%4],b=k%16,beat=60/BPM[st]/4;
+    if(st==='chill'){if(b===0)for(const n of ch)rnote(t,mf(n),beat*15,.035,'sine',.25);if(b%8===0)rnote(t,110,.25,.28,'sine',.003);if(b%8===4)rnoise(t,.12,1800,.06,'bandpass');if(b%2===1)rnoise(t,.04,8000,.025,'highpass');if((b===6||b===11||b===14)&&Math.random()<.7)rnote(t,mf(ch[Math.floor(Math.random()*4)]+12+[0,2,7][Math.floor(Math.random()*3)]),beat*3,.05,'triangle',.01)}
+    else if(st==='upbeat'){if(b%4===0)rnote(t,95,.18,.4,'sine',.002);if(b%8===4)rnoise(t,.14,1400,.12,'bandpass');if(b%2===1)rnoise(t,.035,9000,.04,'highpass');if(b%4===2)rnote(t,mf(ch[0]-12),beat*1.6,.11,'square',.005);if(b%4===3)rnote(t,mf(ch[0]),beat*.9,.06,'square',.005);if(b===2||b===10)for(const n of ch.slice(1))rnote(t,mf(n+12),beat*1.2,.025,'sawtooth',.005)}
+    else{const arp=[0,2,1,3,0,2,1,3];rnote(t,mf(ch[arp[b%8]]),beat*2,.06,'triangle',.005);if(b%4===0)rnote(t,mf(ch[0]-12),beat*4,.07,'sine',.01);if(b===0||b===6||b===8||b===12)rnote(t,mf(ch[(b/2)%4]+24),beat*(b===12?4:2),.045,'sine',.02)}}
+  function setRadio(st,v){if(v!=null)RAD.vol=v;if(!ctx)init();if(!ctx)return;if(!RAD.bus){RAD.bus=ctx.createGain();RAD.bus.connect(master)}RAD.bus.gain.setTargetAtTime(st?RAD.vol*.9:0,ctx.currentTime,.15);
+    if(st!==RAD.st){RAD.st=st;RAD.step=0;RAD.next=ctx.currentTime+.1}if(st&&!RAD.iv)RAD.iv=setInterval(()=>{if(!RAD.st||!ctx)return;const beat=60/BPM[RAD.st]/4;while(RAD.next<ctx.currentTime+.3){radioStep(RAD.next,RAD.st,RAD.step++);RAD.next+=beat}},90);if(!st&&RAD.iv){clearInterval(RAD.iv);RAD.iv=null}}
   function setRain(l){if(!ctx||vol<=0)return;if(!rainG){const b=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=2600;f.Q.value=.35;const g=ctx.createGain();g.gain.value=0;s.connect(f).connect(g).connect(master);s.start();rainG=g}rainG.gain.setTargetAtTime(Math.max(0,l)*.16,ctx.currentTime,.4)}
   const S={
     gunPistol:(v=1)=>{nz(.045,7000,2500,1,.5*v,'highpass');nz(.13,3000,600,.7,.7*v,'lowpass');tn(.12,190,48,.55*v);nz(.45,1100,180,.6,.16*v,'lowpass',.04)},
@@ -3168,7 +3181,7 @@ const SFX=(()=>{
     click:(v=1)=>{tn(.03,900,600,.08*v,'square')},
     thunder:(v=1)=>{nz(.5,420,90,.5,.5*v,'lowpass');nz(2.8,280,45,.5,.55*v,'lowpass',.08);nz(1.8,160,35,.6,.4*v,'lowpass',.55);tn(1.9,72,28,.5*v,'sine',.05)}
   };
-  return{init,rain:setRain,water:setWater,play:(n,v=1,h)=>{if(!ctx||!S[n]||vol<=0)return;try{S[n](v,h)}catch(e){}},setVol(v){vol=v;if(master)master.gain.value=v}};
+  return{init,rain:setRain,water:setWater,radio:setRadio,radioSt:()=>RAD.st,radioVol:()=>RAD.vol,play:(n,v=1,h)=>{if(!ctx||!S[n]||vol<=0)return;try{S[n](v,h)}catch(e){}},setVol(v){vol=v;if(master)master.gain.value=v}};
 })();
 const distVol=(x,y,z)=>Math.max(0,1-Math.hypot(x-P.pos.x,y-P.pos.y,z-P.pos.z)/70);
 
@@ -10025,8 +10038,11 @@ function phoneCss(){const st=document.createElement('style');st.textContent=`#ph
 `;document.head.appendChild(st)}
 function phoneEl(){if(PHONE.el)return PHONE.el;phoneCss();const el=document.createElement('div');el.id='phone';el.innerHTML='<div class="notch"></div><div class="bar"><span class="clk"></span><span>● ▮▮▮</span></div><div class="body"></div><div class="homebar" title="Home"></div>';document.body.appendChild(el);
   el.querySelector('.homebar').onclick=()=>{if(PHONE.app==='home'){phoneClose();if(inv[sel]&&inv[sel].type==='phone')toggleHolster()}else phoneGo('home')};el.addEventListener('mousedown',e=>e.stopPropagation());el.addEventListener('keydown',e=>{if(e.key==='Escape'){phoneClose();return}e.stopPropagation()});PHONE.el=el;return el}
-const APP_SVG={"messages": "<path d=\"M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-8l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z\"/>", "spawner": "<path d=\"M12 4v16M4 12h16\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "minigames": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"10\" rx=\"5\"/><path d=\"M8 11v4M6 13h4\"/><circle cx=\"16\" cy=\"12\" r=\"1\"/><circle cx=\"18\" cy=\"14\" r=\"1\"/>", "browser": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16\"/>", "tv": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"12\" rx=\"1.5\"/><path d=\"M9 21h6M12 17v4\"/>", "camera": "<path d=\"M4 8h3l2-2h6l2 2h3v11H4z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>", "torch": "<path d=\"M8 3h8l-1 6h-6zM9 9h6v12H9z\"/><path d=\"M12 13v3\"/>"};
-const APPS=[['messages','Messages','','#22b868'],['spawner','Spawner','','#d9892c'],['minigames','Minigames','','#7a52b8'],['tv','TV','','#b8423a'],['camera','Camera','','#56606e'],['torch','Torch','','#c49a3e']];
+const APP_SVG={"messages": "<path d=\"M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-8l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z\"/>", "spawner": "<path d=\"M12 4v16M4 12h16\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "minigames": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"10\" rx=\"5\"/><path d=\"M8 11v4M6 13h4\"/><circle cx=\"16\" cy=\"12\" r=\"1\"/><circle cx=\"18\" cy=\"14\" r=\"1\"/>", "browser": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16\"/>", "tv": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"12\" rx=\"1.5\"/><path d=\"M9 21h6M12 17v4\"/>", "camera": "<path d=\"M4 8h3l2-2h6l2 2h3v11H4z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>", "torch": "<path d=\"M8 3h8l-1 6h-6zM9 9h6v12H9z\"/><path d=\"M12 13v3\"/>","maps":"<path d=\"M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z\"/><path d=\"M9 4v14M15 6v14\"/>","trains":"<rect x=\"6\" y=\"3\" width=\"12\" height=\"14\" rx=\"3\"/><path d=\"M6 11h12M9 21l1-4M15 21l-1-4\"/><circle cx=\"9\" cy=\"14\" r=\".6\"/><circle cx=\"15\" cy=\"14\" r=\".6\"/>","ride":"<path d=\"M4 15l2-6h12l2 6v3H4z\"/><path d=\"M9 6h6l1 3H8z\"/><circle cx=\"8\" cy=\"18\" r=\"1.5\"/><circle cx=\"16\" cy=\"18\" r=\"1.5\"/>","sos":"<path d=\"M12 3l9 16H3z\"/><path d=\"M12 10v4M12 17v.5\"/>","garage":"<path d=\"M3 10l9-6 9 6v10H3z\"/><path d=\"M7 20v-6h10v6M7 17h10\"/>","gallery":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"9\" cy=\"10\" r=\"1.6\"/><path d=\"M3 17l5-4 4 3 4-5 5 6\"/>","radio":"<rect x=\"3\" y=\"8\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"15\" cy=\"14\" r=\"3\"/><path d=\"M6 12h4M6 15h4M7 8l10-5\"/>","jobs":"<rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M9 7V5h6v2M3 12h18\"/>"};
+const APPS=[['messages','Messages','','#22b868'],['spawner','Spawner','','#d9892c'],['minigames','Minigames','','#7a52b8'],['tv','TV','','#b8423a'],['camera','Camera','','#56606e'],['torch','Torch','','#c49a3e'],
+  ['maps','Maps','','#2f9a6a'],['trains','Trains','','#2a5ad1'],['ride','Ride','','#e0b13a'],['sos','Emergency','','#d8352a'],['garage','Garage','','#4a5468'],['gallery','Gallery','','#b05ac8'],['radio','Radio','','#e8742a'],['jobs','Jobs','','#2a8a8a']];
+// city-only apps hide themselves elsewhere
+const appOn=k=>k==='trains'?!!(cityInfo&&cityInfo.rail&&isCityMode()):k==='ride'||k==='sos'?!!(isCityMode()&&cityInfo&&cityInfo.roads):true;
 function appIcon(k){return'<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(APP_SVG[k]||'')+'</svg>'}
 function phoneOpen(){const el=phoneEl();PHONE.open=true;chatOpen=true;cancelCharge();el.classList.add('on');if(locked)document.exitPointerLock();for(const k in keys)keys[k]=false;phoneGo(PHONE.app||'home');SFX.play('uiClick',.5)}
 function phoneClose(){if(!PHONE.open)return;PHONE.open=false;PHONE.watch=null;chatOpen=false;PHONE.el.classList.remove('on');relockAfterUI()}
@@ -10034,7 +10050,7 @@ function contacts(){const out=[];for(const m of mobs)if(!m.dead&&m.spec.k==='per
 function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!=='tv')PHONE.watch=null;PHONE.app=app;el.querySelector('.clk').textContent=(()=>{const h=Math.floor(dayT*24),m=Math.floor((dayT*24-h)*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')})();b.textContent='';
   const nav=t=>{const n=document.createElement('div');n.className='nav';const bk=document.createElement('button');bk.textContent='‹';bk.onclick=()=>phoneGo(app==='thread'?'messages':'home');n.append(bk,t);b.appendChild(n)};
   const mk=(tag,cls,txt,par)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;(par||b).appendChild(e);return e};
-  if(app==='home'){const g=mk('div','home');for(const[k,n,ic,c]of APPS){const a=mk('button','app',null,g);a.type='button';const i=mk('i',null,null,a);i.innerHTML=appIcon(k);i.style.background=c;mk('span',null,n,a);a.onclick=()=>k==='torch'?phoneTorch():phoneGo(k)}return}
+  if(app==='home'){const g=mk('div','home');if(PHONE.wall){g.style.cssText='background:url('+PHONE.wall+') center/cover;border-radius:14px;padding:8px'}for(const[k,n,ic,c]of APPS){if(!appOn(k))continue;const a=mk('button','app',null,g);a.type='button';const i=mk('i',null,null,a);i.innerHTML=appIcon(k);i.style.background=c;mk('span',null,n,a);a.onclick=()=>k==='torch'?phoneTorch():phoneGo(k)}return}
   if(app==='messages'){nav('Messages');const cs=contacts();if(!cs.length){mk('div',null,'No contacts yet. Use the Spark Tool on someone to keep them in the world, or play with friends, and they show up here.').style.cssText='color:#9fb0d6;font-size:13px';return}
     for(const c of cs){const r=mk('div','row');const av=mk('div','av',c.name[0],r);av.style.background=c.col;av.style.color='#111';const tx=mk('div',null,null,r);mk('b',null,c.name,tx);const th=PHONE.threads[c.id];mk('small',null,th&&th.length?th[th.length-1].t.slice(0,34):(c.pl?'Player':'Tap to text'),tx);r.onclick=()=>phoneGo('thread',c)}return}
   if(app==='thread'){const c=arg||PHONE.thread;PHONE.thread=c;nav(c.name);const box=mk('div','msgs');for(const q of PHONE.threads[c.id]||[])mk('div','m '+(q.me?'me':'them'),q.t,box);
@@ -10066,6 +10082,15 @@ function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!
     const v=e.net.video;const now=mk('div',null,v&&v.id?(v.paused!=null?'Paused':'Now playing'):'Nothing playing');now.style.cssText='color:#9fb0d6;font-size:12px;margin-bottom:6px';
     if(v&&v.id){const fr=mk('iframe');fr.style.height='158px';fr.allow='autoplay; encrypted-media';if(PHONE.watch===e){fr.src=ytSrc(v);const tb=mk('button','btn2','Watch on TV');tb.type='button';tb.style.cssText='width:100%;height:34px;margin:6px 0 8px';tb.onclick=()=>{PHONE.watch=null;phoneGo('tv')}}else{fr.remove();const wb=mk('button','btn2','Watch on phone');wb.type='button';wb.style.cssText='width:100%;height:34px;margin-bottom:8px';wb.onclick=()=>{PHONE.watch=e;phoneGo('tv')}}}
     const box=mk('div');const cc=tvControls(box,e,()=>phoneGo('tv'));if(PHONE.pendingYt){cc.inp.value=PHONE.pendingYt;PHONE.pendingYt=null}return}
+
+  if(app==='maps'){nav('Maps');phoneMapApp(b,mk);return}
+  if(app==='trains'){nav('Trains');phoneTrainsApp(b,mk);return}
+  if(app==='ride'){nav('Ride');phoneRideApp(b,mk);return}
+  if(app==='sos'){nav('Emergency');phoneSosApp(b,mk);return}
+  if(app==='garage'){nav('Garage');phoneGarageApp(b,mk);return}
+  if(app==='gallery'){nav('Gallery');phoneGalleryApp(b,mk,arg);return}
+  if(app==='radio'){nav('Radio');phoneRadioApp(b,mk);return}
+  if(app==='jobs'){nav('Jobs');phoneJobsApp(b,mk);return}
   if(app==='camera'){nav('Camera');const sh=mk('button','btn2','Open camera');sh.type='button';sh.style.cssText='width:100%;height:40px;margin-bottom:6px';sh.onclick=()=>camOpen(false);const sf=mk('button','btn2','Selfie');sf.type='button';sf.style.cssText='width:100%;height:34px;margin-bottom:10px;background:#3a4666';sf.onclick=()=>camOpen(true);
     const g=mk('div','gal');for(const u of PHONE.shots){const im=mk('img',null,null,g);im.src=u;im.title='Click to download';im.onclick=()=>{const a=document.createElement('a');a.href=u;a.download='blockwise-photo.jpg';a.click()}}if(!PHONE.shots.length)mk('div',null,'No photos yet.').style.color='#9fb0d6';return}}
 
@@ -10086,6 +10111,142 @@ function camPlace(){const head=new THREE.Vector3(P.pos.x,P.pos.y+(P.eyeH||1.62)*
 function phoneMsg(id,t,me){(PHONE.threads[id]=PHONE.threads[id]||[]).push({t:String(t).slice(0,240),me});if(PHONE.open&&PHONE.app==='thread'&&PHONE.thread&&PHONE.thread.id===id)phoneGo('thread',PHONE.thread)}
 function phoneNotify(from,t){let n=document.getElementById('phoneNote');if(!n){n=document.createElement('div');n.id='phoneNote';document.body.appendChild(n)}n.textContent=from+': '+t.slice(0,90);n.classList.add('on');SFX.play('uiClick',.6);clearTimeout(n._t);n._t=setTimeout(()=>n.classList.remove('on'),4500)}
 function applySms(d){if(MP.role==='host'&&d.to!==MP.id){const c=MP.conns.get(d.to);if(c)try{c.send(d)}catch(e){}return}if(d.to!==MP.id)return;const id='pl:'+d.i;const nm=cleanName(d.n)||'Someone';phoneMsg(id,String(d.x||'').slice(0,200),false);if(!(PHONE.open&&PHONE.app==='thread'&&PHONE.thread&&PHONE.thread.id===id))phoneNotify(nm,String(d.x||''))}
+
+// ================= PHONE APPS: maps and waypoints, trains, taxis, emergency services, garage, gallery, radio, jobs =================
+// ---- waypoint: a light beam where you're going and an arrow at the top of the screen ----
+const WPT={at:null,label:'',beam:null,el:null,onArrive:null,r:6};
+function setWaypoint(x,z,label,o={}){WPT.at={x,z};WPT.label=label||'Waypoint';WPT.onArrive=o.onArrive||null;WPT.r=o.r||6;WPT.keep=!!o.keep;
+  if(!WPT.beam){const m=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,80,12,1,true),new THREE.MeshBasicMaterial({color:0x5ad1ff,transparent:true,opacity:.32,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));m.renderOrder=6;scene.add(m);WPT.beam=m}
+  WPT.beam.material.color.set(o.col||'#5ad1ff');WPT.beam.visible=true;genDone('Waypoint set: '+WPT.label,false)}
+function clearWaypoint(){WPT.at=null;WPT.onArrive=null;if(WPT.beam)WPT.beam.visible=false;if(WPT.el)WPT.el.style.display='none'}
+function waypointTick(){if(!WPT.at){if(WPT.el)WPT.el.style.display='none';return}const{x,z}=WPT.at,gy=groundAt(Math.floor(x),Math.floor(z));WPT.beam.position.set(x+.5,gy+40,z+.5);
+  if(!WPT.el){WPT.el=document.createElement('div');WPT.el.style.cssText="position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:40;padding:5px 12px 5px 8px;border-radius:999px;background:rgba(18,20,26,.78);color:#eaf6ff;font:700 13px system-ui,sans-serif;display:flex;gap:8px;align-items:center;pointer-events:none";WPT.el.innerHTML='<b style="display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:#2a8ad8">&#9650;</b><span></span>';document.body.appendChild(WPT.el)}
+  const dx=x-P.pos.x,dz=z-P.pos.z,d=Math.hypot(dx,dz),fx=-Math.sin(yaw),fz=-Math.cos(yaw),rel=Math.atan2(dx*fz-dz*fx,dx*fx+dz*fz);
+  WPT.el.style.display=PHONE.open?'none':'flex';WPT.el.firstChild.style.transform='rotate('+(-rel)+'rad)';WPT.el.lastChild.textContent=WPT.label+'  '+Math.round(d)+'m'+(JOB.cur&&JOB.cur.until?'  '+Math.max(0,Math.ceil(JOB.cur.until-clock.elapsedTime))+'s':'');
+  if(d<WPT.r){const f=WPT.onArrive;if(!WPT.keep)clearWaypoint();if(f)f();else if(!WPT.keep)genDone('You have arrived',false)}}
+// ---- MAPS: a top-down map of the world drawn once from the blocks, with your position, places and waypoint ----
+const MAPC={img:null,key:'',step:4,zoom:1};
+function mapImage(){const key=seed+'|'+worldMode;if(MAPC.img&&MAPC.key===key)return MAPC.img;const st=Math.max(2,Math.round(Math.max(W,D)/420)),w=Math.floor(W/st),h=Math.floor(D/st),cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d'),im=cx.createImageData(w,h);
+  for(let i=0;i<w;i++)for(let j=0;j<h;j++){const x=i*st,z=j*st;let y=H-2;while(y>0&&!getRaw(x,y,z))y--;const id=getRaw(x,y,z),c=COL[id]||[.4,.6,.3],sh=.72+Math.min(.45,(y-8)/70),k=(i+j*w)*4;
+    im.data[k]=Math.min(255,c[0]*255*sh);im.data[k+1]=Math.min(255,c[1]*255*sh);im.data[k+2]=Math.min(255,c[2]*255*sh);im.data[k+3]=255}
+  cx.putImageData(im,0,0);MAPC.img=cv;MAPC.key=key;MAPC.step=st;return cv}
+const PLACE_LABEL={bball:'basketball court',skatepark:'skate park',rollercoaster:'roller coaster',trainstation:'train station',postoffice:'post office',clocktower:'clock tower',petrol:'petrol station',parking:'car park',football:'football pitch',pool:'swimming pool',police:'police station',fire:'fire station'};
+function notablePlaces(){const skip=/^(house|houses|home|shop|shops|station|track|hill|apartment|flats|office tower|skyscraper|bench|well|plaza|city centre|civic square|town square|harbor|docks|pond|gazebo|hedge maze|maze|railway station|harbour master|terminal|hangar)$/,seen=new Set(),out=[];for(const q0 of places||[]){if(!q0.name)continue;const nm=PLACE_LABEL[q0.name]||q0.name;if(skip.test(nm)||seen.has(nm))continue;seen.add(nm);out.push(Object.assign({},q0,{name:nm}))}return out}
+function phoneMapApp(b,mk){const cv=mk('canvas');cv.width=264;cv.height=300;cv.style.cssText='width:100%;border-radius:12px;background:#0d1320;touch-action:none;cursor:crosshair';const g=cv.getContext('2d'),img=mapImage(),st=MAPC.step;
+  const row=mk('div');row.style.cssText='display:flex;gap:6px;margin:8px 0';const B=(t,fn)=>{const x=mk('button','btn2',t,row);x.type='button';x.style.cssText='flex:1;height:30px';x.onclick=fn};
+  const draw=()=>{const z=MAPC.zoom,k=z*.6,cx0=P.pos.x,cz0=P.pos.z;g.fillStyle='#0d1320';g.fillRect(0,0,264,300);g.imageSmoothingEnabled=z<1;
+    g.drawImage(img,(cx0-132/k)/st,(cz0-150/k)/st,264/k/st,300/k/st,0,0,264,300);const sx=x=>(x-cx0)*k+132,sz=z2=>(z2-cz0)*k+150;
+    g.font='bold 10px system-ui';for(const q of notablePlaces()){const X=sx(q.x),Y=sz(q.z);if(X<4||Y<4||X>260||Y>296)continue;g.fillStyle='#fff';g.beginPath();g.arc(X,Y,2.6,0,6.3);g.fill();if(z>=2||q.r>=14&&z>=1){g.fillStyle='rgba(0,0,0,.6)';const t=cap(q.name);g.fillRect(X+4,Y-6,g.measureText(t).width+4,12);g.fillStyle='#eaf6ff';g.fillText(t,X+6,Y+4)}}
+    if(cityInfo&&cityInfo.rail)for(const T of RT.trains){const q=T.cars[1]&&T.cars[1].userData.pose;if(q){g.fillStyle='#ffd24a';g.fillRect(sx(q.x)-3,sz(q.z)-3,6,6)}}
+    if(WPT.at){g.fillStyle='#5ad1ff';g.beginPath();g.arc(sx(WPT.at.x),sz(WPT.at.z),5,0,6.3);g.fill()}
+    g.save();g.translate(132,150);g.rotate(-yaw);g.fillStyle='#ff5a5a';g.beginPath();g.moveTo(0,-8);g.lineTo(5,6);g.lineTo(0,3);g.lineTo(-5,6);g.closePath();g.fill();g.restore()};
+  draw();B('−',()=>{MAPC.zoom=Math.max(.25,MAPC.zoom/2);draw()});B('+',()=>{MAPC.zoom=Math.min(4,MAPC.zoom*2);draw()});B('Clear',()=>{clearWaypoint();draw()});
+  cv.onclick=e=>{const r=cv.getBoundingClientRect(),X=(e.clientX-r.left)*264/r.width,Y=(e.clientY-r.top)*300/r.height,k=MAPC.zoom*.6;setWaypoint(P.pos.x+(X-132)/k,P.pos.z+(Y-150)/k,'Pin');draw()};
+  const h=mk('div',null,'Places');h.style.cssText='color:#9fb0d6;font-size:12px;margin:4px 0 6px';const w2=mk('div','chips');
+  for(const q of notablePlaces().sort((a,c)=>Math.hypot(a.x-P.pos.x,a.z-P.pos.z)-Math.hypot(c.x-P.pos.x,c.z-P.pos.z)).slice(0,18)){const ch=mk('span','chip',cap(q.name)+' · '+Math.round(Math.hypot(q.x-P.pos.x,q.z-P.pos.z))+'m',w2);ch.onclick=()=>{setWaypoint(q.x,q.z,cap(q.name));draw()}}}
+// ---- TRAINS: where the trains are and when the next one calls at each station ----
+function nextCall(T,si,now){for(let dt=0;dt<T.cyc+5;dt+=1){const st=trainState(T,now+dt);if(st.dwell&&st.st===si)return dt}return null}
+function phoneTrainsApp(b,mk){const R=cityInfo.rail,now=Date.now()/1000,fmt=s2=>s2==null?'—':s2<20?'Now':s2<60?Math.round(s2)+'s':Math.floor(s2/60)+'m '+String(Math.round(s2%60)).padStart(2,'0')+'s';
+  for(const T of RT.trains){const st=trainState(T,now),r=mk('div','row');const tx=mk('div',null,null,r);mk('b',null,'Train '+T.tk,tx);mk('small',null,st.dwell?'At '+R.stations[st.st].name+' · leaves in '+Math.ceil(st.left)+'s':'Next stop: '+R.stations[st.next].name,tx)}
+  const h=mk('div',null,'Next trains');h.style.cssText='color:#9fb0d6;font-size:12px;margin:10px 0 6px';
+  R.stations.forEach((S,si)=>{const r=mk('div','row');const tx=mk('div',null,null,r);mk('b',null,S.name,tx);const ts=RT.trains.map(T=>nextCall(T,si,now)).filter(x=>x!=null).sort((a,c)=>a-c);mk('small',null,'Next: '+fmt(ts[0])+(ts[1]!=null?' · then '+fmt(ts[1]):''),tx);
+    r.onclick=()=>{const tr=cityInfo.rail.A,i=S.i;setWaypoint(tr.x[i],tr.z[i],S.name+' station');phoneClose()}});
+  mk('div',null,'Tap a station to set a waypoint. Stand by a stopped train and press E to board.').style.cssText='color:#7f8aa6;font-size:11px;margin-top:8px'}
+// ---- city vehicles sent to you: a route along the street grid to a stopping point ----
+function roadPointNear(x,z){const R=cityInfo.roads;let best=null,bd=1e9;for(let i=Math.floor((x-R.gx0)/R.Pt)-1;i<=Math.floor((x-R.gx0)/R.Pt)+2;i++){const cxl=lcLX(i)+lcW(i)/2,d=Math.abs(cxl-x);if(d<bd&&lcRoad(cxl,z)){bd=d;best={ax:'V',line:i,x:cxl,z}}}
+  for(let j=Math.floor((z-R.gz0)/R.Pt)-1;j<=Math.floor((z-R.gz0)/R.Pt)+2;j++){const czl=lcLZ(j)+lcW(j)/2,d=Math.abs(czl-z);if(d<bd&&lcRoad(x,czl)){bd=d;best={ax:'H',line:j,x,z:czl}}}return best}
+function lcRoute(c,tx,tz){const R=cityInfo.roads,p=c.e.b.position,tgt=roadPointNear(tx,tz);if(!tgt)return false;const wps=[];let ax=c.ax,line=c.line,d=c.d,x=p.x,z=p.z;
+  const laneAt=(ax2,ln,d2)=>ax2==='V'?lcLaneV(ln,d2):lcLaneH(ln,d2);
+  const goTo=(along)=>{ // drive along the current road to coordinate 'along' (z on a V road, x on an H road), turning round first if it's behind
+    const cur=ax==='V'?z:x,dir=Math.sign(along-cur)||d;if(dir!==d){d=dir;const lx=laneAt(ax,line,d);wps.push(ax==='V'?{x:lx,z:z+d*4,uturn:1}:{x:x+d*4,z:lx,uturn:1})}
+    const lx=laneAt(ax,line,d);wps.push(ax==='V'?{x:lx,z:along}:{x:along,z:lx});if(ax==='V')z=along;else x=along};
+  const turnOnto=(ax2,ln2,dir2)=>{const lx=laneAt(ax2,ln2,dir2);wps.push(ax2==='V'?{x:lx,z:ax==='H'?laneAt('H',line,d):z,turn:1}:{x:ax==='V'?laneAt('V',line,d):x,z:lx,turn:1});ax=ax2;line=ln2;d=dir2};
+  if(tgt.ax===ax&&tgt.line===line){goTo(ax==='V'?tgt.z:tgt.x)}
+  else if(tgt.ax!==ax){const cross=tgt.ax==='V'?lcLX(tgt.line)+lcW(tgt.line)/2:lcLZ(tgt.line)+lcW(tgt.line)/2;goTo(cross);const tA=tgt.ax==='V'?tgt.z:tgt.x,cur=tgt.ax==='V'?z:x;turnOnto(tgt.ax,tgt.line,Math.sign(tA-cur)||1);goTo(tA)}
+  else{const mid=ax==='V'?Math.round((tz-R.gz0-lcW(0)/2)/R.Pt):Math.round((tx-R.gx0-lcW(0)/2)/R.Pt),mAx=ax==='V'?'H':'V',cross=mAx==='H'?lcLZ(mid)+lcW(mid)/2:lcLX(mid)+lcW(mid)/2;goTo(cross);
+    const tgtLineC=tgt.ax==='V'?lcLX(tgt.line)+lcW(tgt.line)/2:lcLZ(tgt.line)+lcW(tgt.line)/2,cur2=mAx==='H'?x:z;turnOnto(mAx,mid,Math.sign(tgtLineC-cur2)||1);goTo(tgtLineC);const tA=tgt.ax==='V'?tgt.z:tgt.x,cur3=tgt.ax==='V'?z:x;turnOnto(tgt.ax,tgt.line,Math.sign(tA-cur3)||1);goTo(tA)}
+  c.wps=wps;c.next=null;c.route=true;c.arrived=false;c.wpT=0;return true}
+function lcCallVehicle(kind,role){if(!lcOn())return null;const fl=LC_FLEET.find(f=>f[0]===kind)||[kind,1,1,role];const c=lcSpawnCar({fl:[fl[0],1,fl[2],role||fl[3],fl[4]],at:P.pos,r0:45,r1:85});if(!c)return null;c.special=true;if(!lcRoute(c,P.pos.x,P.pos.z)){lcCarRemove(c);return null}return c}
+function lcRelease(c){if(!c)return;c.special=false;c.route=false;c.wps=[];c.arrived=false}
+// ---- RIDE: call a taxi, get in, pick where to go ----
+const RIDE={c:null,dest:null,state:null};
+function phoneRideApp(b,mk){const st=mk('div');st.style.cssText='color:#cfe0ff;font-size:13px;margin-bottom:10px';
+  if(RIDE.state==='coming'){st.textContent='Your taxi is on its way.'}else if(RIDE.state==='waiting'){st.textContent='Your taxi is here. Walk up to it and press E.'}else if(RIDE.state==='riding'){st.textContent='On the way to '+(RIDE.dest?RIDE.dest.label:'your stop')+'.'}else st.textContent='Pick where you want to go and a taxi will come to you.';
+  if(RIDE.state){const x=mk('button','btn2','Cancel ride');x.type='button';x.style.cssText='width:100%;height:34px;margin-bottom:10px;background:#5a2a2a';x.onclick=()=>{rideCancel();phoneGo('ride')};return}
+  const opts=[];if(WPT.at)opts.push({label:WPT.label||'Waypoint',x:WPT.at.x,z:WPT.at.z});for(const q of notablePlaces())opts.push({label:cap(q.name),x:q.x,z:q.z});
+  const w2=mk('div','chips');for(const o of opts.slice(0,22)){const ch=mk('span','chip',o.label,w2);ch.onclick=()=>{const c=lcCallVehicle('taxi','driver');if(!c){genDone('No taxi could get to you here. Try standing by a road.',true);return}RIDE.c=c;RIDE.dest=o;RIDE.state='coming';c.e.taxi=true;setWaypoint(c.e.b.position.x,c.e.b.position.z,'Taxi',{keep:true,col:'#f5c23a'});genDone('Taxi booked to '+o.label,false);phoneGo('ride')}}}
+function rideCancel(){if(P.seat&&P.seat.car===RIDE.c)vehAlight();lcRelease(RIDE.c);RIDE.c=null;RIDE.state=null;RIDE.dest=null;if(WPT.label==='Taxi')clearWaypoint()}
+function rideTick(){const c=RIDE.c;if(!c)return;if(!LC.cars.includes(c)){RIDE.c=null;RIDE.state=null;if(WPT.label==='Taxi')clearWaypoint();return}const p=c.e.b.position;
+  if(RIDE.state==='coming'){if(WPT.label==='Taxi'&&WPT.at){WPT.at.x=p.x;WPT.at.z=p.z}if(c.arrived){RIDE.state='waiting';genDone('Your taxi has arrived',false);SFX.play('uiClick',.6)}}
+  else if(RIDE.state==='riding'&&c.arrived){RIDE.state='done';genDone('We are here: '+RIDE.dest.label+'. Press E to get out.',false);SFX.play('uiClick',.6)}}
+// riding in the back of a city vehicle uses the seat system, with the seat following the car
+function vehSeat(st){const c=st.car,b=c.e.b,v=c.e.veh;if(!b)return null;const hd=v.hd,cs=Math.cos(hd),sn=Math.sin(hd);return{x:b.position.x+st.lx*cs+st.lz*sn,y:b.position.y-(v.bottom||v.half.y)+.55,z:b.position.z-st.lx*sn+st.lz*cs,yaw:hd}}
+function vehBoard(c,onBoard){if(hook)releaseHook();cancelCharge();P.fly=false;P.seat={car:c,lx:.45,lz:-.55,from:P.pos.clone(),last:P.pos.clone(),yaw:0};P.vel.set(0,0,0);P.emote={k:'sit',t0:clock.elapsedTime};P.emoteDy=-.53*(P.sizeK||1);c.drv&&(c.drv.visible=true);SFX.play('place',.4);if(onBoard)onBoard()}
+function vehAlight(){const st=P.seat;if(!st||!st.car)return;const c=st.car,b=c.e.b,v=c.e.veh,hd=v.hd,cs=Math.cos(hd),sn=Math.sin(hd);P.seat=null;P.emote=null;P.emoteDy=0;
+  for(const sd of[1,-1]){const x=b.position.x+sd*((v.half.x||1)+1.4)*cs,z=b.position.z-sd*((v.half.x||1)+1.4)*sn,y=floorAt(Math.floor(x),Math.floor(z),b.position.y+1);if(y!=null){P.pos.set(x,y+.02,z);break}}P.vel.set(0,0,0)}
+function cityCarTarget(){if(P.seat||P.drive||P.mount)return null;const c=RIDE.c;if(c&&RIDE.state==='waiting'){const p=c.e.b.position;if(Math.hypot(p.x-P.pos.x,p.z-P.pos.z)<4.5)return{pt:new THREE.Vector3(p.x,p.y+1.2,p.z),run:()=>vehBoard(c,()=>{RIDE.state='riding';clearWaypoint();lcRoute(c,RIDE.dest.x,RIDE.dest.z);genDone('Off to '+RIDE.dest.label,false)})}}return null}
+// ---- EMERGENCY: the real service drives to you; the crew gets out and helps ----
+const SOS={calls:[]};
+function phoneSosApp(b,mk){const t=mk('div',null,'Who do you need?');t.style.cssText='color:#cfe0ff;font-size:13px;margin-bottom:10px';
+  for(const[k,label,col,what]of[['police','Police','#2a5ad1','Officers arrive and deal with anyone causing trouble'],['ambulance','Ambulance','#e8ecef','Paramedics patch you up'],['fire','Fire brigade','#d8352a','Firefighters put out fires near you']]){
+    const r=mk('div','row');const av=mk('div','av',label[0],r);av.style.background=col;av.style.color=col==='#e8ecef'?'#c8242c':'#fff';const tx=mk('div',null,null,r);mk('b',null,label,tx);mk('small',null,what,tx);r.onclick=()=>{sosCall(k);phoneClose()}}
+  if(SOS.calls.length)mk('div',null,SOS.calls.length+' call'+(SOS.calls.length>1?'s':'')+' in progress').style.cssText='color:#9fb0d6;font-size:12px;margin-top:8px'}
+function sosCall(k){const kind={police:'police car',ambulance:'ambulance',fire:'fire engine'}[k],role={police:'police',ambulance:'paramedic',fire:'firefighter'}[k];const c=lcCallVehicle(kind,role);
+  if(!c){genDone('Nobody could get to you here. Try standing by a road.',true);return}SOS.calls.push({k,c,role,state:'coming',t:0,crew:[]});genDone((k==='police'?'Police':k==='ambulance'?'An ambulance':'The fire brigade')+' is on the way',false)}
+function sosTick(dt){for(const S of SOS.calls.slice()){S.t+=dt;const c=S.c;if(!LC.cars.includes(c)){SOS.calls.splice(SOS.calls.indexOf(S),1);continue}const p=c.e.b.position;
+  if(S.state==='coming'){if(c.arrived||Math.hypot(p.x-P.pos.x,p.z-P.pos.z)<9&&c.v<1){S.state='onscene';S.t=0;const cs=curSpawn;try{curSpawn=null;for(let n=0;n<2;n++){const m=spawnMob({k:'person',t:S.role,seed:Math.floor(Math.random()*999)},{x:p.x+(n?2:-2)*Math.cos(c.e.veh.hd),z:p.z-(n?2:-2)*Math.sin(c.e.veh.hd),f:0});if(m){m.ambient=true;m.cmd={type:'follow'};S.crew.push(m)}}}finally{curSpawn=cs}
+      if(S.crew[0])mobSay(S.crew[0],S.k==='police'?'Police! What seems to be the trouble?':S.k==='ambulance'?'Paramedics, let\'s have a look at you.':'Fire brigade, stand back!')}
+    else if(S.t>120){lcRelease(c);SOS.calls.splice(SOS.calls.indexOf(S),1)}}
+  else if(S.state==='onscene'){S.t+=0;
+    if(S.k==='police'){for(const m of mobs){if(m.dead||S.crew.includes(m))continue;if((m.angry>0||m.mood==='aggressive'||m.hostile)&&Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z)<30){for(const o of S.crew)if(!o.dead&&(!o.cmd||o.cmd.type!=='fight'))o.cmd={type:'fight',target:m};break}}}
+    if(S.k==='ambulance'&&!S.healed&&S.crew.some(m=>!m.dead&&Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z)<3.5)){S.healed=true;try{setHP(100)}catch(e){}mobSay(S.crew[0],'There you go, good as new.');SFX.play('magic',.5)}
+    if(S.k==='fire'&&Math.random()<dt*4){for(const o of S.crew){if(o.dead)continue;const fx=o.pos.x+Math.sin(o.yaw)*2,fz=o.pos.z+Math.cos(o.yaw)*2;puff(fx,o.pos.y+1,fz,.5,'#cfe8ff')}try{if(typeof extinguishNear==='function')extinguishNear(P.pos,14)}catch(e){}}
+    if(S.t>50){S.state='leaving';for(const m of S.crew){const i=mobs.indexOf(m);if(i>=0){mobs.splice(i,1);scene.remove(m.g)}}lcRelease(c);SOS.calls.splice(SOS.calls.indexOf(S),1)}}}}
+// ---- GARAGE: keep vehicles and have them brought to you ----
+const GAR={list:null};function garLoad(){if(GAR.list)return GAR.list;try{GAR.list=JSON.parse(localStorage.getItem('vv-garage')||'[]')}catch(e){GAR.list=[]}return GAR.list}function garSave(){try{localStorage.setItem('vv-garage',JSON.stringify(GAR.list.slice(0,20)))}catch(e){}}
+function phoneGarageApp(b,mk){const L=garLoad(),cur=P.drive||nearestVehicle();
+  const sv=mk('button','btn2',cur?'Save '+(P.drive?'this vehicle':'the nearest vehicle'):'Get in or near a vehicle to save it');sv.type='button';sv.style.cssText='width:100%;height:36px;margin-bottom:10px';sv.disabled=!cur;
+  sv.onclick=()=>{const e=cur;if(!e||!e.veh||!e.veh.st)return;let st;try{st=JSON.parse(JSON.stringify(e.veh.st))}catch(er){genDone('That one can\'t be saved',true);return}const name=e.saveT?cap(String(e.saveT).trim()):cap((st.variant||st.type||'vehicle')+'');L.unshift({name,st,t:Date.now()});garSave();genDone(name+' saved to your garage',false);phoneGo('garage')};
+  if(!L.length){mk('div',null,'Your garage is empty.').style.color='#9fb0d6';return}
+  L.forEach((g,i)=>{const r=mk('div','row');const av=mk('div','av',(g.st.type||'V')[0].toUpperCase(),r);av.style.background='#4a5468';const tx=mk('div',null,null,r);mk('b',null,g.name,tx);const act=mk('small',null,'Tap to bring it here',tx);
+    r.onclick=()=>{const a=yaw,x=P.pos.x-Math.sin(a)*5+Math.cos(a)*3,z=P.pos.z-Math.cos(a)*5-Math.sin(a)*3,y=groundAt(Math.floor(x),Math.floor(z))+2.5;try{const e=spawnVehicle(g.st,{x,y,z,f:a+Math.PI});if(e){registerSpawn('dyn',e);genDone(g.name+' delivered',false);phoneClose()}}catch(er){console.error(er);genDone('Could not deliver that one',true)}};
+    const del=mk('button',null,'✕',r);del.type='button';del.style.cssText='margin-left:auto;background:none;border:0;color:#9fb0d6;font-size:16px;cursor:pointer';del.onclick=e=>{e.stopPropagation();L.splice(i,1);garSave();phoneGo('garage')}})}
+// ---- GALLERY: your photos, full size, with delete and set-as-wallpaper ----
+function phoneGalleryApp(b,mk,arg){if(arg!=null&&PHONE.shots[arg]){const u=PHONE.shots[arg],im=mk('img');im.src=u;im.style.cssText='width:100%;border-radius:10px;margin-bottom:8px';const row=mk('div');row.style.cssText='display:flex;gap:6px;flex-wrap:wrap';
+    const B=(t,fn)=>{const x=mk('button','btn2',t,row);x.type='button';x.style.cssText='flex:1;height:32px';x.onclick=fn};B('Wallpaper',()=>{PHONE.wall=u;genDone('Wallpaper set',false)});B('Save',()=>{const a=document.createElement('a');a.href=u;a.download='blockwise-photo.jpg';a.click()});B('Delete',()=>{PHONE.shots.splice(arg,1);if(PHONE.wall===u)PHONE.wall=null;phoneGo('gallery')});B('Back',()=>phoneGo('gallery'));return}
+  if(!PHONE.shots.length){mk('div',null,'No photos yet. Take some with the Camera app.').style.color='#9fb0d6';return}const g=mk('div','gal');PHONE.shots.forEach((u,i)=>{const im=mk('img',null,null,g);im.src=u;im.onclick=()=>phoneGo('gallery',i)});
+  if(PHONE.wall){const x=mk('button','btn2','Clear wallpaper');x.type='button';x.style.cssText='width:100%;height:30px;margin-top:8px';x.onclick=()=>{PHONE.wall=null;phoneGo('gallery')}}}
+// ---- RADIO ----
+function phoneRadioApp(b,mk){const cur=SFX.radioSt();for(const[k,n,d]of[['chill','Chill FM','Lo-fi chords and soft beats'],['upbeat','Pulse 122','Upbeat house'],['classical','Classic Air','Gentle piano']]){const r=mk('div','row');const av=mk('div','av',cur===k?'▶':n[0],r);av.style.background=cur===k?'#e8742a':'#3a4258';const tx=mk('div',null,null,r);mk('b',null,n,tx);mk('small',null,d,tx);r.onclick=()=>{SFX.radio(cur===k?null:k);phoneGo('radio')}}
+  const lab=mk('div',null,'Volume');lab.style.cssText='color:#9fb0d6;font-size:12px;margin:10px 0 4px';const v=mk('input');v.type='range';v.min=0;v.max=1;v.step=.05;v.value=SFX.radioVol();v.style.width='100%';v.oninput=()=>SFX.radio(SFX.radioSt(),+v.value);
+  if(cur){const off=mk('button','btn2','Turn off');off.type='button';off.style.cssText='width:100%;height:32px;margin-top:10px';off.onclick=()=>{SFX.radio(null);phoneGo('radio')}}}
+
+// ---- JOBS: paid runs around the world ----
+const JOB={cur:null,done:0,earned:0};
+function jobPay(pounds){const n5=Math.max(1,Math.round(pounds/5));try{giveMoney([{cur:'GBP',v:500,count:n5,note:true}])}catch(e){console.error(e)}JOB.done++;JOB.earned+=n5*5;SFX.play('magic',.6);genDone('Job done: £'+(n5*5)+' paid',false);JOB.cur=null;clearWaypoint()}
+function jobFail(why){genDone('Job failed: '+why,true);JOB.cur=null;clearWaypoint()}
+function jobPlaces(minD,maxD,from){return notablePlaces().filter(q=>{const d=Math.hypot(q.x-from.x,q.z-from.z);return d>=minD&&d<=maxD})}
+function jobStart(kind){const city=isCityMode()&&cityInfo&&cityInfo.roads,now=clock.elapsedTime;
+  if(kind==='delivery'){const A=jobPlaces(25,220,P.pos);if(!A.length){genDone('No places near enough for a delivery',true);return}const a=A[Math.floor(Math.random()*A.length)],B=jobPlaces(90,420,a).filter(q=>q!==a);if(!B.length){genDone('No places far enough to deliver to',true);return}const bq=B[Math.floor(Math.random()*B.length)],dist=Math.hypot(bq.x-a.x,bq.z-a.z);
+    JOB.cur={kind,label:'Delivery',pay:10+dist/12};setWaypoint(a.x,a.z,'Collect parcel: '+cap(a.name),{col:'#ffd24a',onArrive:()=>{addItem({name:'Parcel',type:'misc',count:1,power:0,model:genShopBag('#a8743e')});try{afterInv()}catch(_){}JOB.cur.until=clock.elapsedTime+dist/4.5+45;genDone('Parcel collected. Deliver it to '+cap(bq.name),false);
+      setWaypoint(bq.x,bq.z,'Deliver: '+cap(bq.name),{col:'#ffd24a',onArrive:()=>{const i=[...inv,...bag].findIndex(q=>q&&q.name==='Parcel');if(i>=0){if(i<inv.length)inv[i]=null;else bag[i-inv.length]=null;try{afterInv()}catch(_){}}jobPay(JOB.cur.pay)}})}})}
+  else if(kind==='taxi'&&city){const B=jobPlaces(120,420,P.pos);const rp=roadPointNear(P.pos.x+(Math.random()-.5)*160,P.pos.z+(Math.random()-.5)*160);if(!rp||!B.length){genDone('No fares about right now',true);return}const bq=B[Math.floor(Math.random()*B.length)];
+    JOB.cur={kind,label:'Taxi fare',pay:12+Math.hypot(bq.x-rp.x,bq.z-rp.z)/10,until:now+90};genDone('A fare is waiting. Drive there to pick them up.',false);
+    setWaypoint(rp.x,rp.z,'Pick up your fare',{col:'#f5c23a',r:7,onArrive:()=>{if(!P.drive){jobFail('you need to arrive in a vehicle');return}JOB.cur.until=clock.elapsedTime+Math.hypot(bq.x-rp.x,bq.z-rp.z)/7+40;genDone('Passenger in. Take them to '+cap(bq.name),false);
+      setWaypoint(bq.x,bq.z,'Drop off: '+cap(bq.name),{col:'#f5c23a',r:9,onArrive:()=>{if(!P.drive){jobFail('your passenger got out on foot');return}jobPay(JOB.cur.pay)}})}})}
+  else if(kind==='train'&&city&&cityInfo.rail){const R=cityInfo.rail,near=R.stations.map((S,i)=>({S,i,d:Math.hypot(R.A.x[S.i]-P.pos.x,R.A.z[S.i]-P.pos.z)})).sort((a,c)=>a.d-c.d);const from=near[0],to=near[1+Math.floor(Math.random()*(near.length-1))];
+    JOB.cur={kind,label:'Train run',pay:15+Math.abs(to.S.i-from.S.i)/60,trainTo:to.i,until:null};setWaypoint(R.A.x[from.S.i],R.A.z[from.S.i],'Board at '+from.S.name,{col:'#2a8ad8',r:10,onArrive:()=>genDone('Ride the train to '+to.S.name,false)});genDone('Escort a passenger to '+to.S.name+' by train',false)}
+  else if(kind==='fire'&&city){const A=jobPlaces(60,260,P.pos);if(!A.length){genDone('Nothing to respond to right now',true);return}const a=A[Math.floor(Math.random()*A.length)],d=Math.hypot(a.x-P.pos.x,a.z-P.pos.z);
+    JOB.cur={kind,label:'Emergency call',pay:15+d/15,until:now+d/5+35,smoke:{x:a.x,z:a.z},hold:0};setWaypoint(a.x,a.z,'Incident: '+cap(a.name),{col:'#ff5a3a',r:9,keep:true});genDone('Emergency at '+cap(a.name)+'. Get there fast!',false)}
+  else{genDone('That job isn\'t available here',true);return}SFX.play('uiClick',.6)}
+function jobTick(dt){const J=JOB.cur;if(!J)return;const now=clock.elapsedTime;if(J.until&&now>J.until){jobFail('out of time');return}
+  if(J.kind==='train'){const st=P.seat&&P.seat.train;if(st&&st.st&&st.st.dwell&&st.st.st===J.trainTo){jobPay(J.pay)}}
+  if(J.kind==='fire'&&J.smoke){const{x,z}=J.smoke,gy=groundAt(Math.floor(x),Math.floor(z));if(Math.random()<dt*10)puff(x+(Math.random()-.5)*3,gy+1+Math.random()*2,z+(Math.random()-.5)*3,1.2,Math.random()<.3?'#ff7a1a':'#5a5a5a');
+    if(Math.hypot(x-P.pos.x,z-P.pos.z)<9){J.hold+=dt;if(J.hold>6){J.smoke=null;jobPay(J.pay)}else if(J.hold>0&&J.hold-dt<=0)genDone('Hold on, getting it under control...',false)}}}
+function phoneJobsApp(b,mk){const city=isCityMode()&&cityInfo&&cityInfo.roads;const top=mk('div',null,JOB.done?'Jobs done: '+JOB.done+' · earned £'+JOB.earned:'Pick up paid work.');top.style.cssText='color:#cfe0ff;font-size:13px;margin-bottom:10px';
+  if(JOB.cur){const r=mk('div','row');const tx=mk('div',null,null,r);mk('b',null,JOB.cur.label,tx);mk('small',null,WPT.label||'In progress',tx);const x=mk('button','btn2','Give up');x.type='button';x.style.cssText='width:100%;height:32px;margin-top:8px;background:#5a2a2a';x.onclick=()=>{JOB.cur=null;clearWaypoint();phoneGo('jobs')};return}
+  const L=[['delivery','Delivery','Collect a parcel and drop it off before time runs out',true],['taxi','Taxi fares','Drive a passenger across the city',city],['train','Train run','Take a passenger to another station by train',city&&cityInfo.rail],['fire','Emergency calls','Get to an incident fast and deal with it',city]];
+  for(const[k,n,d,on]of L){if(!on)continue;const r=mk('div','row');const tx=mk('div',null,null,r);mk('b',null,n,tx);mk('small',null,d,tx);r.onclick=()=>{jobStart(k);phoneClose()}}}
 function phoneTorch(){if(PHONE.torch){scene.remove(PHONE.torch);PHONE.torch=null;genDone('Torch off',false);return}const L=new THREE.SpotLight(0xfff4d8,2.2,28,.45,.5,1.2);scene.add(L,L.target);PHONE.torch=L;genDone('Torch on',false)}
 function phoneClockText(){const h=Math.floor(dayT*24)%24,m=Math.floor((dayT*24-Math.floor(dayT*24))*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')}
 let tpPhoneG=null;
@@ -11959,6 +12120,7 @@ function standUp(back,dir){
   P.emote=null;P.emoteDy=0}
 function seatTick(){
   const st=P.seat;if(!st)return;
+  if(st.car){if(P.dead||P.drive||P.mount||sleep||!LC.cars.includes(st.car)){P.seat=null;P.emote=null;return}const q=vehSeat(st);if(!q){P.seat=null;P.emote=null;return}st.last.set(q.x,q.y,q.z);P.pos.copy(st.last);P.vel.set(0,0,0);P.face=q.yaw;return}
   if(st.train){if(P.dead||P.drive||P.mount||sleep){P.seat=null;P.emote=null;return}const q=trainSeat(st);if(!q){P.seat=null;P.emote=null;return}st.last.set(q.x,q.y,q.z);P.pos.copy(st.last);P.vel.set(0,0,0);P.face=q.yaw;st.yaw=q.yaw;return}
   if(P.dead||P.drive||P.mount||sleep||P.pos.distanceTo(st.last)>.5||P.vel.lengthSq()>1){standUp(false);return} // teleported, blasted or launched
   const moving=['KeyW','KeyA','KeyS','KeyD','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys[k])||Math.hypot(joyV.x,joyV.y)>.3;
@@ -12002,11 +12164,13 @@ function useTarget(){
   if(!started||P.dead||sleep||P.drive||P.mount)return null;
   const tv=tvAimed();if(tv){const X=propExtents(tv.b),p=tv.b.position;return{pt:new THREE.Vector3(p.x,p.y+X.lo[1]*.85,p.z),run:()=>screenPanel(tv)}}
   if(P.seat&&P.seat.train)return{pt:null,run:()=>trainAlight()};
+  if(P.seat&&P.seat.car)return{pt:null,run:()=>{if(P.seat.car.v>1){genDone('Wait until it stops',false);return}vehAlight();if(RIDE.c===P.seat?.car||RIDE.state==='done'||RIDE.state==='riding'){lcRelease(RIDE.c);RIDE.c=null;RIDE.state=null}}};
   if(P.seat)return{pt:null,run:()=>stopEmote()}; // E again to get up (the TV still works from the sofa)
   const l=lightAimed();if(l)return{pt:aim.point.clone(),run:()=>toggleLight(l)};
   const a=aimedUse();if(a)return a;
   const tp=talkable();if(tp)return{pt:new THREE.Vector3(tp.pos.x,tp.pos.y+1.35,tp.pos.z),run:()=>DLG.open(tp)};
   {const tb=trainBoardTarget();if(tb)return tb}
+  {const ct=cityCarTarget();if(ct)return ct}
   {const lf=liftTarget();if(lf)return lf}
   const v=nearestVehicle();if(v&&!v.veh.dead){const p=v.b.position;return{pt:new THREE.Vector3(p.x,p.y+v.veh.half.y*.5,p.z),run:()=>enterVehicle(v)}}
   const m=nearestMount();if(m)return{pt:new THREE.Vector3(m.pos.x,m.pos.y+1.1,m.pos.z),run:()=>mountUp(m)};
@@ -13258,7 +13422,7 @@ mpUI();
 
 // ---------- loop ----------
 const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(),clock=new THREE.Clock();
-function step(dt){try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
+function step(dt){try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick();
   updateLife(dt);
@@ -13832,16 +13996,16 @@ function lcPlan(c){const R=cityInfo.roads,p=c.e.b.position;
     const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:p.x+c.d*4,z:lcLaneH(j,c.d),uturn:1}];return}
     if(o==='S')c.wps=[E,{x:c.d>0?x0+wi+.5:x0-.5,z}];else{const lx=lcLaneV(inn,o);c.wps=[E,{x:lx,z,turn:1},{x:lx,z:o>0?lcLZ(j)+lcW(j)+.5:lcLZ(j)-.5}];c.next={ax:'V',line:inn,d:o}}}}
 function lcPick(opts){if(!opts.length)return null;let t=opts.reduce((a,o)=>a+o[1],0)*Math.random();for(const o of opts){t-=o[1];if(t<=0)return o[0]}return opts[0][0]}
-function lcSpawnCar(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){
-    const ax=Math.random()<.5?'V':'H',d=Math.random()<.5?1:-1,ang=Math.random()*6.283,r=35+Math.random()*80,tx=(LC.at||P.pos).x+Math.cos(ang)*r,tz=(LC.at||P.pos).z+Math.sin(ang)*r;
+function lcSpawnCar(force){const R=cityInfo.roads;for(let tries=0;tries<(force?60:30);tries++){
+    const ax=Math.random()<.5?'V':'H',d=Math.random()<.5?1:-1,ang=Math.random()*6.283,r=force?force.r0+Math.random()*(force.r1-force.r0):35+Math.random()*80,ctr=force?force.at:(LC.at||P.pos),tx=ctr.x+Math.cos(ang)*r,tz=ctr.z+Math.sin(ang)*r;
     let x,z,line;if(ax==='V'){line=Math.round((tx-R.gx0-lcW(0)/2)/R.Pt);x=lcLaneV(line,d);const j=Math.floor((tz-R.gz0)/R.Pt),off=tz-lcLZ(j);if(off<lcW(j)+6||off>R.Pt-6)continue;z=tz}
     else{line=Math.round((tz-R.gz0-lcW(0)/2)/R.Pt);z=lcLaneH(line,d);const i=Math.floor((tx-R.gx0)/R.Pt),off=tx-lcLX(i);if(off<lcW(i)+6||off>R.Pt-6)continue;x=tx}
-    if(!lcRoad(x,z)||lcSeen(x,z))continue;if(LC.cars.some(c=>Math.hypot(c.e.b.position.x-x,c.e.b.position.z-z)<14))continue;
-    const fl=lcPickKind(),kind=fl[0],col=LC_COLS[Math.floor(Math.random()*LC_COLS.length)];let st=null;try{const t0=' a '+(fl[2]?'':col+' ')+kind+' ',v0=detectVehicle(t0);if(v0&&/^(car|lorry|bike)$/.test(v0.type))st=vehStyle(v0,t0)}catch(e){}if(!st)continue;
+    if(!lcRoad(x,z)||(!force&&lcSeen(x,z)))continue;if(LC.cars.some(c=>Math.hypot(c.e.b.position.x-x,c.e.b.position.z-z)<14))continue;
+    const fl=force&&force.fl||lcPickKind(),kind=fl[0],col=LC_COLS[Math.floor(Math.random()*LC_COLS.length)];let st=null;try{const t0=' a '+(fl[2]?'':col+' ')+kind+' ',v0=detectVehicle(t0);if(v0&&/^(car|lorry|bike)$/.test(v0.type))st=vehStyle(v0,t0)}catch(e){}if(!st)continue;
     const hd=ax==='V'?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2);let e=null;const cs=curSpawn;try{curSpawn=null;e=spawnVehicle(st,{x,y:lcGY(x,z)+2,z,f:hd})}catch(er){e=null}finally{curSpawn=cs}if(!e)return;
     e.traffic=true;const b=e.b;b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);e.veh.hd=hd;b.position.y=lcGY(x,z)+(e.veh.bottom||e.veh.half.y);
     const g=new THREE.Group(),Lk=personLook(fl[3]||LC_ROLES[Math.floor(Math.random()*LC_ROLES.length)],Math.floor(Math.random()*999)),bikeT=/motorbike|scooter/.test(kind);Lk.held=null;const rig=buildPerson(g,Lk);if(rig.legL){rig.legL.rotation.x=-1.4;rig.legR.rotation.x=-1.4}if(rig.armL){rig.armL.rotation.x=-1;rig.armR.rotation.x=-1}
-    g.position.set(e.veh.seat.x,e.veh.seat.y-.55,e.veh.seat.z);g.visible=e.veh.st.variant==='convertible'||bikeT; /* hair and heads poked through the roofs of closed cars: only open-top cars show their driver */e.m.add(g);const c={e,ax,line,d,wps:[],v:0,max:fl[4]?fl[4]*(.9+Math.random()*.2):8+Math.random()*5,drv:g,look:Lk,stuckT:0,id:++LC_ID,wpT:0,ghost:0};e.ai=c;LC.cars.push(c);return}}
+    g.position.set(e.veh.seat.x,e.veh.seat.y-.55,e.veh.seat.z);g.visible=e.veh.st.variant==='convertible'||bikeT; /* hair and heads poked through the roofs of closed cars: only open-top cars show their driver */e.m.add(g);const c={e,ax,line,d,wps:[],v:0,max:fl[4]?fl[4]*(.9+Math.random()*.2):8+Math.random()*5,drv:g,look:Lk,stuckT:0,id:++LC_ID,wpT:0,ghost:0};e.ai=c;LC.cars.push(c);return c}return null}
 // a driver whose car is wrecked or knocked off the road is thrown out: a real person, ragdolling if it killed them
 function lcDriverEject(c,lethal,imp,spd){
   const g=c.drv;if(!g||!g.parent)return;
@@ -13916,6 +14080,7 @@ function floorTick(dt){
   const x=p.x,z=p.z;let y=floorAt(Math.floor(x),Math.floor(z),p.y);if(y==null)y=p.y-.3;
   removeRagdoll(rag);rag=null;P.floored=0;P.pos.set(x,y+.05,z);P.vel.set(0,0,0);player.visible=true}
 function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){if(v.dead&&dyn.includes(e)&&P.drive!==e)lcDriverEject(c,true);lcCarRemove(c,true);return}
+  if(!c.wps.length&&c.route){c.arrived=true;c.v=0;c.stuckT=0;return}
   if(!c.wps.length){if(c.next){Object.assign(c,{ax:c.next.ax,line:c.next.line,d:c.next.d});c.next=null}lcPlan(c)}
   const wp=c.wps[0];if(!wp)return;const dx=wp.x-p.x,dz=wp.z-p.z,dist=Math.hypot(dx,dz);c.wpT=(c.wpT||0)+dt;const hfx=Math.sin(v.hd),hfz=Math.cos(v.hd),passed=!wp.uturn&&(dx*hfx+dz*hfz)<0&&dist<Math.max(4.5,c.v*1.1);
   if(dist<(wp.turn||wp.uturn?2.4:1.8)||passed||c.wpT>16){c.wps.shift();c.wpT=0;return}
@@ -13943,12 +14108,12 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   // waiting at a red, or queued behind someone who is, isn't being stuck
   c.stuckT=(stop||sgV<.05)&&!c.sigWait&&!c.queued?c.stuckT+dt:0;
   if(cb&&c.stuckT>12&&!(c.ghost>0))c.ghost=4; // gridlock breaker: roll through other cars for a few seconds
-  if(c.stuckT>25&&!lcSeen(p.x,p.z)){lcCarRemove(c);return}
+  if(c.stuckT>25&&!lcSeen(p.x,p.z)&&!c.special){lcCarRemove(c);return}
   {const mx=fx*c.v+(c.sl?c.sl.x:0),mz=fz*c.v+(c.sl?c.sl.z:0),L=Math.hypot(mx,mz),rr=v.half.x;
     // a skidding car stops at walls instead of sliding through them
     if((c.bumpT>0||c.sl)&&L>.1&&get(Math.floor(p.x+mx*dt+mx/L*rr),Math.floor(p.y),Math.floor(p.z+mz*dt+mz/L*rr))){c.v=0;c.sl=null;c.spin=0}else{p.x+=mx*dt;p.z+=mz*dt}}{const gy=lcGY(p.x,p.z)+(v.bottom||v.half.y);p.y+=(gy-p.y)*Math.min(1,dt*10);c.pit=(c.pit||0)+(lcPitch(p.x,p.z,v.hd)-(c.pit||0))*Math.min(1,dt*6)}_q.setFromEuler(new THREE.Euler(c.pit,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
   for(const w of v.wheels){w.spin.rotation.x+=c.v*dt/Math.max(.05,w.r);if(w.front)w.steer.rotation.y=Math.max(-.4,Math.min(.4,err))}
-  if(c.v>3)try{vehRunOver(e,c.v,v.hd,false)}catch(er){}}
+  if(c.v>3&&!(P.seat&&P.seat.car===c))try{vehRunOver(e,c.v,v.hd,false)}catch(er){}}
 // ---- people on the pavements ----
 function lcSpawnPed(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){const ang=Math.random()*6.283,r=18+Math.random()*72,tx=(LC.at||P.pos).x+Math.cos(ang)*r,tz=(LC.at||P.pos).z+Math.sin(ang)*r;
     const i=Math.floor((tx-R.gx0)/R.Pt),j=Math.floor((tz-R.gz0)/R.Pt),bx=lcLX(i)+lcW(i),bz=lcLZ(j)+lcW(j),ex=lcLX(i+1)-1,ez=lcLZ(j+1)-1;if(i===R.ci-1||i===R.ci)if(j===R.cj-1||j===R.cj){}
@@ -14041,7 +14206,7 @@ function joggerTick(){const T=cityInfo&&cityInfo.track;LC.jog=(LC.jog||[]).filte
 function livingTick(dt){if(cityInfo&&cityInfo.lazy){LC.lzT=(LC.lzT||0)-dt;if(LC.lzT<=0){LC.lzT=.35;try{lazyFurnTick()}catch(e){console.error(e)}}}if(lcOn()){LC.vsT=(LC.vsT||0)-dt;if(LC.vsT<=0){LC.vsT=1;vspawnTick();try{joggerTick()}catch(e){console.error(e)}}}if(!lcOn()){if(LC.cars.length||LC.peds.length){for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m)}return}
   for(const c of LC.cars.slice())lcCarTick(c,dt);
   LC.t-=dt;if(LC.t>0)return;LC.t=.22;
-  for(const c of LC.cars.slice()){const p=c.e.b.position;if(lcFar(p)>160&&!lcSeen(p.x,p.z))lcCarRemove(c)}
+  for(const c of LC.cars.slice()){const p=c.e.b.position;if(c.special)continue;if(lcFar(p)>160&&!lcSeen(p.x,p.z))lcCarRemove(c)}
   for(const m of LC.peds.slice()){if(!mobs.includes(m)){LC.peds.splice(LC.peds.indexOf(m),1);continue}if(lcFar(m.pos)>135&&!lcSeen(m.pos.x,m.pos.z))lcPedRemove(m)}
   // one new car or person at a time: building both in the same frame was a visible stall while driving
   LC.turn=!LC.turn;const cc=lcCentre(LC.cars.map(c=>c.e.b.position),LC.carN),pc=lcCentre(LC.peds.map(m=>m.pos),LC.pedN);if(cc&&(LC.turn||!pc)){LC.at=cc;lcSpawnCar()}else if(pc){LC.at=pc;lcSpawnPed()}}

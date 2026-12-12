@@ -817,7 +817,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.116</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.117</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -5930,85 +5930,15 @@ class NoCollide extends CANNON.Constraint{constructor(a,b){super(a,b,{collideCon
 const RAG_JOINTS=[['torso','head',.5,.5],['torso','legL',.9,.3],['torso','legR',.9,.3],['torso','armL',1.35,.6],['torso','armR',1.35,.6]];
 const _ragQ=new THREE.Quaternion();
 const ragMat=new CANNON.Material('rag');world.addContactMaterial(new CANNON.ContactMaterial(ragMat,world.defaultMaterial,{friction:.9,restitution:0}));world.addContactMaterial(new CANNON.ContactMaterial(ragMat,ragMat,{friction:.6,restitution:0}));
-// ---- blood: GPU-drawn droplets that streak as they fly, a fine mist at the hit, and procedurally shaped splats (floor and walls, with drips) and pools that spread, then dry darker. A server setting (World), on unless turned off
-const BLOOD={d:[],s:[],di:0,si:0,mi:0,t:0,ND:900,NS:420,NM:260};
+// ---- blood: droplets that fly and leave splats, plus a pool under bodies. A server setting (World), on unless turned off
+const BLOOD={d:[],s:[],di:0,si:0,geo:new THREE.BoxGeometry(.09,.09,.09),flat:new THREE.CircleGeometry(.5,9).rotateX(-Math.PI/2),mat:new THREE.MeshLambertMaterial({color:0x8f0d0d}),pool:new THREE.MeshLambertMaterial({color:0x6e0808,polygonOffset:true,polygonOffsetFactor:-2})};
 const bloodOn=()=>MG.blood!==false,bloodless=m=>!!(m.g&&m.g.userData.skel)||/skelet|bones|robot|ghost|golem|slime|snowman|statue|dummy/i.test(((m.spec&&(m.spec.t||m.spec.a))||'')+' '+(m.role||''));
-const BLOOD_LIT={value:new THREE.Color(1,1,1)};
-function bloodGeo(n,attrs){const q=new THREE.PlaneGeometry(1,1),g=new THREE.InstancedBufferGeometry();g.index=q.index;g.setAttribute('position',q.attributes.position);g.setAttribute('uv',q.attributes.uv);const out={};
-  for(const[k,sz]of attrs){const a=new THREE.InstancedBufferAttribute(new Float32Array(n*sz),sz);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,a);out[k]=a}g.instanceCount=n;return{g,a:out}}
-function bloodMat(vs,fs,o){return new THREE.ShaderMaterial(Object.assign({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uT:{value:0}}]),fog:true,vertexShader:vs,fragmentShader:fs,extensions:{derivatives:true}},o))}
-const BL_HASH=`float bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(bh(i),bh(i+vec2(1,0)),f.x),mix(bh(i+vec2(0,1)),bh(i+vec2(1,1)),f.x),f.y);}`;
-function bloodInit(){if(BLOOD.dm)return;
-  // droplets: velocity-aligned streaks, alpha-tested so they never need sorting
-  {const{g,a}=bloodGeo(BLOOD.ND,[['iP',3],['iV',4]]);BLOOD.dg=a;
-    const mat=bloodMat(`attribute vec3 iP;attribute vec4 iV;varying vec2 vU;varying float vL;uniform vec3 uLit;
-      #include <fog_pars_vertex>
-      void main(){vU=uv;if(iV.w<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}vec4 mvPosition=modelViewMatrix*vec4(iP,1.);vec2 v=(viewMatrix*vec4(iV.xyz,0.)).xy;float sp=length(v);vec2 d=sp>.01?v/sp:vec2(0.,1.);
-        float len=iV.w*(1.+min(sp*.045,2.4));vec2 o=d*position.y*len+vec2(-d.y,d.x)*position.x*iV.w;mvPosition.xy+=o;gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
-      }`,`varying vec2 vU;uniform vec3 uLit;
-      #include <fog_pars_fragment>
-      void main(){vec2 p=vU-.5;float r=length(p)*2.;if(r>1.)discard;float hl=smoothstep(.55,.0,length(p-vec2(-.14,.16))*2.);vec3 c=mix(vec3(.30,.012,.01),vec3(.62,.07,.05),hl*.8)*uLit+vec3(.5,.35,.33)*pow(hl,6.)*.35;gl_FragColor=vec4(c,1.);
-        #include <fog_fragment>
-      }`,{});mat.uniforms.uLit=BLOOD_LIT;BLOOD.dm=new THREE.Mesh(g,mat);BLOOD.dm.frustumCulled=false;scene.add(BLOOD.dm);
-    for(let i=0;i<BLOOD.ND;i++)BLOOD.d.push({p:new THREE.Vector3(),v:new THREE.Vector3(),sz:0,t:0,on:false})}
-  // mist: soft puffs that burst out and settle, animated entirely on the GPU from their birth time
-  {const{g,a}=bloodGeo(BLOOD.NM,[['iO',3],['iW',3],['iB',3]]);BLOOD.mg=a;for(let i=0;i<BLOOD.NM;i++)a.iB.array[i*3]=-1e4;
-    const mat=bloodMat(`attribute vec3 iO;attribute vec3 iW;attribute vec3 iB;uniform float uT;varying vec2 vU;varying float vA;varying float vS;
-      #include <fog_pars_vertex>
-      void main(){vU=uv;float age=(uT-iB.x)/iB.y;vA=age;vS=iB.z;if(age<0.||age>1.){gl_Position=vec4(2.,2.,2.,1.);return;}float e=1.-exp(-age*4.);vec3 p=iO+iW*e*.32-vec3(0.,age*age*.35,0.);
-        vec4 mvPosition=modelViewMatrix*vec4(p,1.);float sz=(.06+fract(iB.z*7.)*.05)+e*(.22+fract(iB.z*3.1)*.18);mvPosition.xy+=position.xy*sz;gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
-      }`,`varying vec2 vU;varying float vA;varying float vS;uniform vec3 uLit;
-      #include <fog_pars_fragment>
-      void main(){vec2 p=vU-.5;float r=length(p)*2.;float a=smoothstep(1.,.15,r)*pow(1.-vA,1.6)*(.30+.12*vS);vec3 c=vec3(.42,.035,.03)*uLit;gl_FragColor=vec4(c,a);
-        #include <fog_fragment>
-      }`,{transparent:true,depthWrite:false});mat.uniforms.uLit=BLOOD_LIT;BLOOD.mm=new THREE.Mesh(g,mat);BLOOD.mm.frustumCulled=false;BLOOD.mm.renderOrder=4;scene.add(BLOOD.mm)}
-  // splats, drips and pools: flat decals whose shape is drawn per pixel (ragged rim, satellite drops, darker drying ring, wet sheen)
-  {const{g,a}=bloodGeo(BLOOD.NS,[['iD',4],['iE',4],['iA',4]]);BLOOD.sg=a;
-    const mat=bloodMat(`attribute vec4 iD;attribute vec4 iE;attribute vec4 iA;varying vec2 vU;varying vec4 vE;varying vec4 vA;
-      #include <fog_pars_vertex>
-      void main(){vU=uv;vE=iE;vA=iA;if(iD.w<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}vec2 c=position.xy;float ax=iA.z;vec3 off;
-        if(ax<.5){float cr=cos(iE.x),sr=sin(iE.x);vec2 l=vec2(c.x*cr-c.y*sr,c.x*sr+c.y*cr)*iD.w*vec2(1.,1.);off=vec3(l.x,0.,l.y);}
-        else{vec2 l=vec2(c.x,c.y*2.4-.7)*iD.w;off=ax<1.5?vec3(0.,l.y,l.x):ax<2.5?vec3(0.,l.y,-l.x):ax<3.5?vec3(-l.x,l.y,0.):vec3(l.x,l.y,0.);}
-        vec4 mvPosition=modelViewMatrix*vec4(iD.xyz+off,1.);gl_Position=projectionMatrix*mvPosition;
-        #include <fog_vertex>
-      }`,BL_HASH+`varying vec2 vU;varying vec4 vE;varying vec4 vA;uniform vec3 uLit;
-      #include <fog_pars_fragment>
-      void main(){float kind=vE.w,seed=vE.z,el=vE.y,dry=vA.x;vec2 q=vU*2.-1.;bool wall=vA.z>.5;
-        vec2 s=wall?vec2(q.x,((vU.y-.5)*2.4-.7)*2.):vec2(q.x/el,q.y); /* wall decals are tall: the splat sits at the top and the drip runs down below it */float r=length(s),an=atan(s.y,s.x);vec2 cs=vec2(cos(an),sin(an));
-        float n=bn(cs*2.2+seed*17.)*.55+bn(cs*5.+seed*9.)*.3+bn(cs*11.+seed*5.)*.15;
-        float edge,body;
-        if(kind>.5){edge=.56+n*.30;body=1.-smoothstep(edge-.02,edge+.02,r);}
-        else{edge=.30+n*.34+pow(bn(cs*9.+seed*3.),6.)*.55;body=1.-smoothstep(edge-.03,edge+.03,r);
-          for(int i=0;i<7;i++){float fi=float(i),h=bh(vec2(seed*13.,fi));float ang=(h-.5)*(1.4+2.6/el)+(bh(vec2(fi,seed))>.75?3.1416:0.);float dd=.55+bh(vec2(fi*3.,seed*7.))*.42;vec2 cc=vec2(cos(ang),sin(ang))*dd;cc.x*=wall?1.:1.;float rr=.035+bh(vec2(seed,fi*5.))*.07;body=max(body,1.-smoothstep(rr-.02,rr+.02,length(s-cc)));}}
-        if(wall){float L=vA.w*4.;float xo=(bn(vec2(seed*4.,1.))-.5)*.36;float w=(.09+bn(vec2(seed*9.,0.))*.07)*(1.-clamp(-s.y/max(L,.01),0.,1.)*.35);float dx=abs(s.x-xo),dy=-s.y;
-          float stream=(1.-smoothstep(w*.55,w,dx))*step(0.,dy)*(1.-smoothstep(L-.08,L,dy));float bead=1.-smoothstep(w*1.05,w*1.45,length(vec2(dx,dy-L)));body=max(body,max(stream,bead*step(.12,L)));}
-        if(body<.02)discard;
-        float thick=clamp(1.-r/max(edge,.01),0.,1.);float ring=smoothstep(.55,.95,r/max(edge,.01))*kind;
-        vec3 wet=mix(vec3(.23,.008,.006),vec3(.42,.03,.025),smoothstep(.0,.6,thick));wet=mix(wet,vec3(.16,.004,.004),ring*.7);
-        vec3 dried=mix(vec3(.17,.035,.025),vec3(.11,.02,.015),ring);vec3 c=mix(wet,dried,dry);
-        float sheen=(1.-dry)*smoothstep(.15,.8,thick)*(.08+.10*bn(q*3.+seed));c=c*uLit+vec3(.45,.3,.28)*sheen*max(uLit.r,.25);
-        gl_FragColor=vec4(c,body*vA.y*(.88+.12*thick));
-        #include <fog_fragment>
-      }`,{transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});mat.uniforms.uLit=BLOOD_LIT;BLOOD.sm=new THREE.Mesh(g,mat);BLOOD.sm.frustumCulled=false;BLOOD.sm.renderOrder=2;scene.add(BLOOD.sm);
-    for(let i=0;i<BLOOD.NS;i++)BLOOD.s.push({x:0,y:0,z:0,size:0,grow:.08,t:0,on:false,rot:0,el:1,seed:0,kind:0,ax:0,id:0,m:{visible:false}})}}
-function bloodMist(x,y,z,n,dx,dz){bloodInit();const a=BLOOD.mg;for(let k=0;k<n;k++){const i=BLOOD.mi;BLOOD.mi=(BLOOD.mi+1)%BLOOD.NM;
-  a.iO.array.set([x+(Math.random()-.5)*.15,y+(Math.random()-.5)*.2,z+(Math.random()-.5)*.15],i*3);a.iW.array.set([dx*1.6+(Math.random()-.5)*1.4,(Math.random()-.2)*1.1,dz*1.6+(Math.random()-.5)*1.4],i*3);a.iB.array.set([BLOOD.t,.45+Math.random()*.5,Math.random()],i*3)}
-  a.iO.needsUpdate=a.iW.needsUpdate=a.iB.needsUpdate=true}
-function bloodBurst(x,y,z,n,dx=0,dz=0){if(!bloodOn())return;bloodInit();const N=Math.round(n*2.4);
-  for(let i=0;i<N;i++){const o=BLOOD.d[BLOOD.di];BLOOD.di=(BLOOD.di+1)%BLOOD.ND;const r=Math.random(),fast=r<.35;
-    o.p.set(x+(Math.random()-.5)*.18,y+(Math.random()-.5)*.25,z+(Math.random()-.5)*.18);o.on=true;o.t=0;o.sz=fast?.022+Math.random()*.03:.035+Math.random()*.05;
-    const k=fast?3+Math.random()*7:1+Math.random()*3.5;o.v.set(dx*k+(Math.random()-.5)*(fast?2:3.4),(fast?.5:1)+Math.random()*(fast?2.5:3.2),dz*k+(Math.random()-.5)*(fast?2:3.4))}
-  bloodMist(x,y,z,Math.min(14,4+Math.round(n*.4)),dx,dz)}
-// only a full, solid block holds a splat (not furniture, fences, shaped blocks, glass panes or water), so nothing hangs in the air
+function bloodBurst(x,y,z,n,dx=0,dz=0){if(!bloodOn())return;for(let i=0;i<n;i++){let o=BLOOD.d[BLOOD.di];if(!o){o=BLOOD.d[BLOOD.di]={m:new THREE.Mesh(BLOOD.geo,BLOOD.mat),v:new THREE.Vector3()};scene.add(o.m)}BLOOD.di=(BLOOD.di+1)%200;
+  o.m.position.set(x,y,z);o.m.visible=true;o.m.scale.setScalar(.6+Math.random());o.t=0;o.v.set(dx*(1+Math.random()*4)+(Math.random()-.5)*4,1+Math.random()*4,dz*(1+Math.random()*4)+(Math.random()-.5)*4)}}
+// only a full, solid block top holds a splat (not furniture, fences, shaped blocks, glass panes or water), so nothing hangs in the air
 function bloodSolid(X,Y,Z){const id=get(X,Y,Z);return!!id&&id!==38&&!FURN.has(id)&&!NONSOLID.has(id)&&!(SHP.size&&shGet(X,Y,Z))}
-function bloodSlot(){bloodInit();const o=BLOOD.s[BLOOD.si];BLOOD.si=(BLOOD.si+1)%BLOOD.NS;o.id=BLOOD.n=(BLOOD.n||0)+1;o.t=0;o.on=true;o.m.visible=true;o.seed=Math.random()*100;o.rot=Math.random()*6.283;o.el=1;o.ax=0;o.run=0;return o}
-function bloodSplat(x,y,z,size,grow,vx,vz){if(!bloodSolid(Math.floor(x),Math.floor(y-.05),Math.floor(z)))return null;const o=bloodSlot();
-  o.x=x;o.y=y+.006+Math.random()*.006;o.z=z;o.size=size;o.grow=grow||.08;o.kind=grow&&grow>1?1:0;
-  if(vx!=null){const h=Math.hypot(vx,vz);if(h>.5){o.rot=Math.atan2(vz,vx);o.el=1+Math.min(1.8,h*.22)}}return o}
-// a droplet that flies into the side of a block leaves a splat on that face which drips down it
-function bloodWall(x,y,z,ax){const o=bloodSlot();o.x=x;o.y=y;o.z=z;o.size=.16+Math.random()*.22;o.grow=.05;o.kind=0;o.ax=ax;o.runMax=.25+Math.random()*.7;return o}
+function bloodSplat(x,y,z,size,grow){if(!bloodSolid(Math.floor(x),Math.floor(y-.05),Math.floor(z)))return null;let o=BLOOD.s[BLOOD.si];if(!o){o=BLOOD.s[BLOOD.si]={m:new THREE.Mesh(BLOOD.flat,BLOOD.pool)};scene.add(o.m)}BLOOD.si=(BLOOD.si+1)%160;
+  o.m.position.set(x,y+.012+Math.random()*.01,z);o.m.rotation.y=Math.random()*6.283;o.size=size;o.grow=grow||.08;o.t=0;o.m.visible=true;o.m.scale.setScalar(.01);o.id=BLOOD.n=(BLOOD.n||0)+1;return o}
 // pools only form under a body that has come to rest, stop spreading if it's moved or removed, and start again where it ends up
 const BLEED=new Set();
 function bleedTick(dt){for(const r of BLEED){const B=r.bleed,q=RAGS.has(r)&&r.torso&&r.torso.position,o=B.o&&B.o.id===B.id?B.o:null;
@@ -6017,26 +5947,11 @@ function bleedTick(dt){for(const r of BLEED){const B=r.bleed,q=RAGS.has(r)&&r.to
     const moved=B.last?Math.hypot(q.x-B.last.x,q.y-B.last.y,q.z-B.last.z):1;B.last={x:q.x,y:q.y,z:q.z};B.rest=moved<.7*dt?B.rest+dt:0;
     if(B.o||B.rest<.5||B.n>=3)continue;const y=floorAt(Math.floor(q.x),Math.floor(q.z),q.y);if(y==null||q.y-y>.9)continue;
     const o2=bloodSplat(q.x,y,q.z,B.n?.9:1.5,6);if(!o2){B.rest=0;continue}B.n++;B.o=o2;B.id=o2.id;B.x=q.x;B.z=q.z}}
-function bloodTick(dt){bleedTick(dt);if(!BLOOD.dm)return;BLOOD.t+=dt;BLOOD.mm.material.uniforms.uT.value=BLOOD.t;
-  {const L=BLOOD_LIT.value,sy=Math.max(0,typeof LIGHTDIR!=='undefined'?LIGHTDIR.y/(LIGHTDIR.length()||1):.7);L.copy(hemi.color).multiplyScalar(hemi.intensity*.95);L.r+=sun.color.r*sun.intensity*sy*.85;L.g+=sun.color.g*sun.intensity*sy*.85;L.b+=sun.color.b*sun.intensity*sy*.85;L.r=Math.min(1.3,L.r+.06);L.g=Math.min(1.3,L.g+.06);L.b=Math.min(1.3,L.b+.06)}
-  const DP=BLOOD.dg.iP.array,DV=BLOOD.dg.iV.array;let any=false;
-  for(let i=0;i<BLOOD.ND;i++){const o=BLOOD.d[i];if(!o.on){if(DV[i*4+3]){DV[i*4+3]=0;any=true}continue}any=true;o.t+=dt;const p=o.p,ox=p.x,oy=p.y,oz=p.z;o.v.y-=18*dt;o.v.multiplyScalar(Math.max(0,1-dt*.35));p.addScaledVector(o.v,dt);
-    const X=Math.floor(p.x),Y=Math.floor(p.y),Z=Math.floor(p.z),id=get(X,Y,Z);
-    if(id&&id!==38){o.on=false;const pX=Math.floor(ox),pY=Math.floor(oy),pZ=Math.floor(oz);
-      if(pY>Y&&bloodSolid(X,Y,Z)&&!get(X,Y+1,Z)){const h=Math.hypot(o.v.x,o.v.z);bloodSplat(p.x,Y+1,p.z,(.10+Math.random()*.16)*(1+Math.min(1.2,h*.08))+o.sz*2,.06,o.v.x,o.v.z)}
-      else if(bloodSolid(X,Y,Z)&&Math.random()<.7){if(pX!==X&&!get(pX,Y,Z))bloodWall(pX>X?X+1.004:X-.004,p.y,p.z,pX>X?1:2);else if(pZ!==Z&&!get(X,Y,pZ))bloodWall(p.x,p.y,pZ>Z?Z+1.004:Z-.004,pZ>Z?4:3)}}
-    else if(id===38||o.t>3)o.on=false;
-    DP[i*3]=p.x;DP[i*3+1]=p.y;DP[i*3+2]=p.z;DV[i*4]=o.v.x;DV[i*4+1]=o.v.y;DV[i*4+2]=o.v.z;DV[i*4+3]=o.on?o.sz:0}
-  if(any){BLOOD.dg.iP.needsUpdate=BLOOD.dg.iV.needsUpdate=true}
-  BLOOD.chk=(BLOOD.chk||0)-dt;const chk=BLOOD.chk<=0;if(chk)BLOOD.chk=.4;const SD=BLOOD.sg.iD.array,SE=BLOOD.sg.iE.array,SA=BLOOD.sg.iA.array;let sAny=false;
-  for(let i=0;i<BLOOD.NS;i++){const o=BLOOD.s[i];if(!o.on||!o.m.visible){if(SD[i*4+3]){SD[i*4+3]=0;sAny=true}o.on=false;continue}sAny=true;
-    if(chk){const ok=o.ax?bloodSolid(o.ax===1?Math.floor(o.x)-1:o.ax===2?Math.floor(o.x)+1:Math.floor(o.x),Math.floor(o.y),o.ax===4?Math.floor(o.z)-1:o.ax===3?Math.floor(o.z)+1:Math.floor(o.z)):bloodSolid(Math.floor(o.x),Math.floor(o.y-.05),Math.floor(o.z));if(!ok){o.on=false;o.m.visible=false;SD[i*4+3]=0;continue}}
-    o.t+=dt;const life=o.kind?70:50,k=Math.min(1,o.t/o.grow),fade=Math.max(0,Math.min(1,(life-o.t)/6));if(o.t>life){o.on=false;o.m.visible=false;SD[i*4+3]=0;continue}
-    if(o.ax)o.run=Math.min(o.runMax,o.run+dt*.12*(1-o.run/o.runMax+.05));
-    const ease=1-Math.pow(1-k,3);SD[i*4]=o.x;SD[i*4+1]=o.y;SD[i*4+2]=o.z;SD[i*4+3]=Math.max(.001,o.size*(o.ax?1:ease));SE[i*4]=o.rot;SE[i*4+1]=o.el;SE[i*4+2]=o.seed;SE[i*4+3]=o.kind;
-    SA[i*4]=Math.min(1,Math.max(0,(o.t-(o.kind?14:8))/(o.kind?40:25)));SA[i*4+1]=fade*(o.ax?Math.min(1,k*1.5):1);SA[i*4+2]=o.ax;SA[i*4+3]=o.ax?o.run:0}
-  if(sAny){BLOOD.sg.iD.needsUpdate=BLOOD.sg.iE.needsUpdate=BLOOD.sg.iA.needsUpdate=true}}
-function bloodClear(){for(const o of BLOOD.d)o.on=false;for(const o of BLOOD.s){o.on=false;o.m.visible=false}if(BLOOD.mg){BLOOD.mg.iB.array.fill(-1e4);BLOOD.mg.iB.needsUpdate=true}}
+function bloodTick(dt){bleedTick(dt);for(const o of BLOOD.d){if(!o.m.visible)continue;o.t+=dt;o.v.y-=18*dt;const p=o.m.position;p.addScaledVector(o.v,dt);const X=Math.floor(p.x),Y=Math.floor(p.y),Z=Math.floor(p.z);
+    const id=get(X,Y,Z);if(id&&id!==38){o.m.visible=false;if(o.v.y<0&&bloodSolid(X,Y,Z)&&!get(X,Y+1,Z))bloodSplat(p.x,Y+1,p.z,.15+Math.random()*.3)}else if(id===38||o.t>3)o.m.visible=false}
+  BLOOD.chk=(BLOOD.chk||0)-dt;const chk=BLOOD.chk<=0;if(chk)BLOOD.chk=.4;
+  for(const o of BLOOD.s){if(!o.m.visible)continue;if(chk){const q=o.m.position;if(!bloodSolid(Math.floor(q.x),Math.floor(q.y-.05),Math.floor(q.z))){o.m.visible=false;continue}}o.t+=dt;const k=Math.min(1,o.t/o.grow)*Math.max(0,Math.min(1,(45-o.t)/5));o.m.scale.set(o.size*k,1,o.size*k*.8);if(o.t>45)o.m.visible=false}}
+function bloodClear(){for(const o of BLOOD.d.concat(BLOOD.s))o.m.visible=false}
 {const _h=hurtMob;hurtMob=function(m,n,from,...a){if(m&&!m.dead&&!m.guide&&n>=3&&!bloodless(m)){let dx=from?m.pos.x-from.x:0,dz=from?m.pos.z-from.z:0;const L=Math.hypot(dx,dz)||1;bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,Math.min(24,4+Math.round(n/4)),dx/L,dz/L)}return _h.call(this,m,n,from,...a)};
 const _k=killMob;killMob=function(m,...a){const live=m&&!m.dead&&!bloodless(m),down=m&&m.knock,res=_k.call(this,m,...a);if(live&&bloodOn()){const r=down||[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec){bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,18);
   r.bleed={rest:0,n:0};BLEED.add(r)}}return res}}
@@ -8783,7 +8698,7 @@ ITEM_RE.unshift(
  ['marshmallow',/marshmallow/],['crisps',/crisps|potato chips|bag of chips/],['cereal',/cereal|porridge|oatmeal|cornflakes/],['friedegg',/fried egg|sunny side/],['omelette',/omelette|omelet/],['subsandwich',/\bsub\b|sub sandwich|hoagie|baguette sandwich/]);
 ITEM_RE.unshift(['hammer',/(?<!(war|jack|sledge)[ -]?)\bhammers?\b/],['tennisracket',/tennis racket|racket|racquet/],['hockeystick',/hockey stick/],['golfclub',/golf club|putter|driver club/],['wrench',/wrench|spanner/],['screwdriver',/screwdriver/],['trowel',/trowel/],['mop',/\bmop\b/],['saw',/\bsaw\b|hand ?saw/],['drill',/\bdrill\b|power drill/],['paintbrush',/paint ?brush/],['tablet',/\btablet\b|\bipad\b/],['remote',/remote control|tv remote|\bremote\b/],
  ['walkietalkie',/walkie.?talkie|two.?way radio/],['rubberduck',/rubber duck/],['yoyo',/yo.?yo/],['ring',/\bring\b(?! ?(light|binder))/],['necklace',/necklace|pendant|amulet/],['cannonball',/cannon ?ball/],['chocolatebar',/chocolate( bar)?/],['lollipop',/lollipop|lolly/],['candycane',/candy ?cane/],['egg',/\begg\b/],
- ['steak',/steak|meat\b/],['drumstick',/drumstick|chicken leg|turkey leg|chicken wing/],['fries',/fries|chips\b/],['taco',/taco|burrito/],['sushi',/sushi|maki/],['juice',/juice|smoothie|milkshake|lemonade/],['soda',/\bsoda\b|\bcola\b|fizzy drink|can of|energy drink/]);
+ ['steak',/steak|meat\b/],['drumstick',/drumstick|chicken leg|turkey leg|chicken wing/],['fries',/fries|(?<!fish (and|&) ?|fish ?& ?)chips\b/],['taco',/taco|burrito/],['sushi',/sushi|maki/],['juice',/juice|smoothie|milkshake|lemonade/],['soda',/\bsoda\b|\bcola\b|fizzy drink|can of|energy drink/]);
 
 // ================= COMBINATIONS: "car with wings", "banana-mobile", materials on mobs =================
 // wings bolted onto any vehicle model (vehicles run along +z, so wings stick out along x)
@@ -9664,7 +9579,7 @@ COMBAT: people and creatures react where you hit them. Bodies stay on the ground
 SAVING: Esc > Options > Saved worlds. Refreshing the page without saving starts fresh; only loading a save brings back your builds, programs and creatures. If you host, refreshing closes your server.
 OPTIONS: render distance (Short, Normal, Far, Extreme; drop it a step if the frame rate dips), mouse sensitivity, volume, music, time of day and freeze time (in-game only), and a Controls tab to rebind keys.
 CITY WORLDS: a big street grid with a civic square and city hall in the middle, downtown skyscrapers, midtown shops, brownstone terraces, suburbs with houses and gardens, parks, landmarks, a wide beach with a boardwalk, piers and lifeguard towers on one side, and woods, meadows and farm fields where the town thins out round the other edges.
-PHONE APPS: Messages, Spawner, Minigames, TV, Camera, Torch, Maps, Trains, Ride (call a taxi), Emergency (call police, fire or ambulance), Garage, Jobs, Bank and Trust. The Spawner app is an encyclopedia of everything in the premade library: search it or browse the tabs (Props, Items, Weapons, Vehicles, Buildings, Animals, People, Recent) and tap something to spawn it, or type anything and press Enter.
+PHONE APPS: Messages, Spawner, Minigames, TV, Camera, Torch, Maps, Trains, Ride (call a taxi), Emergency (call police, fire or ambulance), Garage, Spotify (your own music once connected, Premium needed), Jobs, Bank and Trust. The Spawner app is an encyclopedia of everything in the premade library: search it or browse the tabs (Props, Items, Weapons, Vehicles, Buildings, Animals, People, Recent) and tap something to spawn it, or type anything and press Enter.
 KNIVES & MELEE: "chef knife", "bread knife", "fillet knife", "dagger", "bowie knife", "switchblade", "butterfly knife", "karambit", "combat knife", "kukri", "scalpel", "shiv", "throwing knife". Also "boxing gloves", "knuckledusters", "baseball bat", "police baton". Heavy blunt hits (bat, gloves, knuckledusters, baton, hammer) can knock people over. Police carry batons.
 FIRE: "a lighter" sets things on fire (left click); fire spreads to wood, furniture, leaves and grass and burns blocks to char. "a fire extinguisher" (hold left click) puts it out; firefighters with hoses fight it too. Explosions start fires. "a gas tank" explodes when shot or burned. Burnt and blown-up blocks grow back after a while if the server allows it.
 JOBS (phone > Jobs): Delivery (drop a parcel off in time), Taxi fares and Train run (city only), and Emergency calls. The Emergency calls (incident) job sends you to a major incident like a building on fire or a road crash: get there, deal with it (put out the fire with the extinguisher, help the injured), and bystanders gather and react. You get paid when it is cleared.
@@ -10553,7 +10468,7 @@ const PHONE={el:null,app:'home',thread:null,threads:{},open:false,shots:[],torch
 function phoneCss(){const st=document.createElement('style');st.textContent=`#phone{position:fixed;right:24px;bottom:24px;width:300px;height:560px;border-radius:34px;background:#0b0e16;border:3px solid #2a2f3d;box-shadow:0 20px 60px rgba(0,0,0,.6),inset 0 0 0 2px #000;z-index:35;display:none;flex-direction:column;overflow:hidden;font-family:'Pixelify Sans',system-ui,sans-serif;color:#e8ecf6}
 #phone.on{display:flex}#phone .bar{display:flex;justify-content:space-between;align-items:center;padding:12px 20px 6px;font-size:13px;color:#9fb0d6}#phone .notch{width:90px;height:20px;background:#000;border-radius:0 0 14px 14px;position:absolute;left:50%;top:0;transform:translateX(-50%)}
 #phone .body{flex:1;overflow:auto;padding:8px 14px}#phone .home{display:grid;grid-template-columns:repeat(3,1fr);gap:20px 6px;padding-top:24px}#phone .app{font-size:12.5px!important}
-#phone .ency{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#phone .encyt{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px 6px;border:0;border-radius:10px;background:rgba(255,255,255,.05);color:#e8ecf6;font:inherit;font-size:11.5px;line-height:1.15;cursor:pointer;text-transform:capitalize;text-align:center}#phone .encyt:hover{background:rgba(255,255,255,.12)}#phone .encyt i{width:56px;height:56px;display:grid;place-items:center;font-style:normal;font-size:22px;background:center/contain no-repeat}#phone .encyinfo{color:#9fb0d6;font-size:12px;margin:2px 0 8px}#phone .chip.on{background:#e8ecf6;color:#131820}#phone .chips .chip{flex:0 0 auto;white-space:nowrap}#phone .encyt i.an,#phone .encyt i.pp{background:none}#phone .encyt i.an::before,#phone .encyt i.pp::before{content:'';width:30px;height:30px;background:#56627e;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}#phone .encyt i.pp{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='7' r='4.5'/%3E%3Cpath d='M3 22c0-5 4-8.5 9-8.5s9 3.5 9 8.5z'/%3E%3C/svg%3E")}#phone .encyt i.an{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='16' rx='5.5' ry='4.5'/%3E%3Ccircle cx='5' cy='10' r='2.3'/%3E%3Ccircle cx='9.3' cy='5.5' r='2.3'/%3E%3Ccircle cx='14.7' cy='5.5' r='2.3'/%3E%3Ccircle cx='19' cy='10' r='2.3'/%3E%3C/svg%3E")}#phone .app{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;cursor:pointer;border:0;background:none;color:#e8ecf6;font-family:inherit}
+#phone .ency{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#phone .encyt{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px 6px;border:0;border-radius:10px;background:rgba(255,255,255,.05);color:#e8ecf6;font:inherit;font-size:11.5px;line-height:1.15;cursor:pointer;text-transform:capitalize;text-align:center}#phone .encyt:hover{background:rgba(255,255,255,.12)}#phone .encyt i{width:56px;height:56px;display:grid;place-items:center;font-style:normal;font-size:22px;background:center/contain no-repeat}#phone .encyinfo{color:#9fb0d6;font-size:12px;margin:2px 0 8px}#phone .chip.on{background:#e8ecf6;color:#131820}#phone .musinfo{display:flex;flex-direction:column;gap:8px;color:#c9d2de;font-size:13px;line-height:1.45}#phone .musinfo b{color:#1ed760;font-size:16px}#phone .muscard{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}#phone .musart{width:180px;height:180px;border-radius:10px;background:#1b2330 center/cover;box-shadow:0 10px 30px rgba(0,0,0,.45);margin-bottom:8px}#phone .mustitle{font-size:16px;color:#ece6d6;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#phone .musartist{font-size:12.5px;color:#9fb0c4;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#phone .musbar{width:100%;height:4px;border-radius:2px;background:#2a3442;margin:10px 0 6px;overflow:hidden}#phone .musbar i{display:block;height:100%;width:0;background:#1ed760;transition:width .5s linear}#phone .musctl{display:flex;gap:18px;align-items:center;justify-content:center}#phone .musctl button{border:0;background:none;color:#ece6d6;cursor:pointer;padding:6px;border-radius:50%}#phone .musctl button.big{background:#1ed760;color:#06130b;width:52px;height:52px;display:grid;place-items:center}#phone .musctl button:focus-visible,#phone .musrow:focus-visible{outline:2px solid #1ed760;outline-offset:2px}#phone .muslab{color:#9fb0c4;font-size:12px;margin:14px 0 4px}#phone .muslist{display:flex;flex-direction:column;gap:6px}#phone .musrow{border:0;border-radius:8px;background:rgba(255,255,255,.05);color:#e8ecf6;text-align:left;padding:10px 12px;font:inherit;font-size:13px;cursor:pointer}#phone .musrow:hover{background:rgba(255,255,255,.1)}#phone .musempty{color:#9fb0c4;font-size:12.5px}#phone .chips .chip{flex:0 0 auto;white-space:nowrap}#phone .encyt i.an,#phone .encyt i.pp{background:none}#phone .encyt i.an::before,#phone .encyt i.pp::before{content:'';width:30px;height:30px;background:#56627e;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}#phone .encyt i.pp{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='7' r='4.5'/%3E%3Cpath d='M3 22c0-5 4-8.5 9-8.5s9 3.5 9 8.5z'/%3E%3C/svg%3E")}#phone .encyt i.an{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='16' rx='5.5' ry='4.5'/%3E%3Ccircle cx='5' cy='10' r='2.3'/%3E%3Ccircle cx='9.3' cy='5.5' r='2.3'/%3E%3Ccircle cx='14.7' cy='5.5' r='2.3'/%3E%3Ccircle cx='19' cy='10' r='2.3'/%3E%3C/svg%3E")}#phone .app{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;cursor:pointer;border:0;background:none;color:#e8ecf6;font-family:inherit}
 #phone .app i{width:78px;height:78px;border-radius:22px;display:grid;place-items:center;font-style:normal;font-size:26px;box-shadow:0 4px 12px rgba(0,0,0,.4)}#phone .app:hover i{transform:scale(1.06)}
 #phone .nav{display:flex;align-items:center;gap:8px;padding:6px 0 10px;font-size:16px;font-weight:700}#phone .nav button{background:none;border:0;color:#7ad0ff;font:inherit;font-size:20px;cursor:pointer;padding:0 6px}
 #phone .row{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:8px;cursor:pointer}#phone .row:hover{background:rgba(255,255,255,.1)}#phone .row b{display:block}#phone .row small{color:#9fb0d6}
@@ -10599,9 +10514,9 @@ function phoneCss(){const st=document.createElement('style');st.textContent=`#ph
 `;document.head.appendChild(st)}
 function phoneEl(){if(PHONE.el)return PHONE.el;phoneCss();const el=document.createElement('div');el.id='phone';el.innerHTML='<div class="notch"></div><div class="bar"><span class="clk"></span><span>● ▮▮▮</span></div><div class="body"></div><div class="homebar" title="Home"></div>';document.body.appendChild(el);
   el.querySelector('.homebar').onclick=()=>{if(PHONE.app==='home'){phoneClose();if(inv[sel]&&inv[sel].type==='phone')toggleHolster()}else phoneGo('home')};el.addEventListener('mousedown',e=>e.stopPropagation());el.addEventListener('keydown',e=>{if(e.key==='Escape'){phoneClose();return}e.stopPropagation()});PHONE.el=el;return el}
-const APP_SVG={"messages": "<path d=\"M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-8l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z\"/>", "spawner": "<path d=\"M12 4v16M4 12h16\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "minigames": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"10\" rx=\"5\"/><path d=\"M8 11v4M6 13h4\"/><circle cx=\"16\" cy=\"12\" r=\"1\"/><circle cx=\"18\" cy=\"14\" r=\"1\"/>", "browser": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16\"/>", "tv": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"12\" rx=\"1.5\"/><path d=\"M9 21h6M12 17v4\"/>", "camera": "<path d=\"M4 8h3l2-2h6l2 2h3v11H4z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>", "torch": "<path d=\"M8 3h8l-1 6h-6zM9 9h6v12H9z\"/><path d=\"M12 13v3\"/>","maps":"<path d=\"M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z\"/><path d=\"M9 4v14M15 6v14\"/>","trains":"<rect x=\"6\" y=\"3\" width=\"12\" height=\"14\" rx=\"3\"/><path d=\"M6 11h12M9 21l1-4M15 21l-1-4\"/><circle cx=\"9\" cy=\"14\" r=\".6\"/><circle cx=\"15\" cy=\"14\" r=\".6\"/>","ride":"<path d=\"M4 15l2-6h12l2 6v3H4z\"/><path d=\"M9 6h6l1 3H8z\"/><circle cx=\"8\" cy=\"18\" r=\"1.5\"/><circle cx=\"16\" cy=\"18\" r=\"1.5\"/>","sos":"<path d=\"M12 3l9 16H3z\"/><path d=\"M12 10v4M12 17v.5\"/>","garage":"<path d=\"M3 10l9-6 9 6v10H3z\"/><path d=\"M7 20v-6h10v6M7 17h10\"/>","gallery":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"9\" cy=\"10\" r=\"1.6\"/><path d=\"M3 17l5-4 4 3 4-5 5 6\"/>","radio":"<rect x=\"3\" y=\"8\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"15\" cy=\"14\" r=\"3\"/><path d=\"M6 12h4M6 15h4M7 8l10-5\"/>","trust":"<path d=\"M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z\"/><path d=\"M9 12l2 2 4-4\"/>","bank":"<path d=\"M3 10l9-6 9 6\"/><path d=\"M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18\"/>","jobs":"<rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M9 7V5h6v2M3 12h18\"/>"};
+const APP_SVG={"music":"<path d=\"M9 18V6l11-2v12\"/><circle cx=\"6.5\" cy=\"18\" r=\"2.5\"/><circle cx=\"17.5\" cy=\"16\" r=\"2.5\"/>","messages": "<path d=\"M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-8l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z\"/>", "spawner": "<path d=\"M12 4v16M4 12h16\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "minigames": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"10\" rx=\"5\"/><path d=\"M8 11v4M6 13h4\"/><circle cx=\"16\" cy=\"12\" r=\"1\"/><circle cx=\"18\" cy=\"14\" r=\"1\"/>", "browser": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16\"/>", "tv": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"12\" rx=\"1.5\"/><path d=\"M9 21h6M12 17v4\"/>", "camera": "<path d=\"M4 8h3l2-2h6l2 2h3v11H4z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/>", "torch": "<path d=\"M8 3h8l-1 6h-6zM9 9h6v12H9z\"/><path d=\"M12 13v3\"/>","maps":"<path d=\"M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z\"/><path d=\"M9 4v14M15 6v14\"/>","trains":"<rect x=\"6\" y=\"3\" width=\"12\" height=\"14\" rx=\"3\"/><path d=\"M6 11h12M9 21l1-4M15 21l-1-4\"/><circle cx=\"9\" cy=\"14\" r=\".6\"/><circle cx=\"15\" cy=\"14\" r=\".6\"/>","ride":"<path d=\"M4 15l2-6h12l2 6v3H4z\"/><path d=\"M9 6h6l1 3H8z\"/><circle cx=\"8\" cy=\"18\" r=\"1.5\"/><circle cx=\"16\" cy=\"18\" r=\"1.5\"/>","sos":"<path d=\"M12 3l9 16H3z\"/><path d=\"M12 10v4M12 17v.5\"/>","garage":"<path d=\"M3 10l9-6 9 6v10H3z\"/><path d=\"M7 20v-6h10v6M7 17h10\"/>","gallery":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"9\" cy=\"10\" r=\"1.6\"/><path d=\"M3 17l5-4 4 3 4-5 5 6\"/>","radio":"<rect x=\"3\" y=\"8\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"15\" cy=\"14\" r=\"3\"/><path d=\"M6 12h4M6 15h4M7 8l10-5\"/>","trust":"<path d=\"M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z\"/><path d=\"M9 12l2 2 4-4\"/>","bank":"<path d=\"M3 10l9-6 9 6\"/><path d=\"M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18\"/>","jobs":"<rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M9 7V5h6v2M3 12h18\"/>"};
 const APPS=[['messages','Messages','','#22b868'],['spawner','Spawner','','#d9892c'],['minigames','Minigames','','#7a52b8'],['tv','TV','','#b8423a'],['camera','Camera','','#56606e'],['torch','Torch','','#c49a3e'],
-  ['maps','Maps','','#2f9a6a'],['trains','Trains','','#2a5ad1'],['ride','Ride','','#e0b13a'],['sos','Emergency','','#d8352a'],['garage','Garage','','#4a5468'],['jobs','Jobs','','#2a8a8a'],['bank','Bank','','#1f6a4a'],['trust','Trust','','#5a4ad1']];
+  ['maps','Maps','','#2f9a6a'],['trains','Trains','','#2a5ad1'],['ride','Ride','','#e0b13a'],['sos','Emergency','','#d8352a'],['garage','Garage','','#4a5468'],['music','Spotify','','#1db954'],['jobs','Jobs','','#2a8a8a'],['bank','Bank','','#1f6a4a'],['trust','Trust','','#5a4ad1']];
 // city-only apps hide themselves elsewhere
 const appOn=k=>k==='trust'?!!MP.role:k==='trains'?!!(cityInfo&&cityInfo.rail&&isCityMode()):k==='ride'||k==='sos'?!!(isCityMode()&&cityInfo&&cityInfo.roads):true;
 function appIcon(k){return'<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(APP_SVG[k]||'')+'</svg>'}
@@ -10644,6 +10559,7 @@ function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!
 
   if(app==='maps'){nav('Maps');phoneMapApp(b,mk);return}
   if(app==='trains'){nav('Trains');phoneTrainsApp(b,mk);return}
+  if(app==='music'){nav('Spotify');phoneMusicApp(b,mk);return}
   if(app==='ride'){nav('Ride');phoneRideApp(b,mk);return}
   if(app==='sos'){nav('Emergency');phoneSosApp(b,mk);return}
   if(app==='garage'){nav('Garage');phoneGarageApp(b,mk);return}
@@ -10911,9 +10827,20 @@ function phoneGalleryApp(b,mk,arg){if(arg!=null&&PHONE.shots[arg]){const u=PHONE
   if(PHONE.wall){const x=mk('button','btn2','Clear wallpaper');x.type='button';x.style.cssText='width:100%;height:30px;margin-top:8px';x.onclick=()=>{PHONE.wall=null;phoneGo('camera')}}}
 // ---- SPAWNER + ENCYCLOPEDIA: everything you can spawn, by category, searchable, with little previews; tap one to spawn it ----
 let ENCY=null;
+// a library name like 'friedegg' or 'fishandchips' isn't what the spawner listens for: find the spacing its pattern does match ('fried egg', 'fish and chips')
+function encyPhrase(n,re){if(!re)return n;const ok=t=>{re.lastIndex=0;return re.test(' '+t+' ')||re.test(' a '+t+' ')};if(ok(n))return n;const L=n.length;
+  for(let i=1;i<L;i++){const a=n.slice(0,i)+' '+n.slice(i);if(ok(a))return a}for(let i=1;i<L;i++)for(let j=i+1;j<L;j++){const a=n.slice(0,i)+' '+n.slice(i,j)+' '+n.slice(j);if(ok(a))return a}
+  for(let i=1;i<L;i++)for(let j=i+1;j<L;j++)for(let k=j+1;k<L;k++){const a=n.slice(0,i)+' '+n.slice(i,j)+' '+n.slice(j,k)+' '+n.slice(k);if(ok(a))return a}
+  const lit=reLiteral(re);return lit&&ok(lit)?lit:n}
+// the first plain phrase a pattern accepts: /ceiling ?(light|lamp)|chandelier/ -> 'ceiling light'
+function reLiteral(re){let src=re.source;let d=0,cut=src.length;for(let i=0;i<src.length;i++){const c=src[i];if(c==='\\'){i++;continue}if(c==='(')d++;else if(c===')')d--;else if(c==='|'&&d===0){cut=i;break}}src=src.slice(0,cut);
+  src=src.replace(/\(\?<?[!=][^()]*\)/g,'').replace(/\\b|\^|\$/g,'');
+  for(let k=0;k<6&&/\(/.test(src);k++)src=src.replace(/\((?:\?:)?([^()|]*)(?:\|[^()]*)?\)\??/g,'$1');
+  src=src.replace(/ \?/g,' ').replace(/.\?/g,'').replace(/\\s/g,' ').replace(/\\(.)/g,'$1').replace(/[\[\]*+{}]/g,'').replace(/\s+/g,' ').trim();return src}
 function encyBuild(){if(ENCY)return ENCY;const NICE={chefknife:'chef knife',breadknife:'bread knife',combatknife:'combat knife',butterfly:'butterfly knife',fillet:'fillet knife',boxinggloves:'boxing gloves',policebaton:'police baton'};const out=[],seen=new Set(),add=(name,cat,make)=>{name=String(name).toLowerCase().trim();if(cat!=="Animals")name=NICE[name]||name;if(!name||seen.has(cat+':'+name))return;seen.add(cat+':'+name);out.push({name,cat,make})};
   const weapons=new Set();for(const[k]of W2_LIST)weapons.add(k);
-  for(const c of catalog()){let cat=c.kind==='vehicle'?'Vehicles':c.kind==='building'?'Buildings':c.kind==='item'?'Items':'Props';
+  const REOF=new Map();for(const L of[PROP_RE,ITEM_RE,W2_LIST,BUILD_RE])for(const e of L)if(e&&e[1]instanceof RegExp&&!REOF.has(e[0]))REOF.set(e[0],e[1]);
+  for(const c0 of catalog()){const c=Object.assign({},c0);c.name=encyPhrase(c.name,REOF.get(c.name));let cat=c.kind==='vehicle'?'Vehicles':c.kind==='building'?'Buildings':c.kind==='item'?'Items':'Props';
     if(c.kind==='item'&&(/sword|katana|axe|hammer|mace|spear|scythe|staff|dagger|knife|pistol|revolver|smg|rifle|sniper|shotgun|minigun|launcher|laser|blaster|bow|gun|blade|club|baton|gloves|knuckles|claws|cannon|harpoon|musket|flintlock|crossbow|sling|javelin|boomerang|shuriken|chakram|nunchucks|trident|lance|sai|kama|machete|cutlass|claymore|falchion|gladius|khopesh|cleaver|katar|tomahawk|hatchet|dart|bat|crowbar|pan|lightsaber|whip|flail|halberd|glaive|naginata|kukri|scalpel|shiv|karambit|switchblade|bowie|pick/.test(c.name)))cat='Weapons';
     add(c.name,cat,c.make)}
   for(const[k]of AN_RE)add({polarbear:'polar bear'}[k]||k.replace(/([a-z])([A-Z])/g,'$1 $2'),'Animals',null);
@@ -10961,7 +10888,7 @@ async function spToken(){const t=SPOT.tok;if(!t)return null;if(Date.now()<t.e)re
   if(!j.access_token)throw 0;SPOT.tok={a:j.access_token,r:j.refresh_token||t.r,e:Date.now()+(j.expires_in-60)*1000};spSave();return SPOT.tok.a}catch(e){SPOT.err='Spotify sign-in expired: connect again';SPOT.tok=null;spSave();spUI();return null}}
 async function spApi(path,method='GET',body){const a=await spToken();if(!a)return null;const r=await fetch('https://api.spotify.com/v1'+path,{method,headers:Object.assign({Authorization:'Bearer '+a},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});if(r.status===204)return{};let j=null;try{j=await r.json()}catch(e){}if(!r.ok){SPOT.err=(j&&j.error&&j.error.message)||('Spotify error '+r.status);return null}return j}
 function spSDK(){if(!SPOT.tok||SPOT.player)return;const make=()=>{if(SPOT.player)return;const p=new window.Spotify.Player({name:'Blockwise Car Radio',getOAuthToken:cb=>{spToken().then(a=>a&&cb(a))},volume:.75});SPOT.player=p;
-    p.addListener('ready',({device_id})=>{SPOT.dev=device_id;spUI()});p.addListener('not_ready',()=>{SPOT.dev=null});p.addListener('player_state_changed',s=>{SPOT.state=s;crDuck();crHud()});
+    p.addListener('ready',({device_id})=>{SPOT.dev=device_id;spUI()});p.addListener('not_ready',()=>{SPOT.dev=null});p.addListener('player_state_changed',s=>{const tid=SPOT.state&&SPOT.state.track_window&&SPOT.state.track_window.current_track&&SPOT.state.track_window.current_track.id,ps=SPOT.state&&SPOT.state.paused;SPOT.state=s;SPOT.stateAt=performance.now();crDuck();crHud();const nid=s&&s.track_window&&s.track_window.current_track&&s.track_window.current_track.id;if(PHONE.open&&PHONE.app==='music'&&(nid!==tid||(s&&s.paused)!==ps))phoneGo('music')});
     for(const ev of['initialization_error','authentication_error','playback_error'])p.addListener(ev,({message})=>{SPOT.err=message;spUI()});p.addListener('account_error',()=>{SPOT.err='Spotify playback in games needs a Premium account';spUI()});p.connect()};
   if(window.Spotify&&window.Spotify.Player){make();return}window.onSpotifyWebPlaybackSDKReady=make;if(!SPOT.sdk){SPOT.sdk=true;const s=document.createElement('script');s.src='https://sdk.scdn.co/spotify-player.js';s.async=true;document.head.appendChild(s)}}
 async function spLists(){if(SPOT.lists)return SPOT.lists;const j=await spApi('/me/playlists?limit=5');SPOT.lists=j&&j.items?j.items.filter(Boolean).map(p=>({uri:p.uri,name:p.name})):[];return SPOT.lists}
@@ -10993,7 +10920,7 @@ function spSetup(){let el=document.getElementById('spSetup');if(!el){el=document
 const CR={st:null,last:null,inCar:false,el:null,open:false,v:[0,0],pick:-1,items:[]};
 const CR_BUILTIN=[['chill','Chill FM'],['upbeat','Pulse 122'],['classical','Classic Air']];
 function crIn(){return !!(P.drive||(P.seat&&P.seat.car))}
-function crDuck(){const on=!!(CR.st&&CR.st!=='spotify')||(CR.st==='spotify'&&spPlaying());try{MUSIC.duck(on?0:1)}catch(e){}}
+function crDuck(){const on=!!(CR.st&&CR.st!=='spotify')||spPlaying();try{MUSIC.duck(on?0:1)}catch(e){}}
 function crSet(st,uri){const prev=CR.st;CR.st=st;
   if(st&&st!=='spotify'){if(prev==='spotify')spPause();SFX.radio(st);genDone('Radio: '+CR_BUILTIN.find(b=>b[0]===st)[1],true)}
   else if(st==='spotify'){SFX.radio(null);spPlay(uri)}
@@ -11020,6 +10947,24 @@ addEventListener('mousemove',e=>{if(CR.open){e.stopImmediatePropagation();crMove
 addEventListener('keyup',e=>{if(e.code==='KeyR')crClose()});
 // out of the vehicle: radio off; back in: it comes back on
 setInterval(()=>{const inn=crIn();if(inn===CR.inCar)return;CR.inCar=inn;if(!inn){if(CR.st){const keep=CR.last;crSet(null);CR.last=keep;CR.resume=true}if(CR.open)crClose()}else if(CR.resume&&CR.last){CR.resume=false;crSet(CR.last.st,CR.last.uri)}},400);
+// ---- SPOTIFY APP on the phone: the same player as the car radio, anywhere. Now playing with cover art, controls, volume and your playlists
+function phoneMusicApp(b,mk){
+  if(!SPOT.tok){const p=mk('div','musinfo');p.innerHTML='<b>Play your own Spotify in Blockwise</b><span>Your music plays here in the game and the background music fades out while it does. You need Spotify Premium and a free Spotify developer app.</span>';
+    const go=mk('button','btn2','Set up Spotify');go.type='button';go.style.cssText='width:100%;height:36px;margin-top:12px';go.onclick=()=>{phoneClose();spSetup()};return}
+  if(!SPOT.player)spSDK();
+  const st=SPOT.state,tr=st&&st.track_window&&st.track_window.current_track,card=mk('div','muscard');
+  const art=mk('div','musart',null,card);const img=tr&&tr.album&&tr.album.images&&tr.album.images[0]&&tr.album.images[0].url;if(img)art.style.backgroundImage='url("'+img.replace(/"/g,'')+'")';
+  mk('b','mustitle',tr?tr.name:(SPOT.dev?'Nothing playing':'Starting the player…'),card);mk('span','musartist',tr?(tr.artists||[]).map(a=>a.name).join(', '):(SPOT.err||'Pick a playlist below'),card);
+  const bar=mk('div','musbar',null,card);const fill=mk('i',null,null,bar);fill.id='musFill';
+  const row=mk('div','musctl',null,card),btn=(lab,svg,fn)=>{const x=mk('button',null,null,row);x.type='button';x.setAttribute('aria-label',lab);x.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">'+svg+'</svg>';x.onclick=fn;return x};
+  btn('Previous track','<path d="M6 5h2v14H6zM20 5v14L9 12z"/>',()=>{try{SPOT.player.previousTrack()}catch(e){}});
+  const playing=spPlaying();btn(playing?'Pause':'Play',playing?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M7 4v16l13-8z"/>',async()=>{if(spPlaying())spPause();else if(SPOT.state)try{SPOT.player.activateElement&&SPOT.player.activateElement();await SPOT.player.resume()}catch(e){}else await spPlay();setTimeout(crDuck,400);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},500)}).classList.add('big');
+  btn('Next track','<path d="M16 5h2v14h-2zM4 5v14l11-7z"/>',()=>{try{SPOT.player.nextTrack()}catch(e){}});
+  const vl=mk('div','muslab','Volume');const v=mk('input');v.type='range';v.min=0;v.max=1;v.step=.05;v.value=SPOT.vol!=null?SPOT.vol:.75;v.setAttribute('aria-label','Spotify volume');v.style.width='100%';v.oninput=()=>{SPOT.vol=+v.value;try{SPOT.player&&SPOT.player.setVolume(SPOT.vol)}catch(e){}};
+  mk('div','muslab','Your playlists');const list=mk('div','muslist');spLists().then(L=>{if(!L.length){mk('div','musempty','No playlists found',list);return}for(const p of L){const r=mk('button','musrow',null,list);r.type='button';mk('span',null,p.name,r);r.onclick=async()=>{await spPlay(p.uri);setTimeout(crDuck,600);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},900)}}});
+  const out=mk('button','btn2','Spotify settings');out.type='button';out.style.cssText='width:100%;height:32px;margin-top:12px;background:#2a3442';out.onclick=()=>{phoneClose();spSetup()}}
+// keep the progress bar moving while the app is open
+setInterval(()=>{const f=document.getElementById('musFill');if(!f||!SPOT.state)return;const s=SPOT.state,pos=s.paused?s.position:s.position+(performance.now()-(SPOT.stateAt||performance.now()));f.style.width=Math.min(100,100*pos/Math.max(1,s.duration))+'%'},500);
 // ---- RADIO ----
 function phoneRadioApp(b,mk){const cur=SFX.radioSt();for(const[k,n,d]of[['chill','Chill FM','Lo-fi chords and soft beats'],['upbeat','Pulse 122','Upbeat house'],['classical','Classic Air','Gentle piano']]){const r=mk('div','row');const av=mk('div','av',cur===k?'▶':n[0],r);av.style.background=cur===k?'#e8742a':'#3a4258';const tx=mk('div',null,null,r);mk('b',null,n,tx);mk('small',null,d,tx);r.onclick=()=>{SFX.radio(cur===k?null:k);phoneGo('radio')}}
   const lab=mk('div',null,'Volume');lab.style.cssText='color:#9fb0d6;font-size:12px;margin:10px 0 4px';const v=mk('input');v.type='range';v.min=0;v.max=1;v.step=.05;v.value=SFX.radioVol();v.style.width='100%';v.oninput=()=>SFX.radio(SFX.radioSt(),+v.value);
@@ -14714,7 +14659,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
     const tk=Math.sin(Math.min(1,k*1.3)*Math.PI);legL.rotation.set(-2.2*tk,0,.08);legR.rotation.set(-2.2*tk,0,-.08);armL.rotation.set(-2.4*tk,0,.25*tk);armR.rotation.set(-2.4*tk,0,-.25*tk)}
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(trailT>0){trailT-=dt;trailMat.opacity=Math.max(0,trailMat.opacity-dt*3);trailPivot.scale.multiplyScalar(1+dt*.8);if(trailT<=0)trailMat.opacity=0}
-  fpRig.visible=fp&&!subOn&&!P.dead&&!P.drive&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);updateSlides(dt);updateSigns(dt);updateHolos(dt);netMobTick(dt);
+  fpRig.visible=fp&&!subOn&&!P.dead&&!P.drive&&!P.floored&&!rag&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);updateSlides(dt);updateSigns(dt);updateHolos(dt);netMobTick(dt);
   if(fp){
     const bob=(P.ground?Math.sin(P.phase)*Math.min(1,hs/5):0);
     if(!F){const sw2=swingT>0?Math.sin((1-swingT/.25)*Math.PI):0,sc=scytheHeldL;F=[-sw2*1.1,sw2*.25,0,sc?.27:.34,(sc?-.2:-.34)-sw2*.05,(sc?-.5:-.58)-sw2*.08]}

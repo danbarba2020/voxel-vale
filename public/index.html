@@ -800,7 +800,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.096</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.097</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -10507,13 +10507,40 @@ const FIRE={m:new Map(),burn:new Map(),max:320,acc:0,mesh:null,ins:null,gasFuse:
 const fireFuel=id=>!!id&&id!==WATER&&(LEAF.has(id)||blockMat(id)==='wood');
 const FIRE_N=[[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]];
 function fireFuelAround(x,y,z){for(const[a,b,c]of FIRE_N)if(fireFuel(getRaw(x+a,y+b,z+c)))return[x+a,y+b,z+c];return null}
-function fireMeshInit(){if(FIRE.mesh)return;const cv=document.createElement('canvas');cv.width=32;cv.height=64;const g=cv.getContext('2d');
-  const gr=g.createRadialGradient(16,46,1,16,40,30);gr.addColorStop(0,'rgba(255,250,210,1)');gr.addColorStop(.25,'rgba(255,200,70,.95)');gr.addColorStop(.6,'rgba(255,90,20,.55)');gr.addColorStop(1,'rgba(200,30,0,0)');
-  g.fillStyle=gr;g.beginPath();g.moveTo(16,2);g.bezierCurveTo(26,22,31,40,28,52);g.quadraticCurveTo(16,66,4,52);g.bezierCurveTo(1,40,6,22,16,2);g.fill();
-  const tx=new THREE.CanvasTexture(cv),mat=new THREE.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:true});
-  const p1=new THREE.PlaneGeometry(1,1.5),p2=p1.clone().rotateY(Math.PI/2),pos=[...p1.attributes.position.array,...p2.attributes.position.array],uv=[...p1.attributes.uv.array,...p2.attributes.uv.array],idx=[...p1.index.array,...[...p2.index.array].map(i=>i+4)];
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.translate(0,.75,0);
-  FIRE.mesh=new THREE.InstancedMesh(geo,mat,FIRE.max);FIRE.mesh.count=0;FIRE.mesh.frustumCulled=false;FIRE.mesh.renderOrder=5;scene.add(FIRE.mesh)}
+// fire is drawn as a GPU particle system: every burning cell keeps throwing up overlapping tongues of flame, a glowing bed, sparks and a smoke column,
+// so neighbouring cells merge into one sheet of fire. Particles live entirely in the shader (birth time, life, seed); the CPU only writes new ones into a ring
+function firePS(n,blend,frag){const q=new THREE.PlaneGeometry(1,1),g=new THREE.InstancedBufferGeometry();g.index=q.index;g.setAttribute('position',q.attributes.position);g.setAttribute('uv',q.attributes.uv);
+  const o=new Float32Array(n*3),b=new Float32Array(n*4);for(let i=0;i<n;i++)b[i*4]=-1e4;const ao=new THREE.InstancedBufferAttribute(o,3),ab=new THREE.InstancedBufferAttribute(b,4);ao.setUsage(THREE.DynamicDrawUsage);ab.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('iO',ao);g.setAttribute('iB',ab);g.instanceCount=n;
+  const mat=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uW:{value:new THREE.Vector2(.25,.1)},uFog:{value:new THREE.Color(0x9fb4c8)},uFD:{value:220}},transparent:true,depthWrite:false,blending:blend,
+    vertexShader:`attribute vec3 iO;attribute vec4 iB;uniform float uT;uniform vec2 uW;varying float vA;varying vec2 vU;varying float vK;varying float vS;varying float vD;
+      void main(){float age=(uT-iB.x)/iB.y;vU=uv;vK=iB.w;vS=fract(iB.z*7.13);vA=age;if(age<0.||age>1.){gl_Position=vec4(2.,2.,2.,1.);return;}
+        float s=iB.z;vec3 p=iO;float sz;
+        if(iB.w<.5){p+=vec3(sin(s*31.+age*7.)*.16*age,age*(1.05+fract(s*3.7)*.75),cos(s*17.+age*6.)*.16*age);p.xz+=uW*age*age*.6;sz=(.75+fract(s*5.3)*.65)*(age<.18?.4+age/.18*.6:1.-(age-.18)*.75);}
+        else if(iB.w<1.5){p+=vec3(sin(s*13.+age*9.)*.45*age,age*(2.2+fract(s*2.9)*1.8),cos(s*11.+age*8.)*.45*age);p.xz+=uW*age*1.6;sz=.07+fract(s*9.1)*.05;}
+        else if(iB.w<2.5){p.y+=.12+age*.25;sz=1.35+fract(s*4.1)*.6;}
+        else{p+=vec3(sin(s*7.+age*2.)*.6*age,age*(4.5+fract(s*3.3)*2.5),cos(s*5.+age*2.3)*.6*age);p.xz+=uW*age*age*5.;sz=.8+age*2.8;}
+        vec4 mv=modelViewMatrix*vec4(p,1.);float st=iB.w<.5?1.45:1.;mv.xy+=position.xy*vec2(sz,sz*st);vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:frag});
+  const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=blend===THREE.AdditiveBlending?6:5;scene.add(m);return{m,g,o,b,ao,ab,n,i:0,mat}}
+const FIRE_FRAG=`varying float vA;varying vec2 vU;varying float vK;varying float vS;varying float vD;uniform float uFD;
+  void main(){vec2 p=vU-.5;float a;vec3 c;
+    if(vK<.5){p.y+=.12;p.x*=1.35+p.y*1.1;float d=length(p)*2.;a=smoothstep(1.,.15,d);float fl=.75+.25*sin(vS*40.+vA*22.);a*=fl;
+      c=mix(vec3(1.,.96,.78),vec3(1.,.58,.12),smoothstep(.0,.3,vA));c=mix(c,vec3(.72,.13,.02),smoothstep(.28,.72,vA));a*=pow(1.-vA,1.05)*.95;}
+    else if(vK<1.5){float d=length(p)*2.;a=smoothstep(1.,.0,d)*(1.-vA);c=vec3(1.,.72+.2*vS,.3);}
+    else{float d=length(p)*2.;a=smoothstep(1.,.0,d)*.32*sin(3.1416*vA);c=vec3(1.,.38,.08);}
+    a*=clamp(1.-(vD-uFD*.6)/(uFD*.6),0.,1.);gl_FragColor=vec4(c*a*1.55,a*(vK<.5?.55:vK<1.5?0.:.25));}`;
+const SMOKE_FRAG=`varying float vA;varying vec2 vU;varying float vK;varying float vS;varying float vD;uniform vec3 uFog;uniform float uFD;
+  void main(){vec2 p=vU-.5;float d=length(p)*2.;float a=smoothstep(1.,.2,d);a*=sin(3.1416*min(1.,vA*1.25))*(.42+.12*vS);vec3 c=mix(vec3(.08,.075,.07),vec3(.42,.41,.4),smoothstep(.1,.9,vA));
+    c=mix(c,uFog,clamp((vD-40.)/220.,0.,.7));a*=clamp(1.-(vD-uFD)/(uFD*.5),0.,1.);gl_FragColor=vec4(c,a);}`;
+function fireEmit(S,x,y,z,life,seed,kind){const i=S.i;S.i=(S.i+1)%S.n;S.o[i*3]=x;S.o[i*3+1]=y;S.o[i*3+2]=z;S.b[i*4]=FIRE.t;S.b[i*4+1]=life;S.b[i*4+2]=seed;S.b[i*4+3]=kind;S.dirty=true}
+function fireMeshInit(){if(FIRE.mesh)return;FIRE.t=0;FIRE.mesh=firePS(6144,THREE.AdditiveBlending,FIRE_FRAG);{const M=FIRE.mesh.mat;M.blending=THREE.CustomBlending;M.blendSrc=THREE.OneFactor;M.blendDst=THREE.OneMinusSrcAlphaFactor;M.blendEquation=THREE.AddEquation}FIRE.smoke=firePS(900,THREE.NormalBlending,SMOKE_FRAG)}
+function fireDraw(dt){const F=FIRE.mesh;if(!F)return;if(FIRE.fixDt)dt=FIRE.fixDt;FIRE.t+=dt;F.mat.uniforms.uT.value=FIRE.t;FIRE.smoke.mat.uniforms.uT.value=FIRE.t;try{if(scene.fog&&scene.fog.color)FIRE.smoke.mat.uniforms.uFog.value.copy(scene.fog.color)}catch(e){}
+  const n=FIRE.m.size;if(n){const cam=camera.position,rate=Math.min(24,5200/n/.8);for(const f of FIRE.m.values()){f.s=Math.min(1,f.s+dt*2);const d2=(f.x-cam.x)**2+(f.z-cam.z)**2;if(d2>240*240)continue;const lod=d2>90*90?.35:1,g=f.s*(f.life<1?Math.max(.25,f.life):1);
+      f.acc=(f.acc||0)+dt*rate*lod*g;while(f.acc>=1){f.acc--;const r=Math.random();fireEmit(F,f.x+.15+Math.random()*.7,f.y+.02+Math.random()*.25,f.z+.15+Math.random()*.7,.55+Math.random()*.45,Math.random(),0);
+        if(r<.07)fireEmit(F,f.x+.5,f.y+.4,f.z+.5,1.4+Math.random()*1.2,Math.random(),1);if(r>.86)fireEmit(F,f.x+.5,f.y,f.z+.5,.5+Math.random()*.4,Math.random(),2);
+        if(r<.13*lod)fireEmit(FIRE.smoke,f.x+.5,f.y+1.2,f.z+.5,4+Math.random()*2.5,Math.random(),3)}}}
+  for(const S of[F,FIRE.smoke])if(S.dirty){S.dirty=false;S.ao.needsUpdate=true;S.ab.needsUpdate=true}}
 function fireAdd(x,y,z,life){if(!inB(x,y,z)||FIRE.m.size>=FIRE.max)return false;const id=getRaw(x,y,z);if(id&&!NONSOLID.has(id))return false;if(id===WATER)return false;const k=I(x,y,z);const f=FIRE.m.get(k);if(f){f.life=Math.max(f.life,life||1.5);return false}
   fireMeshInit();FIRE.m.set(k,{x,y,z,life:life||1.5,ph:Math.random()*6.28,s:.2});return true}
 // set fire near a point: the nearest open cells beside something that burns; with nothing to burn, a short flare
@@ -10528,7 +10555,7 @@ function fireSync(list){const nm=new Map();for(const k of(Array.isArray(list)?li
 function fireTick(dt){if(MP.role==='host'){FIRE.net=(FIRE.net||0)-dt;const key=FIRE.m.size;if(FIRE.net<=0&&(FIRE.m.size||FIRE.lastN)){FIRE.net=FIRE.m.size?.5:2;FIRE.lastN=FIRE.m.size;bcast({t:'fires',c:[...FIRE.m.keys()]})}}
   if(MP.role==='client'&&FIRE.m.size){FIRE.cl=(FIRE.cl||0)+dt;if(FIRE.cl>=.25){const st=FIRE.cl;FIRE.cl=0;for(const f of FIRE.m.values()){const cx=f.x+.5,cz=f.z+.5;if(Math.abs(P.pos.x-cx)<.9&&Math.abs(P.pos.z-cz)<.9&&P.pos.y>f.y-1.6&&P.pos.y<f.y+1.2&&!P.drive)P.burnT=Math.max(P.burnT||0,3)}
     if(P.burnT>0){if(wasInWater)P.burnT=0;else{hurt(2,'Burned to a crisp');puff(P.pos.x,P.pos.y+.4+Math.random()*1.3,P.pos.z,.6,Math.random()<.5?'#ff7a1a':'#ffd23f')}P.burnT-=st}}}
-  if(!FIRE.m.size&&!(P.burnT>0)){if(FIRE.mesh)FIRE.mesh.count=0;return}
+  if(!FIRE.m.size&&!(P.burnT>0)){fireDraw(dt);return}
   FIRE.acc+=dt;const sim=FIRE.acc>=.25&&(!MP.role||MP.role==='host');if(sim){const st=FIRE.acc;FIRE.acc=0;let burns=0;const add=[];
     for(const[k,f]of FIRE.m){const fuel=fireFuelAround(f.x,f.y,f.z);if(getRaw(f.x,f.y,f.z)===WATER||getRaw(f.x,f.y+1,f.z)===WATER||((WX.k==='rain'||WX.k==='thunder')&&!getRaw(f.x,f.y+2,f.z)&&Math.random()<st*.15)){FIRE.m.delete(k);continue}
       if(fuel){f.life=Math.max(f.life,1.5);const bk=I(fuel[0],fuel[1],fuel[2]),id=getRaw(fuel[0],fuel[1],fuel[2]),need=LEAF.has(id)?2.5:FURN.has(id)?5:8;const b=(FIRE.burn.get(bk)||0)+st;
@@ -10543,10 +10570,7 @@ function fireTick(dt){if(MP.role==='host'){FIRE.net=(FIRE.net||0)-dt;const key=F
     for(const e of dyn){if(!e.gas||e.blown)continue;const p=e.b.position;const f=fireNear(p.x,p.z,1.6);if(f&&Math.abs(f.y-p.y)<2){const t=(FIRE.gasFuse.get(e)||0)+st;if(t>2.2){FIRE.gasFuse.delete(e);gasBlow(e)}else{FIRE.gasFuse.set(e,t);puff(p.x,p.y+1,p.z,.4,'#e8e4dc')}}}
     if(P.burnT>0){if(wasInWater){P.burnT=0}else{hurt(2,'Burned to a crisp');puff(P.pos.x+(Math.random()-.5)*.5,P.pos.y+.4+Math.random()*1.3,P.pos.z+(Math.random()-.5)*.5,.6,Math.random()<.5?'#ff7a1a':'#ffd23f')}P.burnT-=st}}
   // draw: each flame flickers and grows in when lit
-  const M=FIRE.mesh;if(!M)return;let i=0;const t=clock.elapsedTime,m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),p=new THREE.Vector3();
-  for(const f of FIRE.m.values()){if(i>=FIRE.max)break;f.s=Math.min(1,f.s+dt*2.5);const fl=.82+.18*Math.sin(t*11+f.ph)+.08*Math.sin(t*23+f.ph*2),g=f.s*(f.life<1?Math.max(.2,f.life):1);
-    q.setFromAxisAngle(_up0,f.ph+t*.4);s.set(g*(.95+.1*Math.sin(t*7+f.ph)),g*fl,g);p.set(f.x+.5,f.y,f.z+.5);m4.compose(p,q,s);M.setMatrixAt(i++,m4)}
-  M.count=i;M.instanceMatrix.needsUpdate=true}
+  fireDraw(dt)}
 const _up0=new THREE.Vector3(0,1,0);
 // ---- EMERGENCY: the real service drives to you; the crew gets out and helps ----
 const SOS={calls:[]};

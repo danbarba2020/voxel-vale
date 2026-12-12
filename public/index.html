@@ -6336,7 +6336,7 @@ function updateMobs(dt){
   for(const m of mobs){
     if(m.flA)mobUnflinch(m);if(m.throwT>0){riseEnd(m);throwStep(m,dt);continue}if(m.rise){riseStep(m,dt);continue}mobMartialStep(m,dt);
     const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}
-    if(m.ride)continue;
+    if(m.ride)continue;if(m.trainRide){if(RT.trains.includes(m.trainRide.T))continue;m.trainRide=null}
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
     if(m.sleepT>0){m.sleepT-=dt;m.walk=false;m.t=1;m.flee=0;m.g.rotation.z+=(1.45-m.g.rotation.z)*Math.min(1,dt*4);if(Math.random()<dt*.3)mobSay(m,'Zzz...');if(m.sleepT<=0)m.g.rotation.z=0}
@@ -10958,7 +10958,7 @@ function vehAlight(){const st=P.seat;if(!st||!st.car)return;const c=st.car,b=c.e
   for(const sd of[1,-1]){const x=b.position.x+sd*((v.half.x||1)+1.4)*cs,z=b.position.z-sd*((v.half.x||1)+1.4)*sn,y=floorAt(Math.floor(x),Math.floor(z),b.position.y+1);if(y!=null){P.pos.set(x,y+.02,z);break}}P.vel.set(0,0,0)}
 function cityCarTarget(){if(P.seat||P.drive||P.mount)return null;const c=RIDE.c;if(c&&c.e&&RIDE.state==='waiting'){const p=c.e.b.position,hv=c.e.veh&&c.e.veh.half?Math.max(c.e.veh.half.x,c.e.veh.half.z):2;if(Math.hypot(p.x-P.pos.x,p.z-P.pos.z)-hv<3)return{pt:new THREE.Vector3(p.x,p.y+1.2,p.z),run:()=>vehBoard(c,()=>{RIDE.state='riding';RIDE.retry=0;if(c.proxy){sendUp({t:'ride',k:'board'});clearWaypoint();genDone('Off to '+RIDE.dest.label,false);return}RIDE.dist=Math.hypot(RIDE.dest.x-P.pos.x,RIDE.dest.z-P.pos.z);clearWaypoint();lcRoute(c,RIDE.dest.x,RIDE.dest.z);genDone('Off to '+RIDE.dest.label,false)})}}return null}
 // ---- FIRE: flames sit in the air beside anything that burns. They spread, eat what they burn, set people alight and go out in water ----
-const FIRE={m:new Map(),burn:new Map(),max:320,acc:0,mesh:null,ins:null,gasFuse:new Map()};
+const FIRE={m:new Map(),burn:new Map(),max:600,acc:0,mesh:null,ins:null,gasFuse:new Map()};
 const fireFuel=id=>!!id&&id!==WATER&&(LEAF.has(id)||blockMat(id)==='wood');
 const FIRE_N=[[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]];
 function fireFuelAround(x,y,z){for(const[a,b,c]of FIRE_N)if(fireFuel(getRaw(x+a,y+b,z+c)))return[x+a,y+b,z+c];return null}
@@ -10996,12 +10996,12 @@ function fireDraw(dt){const F=FIRE.mesh;if(!F)return;if(FIRE.fixDt)dt=FIRE.fixDt
         if(r<.07)fireEmit(F,f.x+.5,f.y+.4,f.z+.5,1.4+Math.random()*1.2,Math.random(),1);if(r>.86)fireEmit(F,f.x+.5,f.y,f.z+.5,.5+Math.random()*.4,Math.random(),2);
         if(r<.13*lod)fireEmit(FIRE.smoke,f.x+.5,f.y+1.2,f.z+.5,4+Math.random()*2.5,Math.random(),3)}}}
   for(const S of[F,FIRE.smoke])if(S.dirty){S.dirty=false;S.ao.needsUpdate=true;S.ab.needsUpdate=true}}
-function fireAdd(x,y,z,life){if(!inB(x,y,z)||FIRE.m.size>=FIRE.max)return false;const id=getRaw(x,y,z);if(id&&!NONSOLID.has(id))return false;if(id===WATER)return false;const k=I(x,y,z);const f=FIRE.m.get(k);if(f){f.life=Math.max(f.life,life||1.5);return false}
-  fireMeshInit();FIRE.m.set(k,{x,y,z,life:life||1.5,ph:Math.random()*6.28,s:.2});return true}
+function fireAdd(x,y,z,life){if(!inB(x,y,z)||FIRE.m.size>=FIRE.max)return false;const id=getRaw(x,y,z);if(id&&!NONSOLID.has(id))return false;if(id===WATER)return false;const k=I(x,y,z);const f=FIRE.m.get(k);if(f){f.life=Math.max(f.life,life||4);return false}
+  fireMeshInit();FIRE.m.set(k,{x,y,z,life:life||4,ph:Math.random()*6.28,s:.2});return true}
 // set fire near a point: the nearest open cells beside something that burns; with nothing to burn, a short flare
 function fireIgnite(px,py,pz,r=1.2,n=2,flare=0){if(MP.role==='client'&&!MP.applying){sendUp({t:'fire',k:'i',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r,n,f:flare});return 1} /* the host runs the fire; everyone else asks it */const out=[],R=Math.ceil(r),X=Math.floor(px),Y=Math.floor(py),Z=Math.floor(pz);
   for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){const x=X+a,y=Y+b,z=Z+c,d=a*a+b*b+c*c;if(d>r*r+.5)continue;const id=getRaw(x,y,z);if((id&&!NONSOLID.has(id))||id===WATER)continue;if(fireFuelAround(x,y,z))out.push([d,x,y,z])}
-  out.sort((p,q)=>p[0]-q[0]);let lit=0;for(const[,x,y,z]of out){if(lit>=n)break;if(fireAdd(x,y,z,1.5))lit++}
+  out.sort((p,q)=>p[0]-q[0]);let lit=0;for(const[,x,y,z]of out){if(lit>=n)break;if(fireAdd(x,y,z,4))lit++}
   if(!lit&&flare){let y=Y;while(y>1&&!getRaw(X,y-1,Z)&&Y-y<3)y--;if(fireAdd(X,y,Z,flare))lit++}return lit}
 function fireOut(px,py,pz,r){if(MP.role==='client'&&!MP.applying)sendUp({t:'fire',k:'o',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r});let n=0;for(const[k,f]of FIRE.m)if((f.x+.5-px)**2+(f.y+.5-py)**2+(f.z+.5-pz)**2<=r*r){FIRE.m.delete(k);n++;if(Math.random()<.5)puff(f.x+.5,f.y+.6,f.z+.5,.6,'#c9ced6')}if(n)SFX.play('squirt',.25);return n}
 function fireNear(px,pz,r){let best=null,bd=r*r;for(const f of FIRE.m.values()){const d=(f.x+.5-px)**2+(f.z+.5-pz)**2;if(d<bd){bd=d;best=f}}return best}
@@ -11013,10 +11013,11 @@ function fireTick(dt){if(MP.role==='host'){FIRE.net=(FIRE.net||0)-dt;const key=F
   if(!FIRE.m.size&&!(P.burnT>0)){fireDraw(dt);return}
   FIRE.acc+=dt;const sim=FIRE.acc>=.25&&(!MP.role||MP.role==='host');if(sim){const st=FIRE.acc;FIRE.acc=0;let burns=0;const add=[];
     for(const[k,f]of FIRE.m){const fuel=fireFuelAround(f.x,f.y,f.z);if(getRaw(f.x,f.y,f.z)===WATER||getRaw(f.x,f.y+1,f.z)===WATER||((WX.k==='rain'||WX.k==='thunder')&&!getRaw(f.x,f.y+2,f.z)&&Math.random()<st*.15)){FIRE.m.delete(k);continue}
-      if(fuel){f.life=Math.max(f.life,1.5);const bk=I(fuel[0],fuel[1],fuel[2]),id=getRaw(fuel[0],fuel[1],fuel[2]),need=LEAF.has(id)?2.5:FURN.has(id)?5:8;const b=(FIRE.burn.get(bk)||0)+st;
+      if(fuel){f.life=Math.max(f.life,4);const bk=I(fuel[0],fuel[1],fuel[2]),id=getRaw(fuel[0],fuel[1],fuel[2]),need=LEAF.has(id)?6:FURN.has(id)?11:18;const b=(FIRE.burn.get(bk)||0)+st;
         if(b>=need&&burns<3){burns++;FIRE.burn.delete(bk);const[bx,by,bz]=fuel;{const was=regenNote([[bx,by,bz]]);if(!LEAF.has(id)&&!FURN.has(id)&&Math.random()<.3)setV(bx,by,bz,colorId('#3d3530'));else setV(bx,by,bz,0);if(was&&was.length){const due=performance.now()+regenTime()*1000+Math.random()*6000;REGEN.push({w:was[0],due,force:true})}}puff(bx+.5,by+.6,bz+.5,.9,'#3a3634');if(Math.random()<.5)add.push([bx,by,bz])}else FIRE.burn.set(bk,b)}
       else if(f.life<1e5){f.life-=st;if(f.life<=0){FIRE.m.delete(k);continue}}
-      if(fuel&&Math.random()<st*.9){const a=FIRE_N[Math.floor(Math.random()*6)],up=Math.random()<.45?1:0;add.push([f.x+a[0]+(Math.random()<.3?(Math.random()<.5?1:-1):0),f.y+a[1]+up,f.z+a[2]])}
+      if(fuel&&Math.random()<st*2.4){const a=FIRE_N[Math.floor(Math.random()*6)],up=Math.random()<.5?1:0;add.push([f.x+a[0]+(Math.random()<.3?(Math.random()<.5?1:-1):0),f.y+a[1]+up,f.z+a[2]])}
+      if(fuel&&Math.random()<st*1.2)add.push([f.x+Math.floor(Math.random()*5)-2,f.y+Math.floor(Math.random()*3),f.z+Math.floor(Math.random()*5)-2]) /* flames leap a couple of blocks to anything that burns */
       if(Math.random()<st*.5)puff(f.x+.5,f.y+1.4,f.z+.5,.7,'#5a5654')}
     for(const[x,y,z]of add)if(fireFuelAround(x,y,z))fireAdd(x,y,z,1.5);
     // people and creatures standing in it catch light; gas tanks beside it cook off
@@ -14153,7 +14154,7 @@ function updateOrbs(dt){
     else if(!done&&h&&o.q.bounce&&(o.bn||0)<o.q.bounce){o.bn=(o.bn||0)+1;o.pos.addScaledVector(dir,Math.max(0,h.t-.05));const df=[o.pos.x-h.x-.5,o.pos.y-h.y-.5,o.pos.z-h.z-.5].map(Math.abs),ax=df[0]>df[1]&&df[0]>df[2]?'x':df[1]>df[2]?'y':'z';o.vel[ax]*=-.8;try{ptHitBlock(h,{kind:ptProjKind(o),name:o.srcName||'',by:o.owner?'npc':'me'})}catch(e){}sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,4,3);SFX.play('place',.25)}
     else if(!done&&h){o.pos.addScaledVector(dir,Math.max(0,h.t-.05));done=true;try{ptHitBlock(h,{kind:ptProjKind(o),name:o.srcName||'',by:o.owner?'npc':'me'})}catch(e){}if(!o.q.explode&&o.q.breaks&&h.y>=1){shotBreak(h.x,h.y,h.z,o.q.size>.6?1.2:0)}}
     else if(!done)o.pos.addScaledVector(dir,stepLen);
-    if(!done&&o.m.userData.style==='flame'&&!o.q.lighter&&!o.q.fx){const nw=performance.now();if(nw-(FIRE.lastFl||0)>90){FIRE.lastFl=nw;try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.5,1,0)}catch(e){}}} // flames catch anything flammable along their path
+    if(!done&&o.m.userData.style==='flame'&&!o.q.lighter&&!o.q.fx){const nw=performance.now();if(nw-(FIRE.lastFl||0)>90){FIRE.lastFl=nw;try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.9,2,0)}catch(e){}}} // flames catch anything flammable along their path
     if(o.owner&&!o.q.douse&&!P.dead){const dx=o.pos.x-p0.x,dy=o.pos.y-p0.y,dz=o.pos.z-p0.z,L2=dx*dx+dy*dy+dz*dz||1e-6,c=new THREE.Vector3(P.pos.x,P.pos.y+.9,P.pos.z),t=Math.max(0,Math.min(1,((c.x-p0.x)*dx+(c.y-p0.y)*dy+(c.z-p0.z)*dz)/L2)),q2=new THREE.Vector3(p0.x+dx*t,p0.y+dy*t,p0.z+dz*t);
       if(Math.hypot(q2.x-c.x,q2.z-c.z)<.5+o.q.size*.5&&Math.abs(q2.y-c.y)<1){hurt((o.q.dmg??10)*(o.q.dmgMul||1),'Shot by '+o.owner.name,p0);if(o.q.fx)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,ELEM_COL[o.q.fx]||'#fff');scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
     if(!o.q.douse&&mgProjHit(o,p0)){if(o.q.explode)ammoLand(o);scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}
@@ -14164,7 +14165,7 @@ function updateOrbs(dt){
     if(done==='mob'){ammoLand(o);if(o.fw)fwBurst(o.pos,o.fw,true);continue}
     if(o.pos.y<WLS&&o.vel.y<0&&!o.wet){o.wet=true;splash(o.pos.x,o.pos.z,.5)}
     if(o.m.userData.model){if(o.q.returns)o.m.rotation.y+=dt*22;else o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}else if(o.m.userData.style){const k=Math.max(.7,Math.min(1.5,o.q.size/.16));o.m.scale.setScalar(o.m.userData.style==='flame'?1:k);o.m.lookAt(tmpV.copy(o.pos).add(o.vel));projAnim(o,dt)}else{o.m.scale.set(o.q.size,o.q.size,o.q.size+Math.min(2.5,o.vel.length()*.025));o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}
-    if(done){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);ammoLand(o);if(o.fw){fwBurst(o.pos,o.fw,true);continue}if(o.q.fx==='lightning')bolt(new THREE.Vector3(o.pos.x,o.pos.y+14,o.pos.z),o.pos.clone());else if(o.q.fx==='fire'){for(let k=0;k<4;k++)puff(o.pos.x+(Math.random()-.5),o.pos.y+.3,o.pos.z+(Math.random()-.5),.6,'#ff7a1a');try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.3,o.q.lighter?1:2,o.q.lighter?0:5)}catch(e){}}else if(o.q.fx==='ice')sparkBurst(o.pos.x,o.pos.y,o.pos.z,'#e8f8ff',12,4);if(o.m.userData.style==='flame'&&!o.q.fx)try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.8,3,Math.random()<.5?2.2:0)}catch(e){}if(o.q.douse||o.m.userData.style==='water')try{fireOut(o.pos.x,o.pos.y,o.pos.z,o.q.douse?2.2:1.6)}catch(e){}if(o.q.explode>0)explode(o.pos.x,o.pos.y,o.pos.z,o.q.explode);else{sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,6,5);puff(o.pos.x,o.pos.y,o.pos.z,.35,o.q.color)}}
+    if(done){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);ammoLand(o);if(o.fw){fwBurst(o.pos,o.fw,true);continue}if(o.q.fx==='lightning')bolt(new THREE.Vector3(o.pos.x,o.pos.y+14,o.pos.z),o.pos.clone());else if(o.q.fx==='fire'){for(let k=0;k<4;k++)puff(o.pos.x+(Math.random()-.5),o.pos.y+.3,o.pos.z+(Math.random()-.5),.6,'#ff7a1a');try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.8,o.q.lighter?1:4,o.q.lighter?0:7)}catch(e){}}else if(o.q.fx==='ice')sparkBurst(o.pos.x,o.pos.y,o.pos.z,'#e8f8ff',12,4);if(o.m.userData.style==='flame'&&!o.q.fx)try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,2.4,4,Math.random()<.5?4:0)}catch(e){}if(o.q.douse||o.m.userData.style==='water')try{fireOut(o.pos.x,o.pos.y,o.pos.z,o.q.douse?2.2:1.6)}catch(e){}if(o.q.explode>0)explode(o.pos.x,o.pos.y,o.pos.z,o.q.explode);else{sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,6,5);puff(o.pos.x,o.pos.y,o.pos.z,.35,o.q.color)}}
   }
 }
 // grapple: web line, swing on a rope constraint
@@ -15610,7 +15611,7 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   if(c.stuckT>25&&!lcSeen(p.x,p.z)&&!c.special){lcCarRemove(c);return}
   {const mx=fx*c.v+(c.sl?c.sl.x:0),mz=fz*c.v+(c.sl?c.sl.z:0),L=Math.hypot(mx,mz),rr=v.half.x;
     // a skidding car stops at walls instead of sliding through them
-    if((c.bumpT>0||c.sl)&&L>.1&&get(Math.floor(p.x+mx*dt+mx/L*rr),Math.floor(p.y),Math.floor(p.z+mz*dt+mz/L*rr))){c.v=0;c.sl=null;c.spin=0}else{p.x+=mx*dt;p.z+=mz*dt}}{const gy=lcGY(p.x,p.z)+(v.bottom||v.half.y);p.y+=(gy-p.y)*Math.min(1,dt*10);c.pit=(c.pit||0)+(lcPitch(p.x,p.z,v.hd)-(c.pit||0))*Math.min(1,dt*6)}_q.setFromEuler(new THREE.Euler(c.pit,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
+    if((c.bumpT>0||c.sl)&&L>.1&&get(Math.floor(p.x+mx*dt+mx/L*rr),Math.floor(p.y),Math.floor(p.z+mz*dt+mz/L*rr))){c.v=0;c.sl=null;c.spin=0}else{p.x+=mx*dt;p.z+=mz*dt}}{const bk=v.st&&v.st.type==='bike',gC=lcGY(p.x,p.z);let gG=gC;if(bk){const hz=Math.max(.5,v.half.z||1),gF=lcGY(p.x+fx*hz,p.z+fz*hz),gB=lcGY(p.x-fx*hz,p.z-fz*hz);gG=Math.max(gC,(gF+gB)/2)+.25} /* bikes have small wheels: no .25 sink, and never lag below the road on a rise or dip */const gy=gG+(v.bottom||v.half.y),ny=p.y+(gy-p.y)*Math.min(1,dt*10);p.y=bk?Math.max(ny,gy-.03):ny;c.pit=(c.pit||0)+(lcPitch(p.x,p.z,v.hd)-(c.pit||0))*Math.min(1,dt*6)}_q.setFromEuler(new THREE.Euler(c.pit,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
   for(const w of v.wheels){w.spin.rotation.x+=c.v*dt/Math.max(.05,w.r);if(w.front)w.steer.rotation.y=Math.max(-.4,Math.min(.4,err))}
   if(c.v>3&&!(P.seat&&P.seat.car===c))try{vehRunOver(e,c.v,v.hd,false)}catch(er){}}
 // ---- people on the pavements ----
@@ -15659,12 +15660,13 @@ function carPose(T,s,k){const R=cityInfo.rail,sc=s+(k-1.5)*RT.SP,a=trackAt(T.trk
 function trainNet(dt){if(MP.role!=='host'||!RT.trains.length)return;RT.netT=(RT.netT||0)-dt;if(RT.netT>0)return;RT.netT=2;bcast({t:'trn',o:RT.trains.map(T=>+T.off.toFixed(3)),n:Date.now()/1000})}
 function trainNetApply(d){if(!Array.isArray(d.o)||!isFinite(+d.n))return;const sk=+d.n-Date.now()/1000;d.o.forEach((o,i)=>{const T=RT.trains[i];if(T&&isFinite(+o))T.off=+o+sk})}
 function trainNetReq(d){if(d.k==='sum'&&isFinite(+d.si))trainSummon(+d.si,Math.max(5,Math.min(60,+d.lead||20)));else if(d.k==='hold'){const T=RT.trains[d.i|0];if(T)T.off-=Math.max(0,Math.min(.5,+d.d||0))}RT.netT=0}
-function trainTick(dt){try{trainNet(dt)}catch(e){}const R=cityInfo&&cityInfo.rail;if(!R){if(RT.trains.length){for(const T of RT.trains)for(const m of T.cars)scene.remove(m);RT.trains=[];RT.built=false}return}railBuild();
+function trainTick(dt){try{trainNet(dt)}catch(e){}const R=cityInfo&&cityInfo.rail;if(!R){if(RT.trains.length){for(const T of RT.trains)for(const m of T.cars)scene.remove(m);RT.trains=[];RT.built=false}for(const m of mobs)if(m.trainRide||m.trainWalk){m.trainRide=null;m.trainWalk=null}return}railBuild();
   const now=Date.now()/1000;for(const T of RT.trains){let st=trainState(T,now);
     // a train at the platform waits (up to 15s) while you're standing next to it and haven't got on
     if(st.dwell&&st.left<2&&!P.seat&&(T.hold||0)<15){const q=T.cars[1]&&T.cars[1].userData.pose;if(q&&Math.hypot(P.pos.x-q.x,P.pos.z-q.z)<16&&Math.abs(P.pos.y-q.y)<4){T.off-=dt;T.hold=(T.hold||0)+dt;st=trainState(T,now);if(MP.role==='client'){T.hq=(T.hq||0)+dt;if(T.hq>.25){sendUp({t:'trq',k:'hold',i:RT.trains.indexOf(T),d:+T.hq.toFixed(3)});T.hq=0}}}}else if(!st.dwell)T.hold=0;
     const prev=T.st;T.st=st;T.s=st.s;
     for(let k=0;k<4;k++){const q=carPose(T,st.s,k),m=T.cars[k];m.position.set(q.x,q.y+(RT.carMd.ny*.25)/2,q.z);m.rotation.set(0,q.yaw,0);T.cars[k].userData.pose=q}
+    try{trainNpcTick(dt,T,st,prev,now)}catch(e){console.error(e)}
     // the train is solid to you and to people on the line
     if(!(P.seat&&P.seat.train===T))for(let k=0;k<4;k++){const q=T.cars[k].userData.pose,dx=P.pos.x-q.x,dz=P.pos.z-q.z,c=Math.cos(q.yaw),sn=Math.sin(q.yaw),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
       if(Math.abs(lx)<1.5&&Math.abs(lz)<5.8&&P.pos.y<q.y+4&&P.pos.y>q.y-1.5){const push=(1.55-Math.abs(lx))*Math.sign(lx||1);P.pos.x+=push*c;P.pos.z-=push*sn;
@@ -15672,6 +15674,49 @@ function trainTick(dt){try{trainNet(dt)}catch(e){}const R=cityInfo&&cityInfo.rai
     if(P.seat&&P.seat.train===T&&prev&&!prev.dwell&&st.dwell){const nm=cityInfo.rail.stations[st.st].name;genDone(nm+'. Press E to get off.',false);SFX.play('uiClick',.6)}
     if(P.seat&&P.seat.train===T&&prev&&prev.dwell&&!st.dwell){genDone('Next stop: '+cityInfo.rail.stations[st.next].name,false)}}}
 // boarding and riding: the seat is a spot inside a carriage that moves with it
+// ---- NPCs ride the trains too: pedestrians near a train standing at a platform walk up, step aboard, stand in the carriage (you can see them in there with you) and get off at a later station ----
+function trainNpcAlight(T,m,force){const R=m.trainRide;if(!R)return;const q=T.cars[R.k].userData.pose;m.trainRide=null;T.riders=(T.riders||[]).filter(o=>o!==m);if(!q||!mobs.includes(m))return;
+  const c=Math.cos(q.yaw),sn=Math.sin(q.yaw);let spot=null;const sides=Math.random()<.5?[1,-1]:[-1,1];
+  for(const sd of sides)for(const d of[3.2,4.2,5.2]){if(spot)break;const x=q.x+R.lz*sn+sd*d*c,z=q.z+R.lz*c-sd*d*sn,y=floorAt(Math.floor(x),Math.floor(z),q.y+1);if(y!=null&&Math.abs(y-(q.y+1))<1.6)spot={x,y,z}}
+  if(!spot){lcPedRemove(m);return}
+  m.pos.set(spot.x,spot.y+.02,spot.z);m.g.position.copy(m.pos);m.vy=0;m.walk=false;m.path=null;m.home.set(spot.x,spot.y,spot.z);m.noTrainT=Date.now()/1000+90;
+  const g=m.rig;if(g&&g.legL){g.legL.rotation.x=g.legR.rotation.x=0;if(g.armL)g.armL.rotation.x=g.armR.rotation.x=0}
+  m.cmd={type:'wander'};m.rt={st:'idle',t:1+Math.random()*3}}
+function trainNpcTick(dt,T,st,prev,now){
+  if(!lcOn()){if(T.riders&&T.riders.length){for(const m of T.riders)m.trainRide=null;T.riders=[]}return}
+  T.riders=(T.riders||[]).filter(m=>mobs.includes(m)&&m.trainRide&&m.trainRide.T===T);T.walkers=(T.walkers||[]).filter(m=>mobs.includes(m)&&m.trainWalk&&m.trainWalk.T===T);
+  const poses=T.cars.map(m=>m.userData.pose);if(!poses[0])return;
+  // everyone aboard: held in the carriage, blended in from the doorway, off at their stop
+  for(const m of T.riders.slice()){const R=m.trainRide,q=poses[R.k];
+    if(m.dead||m.knock||m.throwT>0||m.rise||m.angry>0||m.flee>0||m.mood==='aggressive'){if(st.dwell)trainNpcAlight(T,m,true);else if(m.dead)m.trainRide=null;continue}
+    const c=Math.cos(q.yaw),sn=Math.sin(q.yaw),tx=q.x+R.lx*c+R.lz*sn,tz=q.z-R.lx*sn+R.lz*c,ty=q.y+1.02;
+    if(R.blend<1){R.blend=Math.min(1,R.blend+dt*2);const e=R.blend*R.blend*(3-2*R.blend);m.pos.set(R.from.x+(tx-R.from.x)*e,R.from.y+(ty-R.from.y)*e,R.from.z+(tz-R.from.z)*e);
+      const ph=Math.sin(clock.elapsedTime*11)*.6,g=m.rig;if(g&&g.legL){g.legL.rotation.x=ph;g.legR.rotation.x=-ph;if(g.armL){g.armL.rotation.x=-ph*.7;g.armR.rotation.x=ph*.7}}
+      m.yaw+=Math.atan2(Math.sin(Math.atan2(tx-m.pos.x,tz-m.pos.z)-m.yaw),Math.cos(Math.atan2(tx-m.pos.x,tz-m.pos.z)-m.yaw))*Math.min(1,dt*8)}
+    else{m.pos.set(tx,ty,tz);const g=m.rig;if(g&&g.legL&&R.blend===1&&!R.set){R.set=true;g.legL.rotation.x=g.legR.rotation.x=0;if(g.armL)g.armL.rotation.x=g.armR.rotation.x=0}m.yaw=q.yaw+R.fy}
+    m.g.position.copy(m.pos);m.g.rotation.y=m.yaw;m.walk=false;m.vy=0;m.t=1;m.cmd={type:'stay'};
+    if(prev&&!prev.dwell&&st.dwell){R.stops++;if(R.stops>=R.want)R.leaveAt=now+1.2+Math.random()*3.5}
+    if(st.dwell&&R.leaveAt&&now>=R.leaveAt&&st.left>1.2)trainNpcAlight(T,m)
+    else if(st.dwell&&R.leaveAt&&st.left<=1.2){R.want++;R.leaveAt=null}}
+  // people heading for a door: step aboard once they reach it, or give up if the train is about to go
+  for(const m of T.walkers.slice()){const W=m.trainWalk,q=poses[W.k],c=Math.cos(q.yaw),sn=Math.sin(q.yaw),tx=q.x+W.lx*c+W.lz*sn,tz=q.z-W.lx*sn+W.lz*c;
+    const bad=m.dead||m.knock||m.throwT>0||m.rise||m.angry>0||m.flee>0||m.mood==='aggressive'||m.talking;
+    if(bad||!st.dwell||st.left<1.5||now>W.until){m.trainWalk=null;if(!bad&&m.cmd&&m.cmd.type==='goto'){m.cmd={type:'wander'};m.path=null}continue}
+    const ddx=m.pos.x-q.x,ddz=m.pos.z-q.z,lxm=ddx*c-ddz*sn,lzm=ddx*sn+ddz*c;
+    if(Math.hypot(m.pos.x-tx,m.pos.z-tz)<1.9||(Math.abs(lxm)<2.4&&Math.abs(lzm)<5.2)){
+      let lz=0,ok=false;for(let tr=0;tr<8&&!ok;tr++){lz=(Math.random()*2-1)*4.4;ok=!T.riders.some(o=>o.trainRide.k===W.k&&Math.abs(o.trainRide.lz-lz)<.9)}
+      m.trainWalk=null;m.trainRide={T,k:W.k,lx:(Math.random()*2-1)*.55,lz,from:m.pos.clone(),blend:0,stops:0,want:1+Math.floor(Math.random()*3),leaveAt:null,fy:[0,Math.PI/2,-Math.PI/2,Math.PI][Math.floor(Math.random()*4)]};
+      m.cmd={type:'stay'};m.path=null;m.walk=false;T.riders.push(m)}}
+  // boarding: while the train stands at a platform, nearby pedestrians fancy a ride
+  if(!st.dwell||st.left<3.5){return}
+  T.npcT=(T.npcT||0)-dt;if(T.npcT>0)return;T.npcT=.45;if(T.riders.length+T.walkers.length>=14)return;
+  for(const m of LC.peds){if(T.walkers.length+T.riders.length>=14)break;
+    if(m.trainRide||m.trainWalk||m.dead||m.knock||m.rise||m.throwT>0||m.angry>0||m.flee>0||m.mood==='aggressive'||m.talking||m.conv||m.ride||m.sleepT>0||m.noTrainT>now||(m.cmd&&/^(fight|follow|goto)$/.test(m.cmd.type))||Math.random()>.35)continue;
+    let best=-1,bd=1e9;for(let k=0;k<4;k++){const q=poses[k],c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=m.pos.x-q.x,dz=m.pos.z-q.z,lx=dx*c-dz*sn,lz=dx*sn+dz*c;if(Math.abs(m.pos.y-q.y)>3)continue;const d=Math.max(0,Math.abs(lx)-1.6)+Math.max(0,Math.abs(lz)-5);if(d<bd){bd=d;best=k}}
+    if(best<0||bd>11)continue;
+    const q=poses[best],c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=m.pos.x-q.x,dz=m.pos.z-q.z,lxm=dx*c-dz*sn,side=lxm>=0?1:-1,lz=(Math.random()<.5?-1:1)*3.1,lx=side*2.5;
+    const tx=q.x+lx*c+lz*sn,tz=q.z-lx*sn+lz*c;
+    m.trainWalk={T,k:best,lx,lz,until:now+9};T.walkers.push(m);m.cmd={type:'goto',x:tx,z:tz,y:m.pos.y,label:'there'};m.path=null;m.rt=m.rt||{st:'idle',t:3}}}
 function trainBoardTarget(){if(!RT.trains.length||P.seat||P.drive||P.mount)return null;let best=null,bd=10;
   for(const T of RT.trains){const tst=T.st||trainState(T,Date.now()/1000);if(!tst.dwell||tst.left<.3)continue;for(let k=0;k<4;k++){const q=T.cars[k].userData.pose;if(!q)continue;const c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=P.pos.x-q.x,dz=P.pos.z-q.z,lz=dx*sn+dz*c,lx=dx*c-dz*sn,d=Math.max(0,Math.abs(lx)-1.6)+Math.max(0,Math.abs(lz)-5);if(d<bd&&Math.abs(P.pos.y-q.y)<5){bd=d;best={T,k,q}}}}
   if(!best)return null;return{pt:new THREE.Vector3(best.q.x,best.q.y+2,best.q.z),run:()=>trainBoard(best.T,best.k)}}

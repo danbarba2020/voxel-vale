@@ -817,7 +817,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.139</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.140</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -1714,7 +1714,8 @@ function* genCityLayoutG(hm,reserved,T,S){
     cityInfo.rail={y:RY+1.5,A:trk(1),B:trk(-1),stations};
   }catch(e){console.error(e)}
 }
-function cityNearR(){return 72+55*Math.min(RDK,6.8)}
+const rdBoost=()=>RDK>=4?1.3:1; // Extreme sees a bit further
+function cityNearR(){return (72+55*Math.min(RDK,6.8))*rdBoost()}
 function buildCityLOD(){
   cityLoadArr=new Uint8Array(NCX*NCZ);cityLoadTex=new THREE.DataTexture(cityLoadArr,NCX,NCZ,THREE.LuminanceFormat,THREE.UnsignedByteType);cityLoadTex.magFilter=cityLoadTex.minFilter=THREE.NearestFilter;cityLoadTex.unpackAlignment=1;cityLoadTex.needsUpdate=true;
   if(cityLOD){scene.remove(cityLOD);cityLOD.traverse(o=>{if(o.geometry)o.geometry.dispose()})}cityLOD=null;
@@ -9485,7 +9486,9 @@ function policeNote(v,from){const byP=HIT_BY_PLAYER||(from&&Math.hypot(from.x-P.
   if(byP){if(v.mood==='aggressive'||(v.angry>0&&!v.grudge)||(v.cmd&&v.cmd.type==='fight'))return; // fighting back is self-defence
     P.crime={x:P.pos.x,z:P.pos.z,t:performance.now()}}}
 let POL_T=0;
-function policeTick(dt){POL_T-=dt;if(POL_T>0)return;POL_T=.4;const now=performance.now(),cops=mobs.filter(m=>isCop(m)&&!m.dead&&m.pos.distanceTo(P.pos)<90);if(!cops.length)return;
+// once you're dead the police drop it: no more chasing, and the crime is forgotten so they don't pick it back up when you respawn
+function policeStandDown(){P.crime=null;for(const m of mobs){if(!isCop(m)||m.dead)continue;if(m.angry>0||m.mood==='aggressive'){m.angry=0;if(m.mood==='aggressive')m.mood='neutral';m.flee=0;m.grudge=null}if(m.cmd&&m.cmd.type==='fight'&&(!m.cmd.target||!m.cmd.target.spec))m.cmd={type:'wander'}}}
+function policeTick(dt){POL_T-=dt;if(POL_T>0)return;POL_T=.4;if(P.dead){policeStandDown();return}const now=performance.now(),cops=mobs.filter(m=>isCop(m)&&!m.dead&&m.pos.distanceTo(P.pos)<90);if(!cops.length)return;
   const hostile=mobs.filter(m=>!m.dead&&!isCop(m)&&m.spec.k==='person'&&(m.mood==='aggressive'||m.angry>0)&&!P.dead&&m.pos.distanceTo(P.pos)<22);
   const brawlers=mobs.filter(m=>!m.dead&&!isCop(m)&&m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!isCop(m.cmd.target));
   for(const c of cops){if(c.cmd&&c.cmd.type==='fight'&&c.cmd.target&&!c.cmd.target.dead)continue;
@@ -10719,6 +10722,9 @@ function phoneTrainsApp(b,mk){const R=cityInfo.rail,now=Date.now()/1000,fmt=s2=>
 function roadPointNear(x,z){const R=cityInfo.roads;let best=null,bd=1e9;for(let i=Math.floor((x-R.gx0)/R.Pt)-1;i<=Math.floor((x-R.gx0)/R.Pt)+2;i++){const cxl=lcLX(i)+lcW(i)/2,d=Math.abs(cxl-x);if(d<bd&&lcRoad(cxl,z)){bd=d;best={ax:'V',line:i,x:cxl,z}}}
   for(let j=Math.floor((z-R.gz0)/R.Pt)-1;j<=Math.floor((z-R.gz0)/R.Pt)+2;j++){const czl=lcLZ(j)+lcW(j)/2,d=Math.abs(czl-z);if(d<bd&&lcRoad(x,czl)){bd=d;best={ax:'H',line:j,x,z:czl}}}return best}
 function lcRoute(c,tx,tz){const R=cityInfo.roads,p=c.e.b.position,tgt=roadPointNear(tx,tz);if(!tgt)return false;const wps=[];let ax=c.ax,line=c.line,d=c.d,x=p.x,z=p.z;
+  { // work out which road the car is really on from where it is and which way it faces (its stored road goes stale once it has been routed or has turned, which sent taxis cutting straight across blocks)
+    const hd=c.e.veh.hd,alongV=Math.abs(Math.cos(hd))>=Math.abs(Math.sin(hd));ax=alongV?'V':'H';d=alongV?(Math.cos(hd)>=0?1:-1):(Math.sin(hd)>=0?1:-1);
+    line=ax==='V'?Math.round((x-R.gx0-lcW(0)/2)/R.Pt):Math.round((z-R.gz0-lcW(0)/2)/R.Pt)}
   const laneAt=(ax2,ln,d2)=>ax2==='V'?lcLaneV(ln,d2):lcLaneH(ln,d2);
   const goTo=(along)=>{ // drive along the current road to coordinate 'along' (z on a V road, x on an H road), turning round first if it's behind
     const cur=ax==='V'?z:x,dir=Math.sign(along-cur)||d;if(dir!==d){d=dir;const lx=laneAt(ax,line,d);wps.push(ax==='V'?{x:lx,z:z+d*4,uturn:1}:{x:x+d*4,z:lx,uturn:1})}
@@ -10728,7 +10734,7 @@ function lcRoute(c,tx,tz){const R=cityInfo.roads,p=c.e.b.position,tgt=roadPointN
   else if(tgt.ax!==ax){const cross=tgt.ax==='V'?lcLX(tgt.line)+lcW(tgt.line)/2:lcLZ(tgt.line)+lcW(tgt.line)/2;goTo(cross);const tA=tgt.ax==='V'?tgt.z:tgt.x,cur=tgt.ax==='V'?z:x;turnOnto(tgt.ax,tgt.line,Math.sign(tA-cur)||1);goTo(tA)}
   else{const mid=ax==='V'?Math.round((tz-R.gz0-lcW(0)/2)/R.Pt):Math.round((tx-R.gx0-lcW(0)/2)/R.Pt),mAx=ax==='V'?'H':'V',cross=mAx==='H'?lcLZ(mid)+lcW(mid)/2:lcLX(mid)+lcW(mid)/2;goTo(cross);
     const tgtLineC=tgt.ax==='V'?lcLX(tgt.line)+lcW(tgt.line)/2:lcLZ(tgt.line)+lcW(tgt.line)/2,cur2=mAx==='H'?x:z;turnOnto(mAx,mid,Math.sign(tgtLineC-cur2)||1);goTo(tgtLineC);const tA=tgt.ax==='V'?tgt.z:tgt.x,cur3=tgt.ax==='V'?z:x;turnOnto(tgt.ax,tgt.line,Math.sign(tA-cur3)||1);goTo(tA)}
-  c.wps=wps;c.next=null;c.route=true;c.arrived=false;c.wpT=0;return true}
+  c.ax=ax;c.line=line;c.d=d;c.wps=wps;c.next=null;c.route=true;c.arrived=false;c.wpT=0;return true}
 function lcCallVehicle(kind,role,at){if(!lcOn())return null;at=at||P.pos;const fl=LC_FLEET.find(f=>f[0]===kind)||[kind,1,1,role];const c=lcSpawnCar({fl:[fl[0],1,fl[2],role||fl[3],fl[4]],at,r0:45,r1:85});if(!c)return null;c.special=true;if(!lcRoute(c,at.x,at.z)){lcCarRemove(c);return null}return c}
 // where a player is, as the host sees it
 function pidPos(pid){if(!pid||pid==='h'||pid===myId())return P.pos;const r=MP.players&&MP.players.get(pid);return r?(r.target||r.g.position):null}
@@ -12902,7 +12908,7 @@ function hurt(n,why,from){
 }
 function die(why,from){
   if(P.dead)return;if(sleep){try{wake()}catch(e){sleep=null;document.body.classList.remove('sleeping')}}const vel0=P.drive&&P.drive.b?new THREE.Vector3(P.drive.b.velocity.x,P.drive.b.velocity.y,P.drive.b.velocity.z):P.vel.clone();let carSide=null;if(P.drive&&P.drive.b){const b=P.drive.b,v=P.drive.veh,q=b.quaternion,hx=(v.half&&v.half.x)||1,sd=Math.random()<.5?1:-1,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize().multiplyScalar((hx+.9)*sd);carSide=new THREE.Vector3(b.position.x+rv.x,b.position.y+.3,b.position.z+rv.z)}
-  if(P.drive)exitVehicle();if(carSide){P.pos.copy(carSide);player.position.copy(P.pos)}if(P.mount)dismount();P.dead=true;P.deadAt=performance.now();setHP(0);if(subOn)toggleSub(null);if(hook)hook=null;if(bob)reelIn();cancelCharge();
+  if(P.drive)exitVehicle();if(carSide){P.pos.copy(carSide);player.position.copy(P.pos)}if(P.mount)dismount();P.dead=true;P.deadAt=performance.now();try{policeStandDown()}catch(e){}setHP(0);if(subOn)toggleSub(null);if(hook)hook=null;if(bob)reelIn();cancelCharge();
   {const mode=(typeof MG!=='undefined'&&MG.deathItems)||'keep';P.deathInv=mode;
     // drop: everything but the core tools spills out where you fell (and stays for 10 minutes)
     if(mode==='drop'&&!(typeof MGX!=='undefined'&&MGX.stash)){const core=new Set(['Life Wand','Build Tool','Power Tool','Phone','Spark Tool']);const out=a=>{for(let i=0;i<a.length;i++){const it=a[i];if(!it||core.has(it.name)||/^(life|build|power|spark)\b/i.test(it.name||''))continue;dropItemAt(it,P.pos.x,P.pos.y+1,P.pos.z);a[i]=null}};out(inv);out(bag);for(const k in equip)if(equip[k]){dropItemAt(equip[k],P.pos.x,P.pos.y+1,P.pos.z);equip[k]=null}try{renderBar();updateHand();afterInv()}catch(e){}}}
@@ -14843,7 +14849,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   updateBowString(ce);updateFx(dt);updateFish(dt);updateMobs(dt);updateAppear(dt);vehicleFx(dt);
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
   const under=camera.position.y<WLS||getRaw(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z))===38;document.body.classList.toggle('underwater',under);
-  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityNearR();scene.fog.near=nr*.38;scene.fog.far=nr*.96;cityLODNear.value.set(camera.position.x,camera.position.z,nr);if(cityLOD)cityLOD.visible=false}else{scene.fog.near=Math.min(470,80*RDK);scene.fog.far=Math.min(920,165*RDK)}
+  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityNearR();scene.fog.near=nr*.38;scene.fog.far=nr*.96;cityLODNear.value.set(camera.position.x,camera.position.z,nr);if(cityLOD)cityLOD.visible=false}else{scene.fog.near=Math.min(560,80*RDK*rdBoost());scene.fog.far=Math.min(1100,165*RDK*rdBoost())}
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   try{updateAim()}catch(e){console.error(e)}try{if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false}catch(e){}PROJ_DONE=true;try{updateArrows(dt)}catch(e){console.error(e)}try{updateOrbs(dt)}catch(e){console.error(e)}try{ammoTick(dt)}catch(e){}try{updateRope(dt)}catch(e){}

@@ -819,7 +819,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.163</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.164</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -10100,13 +10100,54 @@ function vehBonnet(v){const ck=vehCockpit(v);if(ck.md!==undefined)return ck.md;
       for(let y=low;y<=h;y++)put(x,y,z,id(x,y,z)||(z===z0&&y<h-1?trim:fill))}}
   for(let x=x0;x<=x1;x++)for(let z=Math.max(0,sz-5);z<z0;z++)put(x,floor,z,mat);
   ck.md=x1<0?null:{nx,ny,nz,grid};return ck.md}
+// the full cabin seen from your seat: the solid fill inside the cab is hollowed out so the roof, pillars, door cards and see-through windows show,
+// with a headliner, bench seats and a steering wheel. Models that aren't a car-style cab fall back to the bonnet-and-dash view.
+function vehCabin(v){const ck=vehCockpit(v);if(ck.cab!==undefined)return ck.cab;const bm=vehBonnet(v);let out=bm?{md:bm,glass:null}:null;
+  try{const c=bm&&vehCabinBuild(v,ck,bm);if(c)out=c}catch(er){}ck.cab=out;return out}
+function vehCabinBuild(v,ck,bm){
+  const md=v.md,{nx,ny,nz}=md,G0=md.grid,sc=v.sc,s=v.seat,N=nx*ny*nz,ix=(x,y,z)=>x+nx*(z+nz*y),clampI=(a,lo,hi)=>Math.max(lo,Math.min(hi,a));
+  const id0=(x,y,z)=>{if(x<0||y<0||z<0||x>=nx||y>=ny||z>=nz)return 0;const i=G0[ix(x,y,z)];return i===CARVE?0:i};
+  const sx=clampI(Math.floor(s.x/sc+nx/2),0,nx-1),sz=clampI(Math.floor(s.z/sc+nz/2),0,nz-1);
+  const dash=clampI(Math.floor(ck.clip/sc+ny/2)-1,0,ny-1),floor=clampI(Math.floor((s.y+.25)/sc+ny/2)-1,0,dash);
+  const bx0=Math.floor(nx*.3),bx1=Math.max(bx0,Math.ceil(nx*.7)-1),roofAt=z=>{for(let y=ny-1;y>dash;y--)for(let x=bx0;x<=bx1;x++)if(id0(x,y,z))return y;return -1};
+  const need=dash+3;if(roofAt(sz)<need)return null; // no roof over the driver: not a closed cab
+  let zr=sz,zf=sz;while(zr>0&&zr>sz-16&&roofAt(zr-1)>=need)zr--;while(zf<nz-1&&zf<sz+8&&roofAt(zf+1)>=need)zf++;
+  const grid=new Uint8Array(N),glass=new Uint8Array(N),cut=new Uint8Array(N);for(let i=0;i<N;i++)grid[i]=G0[i]===CARVE?0:G0[i];
+  const sol=(x,y,z)=>{const c=id0(x,y,z);return c&&!GLOW.has(c)}; // light-up cells (a taxi sign) don't count as roof
+  const skin=(x,y,z)=>!sol(x-1,y,z)||!sol(x+1,y,z)||!sol(x,y-1,z)||!sol(x,y+1,z)||!sol(x,y,z-1)||!sol(x,y,z+1);
+  // 1. hollow the cab: everything that isn't on the outside skin goes
+  for(let z=zr;z<=zf;z++)for(let y=floor+1;y<ny;y++)for(let x=0;x<nx;x++)if(sol(x,y,z)&&!skin(x,y,z)){grid[ix(x,y,z)]=0;cut[ix(x,y,z)]=1}
+  // cabin floor level and width, read off what was hollowed out
+  let y0=ny,xa=nx,xb=-1;{const zm=clampI(sz-3,zr,zf);for(let y=floor+1;y<=dash+1&&y<ny;y++)for(let x=0;x<nx;x++)if(cut[ix(x,y,zm)]){y0=Math.min(y0,y);xa=Math.min(xa,x);xb=Math.max(xb,x)}}
+  if(xb<xa)return null;
+  // 2. windows: the side glass plus the forward and rearward facing skin above the dash line turn into see-through glass
+  const gs=v.st&&v.st.glass||'#7fc8ff',gids=new Set([gcol(gs),gcol(tone(gs,.65)),11]),head=gcol('#c9c3b6'),card=gcol('#2c2f36'),trim=gcol('#23262c'),gGlass=gcol(gs),seatC=gcol(v.st&&v.st.seat||'#3a2b22'),wheelC=gcol('#17181c');
+  const touches=(x,y,z)=>{const t=(a,b,c)=>a>=0&&b>=0&&c>=0&&a<nx&&b<ny&&c<nz&&cut[ix(a,b,c)];return t(x-1,y,z)||t(x+1,y,z)||t(x,y-1,z)||t(x,y+1,z)||t(x,y,z-1)||t(x,y,z+1)};
+  for(let z=zr;z<=zf;z++)for(let y=floor+1;y<ny;y++)for(let x=0;x<nx;x++){const i=ix(x,y,z),c=grid[i];if(!c||!touches(x,y,z))continue;
+    const win=y>dash&&(gids.has(c)||x>xa&&x<xb&&(!id0(x,y,z+1)||!id0(x,y,z-1)));
+    if(win){glass[i]=gids.has(c)?c:gGlass;grid[i]=0;continue}
+    // 3. interior trim: headliner overhead, door cards and pillars dark
+    if(cut[ix(x,y-1,z)]){grid[i]=head;continue}
+    if(y>floor+1)grid[i]=y>dash?trim:card}
+  // 4. seats and a wheel in the cavity
+  const put=(x,y,z,c)=>{if(x<0||y<0||z<0||x>=nx||y>=ny||z>=nz)return;const i=ix(x,y,z);if(cut[i]&&!grid[i]&&!glass[i])grid[i]=c};
+  const bench=(zc,tall)=>{for(let x=xa;x<=xb;x++){for(let z=zc-1;z<=zc+1;z++)for(let y=y0;y<=y0+1;y++)put(x,y,z,seatC);for(let y=y0;y<=y0+tall;y++)for(let z=zc-3;z<=zc-2;z++)put(x,y,z,seatC)}};
+  bench(sz,4); // front seat under the driver
+  const pz=clampI(Math.floor(nz/2-.55/sc),zr+4,sz-4);if(pz-3>zr)bench(pz,4); // rear seat under the back-seat passenger
+  const wy=dash+2,wz=sz+2;if(wz<=zf)for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(a||b)put(sx+a,wy+b,wz,wheelC)
+  // 5. the bonnet and dash lie over the top
+  for(let i=0;i<N;i++)if(bm.grid[i])grid[i]=bm.grid[i];
+  let any=false;for(let i=0;i<N;i++)if(glass[i]){any=true;break}
+  return{md:{nx,ny,nz,grid},glass:any?{nx,ny,nz,grid:glass}:null}}
 function vehClipOn(e){if(vehClip&&vehClip.e===e)return;vehClipOff();
-  if(vehRoad(e.veh)){const bmd=vehBonnet(e.veh);if(bmd){const saved=[];e.m.traverse(o=>{if(!o.isMesh||!o.material)return;saved.push([o,o.material]);o.material=vehNoDraw}); // invisible, but still casts the car's shadow
-      const hood=modelMesh(bmd);hood.scale.setScalar(e.veh.sc);hood.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false}});if(e.paint)paintObject(hood,e.paint);e.m.add(hood);vehClip={e,saved,mats:new Map(),hood};return}}
+  if(vehRoad(e.veh)){const cab=vehCabin(e.veh),bmd=cab&&cab.md;if(bmd){const saved=[];e.m.traverse(o=>{if(!o.isMesh||!o.material)return;saved.push([o,o.material]);o.material=vehNoDraw}); // invisible, but still casts the car's shadow
+      const hood=modelMesh(bmd);hood.scale.setScalar(e.veh.sc);hood.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false}});if(e.paint)paintObject(hood,e.paint);e.m.add(hood);
+      let glass=null;if(cab.glass){glass=modelMesh(cab.glass);glass.scale.setScalar(e.veh.sc);glass.traverse(o=>{if(o.isMesh){o.material=glassMat;o.castShadow=false;o.receiveShadow=false;o.renderOrder=1}});e.m.add(glass)} // the windows stay see-through
+      vehClip={e,saved,mats:new Map(),hood,glass};return}}
   const saved=[],mats=new Map();
   e.m.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;const om=o.material;let cm=mats.get(om);
     if(!cm){cm=om===worldMat?voxelMaterial({side:THREE.DoubleSide}):om.clone();cm.clippingPlanes=[_clipPlane];cm.side=THREE.DoubleSide;mats.set(om,cm)}saved.push([o,om]);o.material=cm});vehClip={e,saved,mats}}
-function vehClipOff(){if(!vehClip)return;for(const[o,om]of vehClip.saved)o.material=om;if(vehClip.hood){vehClip.e.m.remove(vehClip.hood);vehClip.hood.traverse(o=>{if(o.geometry)o.geometry.dispose()})}for(const m of vehClip.mats.values())m.dispose();vehClip=null}
+function vehClipOff(){if(!vehClip)return;for(const[o,om]of vehClip.saved)o.material=om;if(vehClip.hood){vehClip.e.m.remove(vehClip.hood);vehClip.hood.traverse(o=>{if(o.geometry)o.geometry.dispose()})}if(vehClip.glass){vehClip.e.m.remove(vehClip.glass);vehClip.glass.traverse(o=>{if(o.geometry)o.geometry.dispose()})}for(const m of vehClip.mats.values())m.dispose();vehClip=null}
 function vehCam(dt){const e=P.drive,v=e.veh,b=e.b,rocket=v.info.air==='rocket',bq=b.interpolatedQuaternion||b.quaternion,bp=b.interpolatedPosition||b.position;_cq.set(bq.x,bq.y,bq.z,bq.w);
   const ck=rocket?null:vehCockpit(v);_cl.copy(rocket?vehEyeLocal(v):ck.eye).applyQuaternion(_cq);camPos.set(bp.x+_cl.x,bp.y+_cl.y,bp.z+_cl.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want);
   if(rocket)vehClipOff();else{vehClipOn(e);_cn.set(0,-1,0).applyQuaternion(_cq);_cc.set(v.seat.x,ck.clip,v.seat.z).applyQuaternion(_cq).add(bp);_clipPlane.setFromNormalAndCoplanarPoint(_cn,_cc)}
@@ -10116,6 +10157,8 @@ function vehCam(dt){const e=P.drive,v=e.veh,b=e.b,rocket=v.info.air==='rocket',b
   if(v.info.air&&!rocket&&v.info.air!=='heli')_cupT.set(0,1,0).applyQuaternion(_cq); // in the cockpit the horizon rolls with the plane, barrel rolls and all
   else if(rocket||v.rolling)_cupT.set(0,1,0);else{_cupT.set(0,1,0).applyQuaternion(_cq);if(_cupT.y<.2)_cupT.set(0,1,0);const f=v.info.air?.7:.3;_cupT.set(_cupT.x*f,1-(1-_cupT.y)*f,_cupT.z*f).normalize()}}
 // riding as a passenger (a taxi's back seat) in first person: the same cabin view the driver gets (body hidden, solid bonnet and dash), but from your own seat, turning with the car
+// riding in a closed vehicle (a taxi's back seat): your body stays hidden so your head can't poke through the roof; open-top rides (show) keep it
+function seatClosedCar(){const st=P.seat,v=st&&((st.car&&st.car.e&&st.car.e.veh)||(st.pax&&st.pax.veh));return!!v&&!v.show}
 function vehPaxE(){const s=P.seat,c=s&&s.car,e=c&&c.e;return e&&e.b&&e.veh&&e.veh.md&&e.veh.seat?e:null}
 function vehPaxCam(dt){const st=P.seat,c=st.car,e=c.e,v=e.veh,b=e.b,bq=b.quaternion,bp=b.position;_cq.set(bq.x,bq.y,bq.z,bq.w);
   const ck=vehCockpit(v);_cl.set(st.lx,ck.eye.y,st.lz).applyQuaternion(_cq);camPos.set(bp.x+_cl.x,bp.y+_cl.y,bp.z+_cl.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want);
@@ -11882,7 +11925,7 @@ function speciesTick(dt){if(!P.species||!SPX.g){return}const S=SPX.S,g=SPX.g,rig
   mobAnim(f,rig,f.walk?Math.min(4,hs*.38):0,g.position,dt,false,false,99);if(SPX.atkT>0&&rig.head)rig.head.rotation.x=-.5*Math.sin(Math.max(0,SPX.atkT)/.3*Math.PI);
   if(SPX.buckT>0&&rig.quad){const[l0,l1,l2,l3]=rig.legs;l2.rotation.x=l3.rotation.x=-1.2;g.rotation.x=.25}
   if(P.dead){g.rotation.set(0,yw,Math.PI/2);g.position.y+=SPX.len*.12;rig.head&&(rig.head.rotation.x=.3)}
-  g.visible=!fp&&!P.dead&&!(P.drive&&!P.drive.veh.show);player.visible=false;fpRig.visible=false;speciesHudTick()}
+  g.visible=!fp&&!P.dead&&!(P.drive&&!P.drive.veh.show)&&!seatClosedCar();player.visible=false;fpRig.visible=false;speciesHudTick()}
 function speciesHud(){let h=document.getElementById('spHud');if(!P.species){if(h)h.remove();return}if(!h){h=document.createElement('div');h.id='spHud';h.style.cssText="position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:6;display:flex;gap:10px;align-items:center;background:rgba(10,14,26,.72);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:6px 12px;color:#fff;font:600 13px 'Pixelify Sans',sans-serif;pointer-events:none";document.body.appendChild(h)}
   const S=SPX.S;h.innerHTML='';const nm=document.createElement('b');nm.textContent=SPX.name;nm.style.color='#3ee08a';const a=document.createElement('span');a.textContent='LMB '+SP_MOVES[S.a].n;const b=document.createElement('span');b.className='sb';b.textContent='RMB '+SP_MOVES[S.b].n;const f2=document.createElement('span');f2.style.opacity='.6';f2.textContent=P.spFly?'Space in air: fly':'';h.append(nm,a,b,f2)}
 function speciesHudTick(){const h=document.getElementById('spHud');if(!h)return;const b=h.querySelector('.sb');if(b){const r=SPX.cdB>0;b.style.opacity=r?.45:1;b.textContent='RMB '+SP_MOVES[SPX.S.b].n+(r?' '+SPX.cdB.toFixed(1)+'s':'')}h.style.display=menuOpen||invOpen?'none':'flex'}
@@ -14954,7 +14997,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
     const tk=Math.sin(Math.min(1,k*1.3)*Math.PI);legL.rotation.set(-2.2*tk,0,.08);legR.rotation.set(-2.2*tk,0,-.08);armL.rotation.set(-2.4*tk,0,.25*tk);armR.rotation.set(-2.4*tk,0,-.25*tk)}
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(trailT>0){trailT-=dt;trailMat.opacity=Math.max(0,trailMat.opacity-dt*3);trailPivot.scale.multiplyScalar(1+dt*.8);if(trailT<=0)trailMat.opacity=0}
-  fpRig.visible=fp&&!subOn&&!P.dead&&!P.drive&&!P.floored&&!rag&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);updateSlides(dt);updateSigns(dt);updateHolos(dt);netMobTick(dt);
+  fpRig.visible=fp&&!subOn&&!P.dead&&!P.drive&&!seatClosedCar()&&!P.floored&&!rag&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);updateSlides(dt);updateSigns(dt);updateHolos(dt);netMobTick(dt);
   if(fp){
     const bob=(P.ground?Math.sin(P.phase)*Math.min(1,hs/5):0);
     if(!F){const sw2=swingT>0?Math.sin((1-swingT/.25)*Math.PI):0,sc=scytheHeldL;F=[-sw2*1.1,sw2*.25,0,sc?.27:.34,(sc?-.2:-.34)-sw2*.05,(sc?-.5:-.58)-sw2*.08]}
@@ -14964,7 +15007,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(!started){yaw+=dt*.05;pitch=.62;dist=34}
   const cp=Math.cos(pitch);want.set(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
-  player.visible=!fp&&!P.dead&&!P.floored&&!(P.drive&&!P.drive.veh.show)&&!(P.seat&&P.seat.pax&&!P.seat.pax.veh.show);
+  player.visible=!fp&&!P.dead&&!P.floored&&!(P.drive&&!P.drive.veh.show)&&!(P.seat&&P.seat.pax&&!P.seat.pax.veh.show)&&!seatClosedCar();
   if(P.species)speciesTick(dt);
   if(CAMM.on&&!P.dead&&!P.drive)camPlace();
   else if((P.dead||P.floored)&&(rag||SPX.corpse)){const tp=rag?(rag.frozen?rag.torso.position:rag.torso.interpolatedPosition):SPX.corpse;if(!rag.camT)rag.camT=new THREE.Vector3(tp.x,tp.y+.4,tp.z);const k=1-Math.exp(-dt*9);rag.camT.x+=(tp.x-rag.camT.x)*k;rag.camT.y+=(tp.y+.4-rag.camT.y)*k;rag.camT.z+=(tp.z-rag.camT.z)*k;tgt.copy(rag.camT);want.multiplyScalar(7).add(tgt);camPos.lerp(want,1-Math.exp(-dt*6));camera.position.copy(camPos)}

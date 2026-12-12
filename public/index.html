@@ -800,7 +800,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.092</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.093</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -13726,12 +13726,13 @@ function encEdit(k,id){const v=encV(id);return id&&FURN.has(id)?(id===103||id===
 // turn something that's already placed (the build gizmo and moving props set the facing after the block lands)
 function setFurnRot(x,y,z,rot){if(!inB(x,y,z))return;const k=I(x,y,z);furnRot.set(k,rot);const id=vox[k];if(!id||!FURN.has(id))return;
   const v=encEdit(k,id);if(MP.role&&!MP.applying){MP.out.push([k,v]);if(MP.role==='host')MP.log.set(k,v)}if(editsOn)EDITS.set(k,v);markDirty(x,z)}
-function applyEdits(list){
+function applyEdits(list){let dbN=0;
   MP.applying=true;
   for(const[k,v]of list){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D)),obj=v&&typeof v==='object'&&!Array.isArray(v);
     if(obj&&v.d!=null){if((furnVar.get(k)||0)!==(v.d|0)){furnVar.set(k,v.d|0);markDirty(x,z)}}
     if(obj&&v.r!=null){const r=v.r&3;if((furnRot.get(k)||0)!==r){furnRot.set(k,r);markDirty(x,z)}} // set first, so the block that lands is drawn facing the right way
-    setV(x,y,z,decV(v));if(obj&&v.s!=null)setShape(x,y,z,v.s|0)}
+    const old=vox[k],nv=decV(v);setV(x,y,z,nv);if(obj&&v.s!=null)setShape(x,y,z,v.s|0);
+    if(old&&!nv&&list.length<300&&dbN<30&&Math.abs(x-P.pos.x)<40&&Math.abs(z-P.pos.z)<40){dbN++;try{spawnDebris(x,y,z,old)}catch(e){}}} // someone else breaking blocks near you crumbles them here too
   MP.applying=false;
 }
 function rebuildFor(seedV,after,mode,sz){
@@ -13795,6 +13796,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='fx'){MP.applying=true;explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1));MP.applying=false;bcast(d,conn)}
   else if(d.t==='sos'){try{sosCall(String(d.k),id)}catch(e){}}
   else if(d.t==='trq'){try{trainNetReq(d)}catch(e){}}
+  else if(d.t==='lift'){try{liftNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='ride'){try{rideHost(d,id)}catch(e){console.error(e)}}
   else if(d.t==='fire'){MP.applying=true;try{if(d.k==='i')fireIgnite(+d.x,+d.y,+d.z,Math.max(.5,Math.min(6,+d.r||1)),Math.max(1,Math.min(12,d.n|0)),Math.max(0,Math.min(8,+d.f||0)));else if(d.k==='o')fireOut(+d.x,+d.y,+d.z,Math.max(.5,Math.min(4,+d.r||1)))}catch(e){}MP.applying=false}
 }
@@ -13857,6 +13859,7 @@ function clientRecv(d){
     case'fx':explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1));break;
     case'fires':fireSync(d.c);break;
     case'ridest':try{rideNet(d)}catch(e){}break;
+    case'lift':try{liftNet(d)}catch(e){}break;
     case'trn':try{trainNetApply(d)}catch(e){}break;
     case'mobrm':{const m=mobById(d.nid);if(m&&!m.keepOwn)mobGone(m);break}
     case'heal':try{setHP(100)}catch(e){}P.burnT=0;SFX.play('magic',.5);break;
@@ -14880,11 +14883,16 @@ function liftOfDoor(x,y,z){for(const L of LIFTS)if(L.doors.some(d=>d[0]===x&&d[1
 function liftDoors(L,i,open){const[dx,dz]=L.doors[0],y=L.ys[i],id=getRaw(dx,y,dz);if(!DOOR_IDS.includes(id))return;if(DOOR_CLOSED.has(id)===open)toggleDoor(dx,y,dz)}
 function liftFloor(L,i,on){if(i===0)return;const y=L.ys[i]-1;for(let a=0;a<2;a++)for(let c=0;c<2;c++)setV(L.x+a,y,L.z+c,on?L.cabF:0)}
 let LIFTCAB=null;
-function liftGo(L,i){if(L.busy||i===L.cur||i<0||i>=L.ys.length)return;L.busy=true;const from=L.cur,rider=liftInside(L)&&Math.abs(P.pos.y-L.ys[from])<1;liftDoors(L,from,false);
+// the lift is shared: whoever calls it, everyone's copy moves the same car (the caller's game opens the doors and lays the car floor; the others just follow)
+function liftNet(d){const L=LIFTS.find(q=>q.x===d.x&&q.z===d.z);if(!L)return;const from=d.f|0,to=d.i|0;if(to<0||to>=L.ys.length||from<0||from>=L.ys.length)return;L.cur=from;L.busy=false;liftGo(L,to,true)}
+function liftCabMesh(){const g=new THREE.Group(),m=new THREE.MeshLambertMaterial({color:0x3a3e46}),c=new THREE.MeshLambertMaterial({color:0xd8dde3});const f=new THREE.Mesh(new THREE.BoxGeometry(2,.2,2),m);f.position.y=-.1;const t=new THREE.Mesh(new THREE.BoxGeometry(2,.2,2),c);t.position.y=3.05;g.add(f,t);scene.add(g);return g}
+function liftGo(L,i,net){if(L.busy||i===L.cur||i<0||i>=L.ys.length)return;L.busy=true;const from=L.cur,rider=liftInside(L)&&Math.abs(P.pos.y-L.ys[from])<1;if(!net){liftDoors(L,from,false);if(MP.role&&!MP.applying)sendUp({t:'lift',x:L.x,z:L.z,f:from,i})}
   setTimeout(()=>{const dur=1+Math.abs(L.ys[i]-L.ys[from])/5;if(rider&&liftInside(L)){P.liftRide={L,y0:L.ys[from],y1:L.ys[i],t:0,dur};if(!LIFTCAB){LIFTCAB=new THREE.Group();const m=new THREE.MeshLambertMaterial({color:0x3a3e46}),c=new THREE.MeshLambertMaterial({color:0xd8dde3});const f=new THREE.Mesh(new THREE.BoxGeometry(2,.2,2),m);f.position.y=-.1;const t=new THREE.Mesh(new THREE.BoxGeometry(2,.2,2),c);t.position.y=3.05;const lt=new THREE.PointLight(0xfff2d8,.8,6);lt.position.y=2.7;LIFTCAB.add(f,t,lt);scene.add(LIFTCAB)}LIFTCAB.visible=true;LIFTCAB.position.set(L.x+1,L.ys[from],L.z+1)}
-    liftFloor(L,from,false);try{SFX.play('draw',.35)}catch(e){}
-    setTimeout(()=>{liftFloor(L,i,true);L.cur=i;if(P.liftRide&&P.liftRide.L===L){P.pos.y=L.ys[i]+.02;P.vel.set(0,0,0);P.liftRide=null;if(LIFTCAB)LIFTCAB.visible=false}try{SFX.play('magic',.3)}catch(e){}liftDoors(L,i,true);L.busy=false},dur*1000)},650)}
-function liftRideTick(dt){const r=P.liftRide;if(!r)return;if(P.dead||P.drive){P.liftRide=null;if(LIFTCAB)LIFTCAB.visible=false;return}r.t+=dt;const u=Math.min(1,r.t/r.dur),e=u*u*(3-2*u),L=r.L,y=r.y0+(r.y1-r.y0)*e;
+    if(!(rider&&liftInside(L))){L.cab=L.cab||liftCabMesh();L.cab.visible=true;L.cabA={y0:L.ys[from],y1:L.ys[i],t:0,dur};L.cab.position.set(L.x+1,L.ys[from],L.z+1);LIFT_ANIM.add(L)}
+    if(!net)liftFloor(L,from,false);try{SFX.play('draw',.35)}catch(e){}
+    setTimeout(()=>{if(!net)liftFloor(L,i,true);L.cur=i;if(L.cab)L.cab.visible=false;LIFT_ANIM.delete(L);if(P.liftRide&&P.liftRide.L===L){P.pos.y=L.ys[i]+.02;P.vel.set(0,0,0);P.liftRide=null;if(LIFTCAB)LIFTCAB.visible=false}try{SFX.play('magic',.3)}catch(e){}if(!net)liftDoors(L,i,true);L.busy=false},dur*1000)},650)}
+const LIFT_ANIM=new Set();
+function liftRideTick(dt){for(const L of LIFT_ANIM){const a=L.cabA;if(!a||!L.cab)continue;a.t+=dt;const u=Math.min(1,a.t/a.dur),e=u*u*(3-2*u);L.cab.position.y=a.y0+(a.y1-a.y0)*e}const r=P.liftRide;if(!r)return;if(P.dead||P.drive){P.liftRide=null;if(LIFTCAB)LIFTCAB.visible=false;return}r.t+=dt;const u=Math.min(1,r.t/r.dur),e=u*u*(3-2*u),L=r.L,y=r.y0+(r.y1-r.y0)*e;
   P.pos.y=y+.02;P.vel.set(0,0,0);P.pos.x=Math.max(L.x+.32,Math.min(L.x+1.68,P.pos.x));P.pos.z=Math.max(L.z+.32,Math.min(L.z+1.68,P.pos.z));P.ground=true;if(LIFTCAB)LIFTCAB.position.set(L.x+1,y,L.z+1)}
 function shaftMenu(L,i){const st=L.ys;liftMenu({x:L.x,y:st[i],z:L.z,shaft:L},st)}
 function shaftTarget(){if(!P||!P.pos||P.liftRide)return null;for(const L of LIFTS){const dx=P.pos.x-L.x,dz=P.pos.z-L.z;if(dx<-4||dx>5||dz<-4||dz>5)continue;const i=L.ys.findIndex(y=>Math.abs(P.pos.y-y)<1);if(i<0)continue;

@@ -817,7 +817,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.145</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.146</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -6955,6 +6955,13 @@ function updateAppear(dt){
   updateBuilds();updateFizzles(dt);
 }
 // structures rise layer by layer
+// what each cell held before a building went over it, so removing the building puts the city (or ground) back
+function structKeep(rec,x,y,z){if(!rec||!inB(x,y,z))return null;const o=rec.orig||(rec.orig=new Map()),k=I(x,y,z);let c=o.get(k);
+  if(!c){c={x,y,z,was:vox[k]|((SHP.get(k)||0)<<8),rot:furnRot.get(k),vr:furnVar.get(k),now:vox[k]};o.set(k,c)}return c}
+function structPut(rec,x,y,z,id){const c=structKeep(rec,x,y,z);setV(x,y,z,id);if(c)c.now=id}
+function structRestore(c){const k=I(c.x,c.y,c.z);if(vox[k]!==c.now)return false; // changed since the building went up: leave it
+  if(c.rot===undefined)furnRot.delete(k);else furnRot.set(k,c.rot);if(c.vr===undefined)furnVar.delete(k);else furnVar.set(k,c.vr);
+  setV(c.x,c.y,c.z,c.was&255);setShape(c.x,c.y,c.z,c.was>>8);return true}
 const builds=[];
 function buildProgressive(md,cx,by,cz,foundation,rec){
   const ox=md.nx>>1,oz=md.nz>>1,list=md.list.slice().sort((a,b)=>a[1]-b[1]||(a[0]+a[2])-(b[0]+b[2]));
@@ -6963,8 +6970,8 @@ function buildProgressive(md,cx,by,cz,foundation,rec){
 }
 function updateBuilds(){
   for(let k=builds.length-1;k>=0;k--){const b=builds[k];const end=Math.min(b.list.length,b.i+b.per);
-    for(;b.i<end;b.i++){const[x,y,z,id,fr]=b.list[b.i],X=b.cx+x-b.ox,Y=b.by+y,Z=b.cz+z-b.oz;if(fr!=null&&inB(X,Y,Z)){furnRot.set(I(X,Y,Z),fr&3);if(fr>3)furnVar.set(I(X,Y,Z),fr>>2)}if(id===CARVE){setV(X,Y,Z,0);continue}setV(X,Y,Z,id);{const sc=b.list[b.i][5];if(sc)try{setShape(X,Y,Z,sc,true)}catch(e){}}if(b.rec)b.rec.push([X,Y,Z,id]);
-      if(b.foundation&&y===0)for(let yy=Y-1;yy>Y-9&&yy>=0&&!get(X,yy,Z);yy--){setV(X,yy,Z,2);if(b.rec)b.rec.push([X,yy,Z,2])}
+    for(;b.i<end;b.i++){const[x,y,z,id,fr]=b.list[b.i],X=b.cx+x-b.ox,Y=b.by+y,Z=b.cz+z-b.oz;structKeep(b.rec,X,Y,Z);if(fr!=null&&inB(X,Y,Z)){furnRot.set(I(X,Y,Z),fr&3);if(fr>3)furnVar.set(I(X,Y,Z),fr>>2)}if(id===CARVE){structPut(b.rec,X,Y,Z,0);continue}structPut(b.rec,X,Y,Z,id);{const sc=b.list[b.i][5];if(sc)try{setShape(X,Y,Z,sc,true)}catch(e){}}if(b.rec)b.rec.push([X,Y,Z,id]);
+      if(b.foundation&&y===0)for(let yy=Y-1;yy>Y-9&&yy>=0&&!get(X,yy,Z);yy--){structPut(b.rec,X,yy,Z,2);if(b.rec)b.rec.push([X,yy,Z,2])}
       if(b.i%37===0)sparkBurst(X+.5,Y+.5,Z+.5,'#fff0c0',2,2)}
     if(b.i>=b.list.length){wakeNear(b.cx,b.by,b.cz,20);builds.splice(k,1)}}
 }
@@ -6972,14 +6979,14 @@ function updateBuilds(){
 let SPAWN_LIMIT=3;try{SPAWN_LIMIT=Math.max(1,Math.min(100,+localStorage.getItem('vv-limit')||3))}catch(e){}
 const spawned=[],fizzles=[];
 function clearWorld(w){let n=0;for(const m of mobs.slice()){if(m.guide)continue;const person=m.spec&&m.spec.k==='person';if(w==='mobs'&&person)continue;if(w==='bots'&&!person)continue;mobs.splice(mobs.indexOf(m),1);n++;for(let i=0;i<3;i++)puff(m.pos.x+(Math.random()-.5),m.pos.y+Math.random()*1.5,m.pos.z+(Math.random()-.5),1,'#cfc6b8');fizzles.push({obj:m.g,t:0,done:()=>scene.remove(m.g)})}
-  for(const en of spawned)if(en.kind==='mob')en.list=en.list.filter(m=>mobs.includes(m));if(w==='all'){while(spawned.length)fizzle(spawned.shift())}try{saveLife()}catch(e){}return n}
+  for(const en of spawned)if(en.kind==='mob')en.list=en.list.filter(m=>mobs.includes(m));if(w==='all'){while(spawned.length)fizzle(spawned.pop())}try{saveLife()}catch(e){}return n}
 function enforceSpawnLimit(){let n=0;for(const e of spawned)if(e.kind!=='struct')n++;while(n>SPAWN_LIMIT){const i=spawned.findIndex(e=>e.kind!=='struct');if(i<0)break;fizzle(spawned.splice(i,1)[0]);n--}}
 function trackSpawn(entry){spawned.push(entry);enforceSpawnLimit()}
 function fizzle(en){
   if(en.kind==='dyn'){for(const e of en.list){if(!dyn.includes(e))continue;if(P.drive===e)exitVehicle();const p=e.b.position;for(let i=0;i<5;i++)puff(p.x+(Math.random()-.5)*2,p.y+Math.random(),p.z+(Math.random()-.5)*2,1.2,'#cfc6b8');fizzles.push({obj:e.m,t:0,done:()=>removeDyn(e)});world.removeBody(e.b);e.b.position.y=-500}}
   else if(en.kind==='mob'){for(const m of en.list){if(!mobs.includes(m)||m.alive)continue;mobs.splice(mobs.indexOf(m),1);for(let i=0;i<4;i++)puff(m.pos.x+(Math.random()-.5),m.pos.y+Math.random()*1.5,m.pos.z+(Math.random()-.5),1,'#cfc6b8');fizzles.push({obj:m.g,t:0,done:()=>scene.remove(m.g)})}}
   else if(en.kind==='fish'){for(const f of en.list){if(!fishes.includes(f))continue;puff(f.pos.x,WLS,f.pos.z,1.4,'#e8f4ff');fizzles.push({obj:f.m,t:0,done:()=>removeFish(f)})}}
-  else if(en.kind==='struct'){for(let k=builds.length-1;k>=0;k--)if(builds[k].rec===en.list)builds.splice(k,1);const v=en.list.slice().sort((a,b)=>b[1]-a[1]);let i=0;const step=()=>{const end=Math.min(v.length,i+Math.max(30,Math.ceil(v.length/40)));for(;i<end;i++){const[x,y,z,id]=v[i];if(getRaw(x,y,z)===id){setV(x,y,z,0);if(i%9===0)puff(x+.5,y+.5,z+.5,.8,'#cfc6b8')}}if(i<v.length)requestAnimationFrame(step);else wakeNear(v[0][0],v[0][1],v[0][2],24)};step()}
+  else if(en.kind==='struct'){for(let k=builds.length-1;k>=0;k--)if(builds[k].rec===en.list)builds.splice(k,1);const v=[...(en.list.orig?en.list.orig.values():[])].sort((a,b)=>b.y-a.y);let i=0;const step=()=>{const end=Math.min(v.length,i+Math.max(30,Math.ceil(v.length/40)));for(;i<end;i++){const c=v[i];if(structRestore(c)&&i%9===0)puff(c.x+.5,c.y+.5,c.z+.5,.8,'#cfc6b8')}if(i<v.length)requestAnimationFrame(step);else if(v.length)wakeNear(v[0].x,v[0].y,v[0].z,24)};step()}
   SFX.play('toss',.5);
 }
 function updateFizzles(dt){for(let i=fizzles.length-1;i>=0;i--){const f=fizzles[i];f.t+=dt;const k=Math.min(1,f.t/.5);if(f.obj){const s=1-k*k;f.obj.scale.multiplyScalar(Math.max(.01,s/Math.max(.01,1-((f.t-dt)/.5)**2)));f.obj.position.y-=dt*.6}if(k>=1){f.done();fizzles.splice(i,1)}}}
@@ -12596,7 +12603,7 @@ function spawnBuilding(gen,t){
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let best=0,bd=-9;for(let k=0;k<4;k++){const ang=k*Math.PI/2,nx=-Math.sin(ang),nz=-Math.cos(ang),d=nx*-fx+nz*-fz;if(d>bd){bd=d;best=k}}
   md=rotateMd(md,best);const[cx,cz]=findSpot(md);const gy=groundAt(cx,cz);const rec=[];registerSpawn('struct',rec);
   // clear any trees growing where the building goes
-  {const ox=cx-(md.nx>>1),oz=cz-(md.nz>>1);for(let x=ox-1;x<=ox+md.nx;x++)for(let z=oz-1;z<=oz+md.nz;z++)for(let y=gy;y<Math.min(H,gy+md.ny+8);y++){const v=get(x,y,z);if(v&&TREE.has(v))setV(x,y,z,0)}}
+  {const ox=cx-(md.nx>>1),oz=cz-(md.nz>>1);for(let x=ox-1;x<=ox+md.nx;x++)for(let z=oz-1;z<=oz+md.nz;z++)for(let y=gy;y<Math.min(H,gy+md.ny+8);y++){const v=get(x,y,z);if(v&&TREE.has(v))structPut(rec,x,y,z,0)}}
   const dig=md.list.some(v=>v[3]===38&&v[1]<3)?0:0;buildProgressive(md,cx,gy-(gen===genPool?3:0),cz,true,rec);{const bk=(BUILD_RE.find(b=>b[2]===gen)||['building'])[0];addPlace(({house:'house',trainstation:'train station',townhall:'town hall',ferris:'ferris wheel',clocktower:'clock tower',postoffice:'post office',fire:'fire station',police:'police station',petrol:'petrol station'})[bk]||bk,cx,cz,gy+1,Math.max(6,Math.max(md.nx,md.nz)>>1))}return md;
 }
 

@@ -819,7 +819,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.170</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.171</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -4834,6 +4834,11 @@ function vehicleFx(dt){for(const e of dyn){const v=e.veh;if(!v)continue;const r=
   if(r<.5&&Math.random()<dt*(1-r)*10)puff(p.x,p.y+v.half.y,p.z,.7+(.5-r),r<.2?'#2a2a2a':'#8a8a8a');if(r<.2&&Math.random()<dt*8)sparkBurst(p.x,p.y+v.half.y,p.z,'#ff7a2a',3,2)}}
 const SHOVE=1.8; // how much extra force the car being hit takes
 const EJECT_SPEED=13; // closing speed needed to throw a driver out of their car
+const BIKE_THROW_SPEED=7; // closing speed that throws you off a bike
+function throwRider(e,imp,spd){
+  if(P.drive!==e||P.dead)return;const v=e.veh,p=e.b.position,y=p.y-(v.bottom||v.half.y)+.6,x=p.x,z=p.z;
+  v.v*=.2;v.mv=null;exitVehicle();P.pos.set(x,y,z);player.position.copy(P.pos);P._roT=performance.now();
+  if(floorPlayer({x:x-imp.x,z:z-imp.z},2200,[imp.x,imp.y,imp.z])&&rag)ragLaunch(rag,imp,spd);else P.vel.set(imp.x,imp.y,imp.z)}
 // GTA-style car crashes: the driven car is moved by hand (no physics), so it used to ghost straight through other vehicles.
 // Oriented-box test against every other ground vehicle; the cars are pushed apart, trade momentum by weight, spin, take damage and shake the camera.
 // contact between the driven car and another: an impact on the first touch, then "driving into it" while they stay together (like GTA), instead of a new bump every few frames
@@ -4856,16 +4861,20 @@ function vehCollide(e,nx,nz,dt){dt=Math.max(.001,Math.min(.05,dt||.016));
     const qv=c?{x:qs*c.v+(c.sl?c.sl.x:0),z:qc*c.v+(c.sl?c.sl.z:0)}:{x:qb.velocity.x,z:qb.velocity.z},closing=(sn*v.v-qv.x)*ax+(cs*v.v-qv.z)*az;
     let cr=q._cr;const gap=cr?(now-cr.t)/1000:9,fresh=gap>5;if(fresh)cr=q._cr={t:now,pk:0};else if(gap>.05)cr.pk*=Math.exp(-gap*.45);cr.t=now; // cr: this pair's contact; pk: the hardest knock so far, fading while they're apart so a rebound isn't a new crash but a deliberate second ram is
     if(closing<1.2)continue; // touching, not pushing into it
+    // on a bike a hard hit throws YOU off. A bike is far too light to throw anyone out of a car, or to shove it much
+    const bike=v.st.type==='bike',light=bike&&w.st.type!=='bike',push=light?.4:1;
+    if(bike&&!e.coast&&closing>=BIKE_THROW_SPEED&&closing>(fresh?0:cr.pk)+2.5){const d=Math.abs(v.v)>3?Math.sign(v.v):0,ux=d?sn*d:-ax,uz=d?cs*d:-az,k=Math.min(22,closing*.8+3);
+      queueMicrotask(()=>throwRider(e,{x:ux*k,y:Math.min(10,5.5+closing*.18),z:uz*k},closing))}
     // spin: where along the other car you caught it, and how square to its flank the push is. Even a dead-centre T-bone twists it a bit
     const along0=(nx-qp.x)*qs+(nz-qp.z)*qc,reach=hx*Math.abs(cs*qs-sn*qc)+hz*Math.abs(sn*qs+cs*qc);let lev=(Math.max(-qz,along0-reach)+Math.min(qz,along0+reach))/2/qz;if(Math.abs(lev)<.3)lev=lev<0?-.3:.3;
     const twist=Math.max(-5,Math.min(5,lev*(ax*qc-az*qs)*closing*rQ*.9));
     const tx=sn*v.v-qv.x-ax*closing,tz=cs*v.v-qv.z-az*closing; // how fast they slide along each other
-    if(c&&closing<EJECT_SPEED){
+    if(c&&(light||closing<EJECT_SPEED)){
       // MINOR KNOCK on a car with a driver: they stay in their seat. The car skids a little, stops for a moment, then drives on
       const knock=fresh||closing>cr.pk+2.5,dd=knock?Math.max(0,hardOf(closing)-(fresh?0:hardOf(cr.pk))):0;cr.pk=Math.max(cr.pk,closing);
-      v.v-=closing*rP*nh*(knock?1.25:Math.min(1,dt*9));const D=closing*rQ*(knock?1.25*SHOVE:Math.min(1,dt*9)),along=D*(ax*qs+az*qc),sl=c.sl||(c.sl={x:0,z:0});
+      v.v-=closing*rP*nh*(knock?1.25:Math.min(1,dt*9));const D=push*closing*rQ*(knock?1.25*SHOVE:Math.min(1,dt*9)),along=D*(ax*qs+az*qc),sl=c.sl||(c.sl={x:0,z:0});
       c.v+=along;sl.x+=ax*D-qs*along;sl.z+=az*D-qc*along;c.bumpT=1.3;
-      if(knock)c.spin=twist*.8;
+      if(knock)c.spin=twist*.8*push;
       if(knock&&closing>=3&&(fresh||closing>cr.pk*.8+4))vehImpact((nx+qp.x)/2,b.position.y+v.half.y*.6,(nz+qp.z)/2,closing,'car',true);
       damageVehicle(q,dd*.35*rQ);damageVehicle(e,dd*.18*rP)
     }else if(fresh||closing>cr.pk+4||(c&&closing>cr.pk+2.5)){
@@ -4875,8 +4884,8 @@ function vehCollide(e,nx,nz,dt){dt=Math.max(.001,Math.min(.05,dt||.016));
       v.v-=j*rP*nh;v.hd+=Math.max(-.3,Math.min(.3,side*closing*.012));
       if(c){lcDriverEject(c,closing>=18,{x:ax*closing*.9,y:5,z:az*closing*.9},closing);lcCarRemove(c,true);qb.type=CANNON.Body.DYNAMIC;qb.updateMassProperties()}
       vehNoCol(qb,450);qb.wakeUp(); // let the shove carry it instead of the contact solver eating the speed
-      qb.velocity.set(qv.x+ax*j*rQ*SHOVE+tx*.2*rQ,Math.max(qb.velocity.y,.8+closing*.05),qv.z+az*j*rQ*SHOVE+tz*.2*rQ);
-      w.spin=twist;
+      qb.velocity.set(qv.x+(ax*j*rQ*SHOVE+tx*.2*rQ)*push,Math.max(qb.velocity.y,.8+closing*.05*push),qv.z+(az*j*rQ*SHOVE+tz*.2*rQ)*push);
+      w.spin=twist*push;
       if(closing>=3)vehImpact((nx+qp.x)/2,b.position.y+v.half.y*.6,(nz+qp.z)/2,closing,'car',!e.coast);
       // bumps are free (nothing under closing speed 6) and a flat-out crash into an equal car leaves both driveable (about 15% off theirs, 8% off yours at top speed).
       // One crash can never take more than half of the other car's health or 30% of yours, however heavy you are. The shoved car is excused from the hard-slam rule for a few seconds
@@ -6115,8 +6124,8 @@ function npcDropHeld(m){
   if(bodyQuiet){while(hand.children.length)hand.remove(hand.children[0]);m.held=null;if(m.look)m.look.held=null;return null} // a body put back on load drops nothing
   let hm=null;for(const c of hand.children)if(c.userData&&c.userData.heldMd)hm=c.userData.heldMd;
   const lh=m.look&&m.look.held;let it=m.held||null;
-  if(!it&&lh){try{it=captureItem(HELD_PHRASE[lh]||lh)}catch(e){it=null}}
-  if(!it&&hm)it={type:'prop',name:String(lh||'item').replace(/^./,c=>c.toUpperCase()),model:hm,count:1};
+  if(!it&&lh&&lh!=='mic'){try{it=captureItem(HELD_PHRASE[lh]||lh)}catch(e){it=null}}
+  if(!it&&hm&&lh!=='mic')it={type:'prop',name:String(lh||'item').replace(/^./,c=>c.toUpperCase()),model:hm,count:1};
   while(hand.children.length)hand.remove(hand.children[0]);
   m.held=null;if(m.look)m.look.held=null;
   if(!it||!it.model)return null;it.count=it.count||1;

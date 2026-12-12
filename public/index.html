@@ -817,7 +817,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.119</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.120</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -4950,7 +4950,18 @@ function driveStep(dt,ghost){
 const RIDE_SPEED={horse:10,unicorn:11,zebra:10,donkey:7,camel:8,llama:7,elephant:6,bison:8,moose:8,cow:6,pig:6,sheep:6,goat:7,wolf:11,husky:10,dog:9,deer:11,bear:8,polarbear:8,panda:5,lion:11,tiger:12,cheetah:17,leopard:13,giraffe:9,rhino:9,hippo:6,kangaroo:12,crocodile:6,alligator:6,komodo:6,dinosaur:10,raptor:14,triceratops:8,stegosaurus:7,brontosaurus:7,gorilla:8,turtle:4,walrus:4,ostrich:13,dragon:7,eagle:7};
 const RIDEABLE=new Set(Object.keys(RIDE_SPEED)),FLYERS=new Set(['dragon','eagle']);
 function nearestMount(){let best=null,bd=3.4;for(const m of mobs){if(m.dead||!m.spec||!(RIDEABLE.has(m.spec.a)||m.winged||m.saddled)||m.spec.k==='person')continue;const d=Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z);if(d<bd&&Math.abs(m.pos.y-P.pos.y)<2.5){bd=d;best=m}}return best}
-function mountUp(m){if(P.dead||P.drive)return;P.mount=m;{if(m.tag)m.g.remove(m.tag);m.g.updateMatrixWorld(true);const b0=new THREE.Box3().setFromObject(m.g),h=b0.max.y-b0.min.y;if(m.tag)m.g.add(m.tag);const need=FLYERS.has(m.spec.a)||m.winged?2.2:1.35;if(h<need){const k=need/Math.max(.2,h);m.g.scale.multiplyScalar(k);m.r*=k;m.grown=k;phaseIn(m.g,.4)}}P.fly=false;if(hook)hook=null;cancelCharge();m.walk=false;m.vy=0;m.flying=false;if(m.tag)m.g.remove(m.tag);if(m.bubble)m.g.remove(m.bubble);m.g.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(m.g);if(m.tag)m.g.add(m.tag);if(m.bubble)m.g.add(m.bubble);m.saddle=Math.max(.45,(bb.max.y-m.pos.y)*(m.spec.a==='dragon'?.55:m.spec.a==='eagle'?.6:m.spec.a==='giraffe'?.55:.66)-.35-(m.rig&&m.rig.A&&m.rig.A.horns==='unicorn'?.185*m.g.scale.y:0));m.rideV=0;SFX.play('place',.6)}
+// where a rider's seat goes: measured off the animal's real back. The old guess scaled the model's bounding box, which counts a bronto's long neck, a dragon's wings and a giraffe's head, so riders hovered well above the back
+const _seatRay=new THREE.Raycaster(),_seatDn=new THREE.Vector3(0,-1,0),_seatAt=new THREE.Vector3();
+function mountSaddleY(m){
+  try{
+    m.g.updateMatrixWorld(true);const ms=[],walk=o=>{if(o===m.tag||o===m.bubble||o.visible===false)return;if(o.isMesh)ms.push(o);for(const c of o.children)walk(c)};walk(m.g);if(!ms.length)return null;
+    const top=new THREE.Box3().setFromObject(m.g).max.y+1,ya=m.g.rotation.y,fx=Math.sin(ya),fz=Math.cos(ya),rx=Math.cos(ya),rz=-Math.sin(ya),ys=[];
+    for(const[a,b]of[[0,0],[.15,0],[-.15,0],[0,.18],[0,-.18]]){ // a small footprint under the rider, not one needle
+      _seatAt.set(m.pos.x+rx*a+fx*b,top,m.pos.z+rz*a+fz*b);_seatRay.set(_seatAt,_seatDn);_seatRay.far=top-m.pos.y+1;const h=_seatRay.intersectObjects(ms,false)[0];if(h)ys.push(h.point.y)}
+    if(!ys.length)return null;ys.sort((u,v)=>u-v);
+    return Math.max(.25,ys[ys.length>>1]-m.pos.y-.5*(P.sizeK||1))} // the median ignores a stray spike or wing; .5 is how far the seat of the player's legs hangs below their feet-origin when sitting
+  catch(e){return null}}
+function mountUp(m){if(P.dead||P.drive)return;P.mount=m;{if(m.tag)m.g.remove(m.tag);m.g.updateMatrixWorld(true);const b0=new THREE.Box3().setFromObject(m.g),h=b0.max.y-b0.min.y;if(m.tag)m.g.add(m.tag);const need=FLYERS.has(m.spec.a)||m.winged?2.2:1.35;if(h<need){const k=need/Math.max(.2,h);m.g.scale.multiplyScalar(k);m.r*=k;m.grown=k;phaseIn(m.g,.4)}}P.fly=false;if(hook)hook=null;cancelCharge();m.walk=false;m.vy=0;m.flying=false;if(m.tag)m.g.remove(m.tag);if(m.bubble)m.g.remove(m.bubble);m.g.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(m.g);if(m.tag)m.g.add(m.tag);if(m.bubble)m.g.add(m.bubble);m.saddle=Math.max(.45,(bb.max.y-m.pos.y)*(m.spec.a==='dragon'?.55:m.spec.a==='eagle'?.6:m.spec.a==='giraffe'?.55:.66)-.35-(m.rig&&m.rig.A&&m.rig.A.horns==='unicorn'?.185*m.g.scale.y:0));m.rideV=0;m.seatFix=true;SFX.play('place',.6)}
 function dismount(){const m=P.mount;if(!m)return;P.mount=null;m.flying=false;if(m.grown){m.g.scale.multiplyScalar(1/m.grown);m.r/=m.grown;m.grown=0}const s=Math.sin(m.yaw+Math.PI/2),c=Math.cos(m.yaw+Math.PI/2);let x=m.pos.x+s*1.4,z=m.pos.z+c*1.4,y=Math.max(m.pos.y,groundAt(Math.floor(x),Math.floor(z)));while(hit(x,y,z)&&y<H)y++;P.pos.set(x,y,z);P.vel.set(0,0,0);m.t=2;m.home.copy(m.pos)}
 function mountMove(m,dt){
   const p=m.pos,dragon=FLYERS.has(m.spec.a)||!!m.winged,fx=-Math.sin(yaw),fz=-Math.cos(yaw);let mx=0,mz=0;
@@ -4976,6 +4987,7 @@ function mountMove(m,dt){
   return m.flying?Math.max(sp*.4,1.5):sp*.45;
 }
 function seatMount(){const m=P.mount;if(!m)return;if(!mobs.includes(m)||m.dead){P.mount=null;return}
+  if(m.seatFix&&!appearing.some(a=>a.obj===m.g)){m.seatFix=false;const sy=mountSaddleY(m);if(sy!=null)m.saddle=sy} // measured once the animal has finished any grow-in
   P.pos.set(m.pos.x,m.pos.y+m.saddle,m.pos.z);P.vel.set(0,0,0);P.face=m.yaw;player.position.copy(P.pos);player.rotation.set(m.flying?-.25:0,m.yaw,0);
   legL.rotation.set(-1.35,0,.55);legR.rotation.set(-1.35,0,-.55);if(!charging&&!act&&!(inv[sel]&&inv[sel].type==='gun')){armL.rotation.set(-.9,0,.15);armR.rotation.set(-.9,0,-.15)}}
 function seatPlayer(){
@@ -6122,6 +6134,12 @@ function riseStep(m,dt){const R=m.rise,K=R.K,g=m.g,L=g.userData.rag;R.t+=dt*(R.r
   g.rotation.set(a,m.yaw,0);g.position.set(m.pos.x+Math.sin(m.yaw)*f,m.pos.y+Math.max(y,-R.h),m.pos.z+Math.cos(m.yaw)*f);
   for(const[k,x]of[['legL',leg],['legR',leg],['armL',arm],['armR',arm]])if(L[k])L[k].rotation.x=x}
 function knockHurt(k,n,from){const m=k.m;if(m.dead)return;m.hp-=n;const q=k.r.torso.position;if(bloodOn()&&!bloodless(m))bloodBurst(q.x,q.y+.3,q.z,12);if(m.hp<=0){m.hp=0;killMob(m,from)}}
+// a bullet to a person's head kills them outright. Only the player's real firearms count: not darts, arrows, thrown weapons, flames, water, confetti or anything that explodes
+function isHeadKillGun(it,q){return !!it&&it.type==='gun'&&!/^(launcher|mortar|boomerang|javelin|crossbow|sling|wand|flamethrower)$/.test(it.gclass||'')&&!q.thrown&&!q.returns&&!q.shot&&!q.explode&&!q.special&&!q.douse&&!q.fw&&(q.dmg||0)>=8}
+function headKillDmg(o,m,headHit,px,py,pz){
+  if(!o.hk||o.owner||!headHit||!m.spec||m.spec.k!=='person'||m.guide||m.dead)return 0;
+  try{floatText('HEADSHOT',new THREE.Vector3(px,py+.5,pz))}catch(e){}
+  return Math.max(9999,(m.hp||0)+1)}
 // shooting someone lying knocked out (tranquilised, run over, punched down): they are ragdolls held in KNOCK, outside `mobs` and not yet corpses, so shots used to fly straight through them
 function knockShot(o,p0){
   if(!KNOCK.length)return null;
@@ -6137,7 +6155,8 @@ function knockShot(o,p0){
     if(sp==='tranq')k.dur=Math.max(k.dur,k.t+9); // another dart: they stay out cold
     else if(!sp){
       try{policeNote(m,p0)}catch(e){}try{if(m.spec&&m.spec.k==='person')npcAlarm(m.pos.x,m.pos.z,16,6,m)}catch(e){}
-      knockHurt(k,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*(o.owner?1:(P.disDealt||1)),p0)}
+      const hb=k.r.pieces&&k.r.pieces.head&&k.r.pieces.head.b;
+      knockHurt(k,headKillDmg(o,m,!!hb&&best.b===hb,best.p[0],best.p[1],best.p[2])||(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*(o.owner?1:(P.disDealt||1)),p0)}
   }finally{HIT_BY_PLAYER=false}
   const pw=(3+Math.min(9,(o.q.dmg||12)*.12))*(o.kb||1);
   try{ragShove(k.r,best.b,dx*pw,dy*pw+pw*.25,dz*pw,best.p[0],best.p[1],best.p[2],o.kb)}catch(e){}
@@ -13714,7 +13733,7 @@ function fireGun(it){faceAim();
     let m;if(q.thrown||q.shot==='bolt'){const md=q.thrown?it.model:genRanged('javelin',[]),inner=modelMesh(md),s=(q.thrown?(q.returns?.55:1.6):.7)/Math.max(md.nx,md.ny,md.nz);inner.scale.setScalar(s);if(!q.returns)inner.rotation.x=Math.PI/2;m=new THREE.Group();m.add(inner);m.userData.model=true}else if(q.ammo)m=ammoMesh(q);else m=projMesh(projStyle(it,q),q);
     if(q.fw){m=fwRocketMesh(FW_COLS[Math.floor(Math.random()*7)])}
     m.position.copy(mz);scene.add(m);
-    shotDirs.push(d.clone());orbs.push({m,q,pos:m.position,vel:d.multiplyScalar(q.speed),life:q.range?q.range/Math.max(1,q.speed):(q.returns?4:3.5),t:0,srcName:it.name,kb:it.gclass==='shotgun'?SHOTGUN_KB_MUL:1});
+    shotDirs.push(d.clone());orbs.push({m,q,pos:m.position,vel:d.multiplyScalar(q.speed),life:q.range?q.range/Math.max(1,q.speed):(q.returns?4:3.5),t:0,srcName:it.name,kb:it.gclass==='shotgun'?SHOTGUN_KB_MUL:1,hk:isHeadKillGun(it,q)});
     if(q.fw){const o=orbs[orbs.length-1];o.fw=fwPick(q);o.life=4;fwSound('fwLaunch',mz.x,mz.y,mz.z,1);if(o.fw.whistle)SFX.play('fwWhistle',.8);for(let k=0;k<26;k++){const dd=fwSph();fwAdd(mz.x,mz.y,mz.z,d.x*.25+dd[0]*3,d.y*.25+dd[1]*3,d.z*.25+dd[2]*3,k%3?'#ffb347':'#fff2c0',.18+Math.random()*.2,.28,4,1,0)}for(let k=0;k<3;k++)puff(mz.x,mz.y,mz.z,.5,'#d8d2c8')}
     if(q.thrown){throwT=.3;throwKind='bomb'}
   }
@@ -13831,7 +13850,7 @@ function updateOrbs(dt){
     if(!o.owner||o.owner===P){const sx=o.pos.x-p0.x,sy=o.pos.y-p0.y,sz=o.pos.z-p0.z,sl=Math.hypot(sx,sy,sz);if(sl>1e-4){const ch=corpseHit(p0.x,p0.y,p0.z,sx,sy,sz,sl,.34+o.q.size*.4);if(ch){corpsePush(ch,(3+Math.min(9,(o.q.dmg||12)*.12))*(o.kb||1),o.kb);hitMarker();if(o.q.explode){o.pos.set(ch.p[0],ch.p[1],ch.p[2]);ammoLand(o)}scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}}
     if(!o.owner||o.owner===P){let kp=null;try{kp=knockShot(o,p0)}catch(er){console.error(er)}if(kp){if(o.q.explode){o.pos.set(kp[0],kp[1],kp[2]);ammoLand(o)}scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
     if(!done||true)for(const m of mobs){if(m===o.owner)continue;const dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((m.pos.x-p0.x)*dx+(m.pos.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t,hh=(m.rig.height||1.9)*(m.spec.scale||1);
-      if(Math.hypot(m.pos.x-cx,m.pos.z-cz)<m.r+o.q.size*.5+.08&&cy>m.pos.y-.15&&cy<m.pos.y+hh){if(o.owner)m.lastAttacker=o.owner;HIT_BY_PLAYER=!o.owner;if(!o.q.special||gunSpecial(m,o.q.special,o))hurtMob(m,(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*(o.owner?1:(P.disDealt||1))*zoneMul(cy,m.pos.y,hh),p0,{p:[cx,cy,cz],d:[o.vel.x,o.vel.y,o.vel.z],kb:o.kb});HIT_BY_PLAYER=false;if(o.q.fx)applyElem(m,o.q.fx,p0);if(o.q.fling&&!m.dead)m.vy=10;hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);o.pos.set(cx,cy,cz);if(!o.q.explode){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);done='mob';}else done=true;break}}
+      if(Math.hypot(m.pos.x-cx,m.pos.z-cz)<m.r+o.q.size*.5+.08&&cy>m.pos.y-.15&&cy<m.pos.y+hh){if(o.owner)m.lastAttacker=o.owner;HIT_BY_PLAYER=!o.owner;if(!o.q.special||gunSpecial(m,o.q.special,o))hurtMob(m,headKillDmg(o,m,(cy-m.pos.y)/(hh||1.9)>.77,cx,cy,cz)||(o.q.dmg||(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*(o.owner?1:(P.disDealt||1))*zoneMul(cy,m.pos.y,hh),p0,{p:[cx,cy,cz],d:[o.vel.x,o.vel.y,o.vel.z],kb:o.kb});HIT_BY_PLAYER=false;if(o.q.fx)applyElem(m,o.q.fx,p0);if(o.q.fling&&!m.dead)m.vy=10;hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);o.pos.set(cx,cy,cz);if(!o.q.explode){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);done='mob';}else done=true;break}}
     if(done==='mob'){ammoLand(o);if(o.fw)fwBurst(o.pos,o.fw,true);continue}
     if(o.pos.y<WLS&&o.vel.y<0&&!o.wet){o.wet=true;splash(o.pos.x,o.pos.z,.5)}
     if(o.m.userData.model){if(o.q.returns)o.m.rotation.y+=dt*22;else o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}else if(o.m.userData.style){const k=Math.max(.7,Math.min(1.5,o.q.size/.16));o.m.scale.setScalar(o.m.userData.style==='flame'?1:k);o.m.lookAt(tmpV.copy(o.pos).add(o.vel));projAnim(o,dt)}else{o.m.scale.set(o.q.size,o.q.size,o.q.size+Math.min(2.5,o.vel.length()*.025));o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}

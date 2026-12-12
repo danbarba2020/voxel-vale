@@ -819,7 +819,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.184</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.185</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -6152,12 +6152,16 @@ function knockMob(m,imp,spd){
 // keys: [time, body tilt, hip height, hip forward, legs, arms] with heights and distances in hip-heights
 const RISE_BACK=[[0,-1.57,.2,-1,0,0],[.55,-1.5,.2,-1,0,.5],[1.2,-.15,.22,-1,-1.45,.6],[1.85,.5,.6,-.35,-1.1,-.8],[2.5,0,1,0,0,0]],
   RISE_FRONT=[[0,1.57,.2,1,0,0],[.55,1.5,.24,1,0,-1.5],[1.2,1.2,.6,.5,-1.2,-1.2],[1.85,.55,.65,.2,-1,-.6],[2.5,0,1,0,0,0]];
+// a smooth curve through the keys: the body keeps moving through each pose instead of stopping dead on it, and never overshoots one
+function riseAt(K,t){const n=K.length-1;t=Math.max(0,Math.min(K[n][0],t));let i=1;while(i<n&&K[i][0]<t)i++;const A=K[i-1],B=K[i],d=B[0]-A[0],u=(t-A[0])/d,u2=u*u,u3=u2*u;
+  const slope=(j,c)=>{if(j<=0||j>=n)return 0;const s0=(K[j][c]-K[j-1][c])/(K[j][0]-K[j-1][0]),s1=(K[j+1][c]-K[j][c])/(K[j+1][0]-K[j][0]);return s0*s1>0?2*s0*s1/(s0+s1):0};
+  return A.map((x,c)=>c?(2*u3-3*u2+1)*x+(u3-2*u2+u)*d*slope(i-1,c)+(3*u2-2*u3)*B[c]+(u3-u2)*d*slope(i,c):t)}
 function riseStart(m,back,yw){const g=m.g,L=g.userData.rag,sc=g.scale.y||1;m.yaw=yw;m.rise={t:0,K:back?RISE_BACK:RISE_FRONT,h:(L.legL?L.legL.position.y:.7)*sc,order:g.rotation.order};g.rotation.order='YXZ';riseStep(m,0)}
 function riseEnd(m){const R=m.rise;if(!R)return;m.rise=null;const g=m.g,L=g.userData.rag;g.rotation.set(0,m.yaw,0);g.rotation.order=R.order;g.position.copy(m.pos);for(const k of['legL','legR','armL','armR'])if(L[k])L[k].rotation.x=0}
 function riseStep(m,dt){const R=m.rise,K=R.K,g=m.g,L=g.userData.rag;R.t+=dt*(R.rate||1);m.walk=false;
   if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){g.remove(m.bubble);m.bubble=null}}
   if(R.t>=K[K.length-1][0]){riseEnd(m);m.stunT=.5;return}
-  let i=1;while(K[i][0]<R.t)i++;const A=K[i-1],B=K[i];let u=(R.t-A[0])/(B[0]-A[0]);u=u*u*(3-2*u);const[,a,hy,hz,leg,arm]=A.map((x,j)=>x+(B[j]-x)*u);
+  const[,a,hy,hz,leg,arm]=riseAt(K,R.t);
   const f=(hz-Math.sin(a))*R.h,y=(hy-Math.cos(a))*R.h+(hy<.3?.12:0)*(1-Math.min(1,R.t/1.2));
   g.rotation.set(a,m.yaw,0);g.position.set(m.pos.x+Math.sin(m.yaw)*f,m.pos.y+Math.max(y,-R.h),m.pos.z+Math.cos(m.yaw)*f);
   for(const[k,x]of[['legL',leg],['legR',leg],['armL',arm],['armR',arm]])if(L[k])L[k].rotation.x=x}
@@ -14913,7 +14917,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
     if(dd<2.3&&hook.t>.25)releaseHook(1.25)}
   P.vel.y=Math.max(P.vel.y,-40);
   if(SHP.size&&!P.fly&&!P.drive&&!P.mount&&!sleep&&onLadder()){P.vel.y=(keys.KeyW||keys.Space)?3.6:keys.ShiftLeft?-3.2:Math.max(P.vel.y,-1.4);if(!P.ground)P.climbT=.2;P.vel.x*=.85;P.vel.z*=.85}
-  if(P.dead||P.seat||P.floored||P.rising){P.vel.set(0,0,0)}
+  if(P.dead||P.seat||P.floored){P.vel.set(0,0,0)}else if(P.rising)P.vel.x=P.vel.z=0; // getting up still falls onto the floor, so you're grounded
   // sub-step fast movement (grapple swings, falls, launches) so you can't tunnel through thin walls and floors
   const SUB=sleep?1:Math.min(8,Math.max(1,Math.ceil(Math.hypot(P.vel.x,P.vel.y,P.vel.z)*dt/.35)));const sdt=dt/SUB;let landed=false;
   for(let si=0;si<SUB;si++){
@@ -14975,7 +14979,6 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   if(P.climbT>0&&!P.ground&&!P.drive&&!inWater){P.climbT-=dt;P.climbPh=(P.climbPh||0)+dt*(1.5+Math.abs(P.vel.y)*1.6);const c=Math.sin(P.climbPh);
     armL.rotation.set(-2.75+c*.45,0,.18);armR.rotation.set(-2.75-c*.45,0,-.18);legL.rotation.set(-.35-Math.max(0,c)*.85,0,-.06);legR.rotation.set(-.35-Math.max(0,-c)*.85,0,.06);player.rotation.x=-.06}else if(P.ground)P.climbT=0;
   if(sleep){player.rotation.x=-Math.PI/2;legL.rotation.set(0,0,0);legR.rotation.set(0,0,0);armL.rotation.set(0,0,.1);armR.rotation.set(0,0,-.1)} // asleep: lying flat in the bed for the whole sleep, whatever else tried to pose you
-  if(P.rising)risePose();
   // ---- action animations (3rd person body + 1st person rig) ----
   martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
@@ -15035,6 +15038,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
     const tk=Math.sin(Math.min(1,k*1.3)*Math.PI);legL.rotation.set(-2.2*tk,0,.08);legR.rotation.set(-2.2*tk,0,-.08);armL.rotation.set(-2.4*tk,0,.25*tk);armR.rotation.set(-2.4*tk,0,-.25*tk)}
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(trailT>0){trailT-=dt;trailMat.opacity=Math.max(0,trailMat.opacity-dt*3);trailPivot.scale.multiplyScalar(1+dt*.8);if(trailT<=0)trailMat.opacity=0}
+  if(P.rising)risePose();
   fpRig.visible=fp&&!subOn&&!P.dead&&!P.drive&&!seatClosedCar()&&!P.floored&&!P.rising&&!rag&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);updateSlides(dt);updateSigns(dt);updateHolos(dt);netMobTick(dt);
   if(fp){
     const bob=(P.ground?Math.sin(P.phase)*Math.min(1,hs/5):0);
@@ -15575,7 +15579,7 @@ function floorPlayer(from,dur,vel){
   try{if(P.mount)dismount();player.updateMatrixWorld(true);
     const dx=P.pos.x-from.x,dz=P.pos.z-from.z,dl=Math.hypot(dx,dz)||1,v0=vel||[dx/dl*5,4,dz/dl*5];
     const r=makeRagdoll(player.userData.rag,{vel:()=>v0});if(!r)return false;
-    {const tb=r.torso,tp=tb.position;P.ragRef={q0:new THREE.Quaternion(tb.quaternion.x,tb.quaternion.y,tb.quaternion.z,tb.quaternion.w),g0:player.quaternion.clone(),off:player.worldToLocal(new THREE.Vector3(tp.x,tp.y,tp.z)).multiply(player.scale)}}
+    {const tb=r.torso,tp=tb.position;P.ragRef={head:player.userData.rag.head?player.userData.rag.head.quaternion.clone():null,q0:new THREE.Quaternion(tb.quaternion.x,tb.quaternion.y,tb.quaternion.z,tb.quaternion.w),g0:player.quaternion.clone(),off:player.worldToLocal(new THREE.Vector3(tp.x,tp.y,tp.z)).multiply(player.scale)}}
     rag=r;player.visible=false;P.floored=performance.now()+dur*1000;P.vel.set(0,0,0);P.fly=false;shake=Math.max(shake,.25);SFX.play('hit',.6);return true}
   catch(er){console.error(er);return false}}
 function floorTick(dt){
@@ -15583,25 +15587,31 @@ function floorTick(dt){
   const T=rag&&rag.torso;if(!T||!RAGS.has(rag)){P.floored=0;rag=null;player.visible=true;return}
   const p=T.position;P.pos.set(p.x,p.y,p.z);P.vel.set(0,0,0);
   if(performance.now()<P.floored)return;
-  const x=p.x,z=p.z;let y=floorAt(Math.floor(x),Math.floor(z),p.y);if(y==null)y=p.y-.3;
+  const x=p.x,z=p.z;let y=floorAt(Math.floor(x),Math.floor(z),p.y);if(y==null)y=p.y-.3;else y=surfY(x,z,y);
   // getting up is animated like it is for NPCs: sit up off your back, or onto hands and knees off your front, crouch, stand
   const up=T.quaternion.vmult(new CANNON.Vec3(0,1,0)),back=T.quaternion.vmult(new CANNON.Vec3(0,0,1)).y>=0,hl=Math.hypot(up.x,up.z),hx=hl>.1?up.x/hl:0,hz=hl>.1?up.z/hl:1,yw=back?Math.atan2(-hx,-hz):Math.atan2(hx,hz);
-  let fx=x-hx*.9,fz=z-hz*.9;if(hit(fx,y+.05,fz)){fx=x;fz=z}
+  const rr=P.ragRef,back0=rr?Math.abs(rr.off.y):.9;let fx=x-hx*back0,fz=z-hz*back0;if(hit(fx,y+.05,fz)){fx=x;fz=z}
+  // exactly what is on screen right now: where the torso is, and how every limb and the head sit relative to it
+  let from=null,qs=null,c0=null;{const Tb=rr&&rag.pieces.torso&&rag.pieces.torso.b,quat=b=>new THREE.Quaternion(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);if(Tb){qs=quat(Tb).multiply(rr.q0.clone().invert()).multiply(rr.g0);c0=new THREE.Vector3(Tb.position.x,Tb.position.y,Tb.position.z);const inv=qs.clone().invert();from={};for(const k of['legL','legR','armL','armR','head'])if(rag.pieces[k])from[k]=inv.clone().multiply(quat(rag.pieces[k].b))}}
   removeRagdoll(rag);rag=null;P.floored=0;P.pos.set(fx,y+.05,fz);P.vel.set(0,0,0);P.ground=true;player.visible=true;
-  let qs=null,ps=null;{const rr=P.ragRef;if(rr){const Tq=T.quaternion;qs=new THREE.Quaternion(Tq.x,Tq.y,Tq.z,Tq.w).multiply(rr.q0.clone().invert()).multiply(rr.g0);ps=new THREE.Vector3(p.x,p.y,p.z).sub(rr.off.clone().applyQuaternion(qs))}}
-  P.face=yw;player.rotation.order='YXZ';P.rising={t:0,bl:qs?0:1,qs,ps,K:back?RISE_BACK:RISE_FRONT,h:Math.max(.4,(legL.position.y||.7)*(P.sizeK||1)),yaw:yw,rate:1.7,camPrev:camera.position.clone(),camFirst:true};P.riseDrop=P.riseDropS=(1-.2)*(P.eyeH||1.62)*(P.sizeK||1)*.85}
-const RISE_G=new THREE.Vector3(),_rq=new THREE.Quaternion(),_re=new THREE.Euler(0,0,0,'YXZ');
+  P.face=yw;player.rotation.order='YXZ';P.rising={t:0,bl:from?0:1,from,qs,c0,off:rr&&rr.off,head:rr&&rr.head,K:back?RISE_BACK:RISE_FRONT,h:Math.max(.4,(legL.position.y||.7)*(P.sizeK||1)),yaw:yw,rate:1.7,camPrev:camera.position.clone(),camFirst:true};P.riseDrop=P.riseDropS=(1-.2)*(P.eyeH||1.62)*(P.sizeK||1)*.85}
+const RISE_G=new THREE.Vector3(),_rq=new THREE.Quaternion(),_rq2=new THREE.Quaternion(),_re=new THREE.Euler(0,0,0,'YXZ'),_rv=new THREE.Vector3(),_rv2=new THREE.Vector3(),_rl=new THREE.Euler();
 // the player's get-up: input is locked while it plays, the model (or the first-person camera) follows the same keyframes as the NPCs
-function riseCancel(){if(!P.rising)return;P.rising=null;P.riseDrop=P.riseDropS=0;player.rotation.order='XYZ';player.rotation.x=0}
-function riseTick(dt){const R=P.rising;for(const k in keys)keys[k]=false;P.vel.set(0,0,0);P.ground=true;if(P.dead||P.drive||P.mount||P.seat||sleep){riseCancel();return}
-  if(R.bl<1)R.bl=Math.min(1,R.bl+dt/.34);else R.t+=dt*R.rate;if(R.t>=R.K[R.K.length-1][0]){riseCancel();P.ground=true;for(const l of[legL,legR,armL,armR])l.rotation.x=0;return}
-  const K=R.K;let i=1;while(i<K.length-1&&K[i][0]<R.t)i++;const A=K[i-1],B=K[i];let u=Math.max(0,Math.min(1,(R.t-A[0])/(B[0]-A[0])));u=u*u*(3-2*u);
-  R.pose=A.map((x,j)=>x+(B[j]-x)*u);P.riseDrop=(1-R.pose[2])*(P.eyeH||1.62)*(P.sizeK||1)*.85;P.riseDropS+=(P.riseDrop-P.riseDropS)*(1-Math.exp(-dt*7))}
-function risePose(){const R=P.rising;if(!R||!R.pose)return;const[,a,hy,hz,leg,arm]=R.pose,f=(hz-Math.sin(a))*R.h,y=(hy-Math.cos(a))*R.h+(hy<.3?.12:0)*(1-Math.min(1,R.t/1.2));
-  player.rotation.order='YXZ';P.face=R.yaw;const kx=P.pos.x+Math.sin(R.yaw)*f,ky=P.pos.y+Math.max(y,-R.h),kz=P.pos.z+Math.cos(R.yaw)*f;
-  if(R.bl<1&&R.qs){const e=R.bl*R.bl*(3-2*R.bl);_re.set(a,R.yaw,0,'YXZ');_rq.setFromEuler(_re);player.quaternion.slerpQuaternions(R.qs,_rq,e);player.position.set(R.ps.x+(kx-R.ps.x)*e,R.ps.y+(ky-R.ps.y)*e,R.ps.z+(kz-R.ps.z)*e)}
-  else{player.rotation.set(a,R.yaw,0);player.position.set(kx,ky,kz)}
-  legL.rotation.set(leg,0,0);legR.rotation.set(leg,0,0);armL.rotation.set(arm,0,0);armR.rotation.set(arm,0,0)}
+function riseCancel(){const R=P.rising;if(!R)return;const hd=player.userData.rag.head;if(hd&&R.head)hd.quaternion.copy(R.head);P.rising=null;P.riseDrop=P.riseDropS=0;player.rotation.set(0,R.yaw,0,'YXZ')} // the body is built 'YXZ': leaving another order behind tilted every later lean (flying, lying in bed) sideways
+function riseTick(dt){const R=P.rising;for(const k in keys)keys[k]=false;P.vel.x=P.vel.z=0;if(P.dead||P.drive||P.mount||P.seat||sleep){riseCancel();return}
+  R.bl=Math.min(1,R.bl+dt/.5);R.t+=dt*R.rate*(.3+.7*R.bl); // the get-up starts gently while the ragdoll pose is still easing into it
+  if(R.t>=R.K[R.K.length-1][0]){riseCancel();return}
+  P.riseDrop=(1-riseAt(R.K,R.t)[2])*(P.eyeH||1.62)*(P.sizeK||1)*.85;P.riseDropS+=(P.riseDrop-P.riseDropS)*(1-Math.exp(-dt*7))}
+// runs after every other pose has been applied, so nothing overwrites it
+function risePose(){const R=P.rising;if(!R)return;const[,a,hy,hz,leg,arm]=riseAt(R.K,R.t),lag=riseAt(R.K,R.t-.12),f=(hz-Math.sin(a))*R.h,y=(hy-Math.cos(a))*R.h+(hy<.3?.12:0)*(1-Math.min(1,R.t/1.2));
+  const sm3=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)},e=R.from?sm3(R.bl):1,w=sm3((R.t-1.8)/.7); // e: out of the ragdoll pose. w: into the normal standing / holding pose
+  player.rotation.order='YXZ';P.face=R.yaw;_re.set(a,R.yaw,0,'YXZ');_rq.setFromEuler(_re);_rv.set(P.pos.x+Math.sin(R.yaw)*f,P.pos.y+Math.max(y,-R.h),P.pos.z+Math.cos(R.yaw)*f);
+  if(e<1){_rq2.slerpQuaternions(R.qs,_rq,e);_rv2.copy(R.off).applyQuaternion(_rq).add(_rv);_rv2.lerpVectors(R.c0,_rv2,e); // turn about the torso, not the feet
+    player.quaternion.copy(_rq2);player.position.copy(_rv2).sub(_rv.copy(R.off).applyQuaternion(_rq2))}
+  else{player.quaternion.copy(_rq);player.position.copy(_rv)}
+  const part=(k,o,x)=>{const n=o.rotation;_rl.set(x+(n.x-x)*w,n.y*w,n.z*w,n.order);if(e<1&&R.from[k])o.quaternion.slerpQuaternions(R.from[k],_rq2.setFromEuler(_rl),e);else o.rotation.copy(_rl)};
+  part('legL',legL,leg);part('legR',legR,lag[4]);part('armL',armL,arm);part('armR',armR,lag[5]);
+  const hd=player.userData.rag.head;if(hd&&R.head){if(e<1&&R.from.head)hd.quaternion.slerpQuaternions(R.from.head,R.head,e);else hd.quaternion.copy(R.head)}}
 function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){if(v.dead&&dyn.includes(e)&&P.drive!==e)lcDriverEject(c,true);lcCarRemove(c,true);return}
   if(!c.wps.length&&c.route){c.arrived=true;c.v=0;c.stuckT=0;return}
   if(!c.wps.length){if(c.next){Object.assign(c,{ax:c.next.ax,line:c.next.line,d:c.next.d});c.next=null}lcPlan(c)}

@@ -800,7 +800,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.111</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.112</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -2388,7 +2388,7 @@ world.broadphase=new CANNON.SAPBroadphase(world);world.allowSleep=true;world.sol
 world.defaultContactMaterial.friction=.45;world.defaultContactMaterial.restitution=.12;
 const G_STATIC=1,G_DEBRIS=2,G_BODY=4,G_PLAYER=8,G_RAG=16;
 const unitBox=new CANNON.Box(new CANNON.Vec3(.5,.5,.5)),debrisShape=new CANNON.Box(new CANNON.Vec3(.25,.25,.25));
-const colliders=new Map();let tick=0;
+const colliders=new Map(),COL_SHAPES=new Map();let tick=0;
 const dyn=[];
 const playerBody=new CANNON.Body({mass:0,type:CANNON.Body.KINEMATIC,shape:new CANNON.Box(new CANNON.Vec3(.32,.9,.32)),collisionFilterGroup:G_PLAYER,collisionFilterMask:G_DEBRIS|G_BODY});
 world.addBody(playerBody);
@@ -2401,8 +2401,15 @@ function ensureColliders(b){if(b.position.y<-4)return;
   x0=Math.max(0,x0);z0=Math.max(0,z0);y0=Math.max(0,y0);x1=Math.min(W-1,x1);z1=Math.min(D-1,z1);y1=Math.min(H-1,y1);
   for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
     const k=I(x,y,z);if(!vox[k]||vox[k]===38||NONSOLID.has(vox[k]))continue;
-    let c=colliders.get(k);
-    if(!c){if(!exposed(x,y,z))continue;const cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,shape:unitBox,position:new CANNON.Vec3(x+.5,y+.5,z+.5),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY|G_RAG});world.addBody(cb);c={b:cb,t:tick};colliders.set(k,c)}
+    let c=colliders.get(k);const sc=SHP.size?(SHP.get(k)||0):0;
+    if(c&&c.sh!==sc){world.removeBody(c.b);colliders.delete(k);c=null} // the block was reshaped since its collider was made
+    if(!c){if(!exposed(x,y,z))continue;let cb;
+      if(sc){ // slabs, stairs, fences and the rest collide as their real shape, so wheels sit on a half-block road instead of floating above it
+        const bs=shBoxes(sc,x,y,z,true);cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,position:new CANNON.Vec3(x,y,z),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY|G_RAG});
+        for(const b of bs){const hx=(b[3]-b[0])/32,hy=(b[4]-b[1])/32,hz=(b[5]-b[2])/32;if(hx<=0||hy<=0||hz<=0)continue;const key=hx+','+hy+','+hz;let sh=COL_SHAPES.get(key);if(!sh){sh=new CANNON.Box(new CANNON.Vec3(hx,hy,hz));COL_SHAPES.set(key,sh)}cb.addShape(sh,new CANNON.Vec3(b[0]/16+hx,b[1]/16+hy,b[2]/16+hz))}
+        if(!cb.shapes.length){c={b:cb,t:tick,sh:sc,none:true};colliders.set(k,c);continue}}
+      else cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,shape:unitBox,position:new CANNON.Vec3(x+.5,y+.5,z+.5),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY|G_RAG});
+      world.addBody(cb);c={b:cb,t:tick,sh:sc};colliders.set(k,c)}
     c.t=tick;
   }
 }

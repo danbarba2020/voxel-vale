@@ -13138,7 +13138,7 @@ function die(why,from){
   // the body carries on with most of the speed you had (flying, falling or driving), capped so it doesn't rocket off
   const cap=v=>Math.max(-38,Math.min(38,v)),v0=[cap(vel0.x*.75+push.x*.5),cap(vel0.y*.6)+.4,cap(vel0.z*.75+push.z*.5)];
   if(P.species&&SPX.g){try{const g=SPX.g.clone(true);g.position.copy(SPX.g.position);g.rotation.copy(SPX.g.rotation);g.scale.copy(SPX.g.scale);scene.add(g);SPX.g.visible=false;CORPSES.push(SPX.corpse={g,x:P.pos.x,y:P.pos.y,z:P.pos.z,vy:v0[1],vx:v0[0],vz:v0[2],t:0,side:Math.random()<.5?1:-1,lay:0,h:1,rig:null});if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}catch(e){console.error(e)}}
-  if(rag){removeRagdoll(rag);rag=null}P.floored=0;
+  if(rag){removeRagdoll(rag);rag=null}P.floored=0;riseCancel();
   const r=P.species?null:makeRagdoll(player.userData.rag,{vel:()=>v0});if(r&&avatarId==='skeleton')setTimeout(()=>{if(rag===r)ragShatter(r,push.x*.25,push.z*.25)},140);
   rag=r;player.visible=false;
 }
@@ -13151,7 +13151,7 @@ function respawn(){
 }
 function updateLife(dt){
   if(P.dead){for(const k in keys)keys[k]=false;$('death').classList.toggle('ready',performance.now()-P.deadAt>700);return}
-  if(P.floored)floorTick(dt);
+  if(P.floored)floorTick(dt);else if(P.rising)riseTick(dt);
   P.hurtT+=dt;{const hr=hungerRate(),k=hr?(HUNGER>=60?1:HUNGER>=25?.35:0):1;if(P.hurtT>5&&P.hp<100&&k)setHP(P.hp+dt*6*k)}updateEat(dt);updateHunger(dt);
   const out=Math.max(0,-P.pos.x,P.pos.x-W,-P.pos.z,P.pos.z-D);$('oob').hidden=out<=0;
   if(out>0)hurt((6+out*.9)*dt,'Lost to the open sea');
@@ -14250,7 +14250,7 @@ function primary(){
     const bodies=breakAt(aim.hit.x,aim.hit.y,aim.hit.z,power<.6?0:power,true,mt);for(const e of bodies){const f=e.b.mass*1.2;e.b.applyImpulse(new CANNON.Vec3(d.x*f,0,d.z*f),new CANNON.Vec3(0,1,0))}}
 }
 function secondary(){
-  if(P.dead||P.floored)return;
+  if(P.dead||P.floored||P.rising)return;
   if(P.species&&!P.drive&&!P.mount){speciesSecondary();return}
   if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.e&&aim.e.kind==='prop'&&aim.point&&aim.point.distanceTo(P.pos)<16&&dismantleProp(aim.e))return;if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){breakAt(h.x,h.y,h.z,0,true);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('The Build Tool only removes blocks you placed',true)}return}
   if(inv[sel]&&inv[sel].type==='spellbook'){if(inv[sel].spells.length>1)cycleSpell(inv[sel]);return}
@@ -14911,7 +14911,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
     if(dd<2.3&&hook.t>.25)releaseHook(1.25)}
   P.vel.y=Math.max(P.vel.y,-40);
   if(SHP.size&&!P.fly&&!P.drive&&!P.mount&&!sleep&&onLadder()){P.vel.y=(keys.KeyW||keys.Space)?3.6:keys.ShiftLeft?-3.2:Math.max(P.vel.y,-1.4);if(!P.ground)P.climbT=.2;P.vel.x*=.85;P.vel.z*=.85}
-  if(P.dead||P.seat||P.floored){P.vel.set(0,0,0)}
+  if(P.dead||P.seat||P.floored||P.rising){P.vel.set(0,0,0)}
   // sub-step fast movement (grapple swings, falls, launches) so you can't tunnel through thin walls and floors
   const SUB=sleep?1:Math.min(8,Math.max(1,Math.ceil(Math.hypot(P.vel.x,P.vel.y,P.vel.z)*dt/.35)));const sdt=dt/SUB;let landed=false;
   for(let si=0;si<SUB;si++){
@@ -14973,6 +14973,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   if(P.climbT>0&&!P.ground&&!P.drive&&!inWater){P.climbT-=dt;P.climbPh=(P.climbPh||0)+dt*(1.5+Math.abs(P.vel.y)*1.6);const c=Math.sin(P.climbPh);
     armL.rotation.set(-2.75+c*.45,0,.18);armR.rotation.set(-2.75-c*.45,0,-.18);legL.rotation.set(-.35-Math.max(0,c)*.85,0,-.06);legR.rotation.set(-.35-Math.max(0,-c)*.85,0,.06);player.rotation.x=-.06}else if(P.ground)P.climbT=0;
   if(sleep){player.rotation.x=-Math.PI/2;legL.rotation.set(0,0,0);legR.rotation.set(0,0,0);armL.rotation.set(0,0,.1);armR.rotation.set(0,0,-.1)} // asleep: lying flat in the bed for the whole sleep, whatever else tried to pose you
+  if(P.rising)risePose();
   // ---- action animations (3rd person body + 1st person rig) ----
   martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
@@ -15032,7 +15033,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
     const tk=Math.sin(Math.min(1,k*1.3)*Math.PI);legL.rotation.set(-2.2*tk,0,.08);legR.rotation.set(-2.2*tk,0,-.08);armL.rotation.set(-2.4*tk,0,.25*tk);armR.rotation.set(-2.4*tk,0,-.25*tk)}
   if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(trailT>0){trailT-=dt;trailMat.opacity=Math.max(0,trailMat.opacity-dt*3);trailPivot.scale.multiplyScalar(1+dt*.8);if(trailT<=0)trailMat.opacity=0}
-  fpRig.visible=fp&&!subOn&&!P.dead&&!P.drive&&!seatClosedCar()&&!P.floored&&!rag&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);updateSlides(dt);updateSigns(dt);updateHolos(dt);netMobTick(dt);
+  fpRig.visible=fp&&!subOn&&!P.dead&&!P.drive&&!seatClosedCar()&&!P.floored&&!P.rising&&!rag&&!CAMM.on&&!(inv[sel]&&inv[sel].type==='gun'&&inv[sel].gclass==='sniper'&&adsK>.7);updateTorchLights(dt);updateGrappleAim(dt);updateSlides(dt);updateSigns(dt);updateHolos(dt);netMobTick(dt);
   if(fp){
     const bob=(P.ground?Math.sin(P.phase)*Math.min(1,hs/5):0);
     if(!F){const sw2=swingT>0?Math.sin((1-swingT/.25)*Math.PI):0,sc=scytheHeldL;F=[-sw2*1.1,sw2*.25,0,sc?.27:.34,(sc?-.2:-.34)-sw2*.05,(sc?-.5:-.58)-sw2*.08]}
@@ -15049,7 +15050,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   else if(fp&&P.drive)vehCam(dt);
   else if(fp&&!P.dead&&vehPaxE())vehPaxCam(dt);
   else if(fp&&sleep){camPos.set(P.pos.x-Math.sin(P.face)*1.42,P.pos.y+.32,P.pos.z-Math.cos(P.face)*1.42);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
-  else if(fp){camPos.set(P.pos.x,P.pos.y+(P.eyeH||1.62)*(P.sizeK||1)+(P.mount?.15:P.stepOff)+(P.seat?P.emoteDy||0:0),P.pos.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
+  else if(fp){camPos.set(P.pos.x,P.pos.y+(P.eyeH||1.62)*(P.sizeK||1)+(P.mount?.15:P.stepOff)+(P.seat?P.emoteDy||0:0)-(P.rising?P.riseDrop||0:0),P.pos.z);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
   else{
     tgt.set(P.pos.x,P.pos.y+(P.eyeH||1.6)*(P.sizeK||1)+P.stepOff*.85+(P.seat?P.emoteDy||0:0),P.pos.z);
     // driving: frame the whole vehicle, looking slightly down on it from behind
@@ -15082,7 +15083,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   try{updateAim()}catch(e){console.error(e)}try{if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false}catch(e){}PROJ_DONE=true;try{updateArrows(dt)}catch(e){console.error(e)}try{updateOrbs(dt)}catch(e){console.error(e)}try{ammoTick(dt)}catch(e){}try{updateRope(dt)}catch(e){}
-  if(P.dead||P.floored){holdBtn=-1;act=null;charging=false}
+  if(P.dead||P.floored||P.rising){holdBtn=-1;act=null;charging=false}
   if(fp){const two=fpArmL.userData.two;fpArmL.visible=(two||!!fpArmL.userData.rlOff)&&!fpArmL.userData.rlHide&&adsK<.5;fpArmG.visible=adsK<.5}
   if(holdBtn>=0&&locked){holdT-=dt;if(holdT<=0){const it=inv[sel];holdT=it&&it.type==='gun'?0:.25;holdBtn===0?primary():secondary()}}
   // physics
@@ -15566,7 +15567,7 @@ function jackStep(m,dt){const j=m.jack;if(!j)return;const e=j.e;
     P.face=Math.atan2(cp.x-P.pos.x,cp.z-P.pos.z);player.position.copy(P.pos);player.rotation.set(0,P.face,0);armL.rotation.set(0,0,0);armR.rotation.set(0,0,0);
     floorPlayer(cp,1.7);mobSay(m,['Get out of my car!','Gotcha, thief!','Out! Now!'][Math.floor(Math.random()*3)])}}
 function floorPlayer(from,dur,vel){
-  if(P.dead||P.floored||rag)return false;
+  if(P.dead||P.floored||rag)return false;riseCancel();
   if(P.species){P.vel.x+=(P.pos.x-from.x)*2;P.vel.z+=(P.pos.z-from.z)*2;P.vel.y=Math.max(P.vel.y,4);return false}
   try{if(P.mount)dismount();player.updateMatrixWorld(true);
     const dx=P.pos.x-from.x,dz=P.pos.z-from.z,dl=Math.hypot(dx,dz)||1,v0=vel||[dx/dl*5,4,dz/dl*5];
@@ -15579,7 +15580,20 @@ function floorTick(dt){
   const p=T.position;P.pos.set(p.x,p.y,p.z);P.vel.set(0,0,0);
   if(performance.now()<P.floored)return;
   const x=p.x,z=p.z;let y=floorAt(Math.floor(x),Math.floor(z),p.y);if(y==null)y=p.y-.3;
-  removeRagdoll(rag);rag=null;P.floored=0;P.pos.set(x,y+.05,z);P.vel.set(0,0,0);player.visible=true}
+  // getting up is animated like it is for NPCs: sit up off your back, or onto hands and knees off your front, crouch, stand
+  const up=T.quaternion.vmult(new CANNON.Vec3(0,1,0)),back=T.quaternion.vmult(new CANNON.Vec3(0,0,1)).y>=0,hl=Math.hypot(up.x,up.z),hx=hl>.1?up.x/hl:0,hz=hl>.1?up.z/hl:1,yw=back?Math.atan2(-hx,-hz):Math.atan2(hx,hz);
+  let fx=x-hx*.9,fz=z-hz*.9;if(hit(fx,y+.05,fz)){fx=x;fz=z}
+  removeRagdoll(rag);rag=null;P.floored=0;P.pos.set(fx,y+.05,fz);P.vel.set(0,0,0);player.visible=true;
+  P.face=yw;player.rotation.order='YXZ';P.rising={t:0,K:back?RISE_BACK:RISE_FRONT,h:Math.max(.4,(legL.position.y||.7)*(P.sizeK||1)),yaw:yw,rate:1.7};P.riseDrop=0}
+// the player's get-up: input is locked while it plays, the model (or the first-person camera) follows the same keyframes as the NPCs
+function riseCancel(){if(!P.rising)return;P.rising=null;P.riseDrop=0;player.rotation.order='XYZ';player.rotation.x=0}
+function riseTick(dt){const R=P.rising;for(const k in keys)keys[k]=false;P.vel.set(0,0,0);if(P.dead||P.drive||P.mount||P.seat||sleep){riseCancel();return}
+  R.t+=dt*R.rate;if(R.t>=R.K[R.K.length-1][0]){riseCancel();for(const l of[legL,legR,armL,armR])l.rotation.x=0;return}
+  const K=R.K;let i=1;while(i<K.length-1&&K[i][0]<R.t)i++;const A=K[i-1],B=K[i];let u=Math.max(0,Math.min(1,(R.t-A[0])/(B[0]-A[0])));u=u*u*(3-2*u);
+  R.pose=A.map((x,j)=>x+(B[j]-x)*u);P.riseDrop=(1-R.pose[2])*(P.eyeH||1.62)*(P.sizeK||1)*.85}
+function risePose(){const R=P.rising;if(!R||!R.pose)return;const[,a,hy,hz,leg,arm]=R.pose,f=(hz-Math.sin(a))*R.h,y=(hy-Math.cos(a))*R.h+(hy<.3?.12:0)*(1-Math.min(1,R.t/1.2));
+  player.rotation.order='YXZ';player.rotation.set(a,R.yaw,0);P.face=R.yaw;player.position.set(P.pos.x+Math.sin(R.yaw)*f,P.pos.y+Math.max(y,-R.h),P.pos.z+Math.cos(R.yaw)*f);
+  legL.rotation.set(leg,0,0);legR.rotation.set(leg,0,0);armL.rotation.set(arm,0,0);armR.rotation.set(arm,0,0)}
 function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){if(v.dead&&dyn.includes(e)&&P.drive!==e)lcDriverEject(c,true);lcCarRemove(c,true);return}
   if(!c.wps.length&&c.route){c.arrived=true;c.v=0;c.stuckT=0;return}
   if(!c.wps.length){if(c.next){Object.assign(c,{ax:c.next.ax,line:c.next.line,d:c.next.d});c.next=null}lcPlan(c)}

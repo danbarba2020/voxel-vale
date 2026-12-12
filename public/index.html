@@ -800,7 +800,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.088</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Loading"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lt" cx="50" cy="50" r="44"/><circle class="la" cx="50" cy="50" r="44"/><circle class="ls" cx="50" cy="50" r="44"/></svg><span id="lpct">0%</span></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.089</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -14475,8 +14475,14 @@ function disShelterPlan(m){const p=m.pos,how=DIS_GO[DIS.k]||'open',B=(cityInfo&&
   // the foot of the nearest wall, just outside it
   const cx=Math.max(x-.6,Math.min(x+w+.6,p.x)),cz=Math.max(z-.6,Math.min(z+d+.6,p.z));let wx=cx,wz=cz;
   if(cx>x&&cx<x+w&&cz>z&&cz<z+d){const dl=[cx-x,x+w-cx,cz-z,z+d-cz],k=dl.indexOf(Math.min(...dl));if(k===0)wx=x-.6;else if(k===1)wx=x+w+.6;else if(k===2)wz=z-.6;else wz=z+d+.6}
-  return{how:'roof',x:wx,z:wz,box:best,top:y+h}}
-function disNpc(m,dt){if(!disIsOn()||DIS.ph!=='active'||!hub||m.disZ||!m.spec||m.spec.k!=='person'||m===P.mount||m.guide){if(m.disNav){m.disNav=false;m.disPath=null;m.disSafe=null;m.disShout=0;m.path=null;m.goal=null;m.cmd=null;if(m.disHome0&&m.home){m.home.copy(m.disHome0);m.indoor=m.disIndoor0}else{m.indoor=true;m.home&&m.home.set(m.pos.x,m.pos.y,m.pos.z)}m.disHome0=null}return false}
+  return{how:'roof',x:wx,z:wz,fx:wx,fz:wz,box:best,top:y+h}}
+function disNpc(m,dt){
+  // after the event: anyone left on a roof walks to the wall they came up and climbs back down, then goes back to their day
+  if(m.disDown){const D2=m.disDown,p=m.pos,d=Math.hypot(D2.x-p.x,D2.z-p.z);D2.t+=dt;
+    if(!D2.down&&d>1.3&&D2.t<20){const want=Math.atan2(D2.x-p.x,D2.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*8);m.walk=true;m.t=1;return true}
+    D2.down=true;m.walk=false;m.vy=0;m.yaw=Math.atan2(-(D2.x-p.x),-(D2.z-p.z));const gy=floorAt(Math.floor(D2.x),Math.floor(D2.z),p.y)??groundAt(Math.floor(D2.x),Math.floor(D2.z));
+    if(d>.2){p.x+=(D2.x-p.x)*Math.min(1,dt*3);p.z+=(D2.z-p.z)*Math.min(1,dt*3)}m.disSafe={climb:true};p.y=Math.max(gy,p.y-dt*2.6);if(p.y<=gy+.01||D2.t>40){m.disSafe=null;m.disDown=null;if(m.home&&m.disHome0)m.home.copy(m.disHome0);m.disHome0=null}return true}
+  if(!disIsOn()||DIS.ph!=='active'||!hub||m.disZ||!m.spec||m.spec.k!=='person'||m===P.mount||m.guide){if(m.disNav){m.disNav=false;m.disPath=null;const S0=m.disSafe;if(S0&&S0.how==='there'&&S0.top&&S0.fx!=null&&m.pos.y>S0.top-.6){m.disDown={x:S0.fx,z:S0.fz,t:0};m.disSafe=null;return true}m.disSafe=null;m.disShout=0;m.path=null;m.goal=null;m.cmd=null;if(m.disHome0&&m.home){m.home.copy(m.disHome0);m.indoor=m.disIndoor0}else{m.indoor=true;m.home&&m.home.set(m.pos.x,m.pos.y,m.pos.z)}m.disHome0=null}return false}
   const p=m.pos;
   if(!m.disSafe||m.disSafe.k!==DIS.k){if(!m.disNav&&m.home&&m.home.clone){m.disHome0=m.home.clone();m.disIndoor0=m.indoor}m.disSafe=Object.assign({k:DIS.k},disShelterPlan(m));m.disTalk=4+Math.random()*10;m.disPath=null;m.disClimb=0;m.disNav=true}
   const S=m.disSafe;

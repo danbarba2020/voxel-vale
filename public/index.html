@@ -819,7 +819,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.172</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.173</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -10529,14 +10529,19 @@ function emoteTick(){if(P.seat&&(P.seat.train||P.seat.car||P.seat.pax)&&!(P.dead
 const ABIL_DEF={superjump:{n:'Super Jump',re:/super ?jump|mega ?jump|high ?jump|jump (really |super )?high/,how:'jumps go about four times higher'},frontroll:{n:'Front Roll',re:/front ?roll|forward ?roll|dodge ?roll|combat ?roll/,how:'press C to roll forward'},
   doublejump:{n:'Double Jump',re:/double ?jump/,how:'press Space again in mid-air'},glide:{n:'Glide',re:/\bglid(e|ing)\b|slow ?fall/,how:'hold Space while falling'},wallclimb:{n:'Wall Climb',re:/wall ?climb|climb (up )?walls|spider ?climb/,how:'walk into a wall and hold Space'},
   speed:{n:'Super Speed',re:/super ?speed|run (really |super )?fast|speed ?boost|fast running|be faster/,how:'you move 60% faster'},dash:{n:'Dash',re:/\b(air )?dash\b/,how:'press X to dash'}};
-// kept on the server (functions/api/abilities.js), per player per world: nothing about them is stored in the browser
+// kept on the server (functions/api/abilities.js), per player per server session: nothing about them is stored in the browser.
+// ABSID names the session, NOT the world seed (the browser remembers the seed, so abilities followed you into new servers).
+// A fresh page or a new server gets a new one; a refreshed host keeps its own; guests use the host's
+const newSid=()=>'s'+[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
+let ABSID=newSid();
+const useSid=x=>{if(/^s[a-f0-9]{24}$/.test(String(x||'')))ABSID=String(x)};
 let ABIL=new Set(),abilSeq=0,abilQ=Promise.resolve();
 const abilReq=(op,world,extra)=>{const body=JSON.stringify(Object.assign({op,world,token:ACCT.tok||undefined,dev:ACCT.dev},extra));
   return abilQ=abilQ.catch(()=>{}).then(async()=>{const r=await fetch('/api/abilities',{method:'POST',headers:{'content-type':'application/json'},body,signal:AbortSignal.timeout(8000)});if(!r.ok)throw new Error('abilities '+r.status);return r.json()})}; // queued, so saves land in order
-function saveAbil(){abilSeq++;abilReq('set',seed+'-'+worldMode,{list:[...ABIL]}).catch(e=>{console.warn(e);genDone('Could not save abilities to the server',true)})}
-function loadAbil(){ABIL=new Set();const n=++abilSeq;abilReq('get',seed+'-'+worldMode).then(j=>{if(n===abilSeq)ABIL=new Set((j.list||[]).filter(k=>ABIL_DEF[k]))}).catch(e=>console.warn(e))} // ignored if you changed abilities or world meanwhile
+function saveAbil(){abilSeq++;abilReq('set',ABSID,{list:[...ABIL]}).catch(e=>{console.warn(e);genDone('Could not save abilities to the server',true)})}
+function loadAbil(){ABIL=new Set();const n=++abilSeq;abilReq('get',ABSID).then(j=>{if(n===abilSeq)ABIL=new Set((j.list||[]).filter(k=>ABIL_DEF[k]))}).catch(e=>console.warn(e))} // ignored if you changed abilities or world meanwhile
 // a new server starts everyone clean: no abilities, creature form or size change carried over
-function resetPerks(){ABIL.clear();saveAbil();P.airJumps=0;P.airRolled=false;P.roll=null;try{setSpecies(null,true);setPlayerSize(1)}catch(e){console.error(e)}}
+function resetPerks(){ABSID=newSid();abilSeq++;ABIL.clear();P.mgSpd=1;P.airJumps=0;P.airRolled=false;P.roll=null;try{setSpecies(null,true);setPlayerSize(1)}catch(e){console.error(e)}}
 function abilityText(text){const t=String(text||'').toLowerCase().trim();if(t.length>70)return null;const keys2=Object.keys(ABIL_DEF).filter(k=>ABIL_DEF[k].re.test(t));if(!keys2.length)return null;
   if(/\b(a|an)\b.*\b(boots?|shoes?|potion|ring|cape|wings?|pad|platform|trampoline|ramp)\b/.test(t))return null;
   const off=/\b(remove|lose|disable|turn off|take away|no more|stop|without|get rid of|cancel)\b/.test(t);const names=[];
@@ -14453,7 +14458,7 @@ const REHOST_KEY='vv-rehost',REHOST_WINDOW=90000;
 // the marker lives in sessionStorage: it survives a refresh of THIS tab, but a second tab or a guest window never picks it up and tries to take the server over
 const rhStore=()=>{try{return window.sessionStorage}catch(e){return null}};
 const rhSnapKey=c=>'__rehost-'+c;
-function rehostMark(){if(MP.role!=='host')return;try{const s=rhStore();if(s)s.setItem(REHOST_KEY,JSON.stringify({code:MP.code,t:Date.now()}))}catch(e){}}
+function rehostMark(){if(MP.role!=='host')return;try{const s=rhStore();if(s)s.setItem(REHOST_KEY,JSON.stringify({code:MP.code,sid:ABSID,t:Date.now()}))}catch(e){}}
 function rehostClear(){const c=MP.code;try{const s=rhStore();if(s)s.removeItem(REHOST_KEY)}catch(e){}try{localStorage.removeItem(REHOST_KEY)}catch(e){}try{if(c)IDB.del(rhSnapKey(c))}catch(e){}}
 async function rehostSnap(){if(MP.role!=='host')return;rehostMark();try{const sn=snapshotWorld('__rehost');sn.code=MP.code;await IDB.put(rhSnapKey(MP.code),sn)}catch(e){}}
 setInterval(()=>{if(MP.role==='host')rehostMark()},3000);setInterval(()=>{if(MP.role==='host')rehostSnap()},15000);
@@ -14482,7 +14487,7 @@ function hostNewCode(tries=0){if(MP.role!=='host')return;const code=genCode();le
 function setWorldType(mode){forcedMode=mode||null;try{mode?localStorage.setItem('vv-mode',mode):localStorage.removeItem('vv-mode')}catch(e){}}
 function hostResetWorld(mode){if(MP.role==='client')return;resetPerks();seed=Math.floor(Math.random()*1e9);try{localStorage.setItem('vv-seed',seed)}catch(e){}setWorldType(mode);loadingOn();
   for(const k in equip)equip[k]=null;try{updateEquip()}catch(e){}P.jetting=false;
-  setTimeout(async()=>{try{await buildWorldAsync()}catch(e){console.error(e)}makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,sz:W,mode:worldMode});srvPublish(true)}loadingOff();closeMenu()},40)}
+  setTimeout(async()=>{try{await buildWorldAsync()}catch(e){console.error(e)}makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,sz:W,mode:worldMode,sid:ABSID});srvPublish(true)}loadingOff();closeMenu()},40)}
 function hostUI(){if(!$('hsName'))return;const H=MP.role==='host',C=MP.role==='client';
   if(document.activeElement!==$('hsName'))$('hsName').value=srvName();
   for(const b of $('hsVis').children){b.classList.toggle('on',b.dataset.v===SRV.cfg.vis);b.disabled=C}
@@ -14557,7 +14562,7 @@ function hostRecv(conn,d){
 function acceptJoin(conn,d,ident){{
     const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);(MP.idents||(MP.idents={}))[id]=ident;
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
-    conn.send({t:'w',seed,sz:W,mode:worldMode,wx:WX.k,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
+    conn.send({t:'w',sid:ABSID,seed,sz:W,mode:worldMode,wx:WX.k,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
     MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
     log(name+' joined');mpUI();hostUI();try{conn.send({t:'you',n:name,aid:ident.id||null})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=true;try{trustSync()}catch(e){}return;
   }}
@@ -14623,9 +14628,9 @@ function clientRecv(d){
   if(!d||typeof d!=='object')return;if(d.t==='ins'){try{instrRemote(d)}catch(e){}return}
   if(MP.building&&!['w','world','full','needpw','deny','kick','you','code'].includes(d.t)){(MP.bq||(MP.bq=[])).push(d);return}
   switch(d.t){
-    case'w':try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
+    case'w':useSid(d.sid);try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
       rebuildFor(d.seed,()=>{setWeather(d.wx,false);applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}for(const m of[...mobs])if(!m.guide&&!m.ambient)mobGone(m);for(const q of Array.isArray(d.ents)?d.ents.slice(0,300):[])applyEnt(q);dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok');if(!MP.rejoin&&menuOpen)try{closeMenu(true);resumeLock()}catch(e){}},d.mode,d.sz);break;
-    case'world':resetPerks();MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)},d.mode,d.sz);break;
+    case'world':resetPerks();useSid(d.sid);MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)},d.mode,d.sz);break;
     case'wx':setWeather(d.k,true);break;
     case'e':if(Array.isArray(d.e))applyEdits(d.e);break;
     case's':if(d.i!==MP.id)updRemote(d);break;
@@ -16106,7 +16111,7 @@ window.vv={ptMessageX:ptMessage,varSet,varGet,BLX:()=>BLABELS,setPTCUR:k=>{PT_CU
 loadingOn();
 (async()=>{
   // a refreshed host is put back in the exact world it was hosting BEFORE the first frame: no spawn-then-teleport, no hitch while the camera catches up
-  let rh=null,snap=null;try{rh=rehostRead();if(rh)snap=await rehostLoad(rh)}catch(e){snap=null}
+  let rh=null,snap=null;try{rh=rehostRead();if(rh)useSid(rh.sid);if(rh)snap=await rehostLoad(rh)}catch(e){snap=null}
   setTimeout(async()=>{
     if(snap){seed=+snap.seed;forcedModeOnce=snap.mode;forcedSize=[512,768,1024].includes(snap.sz)?snap.sz:null;try{localStorage.setItem('vv-seed',seed)}catch(e){}}
     try{await buildWorldAsync()}catch(e){console.error(e)}forcedModeOnce=null;forcedSize=null;makeStarter();select(0);

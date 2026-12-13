@@ -11154,6 +11154,28 @@ function encyBuild(){if(ENCY)return ENCY;const NICE={chefknife:'chef knife',brea
     add(c.name,cat,c.make)}
   for(const[k]of AN_RE)add({polarbear:'polar bear'}[k]||k.replace(/([a-z])([A-Z])/g,'$1 $2'),'Animals',null);
   for(const[k]of ROLE_RE)if(k!=='villager')add(k,'People',null);
+  // ---- everything else the spawner understands. Each name is checked against the same pattern the spawner itself uses, so nothing listed here is a dead entry ----
+  const seenN=new Set(out.map(e=>e.name)),addNew=(name,cat,make)=>{name=String(name).toLowerCase().trim();if(!name||seenN.has(name))return;seenN.add(name);add(name,cat,make)};
+  const okRe=(re,n)=>{try{re.lastIndex=0;return re.test(' '+n+' ')}catch(e){return false}};
+  // sea life (the Animals list used to stop at land animals)
+  try{const SEA_N={whaleshark:'whale shark',greatwhite:'great white shark',tigershark:'tiger shark',hammerhead:'hammerhead shark',seaturtle:'sea turtle',seahorse:'seahorse',seaurchin:'sea urchin'};
+    for(const[k,re,fam]of SEA_RE){let n=k==='fish'?String(fam||'fish').toLowerCase():(SEA_N[k]||k);if(!okRe(re,n))n=encyPhrase(n,re);if(!okRe(re,n))continue;
+      addNew(n,'Animals',SEA2[k]?()=>{const r=SEA2[k]();return{md:r.md,sc:1/16,held:false}}:null)}}catch(e){console.error(e)}
+  // instruments, lights, ammo, money, explosives, tools
+  try{for(const k of Object.keys(INS)){const D=INS[k];if(!D||!D.n||!D.re)continue;const n=D.n.toLowerCase();if(okRe(D.re,n))addNew(n,'Items',()=>{const r=insModel(k);return{md:r.g.pack(),sc:1/16,held:true}})}}catch(e){console.error(e)}
+  try{for(const[n,k]of[['wall light','walllight'],['table lamp','tablelamp'],['ceiling light','ceiling'],['street lamp','streetlamp'],['spotlight','spotlight'],['fairy lights','fairy'],['candle','candle'],['lantern','lantern'],['floor lamp','lamp'],['light bulb','glowlight']])if(LIGHT_KINDS[k])addNew(n,'Items',()=>{const r=makeLightItem(k,' '+n+' ');return{md:r.g.pack(),sc:1/16,held:true}})}catch(e){console.error(e)}
+  try{const AN2={fuel:'fuel can'};for(const k of Object.keys(AMMO_KINDS)){const n=(AN2[k]||AMMO_KINDS[k][0]).toLowerCase();let h=null;try{h=parseAmmoReq(' '+n+' ')}catch(e){}if(h&&h.k===k)addNew(n,'Items',null)}}catch(e){console.error(e)}
+  try{for(const n of['£5 note','£10 note','£20 note','£50 note','$1 bill','$5 bill','$10 bill','$20 bill','$50 bill','$100 bill','€5 note','€10 note','€20 note','€50 note','1p coin','2p coin','5p coin','10p coin','20p coin','50p coin','£1 coin','£2 coin','gold coin','silver coin','copper coin','nickel','dime','quarter','penny','cash'])if(moneyItems(n))addNew(n,'Items',null)}catch(e){console.error(e)}
+  for(const n of['grenade','molotov','sticky bomb','cherry bomb','bomb','dynamite','tnt','fishing rod','fishing net','grappling hook','jetpack','wings','broomstick','submarine','firework launcher','roman candle'])addNew(n,'Items',null);
+  try{for(const n of['parachute','binoculars','compass','frisbee','roller skates','shopping bag'])if(KIT.some(q=>q[0].test(n)))addNew(n,'Items',null)}catch(e){console.error(e)}
+  // vehicles: everything the vehicle detector knows, not just the first 17
+  try{for(const n of['police car','taxi','school bus','monster truck','jeep','limo','ambulance','fire engine','garbage truck','excavator','tram','hovercraft','hang glider','glider','snowmobile','chariot','covered wagon','quad bike','tuk tuk','mine cart','segway','hoverboard','unicycle','rowboat','kayak','canoe','jet ski','mech','blimp','pirate ship','tank']){
+    let v=null;try{v=detectVehicle(' '+n+' ')}catch(e){}if(!v)continue;
+    addNew(n,'Vehicles',!v.custom&&VEH_GEN[v.type]?t=>{const st=vehStyle(v,t);st.variant=v.variant||st.variant;const md=VEH_GEN[v.type](Object.assign({},st,{_wheels:null}));const info=v.type==='bike'?VEH_INFO[v.variant==='bicycle'?'bike':v.variant]:VEH_INFO[v.type];return{md,sc:(info&&info.sc)||1/6,held:false}}:null)}}catch(e){console.error(e)}
+  // things you wear: hats, armour sets, everyday clothes
+  try{for(const[k,re]of HAT_RE){let n=encyPhrase(k,re);if(okRe(re,n))addNew(n,'Wearables',null)}
+    for(const m of Object.keys(ARMOR_MAT)){if(m==='golden'||m==='chainmail')continue;for(const sl of['helmet','chestplate','leggings','boots'])addNew(m+' '+sl,'Wearables',null)}
+    for(const n of['shield','cape','cloak','backpack','quiver','sneakers','shoes','sandals','jeans','trousers','shorts','skirt','t-shirt','shirt','hoodie','jacket','sweater','blazer','coat','jersey','belt'])if(ARMOR_ANY.test(n)||CLOTH_SLOT(n))addNew(n,'Wearables',null)}catch(e){console.error(e)}
   out.sort((a,b)=>a.name.localeCompare(b.name));ENCY=out;return out}
 const ENCY_ICON=new Map();
 const ENCY_Q=[];let encyPump=0;
@@ -11172,7 +11194,7 @@ function encyIcon(e,el){if(ENCY_ICON.has(ik(e))){setIc(el,ENCY_ICON.get(ik(e)));
       let u=ENCY_ICON.get(ik(e));if(!u){try{if(e.make){const r=e.make(' '+e.name+' ');if(r&&r.md)u=makeIcon(r.md)}else u=encyMobIcon(e);if(u)ENCY_ICON.set(ik(e),u)}catch(er){}}if(u)setIc(el,u)}
     encyPump=ENCY_Q.length?setTimeout(pump,16):0},16)}
 function phoneSpawnerApp(b,mk){const inp=mk('input');inp.placeholder='Search or spawn anything';inp.style.cssText='width:100%;margin-bottom:10px';
-  const cats=['All','Recent','Props','Items','Weapons','Vehicles','Buildings','Animals','People'];PHONE.ecat=PHONE.ecat||'All';
+  const cats=['All','Recent','Props','Items','Weapons','Wearables','Vehicles','Buildings','Animals','People'];PHONE.ecat=PHONE.ecat||'All';
   const tabs=mk('div','chips');tabs.style.cssText='flex-wrap:wrap;padding-bottom:2px;margin-bottom:8px' // wrap so every category shows (it used to scroll sideways and cut off after 'Items');
   const grid=mk('div','ency');const info=mk('div','encyinfo');
   const spawn=t=>{handleChat(t);PHONE.recent=[t].concat((PHONE.recent||[]).filter(x=>x!==t)).slice(0,12);SFX.play('uiClick',.4)};
@@ -11181,7 +11203,7 @@ function phoneSpawnerApp(b,mk){const inp=mk('input');inp.placeholder='Search or 
     if(c==='Recent'&&!q)list=(PHONE.recent||[]).map(n=>({name:n,cat:'Recent',make:(encyBuild().find(e=>e.name===n.replace(/^an? /,''))||{}).make}));
     else list=encyBuild().filter(e=>(c==='All'||c==='Recent'||e.cat===c)&&(!q||e.name.includes(q)));
     info.textContent=q&&!list.length?'Nothing by that name in the library. Press Enter and the spawner will try to make it anyway.':list.length+' '+(c==='All'?'things':c.toLowerCase())+(q?' matching "'+q+'"':'');
-    for(const e of list.slice(0,240)){const t=mk('button','encyt',null,grid);t.type='button';const ic=mk('i',null,null,t);if(!e.make)ic.classList.add(e.cat==='Animals'?'an':'pp');mk('span',null,e.name,t);t._e=e;
+    for(const e of list){const t=mk('button','encyt',null,grid);t.type='button';const ic=mk('i',null,null,t);if(!e.make)ic.classList.add(e.cat==='Animals'?'an':'pp');mk('span',null,e.name,t);t._e=e;
       t.onclick=()=>spawn(/^(an?|the|\d+) /.test(e.name)?e.name:(/^[aeiou]/.test(e.name)?'an ':'a ')+e.name);if(io)io.observe(t);else encyIcon(e,ic)}};
   for(const c of cats){const ch=mk('span','chip'+(PHONE.ecat===c?' on':''),c,tabs);ch.onclick=()=>{PHONE.ecat=c;for(const x of tabs.children)x.classList.toggle('on',x===ch);draw()}}
   inp.addEventListener('input',draw);inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&inp.value.trim()){spawn(inp.value.trim());inp.value='';draw()}});

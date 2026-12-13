@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.207</div></div>
+<div class="lver">v1.208</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -1308,16 +1308,28 @@ function* genCityLayoutG(hm,reserved,T,S){
     try{entrance(x,z,w,d,front,{wood:true,sides:false,canopy:null,path:C.pave,step:C.stone,nocanopy:true})}catch(e){console.error(e)}
     occFoot(x,z,w,d);sampleBox(x,z,w,d,h+half,wallC)}
   // ---- park ----
+  // nothing in a park may hang in mid air: keep only what joins the ground face to face, remove the rest
+  function settle(x0,z0,x1,z1,base){const seen=new Set(),q=[],inside=(x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1;
+    const visit=(x,y,z)=>{if(y<H&&inside(x,z)&&y>base(x,z)&&getRaw(x,y,z)){const k=I(x,y,z);if(!seen.has(k)){seen.add(k);q.push([x,y,z])}}};
+    for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)if(getRaw(x,base(x,z),z))visit(x,base(x,z)+1,z);
+    while(q.length){const[x,y,z]=q.pop();visit(x+1,y,z);visit(x-1,y,z);visit(x,y+1,z);visit(x,y-1,z);visit(x,y,z+1);visit(x,y,z-1)}
+    for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)for(let y=base(x,z)+1;y<Math.min(H,base(x,z)+30);y++)if(getRaw(x,y,z)&&!seen.has(I(x,y,z)))P(x,y,z,0);
+    decorSpots=decorSpots.filter(s=>!inside(s[1],s[3])||getRaw(s[1],s[2]-1,s[3]))}
   function park(x0,z0,x1,z1,central){const w=x1-x0+1,d=z1-z0+1,mx=x0+(w>>1),mz=z0+(d>>1);
     for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const u=(x-mx)/(w/2),v=(z-mz)/(d/2);let top=(x*31+z*17)%13?C.grass:gcol('#5aa83c');
       const path=Math.abs(u-v)<.07||Math.abs(u+v)<.07||Math.abs(Math.hypot(u,v)-.55)<.05;if(path)top=(x+z)%3?gcol('#d8c8a0'):gcol('#c8b890');
       if(central&&Math.hypot(u*1.3,v)<.32&&Math.hypot(u*1.3,v)>.12){P(x,G-1,z,C.sand);P(x,G,z,C.water);continue}
-      P(x,G,z,top);if(!path&&(x*13+z*7)%37===0)F(x,G+1,z,(x+z)%3?66:65,(x*z)&3);else if(!path&&(x*5+z*11)%61===0)P(x,G+1,z,(x+z)%2?28:16)}
+      P(x,G,z,top);if(!path&&(x*13+z*7)%37===0)F(x,G+1,z,(x+z)%3?66:65,(x*z)&3);}
     // fountain and benches
     if(!central){for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){const dd=Math.hypot(a,b);if(dd<=3.4)P(mx+a,G,mz+b,dd>2.5?C.marble:C.water);if(dd>2.5&&dd<=3.4)Sh(mx+a,G+1,mz+b,C.marble,SH.SLAB)}for(let y=1;y<=3;y++)Sh(mx,G+y,mz,C.marble,y===3?SH.PEDESTAL:SH.PILLAR);P(mx,G+4,mz,gglow('#9fe8ff'))}
-    for(let k=0;k<10;k++){const a=Math.floor(r()*w),b=Math.floor(r()*d);F(x0+a,G+1,z0+b,44,k&3)}
-    for(let k=0;k<6;k++){const a=Math.floor(r()*w),b=Math.floor(r()*d);F(x0+a,G+1,z0+b,63,k&3)}
-    for(let x=x0;x<=x1;x++)for(const z of[z0,z1])if((x-x0)%10!==5)Sh(x,G+1,z,C.dark,SH.FENCE);for(let z=z0;z<=z1;z++)for(const x of[x0,x1])if((z-z0)%10!==5)Sh(x,G+1,z,C.dark,SH.FENCE)}
+    for(let k=0;k<32;k++)r(); // keeps the rest of the city's layout the same
+    // benches facing the fountain with lamps beside them
+    for(const[a,b,rot]of[[0,-6,0],[0,6,2],[-6,0,1],[6,0,3]]){F(mx+a,G+1,mz+b,44,rot);for(const s of[-2,2])F(mx+a+(b?s:0),G+1,mz+b+(a?s:0),63,rot)}
+    // shade trees in matching pairs, clear of the paths
+    const tx=Math.round(w*.34),tz=Math.round(d*.16);for(const a of[-tx,tx])for(const b of[-tz,tz])ctree(mx+a,G+1,mz+b,true);
+    // hedged flower beds at the four ends
+    const bx=Math.round(w*.38),bz=Math.round(d*.38);for(const[px,pz]of[[0,-bz],[0,bz],[-bx,0],[bx,0]])for(let a=-2;a<=2;a++)for(let b=-1;b<=1;b++){const X=mx+px+a,Z=mz+pz+b;if(getRaw(X,G+1,Z))continue;P(X,G,Z,C.dirt);if(Math.abs(a)===2||b)Sh(X,G+1,Z,C.hedge,SH.SLAB);else decorSpots.push(['flower',X,G+1,Z,(a+3)%6])}
+    for(let x=x0;x<=x1;x++)for(const z of[z0,z1])if((x-x0)%10!==5)Sh(x,G+1,z,C.dark,SH.FENCE);for(let z=z0;z<=z1;z++)for(const x of[x0,x1])if((z-z0)%10!==5)Sh(x,G+1,z,C.dark,SH.FENCE);settle(x0,z0,x1,z1,()=>G)}
   // ---- the civic square: paving, a grand fountain, statue, trees in planters, city hall ----
   {const{x0:X0,z0:Z0,x1:X1,z1:Z1}=SQ;for(let x=X0-1;x<=X1+1;x++)for(let z=Z0-1;z<=Z1+1;z++){const d=Math.max(Math.abs(x-cx),Math.abs(z-cz));ground(x,z,Math.floor(Math.hypot(x-cx,z-cz)/3)%2?C.plaza:C.plaza2)}
     // ---- the grand fountain: three tiers of marble and gold over a mosaic pool, ringed by jets that arc in towards the centre ----
@@ -1548,7 +1560,7 @@ function* genCityLayoutG(hm,reserved,T,S){
     // a blossom-roofed pergola beside the glade pond
     {const pa=Math.round(GL.x+GL.r+6),pb=Math.round(GL.z-4);for(let a=0;a<6;a++)for(let b=0;b<9;b++){const A=pa+a,B_=pb+b;if(!inP(A,B_))continue;const k=id(A,B_),x=X0+A,z=Z0+B_;level(A,B_,gladeG);P(x,gladeG,z,(a+b)%2?C.planks:C.darkwood);Mk[k]=4;
         if((a===0||a===5)&&b%2===0)for(let y=1;y<=4;y++)Sh(x,gladeG+y,z,C.darkwood,SH.POST);
-        if(b%2===0)Sh(x,gladeG+5,z,C.darkwood,SH.BEAM);else if((a*7+b*3)%3)P(x,gladeG+5,z,(a+b)%3?pink:pink2);if(a===0||a===5)if((a+b)%2)P(x,gladeG+6,z,C.hedge)}
+        if(b%2===0)Sh(x,gladeG+5,z,C.darkwood,SH.BEAM);else P(x,gladeG+5,z,(a+b)%3?pink:pink2);if(a===0||a===5)if((a+b)%2)P(x,gladeG+6,z,C.hedge)}
       F(X0+pa+2,gladeG+1,Z0+pb+2,44,1);F(X0+pa+2,gladeG+1,Z0+pb+6,44,1);addPlace('pergola',X0+pa+3,Z0+pb+4,gladeG+1,5);addPlace('glade',X0+Math.round(GL.x),Z0+Math.round(GL.z),gladeG+1,10)}
     // benches beside the paths, with lamps between them
     for(const[ax,bz,dx,dz,alt]of benchAt){const L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L,sd=alt?1:-1,a=Math.round(ax+nx*2.6*sd),b=Math.round(bz+nz*2.6*sd);if(!inP(a,b))continue;const k=id(a,b);if(Mk[k]!==0)continue;
@@ -1565,8 +1577,9 @@ function* genCityLayoutG(hm,reserved,T,S){
       else ctree(x,y,z,R()<.6);
       Mk[id(a,b)]=4}
     for(let t=0;t<1400;t++){const a=3+Math.floor(R()*(w-6)),b=3+Math.floor(R()*(d-6)),k=id(a,b);if(Mk[k])continue;const x=X0+a,z=Z0+b,y=Hh[k]+1;if(getRaw(x,y,z))continue;const dens=fbm(x*.06,z*.06,S+77),q=R();
-      if(q<.13){P(x,y,z,C.hedge);if(R()<.4&&!getRaw(x+1,y,z)&&inP(a+1,b)&&!Mk[id(a+1,b)])P(x+1,y,z,C.hedge);if(R()<.3)P(x,y+1,z,C.hedge);Mk[k]=4}
+      if(q<.13){P(x,y,z,C.hedge);if(R()<.4&&!getRaw(x+1,y,z)&&inP(a+1,b)&&!Mk[id(a+1,b)]&&Hh[id(a+1,b)]===Hh[k])P(x+1,y,z,C.hedge);if(R()<.3)P(x,y+1,z,C.hedge);Mk[k]=4}
       else if(q<.5)decorSpots.push(['tuft',x,y,z]);else if(q<.5+(dens>.5?.15:.35))decorSpots.push(['flower',x,y,z,Math.floor(R()*6)])}
+    settle(X0+3,Z0+3,X1-3,Z1-3,(x,z)=>Hh[id(x-X0,z-Z0)]);
     addPlace('central park',X0+(w>>1),Z0+(d>>1),plazaG+1,40);addPlace('park',X0+(w>>1),Z0+(d>>1),plazaG+1,40);addPlace('lake',X0+Math.round(LK.x),Z0+Math.round(LK.z),lakeG+1,14);addPlace('pond',X0+Math.round(LK.x),Z0+Math.round(LK.z),lakeG+1,14)}
   // ---------- waterfront: promenade, beach, piers ----------
   yield .65;

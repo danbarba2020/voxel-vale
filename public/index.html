@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.252</div></div>
+<div class="lver">v1.253</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -16802,6 +16802,20 @@ function risePose(){const R=P.rising;if(!R)return;const[,a,hy,hz,leg,arm]=riseAt
   const part=(k,o,x)=>{const n=o.rotation;_rl.set(x+(n.x-x)*w,n.y*w,n.z*w,n.order);if(e<1&&R.from[k])o.quaternion.slerpQuaternions(R.from[k],_rq2.setFromEuler(_rl),e);else o.rotation.copy(_rl)};
   part('legL',legL,leg);part('legR',legR,lag[4]);part('armL',armL,arm);part('armR',armR,lag[5]);
   const hd=player.userData.rag.head;if(hd&&R.head){if(e<1&&R.from.head)hd.quaternion.slerpQuaternions(R.from.head,R.head,e);else hd.quaternion.copy(R.head)}}
+// NPC cars are moved by hand and only look ahead in a cone, so turns, merges, shoves and spawns used to let them drive straight through each other.
+// Every tick, any two overlapping traffic cars (oriented boxes) are pushed apart and the one driving into the other loses speed. A car that is gridlock-ghosting is left alone on purpose.
+function lcCarSep(c){
+  if(c.ghost>0)return;const e=c.e,v=e.veh,p=e.b.position,sn=Math.sin(v.hd),cs=Math.cos(v.hd),hx=v.half.x*.92,hz=v.half.z*.96;
+  for(const o of LC.cars){
+    if(o===c||o.ghost>0||!o.e||!o.e.veh||o.e.veh.dead)continue;const w=o.e.veh,q=o.e.b.position;
+    if(Math.abs(q.y-p.y)>3)continue;const dx=q.x-p.x,dz=q.z-p.z;if(dx*dx+dz*dz>(v.half.z+w.half.z+1)**2)continue;
+    const qs=Math.sin(w.hd),qc=Math.cos(w.hd),qx=w.half.x*.92,qz=w.half.z*.96;let best=1e9,ax=0,az=0;
+    for(const[a0,a1]of[[sn,cs],[cs,-sn],[qs,qc],[qc,-qs]]){
+      const r1=hx*Math.abs(a0*cs-a1*sn)+hz*Math.abs(a0*sn+a1*cs),r2=qx*Math.abs(a0*qc-a1*qs)+qz*Math.abs(a0*qs+a1*qc),d=dx*a0+dz*a1,ov=r1+r2-Math.abs(d);
+      if(ov<=0){best=-1;break}if(ov<best){best=ov;ax=d<0?-a0:a0;az=d<0?-a1:a1}}
+    if(best<=0)continue;
+    const k=Math.min(best,1.2)*.5;p.x-=ax*k;p.z-=az*k;q.x+=ax*k;q.z+=az*k; // ax,az point from this car toward the other
+    const into=ax*sn+az*cs;if(into>0&&c.v>0)c.v*=Math.max(.2,1-into*Math.min(1,best)*.8)}}
 function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){if(v.dead&&dyn.includes(e)&&P.drive!==e)lcDriverEject(c,true);lcCarRemove(c,true);return}
   c.emerg=SOS.calls.some(S=>S.c===c&&S.state==='coming'); // answering a call: runs red lights, takes right of way, drives faster, doesn't sit in queues
   if(!c.wps.length&&c.route){c.arrived=true;c.v=0;c.stuckT=0;return}
@@ -16836,7 +16850,7 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   if(c.stuckT>25&&!lcSeen(p.x,p.z)&&!c.special){lcCarRemove(c);return}
   {const mx=fx*c.v+(c.sl?c.sl.x:0),mz=fz*c.v+(c.sl?c.sl.z:0),L=Math.hypot(mx,mz),rr=v.half.x;
     // a skidding car stops at walls instead of sliding through them
-    if((c.bumpT>0||c.sl)&&L>.1&&get(Math.floor(p.x+mx*dt+mx/L*rr),Math.floor(p.y),Math.floor(p.z+mz*dt+mz/L*rr))){c.v=0;c.sl=null;c.spin=0}else{p.x+=mx*dt;p.z+=mz*dt}}{const bk=v.st&&v.st.type==='bike',gC=lcGY(p.x,p.z);let gG=gC;if(bk){const hz=Math.max(.5,v.half.z||1),gF=lcGY(p.x+fx*hz,p.z+fz*hz),gB=lcGY(p.x-fx*hz,p.z-fz*hz);gG=Math.max(gC,(gF+gB)/2)+.25} /* bikes have small wheels: no .25 sink, and never lag below the road on a rise or dip */const gy=gG+(v.bottom||v.half.y),ny=p.y+(gy-p.y)*Math.min(1,dt*10);p.y=bk?Math.max(ny,gy-.03):ny;c.pit=(c.pit||0)+(lcPitch(p.x,p.z,v.hd)-(c.pit||0))*Math.min(1,dt*6)}_q.setFromEuler(new THREE.Euler(c.pit,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
+    if((c.bumpT>0||c.sl)&&L>.1&&get(Math.floor(p.x+mx*dt+mx/L*rr),Math.floor(p.y),Math.floor(p.z+mz*dt+mz/L*rr))){c.v=0;c.sl=null;c.spin=0}else{p.x+=mx*dt;p.z+=mz*dt}}lcCarSep(c);{const bk=v.st&&v.st.type==='bike',gC=lcGY(p.x,p.z);let gG=gC;if(bk){const hz=Math.max(.5,v.half.z||1),gF=lcGY(p.x+fx*hz,p.z+fz*hz),gB=lcGY(p.x-fx*hz,p.z-fz*hz);gG=Math.max(gC,(gF+gB)/2)+.25} /* bikes have small wheels: no .25 sink, and never lag below the road on a rise or dip */const gy=gG+(v.bottom||v.half.y),ny=p.y+(gy-p.y)*Math.min(1,dt*10);p.y=bk?Math.max(ny,gy-.03):ny;c.pit=(c.pit||0)+(lcPitch(p.x,p.z,v.hd)-(c.pit||0))*Math.min(1,dt*6)}_q.setFromEuler(new THREE.Euler(c.pit,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
   for(const w of v.wheels){w.spin.rotation.x+=c.v*dt/Math.max(.05,w.r);if(w.front)w.steer.rotation.y=Math.max(-.4,Math.min(.4,err))}
   if(c.v>3&&!(P.seat&&P.seat.car===c))try{vehRunOver(e,c.v,v.hd,false)}catch(er){}}
 // ---- people on the pavements ----

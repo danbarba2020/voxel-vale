@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.227</div></div>
+<div class="lver">v1.228</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -2330,7 +2330,7 @@ function packGeo(g){const A=g.attributes,P=A.position;if(!P||!P.count||g.userDat
 // three.js only tests a bounding sphere, which for a tall or flat chunk is far bigger than the chunk: test the box too, so chunks that
 // are really off screen (or outside the shadow area) are not drawn
 {const F=THREE.Frustum.prototype,sphere=F.intersectsObject,box=new THREE.Box3();
-  F.intersectsObject=function(o){if(!sphere.call(this,o))return false;const g=o.geometry;return!(g&&g.userData.packed)||this.intersectsBox(box.copy(g.boundingBox).applyMatrix4(o.matrixWorld))}}
+  F.intersectsObject=function(o){if(!sphere.call(this,o))return false;const g=o.geometry;if(o.userData.occ&&this!==sun.shadow.getFrustum())return false;return!(g&&g.userData.packed)||this.intersectsBox(box.copy(g.boundingBox).applyMatrix4(o.matrixWorld))}}
 // three r128's Lambert multiplies the shadow mask over ALL direct light (sun and every lamp), so a lamp standing in the sun's shadow was shadowed too and lit nothing.
 // Split the sun out into its own varying so only the sun takes the shadow; lamps, torches and fixtures light shadowed ground at full strength.
 (()=>{try{const SC=THREE.ShaderChunk,SL=THREE.ShaderLib.lambert;let c=SC.lights_lambert_vertex;if(c.indexOf('vSunFront')>=0)return;
@@ -15628,6 +15628,47 @@ function cullChunk(ci){if(!camera)return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(
   const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f)f.visible=d<R.furn;if(s2)s2.visible=d<R.shp;if(g)g.visible=d<R.glass}
 let cullT=0;function cullTick(dt){cullT-=dt;if(cullT>0)return;cullT=.25;for(const ci of loaded)cullChunk(ci)}
 renderer.shadowMap.autoUpdate=false;let shFrame=0;function shadowPace(){if((++shFrame&1)===0||shFrame<4)renderer.shadowMap.needsUpdate=true}
+// ================= HIDDEN CHUNKS: in a city most chunks are completely behind other buildings, so they aren't drawn =================
+// After the solid world is drawn, the graphics chip is asked whether any pixel of a chunk's bounding box (padded, so it is noticed
+// just before it comes into view) would show. A chunk is skipped only after several "no" answers in a row and comes back on the
+// first "yes". Anything near you, partly off screen or just rebuilt is always drawn, and hidden chunks still cast their shadows.
+// Add ?occ=0 to the address to turn this off and compare.
+const OCC={on:!/[?&]occ=0/.test(location.search)&&renderer.capabilities.isWebGL2,recs:new Map(),wg:null,n:0,hidden:0,at:new THREE.Vector3(),
+  group:new THREE.Group(),geo:new THREE.BoxGeometry(1,1,1),mat:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide,fog:false})};
+scene.add(OCC.group);
+const OCC_PAD=2,OCC_NEAR=24,_occF=new THREE.Frustum(),_occM=new THREE.Matrix4(),_occB=new THREE.Box3(),_occP=new THREE.Vector3(),_occL=[];
+function occShow(r){r.miss=0;if(r.hid){r.hid=false;for(const m of r.ms)m.userData.occ=false}}
+function occDrop(r){occShow(r);OCC.group.remove(r.probe);if(r.q)renderer.getContext().deleteQuery(r.q)}
+function occProbe(){const r={ms:[],box:new THREE.Box3(),miss:0,hid:false,q:null,pending:false,live:false,probe:new THREE.Mesh(OCC.geo,OCC.mat)},p=r.probe;
+  p.visible=false;p.frustumCulled=false;p.matrixAutoUpdate=false;p.renderOrder=800; // after the solid world, before the sky
+  p.onBeforeRender=()=>{if(r.pending)return;const gl=renderer.getContext();r.q=r.q||gl.createQuery();gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE,r.q);r.live=true};
+  p.onAfterRender=()=>{if(!r.live)return;const gl=renderer.getContext();gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);r.live=false;r.pending=true};
+  OCC.group.add(p);return r}
+function occInside(f,b){for(const q of f.planes){const n=q.normal;_occP.set(n.x>0?b.min.x:b.max.x,n.y>0?b.min.y:b.max.y,n.z>0?b.min.z:b.max.z);if(q.distanceToPoint(_occP)<0)return false}return true}
+function occTick(){
+  if(!OCC.on)return;const gl=renderer.getContext();OCC.n++;OCC.hidden=0;
+  if(OCC.wg!==worldGroup){for(const r of OCC.recs.values())occDrop(r);OCC.recs.clear();OCC.wg=worldGroup}
+  const jumped=OCC.at.distanceToSquared(camera.position)>9;OCC.at.copy(camera.position);
+  camera.updateMatrixWorld();_occF.setFromProjectionMatrix(_occM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  for(const[ci,r]of OCC.recs)if(!loaded.has(ci)){occDrop(r);OCC.recs.delete(ci)}
+  for(const ci of loaded){
+    let r=OCC.recs.get(ci);const main=chunkMeshes[ci];_occL.length=0;
+    if(main){if(!main.isGroup)_occL.push(main);else if(main.userData.sect)for(const m of main.children)_occL.push(m)}
+    const ready=_occL.length>0; // a chunk still streaming in is left alone
+    if(ready){if(chunkGlass[ci])_occL.push(chunkGlass[ci]);if(chunkFurn[ci])_occL.push(chunkFurn[ci]);if(chunkShp[ci])_occL.push(chunkShp[ci]);if(chunkInt[ci])_occL.push(chunkInt[ci])}
+    if(!ready){if(r){r.probe.visible=false;occShow(r)}continue}
+    if(!r){r=occProbe();OCC.recs.set(ci,r)}
+    let same=r.ms.length===_occL.length;for(let i=0;same&&i<_occL.length;i++)same=r.ms[i]===_occL[i];
+    if(!same){occShow(r);r.ms=_occL.slice();r.box.makeEmpty();for(const m of r.ms){const g=m.geometry;if(!g.boundingBox)g.computeBoundingBox();r.box.union(g.boundingBox)}
+      r.box.expandByScalar(OCC_PAD);r.box.getCenter(r.probe.position);r.box.getSize(r.probe.scale);r.probe.updateMatrix();r.probe.matrixWorldNeedsUpdate=true}
+    let res=-1;if(r.pending&&gl.getQueryParameter(r.q,gl.QUERY_RESULT_AVAILABLE)){res=gl.getQueryParameter(r.q,gl.QUERY_RESULT)?1:0;r.pending=false}
+    const test=!jumped&&r.box.distanceToPoint(camera.position)>OCC_NEAR&&occInside(_occF,r.box);
+    if(!test||res===1)occShow(r);
+    else if(res===0&&++r.miss>=3&&!r.hid){r.hid=true;for(const m of r.ms)m.userData.occ=true}
+    // hidden or doubtful chunks are asked every frame, ones known to show only now and then
+    r.probe.visible=test&&!r.pending&&(r.hid||r.miss>0||(OCC.n+ci)%8===0);
+    if(r.hid)OCC.hidden++}
+}
 const FPSM={el:null,n:0,t:0,worst:0,last:0};
 function fpsTick(){const now=performance.now();if(!FPSM.el){FPSM.el=document.createElement('div');FPSM.el.id='fpsMeter';document.body.appendChild(FPSM.el);FPSM.t=now;FPSM.last=now}
   const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms  worst '+Math.round(FPSM.worst);FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
@@ -16951,7 +16992,7 @@ function instrTick(dt){PLAY.hit=Math.max(0,PLAY.hit-dt*5);if(PLAY.on){const it=i
 let kitBinoT=0;addEventListener('mouseup',()=>{kitBinoT=0},true);let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0,CAM_SNAP=true,CAM_LD=0;const CAM_LT=new THREE.Vector3(),CAM_OFF=new THREE.Vector3();
 let FRAME_T0=0,PROJ_DONE=false;const FRAME_BUDGET=10.5;
 function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
-  try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer&&!LOWFX)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}}
+  try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();if(composer&&!LOWFX)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}
 // a newer version has been deployed: tell the player, or (if they opted in with ?autoreload once) just reload. ?autoreload=0 turns it off again

@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.226</div></div>
+<div class="lver">v1.227</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -3086,6 +3086,8 @@ function sectRebuild(ci,r){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H
   // the column may have grown taller than the slices we have
   const have=new Set(grp.children.map(c=>c.userData.y0));for(let y=0;y<yTop;y+=SECT)if(!have.has(y))grp.add(sectMesh(cx,cz,y,Math.min(yTop,y+SECT)))}
 let streamKey=-1,streamQueue=[],streamJob=null;
+// how many chunks out to build, straight from the render distance setting (the fog isn't set until the first frame has run)
+const viewRadius=()=>isCityMode()&&cityLOD?Math.ceil(cityNearR()/CS)+1:Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1));
 function streamChunks(budget){
   if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
   const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS),key=pcx*1000+pcz;
@@ -3093,7 +3095,7 @@ function streamChunks(budget){
     streamKey=key;streamQueue=[];
     // build what's ahead of you first: while driving the road in front matters, the road behind doesn't
     let fwx=0,fwz=0,fwdBias=0;if(P.drive&&P.drive.veh&&P.drive.veh.hd!=null){fwx=Math.sin(P.drive.veh.hd);fwz=Math.cos(P.drive.veh.hd);if(P.drive.veh.v<0){fwx=-fwx;fwz=-fwz}fwdBias=Math.min(7,Math.abs(P.drive.veh.v||0)*.4)}else{const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>4){fwx=P.vel.x/sp;fwz=P.vel.z/sp;fwdBias=3}}
-    VIEW=isCityMode()&&cityLOD?Math.ceil(cityLODNear.value.z/CS)+1:Math.max(9,Math.min(72,Math.ceil((scene.fog&&scene.fog.far||264)/CS)+1));
+    VIEW=viewRadius();
     for(let a=-VIEW;a<=VIEW;a++)for(let c=-VIEW;c<=VIEW;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ||a*a+c*c>VIEW*VIEW)continue;const ci=x+NCX*z;if(!loaded.has(ci))streamQueue.push([a*a+c*c-fwdBias*(a*fwx+c*fwz),ci])}
     streamQueue.sort((p,q)=>q[0]-p[0]);
     for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>(VIEW+2)**2)unloadChunk(ci)}
@@ -10720,7 +10722,7 @@ function snapshotWorld(name){
 async function saveWorld(name){if(MP.role==='client'){genDone('Only the host can save this world',true);return null}try{const id='w'+Date.now().toString(36);const snap=snapshotWorld(name||('World '+new Date().toLocaleString()));await IDB.put(id,snap);try{localStorage.setItem('vv-lastsave',id)}catch(e){}genDone('World saved: '+snap.name+' ('+snap.edits.length+' changed blocks)');return id}catch(e){console.error(e);genDone('Could not save: '+(e.message||e),true)}}
 async function loadWorld(id){if(MP.role==='client'){genDone('Only the host can load a world while you\'re in their game',true);return}const s=await IDB.get(id);if(!s){genDone('Save not found',true);return}
   loadingOn();
-  setTimeout(()=>{try{
+  setTimeout(async()=>{try{
     seed=s.seed;forcedModeOnce=s.mode;forcedSize=s.sz||512;try{localStorage.setItem('vv-seed',seed);localStorage.setItem(LIFE_KEY0(s.seed,s.mode),JSON.stringify(s.life||[]));localStorage.setItem(BODY_KEY0(s.seed,s.mode),JSON.stringify(s.bodies||[]));localStorage.setItem('vv-prog-'+s.seed+'-'+s.mode,JSON.stringify(s.progs||{}))}catch(e){}
     buildWorld();forcedModeOnce=null;forcedSize=null;applyEdits(s.edits||[]);for(const[k,v]of s.edits||[])EDITS.set(k,v);try{ABIL=new Set((s.abil||[]).filter(k=>ABIL_DEF[k]));saveAbil()}catch(e){}try{setSpecies(s.species&&AN[s.species.a]?s.species:null,true)}catch(e){}MINE.clear();for(const k of(Array.isArray(s.mine)?s.mine:(s.edits||[]).filter(e=>decV(e[1])).map(e=>e[0])))MINE.add(k);if(MP.role==='host'){MP.log.clear();for(const[k,v]of s.edits||[])MP.log.set(k,v)}
     makeStarter();ammoLoad(s.ammo);if(Array.isArray(s.inv))s.inv.forEach((it,i)=>{if(it&&it.model){inv[i]=it;it.icon=makeIcon(it.model)}});if(Array.isArray(s.bag))s.bag.forEach((it,i)=>{if(it&&it.model){bag[i]=it;it.icon=makeIcon(it.model)}});renderBar();updateHand();select(0);
@@ -10728,7 +10730,7 @@ async function loadWorld(id){if(MP.role==='client'){genDone('Only the host can l
     if(s.dayT!=null)dayT=s.dayT;
     setTimeout(()=>{for(const p of s.props||[]){try{const e=p.net?spawnFromNet(Object.assign({},p.net,{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid:p.pid||p.net.pid})):spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;if(!e.net)e.net={t:'pf',text:p.t,fixed:!!p.fixed,pid:e.pid};e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}}catch(e){}}},900);
     if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid}))}bcast({t:'world',seed,sz:s.sz||512,mode:s.mode,edits:s.edits||[],progs:pg,props:pl})}
-    genDone('Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}loadingOff();closeMenu()},40)}
+    LOAD_P=0;await prewarmAsync();genDone('Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}loadingOff();closeMenu()},40)}
 const LIFE_KEY0=(sd,md)=>'vv-life-'+sd+'-'+md;
 let forcedModeOnce=null;forcedSize=null;
 function spawnPropFromText(t,x,y,z,fixed){const tt=' '+String(t).toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){const r=PF[k](tt);let md=r.md||r.g.pack();md=modifyModel(md,parseMods(tt))||md;const sc=r.sc*(parseMods(tt).scale||1);const e=spawnProp(md,sc,x,y,z,0,false);e.saveT=t;if(fixed||r.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}return e}return null}
@@ -15128,7 +15130,7 @@ function warmShaders(){
 }
 const nextPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
 let WBUSY=false;async function buildWorldAsync(){WBUSY=true;try{LOAD_P=0;loadSet(.02);await nextPaint();const g=buildWorldG();let r;while(!(r=g.next()).done){if(typeof r.value==='number'){loadSet(r.value);await nextPaint()}}}finally{WBUSY=false}}
-async function prewarmAsync(ms){streamKey=-1;streamChunks(1);const total=streamQueue.length||1,t0=performance.now();while(streamQueue.length&&performance.now()-t0<ms){const s0=performance.now();while(streamQueue.length&&performance.now()-s0<70){const ci=streamQueue.pop()[1];if(!loaded.has(ci))buildChunk(ci)}loadSet(.8+.2*(1-streamQueue.length/total));await nextPaint()}loadSet(1)}
+let PREWARM=0;async function prewarmAsync(ms=60000){PREWARM++;try{streamKey=-1;streamChunks(1);const total=streamQueue.length||1,t0=performance.now();while(streamQueue.length&&performance.now()-t0<ms){const s0=performance.now();while(streamQueue.length&&performance.now()-s0<70){const ci=streamQueue.pop()[1];if(!loaded.has(ci))buildChunk(ci)}loadSet(.8+.2*(1-streamQueue.length/total));await nextPaint()}loadSet(1)}finally{PREWARM--}}
 
 // ---------- multiplayer: host / join with a 6-character code (WebRTC via PeerJS) ----------
 const MP={peer:null,role:null,code:'',conns:new Map(),hostConn:null,id:'h',name:'',color:'#f0902c',players:new Map(),out:[],log:new Map(),applying:false,allSleep:false,st:0,tt:0,seq:0};
@@ -15251,7 +15253,7 @@ function hostNewCode(tries=0){if(MP.role!=='host')return;const code=genCode();le
 function setWorldType(mode){forcedMode=mode||null;try{mode?localStorage.setItem('vv-mode',mode):localStorage.removeItem('vv-mode')}catch(e){}}
 function hostResetWorld(mode){if(MP.role==='client')return;resetPerks();seed=Math.floor(Math.random()*1e9);try{localStorage.setItem('vv-seed',seed)}catch(e){}setWorldType(mode);loadingOn();
   for(const k in equip)equip[k]=null;try{updateEquip()}catch(e){}P.jetting=false;
-  setTimeout(async()=>{try{await buildWorldAsync()}catch(e){console.error(e)}makeStarter();select(0);if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,sz:W,mode:worldMode,sid:ABSID});srvPublish(true)}loadingOff();closeMenu()},40)}
+  setTimeout(async()=>{try{await buildWorldAsync()}catch(e){console.error(e)}makeStarter();select(0);try{await prewarmAsync()}catch(e){console.error(e)}if(MP.role==='host'){MP.log.clear();bcast({t:'world',seed,sz:W,mode:worldMode,sid:ABSID});srvPublish(true)}loadingOff();closeMenu()},40)}
 function hostUI(){if(!$('hsName'))return;const H=MP.role==='host',C=MP.role==='client';
   if(document.activeElement!==$('hsName'))$('hsName').value=srvName();
   for(const b of $('hsVis').children){b.classList.toggle('on',b.dataset.v===SRV.cfg.vis);b.disabled=C}
@@ -15313,9 +15315,9 @@ function rebuildFor(seedV,after,mode,sz){
   // the world type and size are set inside the delayed build itself, right next to buildWorld(), so nothing else can change them in between;
   // anything the host sends while the world is rebuilding is held back and replayed afterwards instead of landing in the old world and being lost
   seed=seedV;MP.building=true;const tk=MP.btk=(MP.btk||0)+1;loadingOn();
-  setTimeout(()=>{if(tk!==MP.btk)return;
-    try{forcedModeOnce=WT_SET.has(mode)?mode:null;forcedSize=[512,768,1024].includes(sz)?sz:null;buildWorld();forcedModeOnce=null;forcedSize=null;if(after)after()}catch(e){forcedModeOnce=null;forcedSize=null;console.error(e)}
-    MP.building=false;loadingOff();const q=MP.bq||[];MP.bq=[];if(MP.role==='client')for(const m of q)try{clientRecv(m)}catch(e){console.error(e)}},40)}
+  setTimeout(async()=>{if(tk!==MP.btk)return;
+    try{forcedModeOnce=WT_SET.has(mode)?mode:null;forcedSize=[512,768,1024].includes(sz)?sz:null;buildWorld();forcedModeOnce=null;forcedSize=null;if(after)after();LOAD_P=0;await prewarmAsync()}catch(e){forcedModeOnce=null;forcedSize=null;console.error(e)}
+    if(tk!==MP.btk)return;MP.building=false;loadingOff();const q=MP.bq||[];MP.bq=[];if(MP.role==='client')for(const m of q)try{clientRecv(m)}catch(e){console.error(e)}},40)}
 function hostRecv(conn,d){
   if(!d||typeof d!=='object')return;if(d.t==='ins'){try{instrRemote(d)}catch(e){}bcast(d,conn);return}
   if(d.t==='hello'){
@@ -16948,7 +16950,7 @@ function instrTick(dt){PLAY.hit=Math.max(0,PLAY.hit-dt*5);if(PLAY.on){const it=i
 
 let kitBinoT=0;addEventListener('mouseup',()=>{kitBinoT=0},true);let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0,CAM_SNAP=true,CAM_LD=0;const CAM_LT=new THREE.Vector3(),CAM_OFF=new THREE.Vector3();
 let FRAME_T0=0,PROJ_DONE=false;const FRAME_BUDGET=10.5;
-function frame(ts){requestAnimationFrame(frame);if(WBUSY)return;FRAME_T0=performance.now();try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
+function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
   try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(composer&&!LOWFX)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}
@@ -16969,7 +16971,7 @@ loadingOn();
     try{await buildWorldAsync()}catch(e){console.error(e)}forcedModeOnce=null;forcedSize=null;makeStarter(true);select(0);
     if(snap)rehostApply(snap);
     CAM_SNAP=true;CAM_DD=0;
-    try{await prewarmAsync(900)}catch(e){console.error(e)}
+    try{await prewarmAsync()}catch(e){console.error(e)}
     loadingOff();frame();detectAI();
     // the saved page has the title menu baked in as hidden, so open it here: this is what shows the Play button
     try{if(!started)openMenu()}catch(e){console.error(e)}

@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.235</div></div>
+<div class="lver">v1.236</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -15728,12 +15728,50 @@ function occTick(){
     r.probe.visible=test&&!r.pending&&(r.hid||r.miss>0||(OCC.n+ci)%8===0);
     if(r.hid)OCC.hidden++}
 }
+// ================= CHUNK BATCHES: neighbouring chunks are handed to the GPU together =================
+// One draw call per chunk was most of the CPU cost of a frame in the city. Each 3x3 block of finished chunks is copied into one
+// mesh and the originals are hidden. The moment any chunk in a block changes (edited, rebuilt, unloaded) the originals come back
+// in the same frame, and the batch is remade once the block has settled. Add ?batch=0 to the address to turn this off and compare.
+const BAT={on:!/[?&]batch=0\b/.test(location.search),size:3,tiles:[],wg:null};
+function batDrop(t){for(const b of t.batches){for(const m of b.userData.ms)m.visible=true;if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches.length=0;t.built=false}
+// meshes can only share a draw if they share a material and a vertex layout
+function batKey(m){const A=m.geometry.attributes;let k=m.material.id+'';for(const n in A){const a=A[n];k+='|'+n+a.itemSize+(a.data?a.data.array.constructor.name+a.data.stride:a.array.constructor.name)+a.normalized}return k}
+function batMerge(ms){
+  const first=ms[0].geometry,g=new THREE.BufferGeometry(),shared=new Map(),box=new THREE.Box3();let nv=0,ni=0;
+  for(const m of ms){nv+=m.geometry.attributes.position.count;ni+=m.geometry.index.count;box.union(m.geometry.boundingBox)}
+  // each chunk then points into the merged array instead of keeping its own copy, so the vertex data is only held once
+  const join=(Type,len,get)=>{const out=new Type(len);let o=0;for(const m of ms){const a=get(m.geometry),n=a.array.length;out.set(a.array,o);a.array=out.subarray(o,o+n);o+=n}return out};
+  for(const name in first.attributes){const a=first.attributes[name];
+    if(a.isInterleavedBufferAttribute){let ib=shared.get(a.data);if(!ib){ib=new THREE.InterleavedBuffer(join(a.data.array.constructor,nv*a.data.stride,q=>q.attributes[name].data),a.data.stride);shared.set(a.data,ib)}
+      g.setAttribute(name,new THREE.InterleavedBufferAttribute(ib,a.itemSize,a.offset,a.normalized))}
+    else g.setAttribute(name,new THREE.BufferAttribute(join(a.array.constructor,nv*a.itemSize,q=>q.attributes[name]),a.itemSize,a.normalized))}
+  const ix=new Uint32Array(ni);let vo=0,io=0;for(const m of ms){const a=m.geometry.index.array;for(let i=0;i<a.length;i++)ix[io+i]=a[i]+vo;io+=a.length;vo+=m.geometry.attributes.position.count}
+  g.setIndex(new THREE.BufferAttribute(ix,1));g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());g.userData.packed=true;
+  const b=new THREE.Mesh(g,ms[0].material);b.castShadow=b.receiveShadow=true;b.matrixAutoUpdate=false;b.userData.ms=ms;return b}
+function batTick(){
+  if(!BAT.on)return;const n=BAT.size,across=Math.ceil(NCX/n),down=Math.ceil(NCZ/n);
+  if(BAT.wg!==worldGroup){for(const t of BAT.tiles)if(t)batDrop(t);BAT.tiles=[];BAT.wg=worldGroup}
+  let budget=2;
+  for(let tz=0;tz<down;tz++)for(let tx=0;tx<across;tx++){
+    const k=tz*across+tx,t=BAT.tiles[k]||(BAT.tiles[k]={sig:[],batches:[],built:false,age:0});let changed=false,i=0;
+    for(let dz=0;dz<n;dz++)for(let dx=0;dx<n;dx++,i++){const cx=tx*n+dx,cz=tz*n+dz;let m=cx<NCX&&cz<NCZ?chunkMeshes[cz*NCX+cx]:null;
+      // edited chunks are split into slices (a Group) and stay on their own
+      if(m&&!(m.isMesh&&m.geometry.index&&m.geometry.userData.packed))m=null;
+      if(t.sig[i]!==m){t.sig[i]=m;changed=true}}
+    if(changed){batDrop(t);t.age=0;continue}
+    if(!t.built){if(++t.age<20||budget<=0)continue;budget--;t.built=true;
+      const by=new Map();for(const m of t.sig)if(m){const key=batKey(m);if(!by.has(key))by.set(key,[]);by.get(key).push(m)}
+      for(const ms of by.values()){if(ms.length<2)continue;const b=batMerge(ms);worldGroup.add(b);t.batches.push(b);
+        for(const m of ms){m.visible=false;m.geometry.dispose()}}} // dispose frees the GPU copy only: the mesh can be shown again at any time
+    // a batch is skipped only when the occlusion test has hidden every chunk in it
+    for(const b of t.batches)b.userData.occ=b.userData.ms.every(m=>m.userData.occ)}
+}
 const FPSM={el:null,n:0,t:0,worst:0,last:0};
 // add ?perf=1 to the address and the FPS meter also shows where each frame goes: update = all the game logic, render = CPU time spent handing the scene to the GPU.
 // If the frame time is far bigger than update + render, the GPU is the bottleneck (dyn is the dynamic-resolution step: above 0 means it has had to lower the render scale to keep up)
 const PERF=/[?&]perf=1\b/.test(location.search)?{step:0,render:0,n:0}:null;
 function fpsTick(){const now=performance.now();if(!FPSM.el){FPSM.el=document.createElement('div');FPSM.el.id='fpsMeter';document.body.appendChild(FPSM.el);FPSM.t=now;FPSM.last=now}
-  const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl;PERF.step=PERF.render=PERF.n=0}FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms  worst '+Math.round(FPSM.worst)+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
+  const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms  worst '+Math.round(FPSM.worst)+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
 function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);shadowPace();cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4))}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick(dt);
@@ -17074,7 +17112,7 @@ function instrTick(dt){PLAY.hit=Math.max(0,PLAY.hit-dt*5);if(PLAY.on){const it=i
 let kitBinoT=0;addEventListener('mouseup',()=>{kitBinoT=0},true);let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0,CAM_SNAP=true,CAM_LD=0;const CAM_LT=new THREE.Vector3(),CAM_OFF=new THREE.Vector3();
 let FRAME_T0=0,PROJ_DONE=false;const FRAME_BUDGET=10.5;
 function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
-  const _p1=PERF?performance.now():0;try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();if(composer&&!LOWFX)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++}}
+  const _p1=PERF?performance.now():0;try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}if(composer&&!LOWFX)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}
 // a newer version has been deployed: tell the player, or (if they opted in with ?autoreload once) just reload. ?autoreload=0 turns it off again

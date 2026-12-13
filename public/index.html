@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.241</div></div>
+<div class="lver">v1.242</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -1325,6 +1325,80 @@ function* genCityLayoutG(hm,reserved,T,S){
     {const L=front%2?d:w;for(let a=1;a<L-1;a++){const[ox,oz]=outside(x,z,w,d,front,a);Sh(ox,G+4,oz,roofC,SH.SLAB,0,0);P(ox,G,oz,C.planks);if(a===1||a===L-2)for(let y=1;y<4;y++)Sh(ox,G+y,oz,trim,SH.POST)}}
     try{entrance(x,z,w,d,front,{wood:true,sides:false,canopy:null,path:C.pave,step:C.stone,nocanopy:true})}catch(e){console.error(e)}
     occFoot(x,z,w,d);sampleBox(x,z,w,d,h+half,wallC)}
+  // ---- suburban interiors: a real staircase in every house, and a different home behind each front door ----
+  // Local coordinates: u runs across the house, v from the front door to the back wall. Wall codes: 0 front, 1 left, 2 back, 3 right.
+  // Draws nothing from the layout's random stream, so the streets stay the same.
+  let homeN=0;
+  function homeInside(x,z,w,d,front,n){
+    const W=w-2,D=d-2,du=(w>>1)-1,R=mulberry(x*7919+z*104729+S),rnd=a=>a[Math.floor(R()*a.length)];
+    const XZ=(u,v)=>front===2?[x+w-2-u,z+d-2-v]:[x+1+u,z+1+v],turn=c=>(c+front)&3,K=(f,u,v)=>f+','+u+','+v;
+    const taken=new Set(),keep=new Set(),take=(f,u,v)=>taken.add(K(f,u,v)),hold=(f,u,v)=>keep.add(K(f,u,v));
+    const free=(f,u,v)=>u>=0&&v>=0&&u<W&&v<D&&!taken.has(K(f,u,v))&&!keep.has(K(f,u,v));
+    const block=(u,y,v,id)=>{const[X,Z]=XZ(u,v);P(X,y,Z,id)},shape=(u,y,v,id,t,rot=0)=>{const[X,Z]=XZ(u,v);Sh(X,y,Z,id,t,rot)};
+    const put=(u,y,v,id,code=0,vv=null)=>{const[X,Z]=XZ(u,v);if(window.__noFurn||!inB(X,y,Z)||EDITK.has(I(X,y,Z)))return;P(X,y,Z,id);furnRot.set(I(X,y,Z),turn(code));if(vv!=null)furnVar.set(I(X,y,Z),vv)};
+    const Y=f=>G+1+f*4;
+    // ---- the staircase: four steps against the left, right or back wall ----
+    const kind=(n*3+(n>>2))%4,side=kind<2,wood=gcol(['#8a5a33','#5a3622','#b98a55','#6e4626'][(n+(n>>2))%4]);
+    const step=kind===0?k=>[0,1+k]:kind===1?k=>[W-1,1+k]:kind===2?k=>[1+k,D-1]:k=>[W-2-k,D-1];
+    const climb=[2,2,1,3][kind]; // SH stair rot = the way you walk going UP (see the COMMON ERROR note in shBoxes)
+    const in_=kind===0?[1,0]:kind===1?[-1,0]:[0,-1]; // from the stair towards the room
+    const foot=step(-1),head=step(4);
+    for(let k=0;k<4;k++){const[u,v]=step(k);for(let y=1;y<=k;y++)block(u,G+y,v,wood);shape(u,G+1+k,v,wood,SH.STAIRS,turn(climb));take(0,u,v);
+      if(k<3){block(u,G+4,v,0);take(1,u,v);shape(u+in_[0],Y(1),v+in_[1],wood,SH.FENCE);take(1,u+in_[0],v+in_[1])}else{hold(1,u,v);hold(1,u+in_[0],v+in_[1])}}
+    for(const[u,v]of[foot,[foot[0]+in_[0],foot[1]+in_[1]]]){shape(u,Y(1),v,wood,SH.FENCE);take(1,u,v)} // rail round the end of the stairwell
+    hold(1,head[0],head[1]);hold(1,head[0]+in_[0],head[1]+in_[1]);
+    // keep the way from the front door to the foot of the stairs clear
+    hold(0,foot[0],foot[1]);for(const u of[du-1,du,du+1])hold(0,u,0);hold(0,du,1);
+    if(side){for(let u=Math.min(du,foot[0]);u<=Math.max(du,foot[0]);u++)hold(0,u,0)}
+    else{for(let v=0;v<=D-2;v++)hold(0,du,v);for(let u=Math.min(du,foot[0]);u<=Math.max(du,foot[0]);u++)hold(0,u,D-2)}
+    // ---- placing things ----
+    const wallRun=(r,c)=>{const out=[];if(c===0||c===2){const v=c===0?r.v0:r.v1;for(let u=r.u0;u<=r.u1;u++)out.push([u,v])}else{const u=c===1?r.u0:r.u1;for(let v=r.v0;v<=r.v1;v++)out.push([u,v])}return out};
+    // put a row of pieces along the first of these walls with room for it (shorter rows are allowed down to `min`)
+    const row=(f,r,items,walls,min=items.length)=>{let best=null,bw=0;for(const c of walls){let cur=[];for(const[u,v]of wallRun(r,c).concat([[-9,-9]])){if(free(f,u,v)){cur.push([u,v]);continue}
+          if(cur.length>=min&&(!best||(best.length<items.length&&cur.length>best.length))){best=cur;bw=c}cur=[]}if(best&&best.length>=items.length)break}
+      if(!best)return null;const m=Math.min(items.length,best.length),o=Math.floor(R()*(best.length-m+1));
+      for(let i=0;i<m;i++){const[u,v]=best[o+i],it=items[i];if(typeof it==='number')put(u,Y(f),v,DECOR,bw,it);else put(u,Y(f),v,it.b,bw);take(f,u,v)}return{cells:best.slice(o,o+m),wall:bw}};
+    const one=(f,r,it,walls=[2,1,3,0])=>row(f,r,[it],walls);
+    const hang=(f,r,v,walls=[2,1,3,0])=>{for(const c of walls)for(const[u,vv]of wallRun(r,c).sort(()=>R()-.5)){if(!free(f,u,vv)&&!keep.has(K(f,u,vv)))continue;const[X,Z]=XZ(u,vv),[du_,dv_]=[[0,-1],[-1,0],[0,1],[1,0]][c],[wx,wz]=XZ(u+du_,vv+dv_),wl=getRaw(wx,Y(f)+1,wz);
+        if(!wl||wl===C.glass||getRaw(X,Y(f)+1,Z))continue;put(u,Y(f)+1,vv,DECOR_T,c,v);return true}return false};
+    // a table with chairs, as near the asked-for spot as there is room
+    const table=(f,r,tu,tv,seats=4)=>{const spots=[];for(let u=r.u0;u<=r.u1;u++)for(let v=r.v0;v<=r.v1;v++)if(free(f,u,v))spots.push([u,v,Math.hypot(u-tu,v-tv)+(u===r.u0||u===r.u1?2:0)+(v===r.v0||v===r.v1?2:0)]);
+      if(!spots.length)return;spots.sort((a,b)=>a[2]-b[2]);const[u,v]=spots[0];put(u,Y(f),v,DECOR,0,DEC.diningset);take(f,u,v);let s=0;
+      for(const[a,b,c]of[[-1,0,1],[1,0,3],[0,-1,0],[0,1,2]])if(s<seats&&free(f,u+a,v+b)&&u+a>=r.u0&&u+a<=r.u1&&v+b>=r.v0&&v+b<=r.v1){put(u+a,Y(f),v+b,40,c);take(f,u+a,v+b);s++}};
+    const rug=(f,r,v,cu=(r.u0+r.u1)>>1,cv=(r.v0+r.v1)>>1)=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const u=cu+a,q=cv+b;if(u<r.u0||u>r.u1||q<r.v0||q>r.v1||taken.has(K(f,u,q)))continue;put(u,Y(f),q,DECOR_T,0,v);take(f,u,q)}};
+    const bed=(f,r,walls=[2,3,1,0])=>{for(const c of walls){const[a,b]=[[0,1],[1,0],[0,-1],[-1,0]][c];for(const[u,v]of wallRun(r,c)){if(!free(f,u,v)||!free(f,u+a,v+b)||u+a<r.u0||u+a>r.u1||v+b<r.v0||v+b>r.v1)continue;
+          put(u,Y(f),v,36);put(u+a,Y(f),v+b,37);take(f,u,v);take(f,u+a,v+b);return true}}return false};
+    const sofaTv=(f,r,tv)=>{const s=one(f,r,DEC.sofa2,[1,3,2,0]);const c=s?(s.wall+2)&3:2;one(f,r,tv,[c,2,0,3,1]);one(f,r,DEC.armchair,[2,0,1,3]);return s};
+    const kitchen=(f,r,long)=>row(f,r,long?[DEC.fridge,DEC.cabinet,DEC.stove,DEC.sink,DEC.cabinet,DEC.washer]:[DEC.fridge,DEC.stove,DEC.sink,DEC.cabinet],[2,3,1,0],2);
+    // ---- ground floor: one of six homes ----
+    const g=n%6,all={u0:0,u1:W-1,v0:0,v1:D-1},mid=(W-1)/2,floorC=[C.planks,gcol('#6b4a2e'),gcol('#c9a574'),gcol('#3f3a36'),gcol('#d8d4cc'),gcol('#9a6a44')][g];
+    for(let u=0;u<W;u++)for(let v=0;v<D;v++)block(u,G,v,g===4?((u+v)&1?floorC:gcol('#8b929a')):floorC);
+    if(g===0){kitchen(0,all);sofaTv(0,all,DEC.tvstand);table(0,all,W-3,D-3);rug(0,all,DECT.rug,2,2);hang(0,all,DECT.frame);hang(0,all,DECT.clock);one(0,all,DEC.tallplant)}
+    else if(g===1){kitchen(0,all,true);table(0,all,mid-1,D/2-.5);table(0,all,mid+1,D/2-.5,3);row(0,all,[{b:46},{b:46},{b:45}],[1,3,0,2],1);one(0,all,{b:44},[0,1,3]);hang(0,all,DECT.wallshelf);hang(0,all,DECT.wallshelf);one(0,all,{b:48})}
+    else if(g===2){row(0,all,[{b:42},{b:42},{b:42},{b:42},{b:42}],[1,3,2],2);row(0,all,[{b:42},{b:42},{b:42}],[3,2,1],2);one(0,all,DEC.piano,[2,0,3,1]);one(0,all,DEC.desk,[2,3,0,1]);one(0,all,DEC.armchair);one(0,all,DEC.armchair);table(0,all,mid,D/2,2);rug(0,all,DECT.rug3);hang(0,all,DECT.frame2);hang(0,all,DECT.clock);one(0,all,DEC.tallplant)}
+    else if(g===3){const bar=row(0,all,[DEC.barcounter,DEC.barcounter,DEC.barcounter],[2,3,1],2);row(0,all,[DEC.drinksfridge,DEC.drinksfridge],[2,1,3],1);
+      if(bar){const[a,b]=[[0,1],[1,0],[0,-1],[-1,0]][bar.wall];for(const[u,v]of bar.cells)if(free(0,u+a,v+b)){put(u+a,Y(0),v+b,DECOR,0,DEC.stool);take(0,u+a,v+b)}}
+      sofaTv(0,all,DEC.tvstand);one(0,all,DEC.vending,[0,3,1]);rug(0,all,DECT.rug2,2,2);hang(0,all,DECT.poster);hang(0,all,DECT.poster);hang(0,all,DECT.walltv)}
+    else if(g===4){kitchen(0,all);const isle={u0:1,u1:W-2,v0:2,v1:D-3};row(0,isle,[DEC.cabinet,DEC.cabinet,DEC.cabinet],[2,0],2);row(0,all,[DEC.sofa2,DEC.sofa2],[1,3,0],1);one(0,all,DEC.coffeetable,[0,3,1]);
+      one(0,all,DEC.tallplant);one(0,all,DEC.tallplant);one(0,all,DEC.tallplant);table(0,all,W-2,2,2);hang(0,all,DECT.walltv);hang(0,all,DECT.mirror)}
+    else{kitchen(0,all);row(0,all,[DEC.washer,DEC.shelf,DEC.shelf],[1,3,0],1);row(0,all,[{b:45},{b:45},{b:46}],[3,1,2,0],1);one(0,all,{b:44});one(0,all,DEC.armchair,[0,3,1]);table(0,all,mid,D/2-.5,3);rug(0,all,DECT.rug3,2,2);hang(0,all,DECT.wallshelf);hang(0,all,DECT.clock);one(0,all,{b:48})}
+    for(const u of[1,W-2]){const v=D>>1;const[X,Z]=XZ(u,v);if(!getRaw(X,G+3,Z))put(u,G+3,v,DECOR_T,0,DECT.ceillight)}
+    // ---- upstairs: a landing room, usually with a private room walled off from it ----
+    const up=(n+3+Math.floor(n/6))%6;let A=all,B=null;
+    if(up!==3&&up!==5){const wallC=gcol(['#d9c7a0','#a9c0cf','#c5a3a3','#a8bd98','#e8e2d4','#b7a6c9'][up]);const cells=[];let door;
+      if(side){const cu=kind===0?W-4:3,dv=2+Math.floor(R()*(D-4));for(let v=0;v<D;v++)cells.push([cu,v]);door=[cu,dv];hold(1,cu-1,dv);hold(1,cu+1,dv);
+        const lo={u0:0,u1:cu-1,v0:0,v1:D-1},hi={u0:cu+1,u1:W-1,v0:0,v1:D-1};A=kind===0?lo:hi;B=kind===0?hi:lo}
+      else{const cu=2+Math.floor(R()*(W-4));for(let u=0;u<W;u++)cells.push([u,3]);door=[cu,3];hold(1,cu,2);hold(1,cu,4);A={u0:0,u1:W-1,v0:4,v1:D-1};B={u0:0,u1:W-1,v0:0,v1:2}}
+      for(const[u,v]of cells){const open=u===door[0]&&v===door[1];for(let k=open?2:0;k<3;k++)block(u,Y(1)+k,v,wallC);take(1,u,v)}}
+    if(up===0){for(let u=B.u0;u<=B.u1;u++)for(let v=B.v0;v<=B.v1;v++)if(!taken.has(K(1,u,v)))put(u,Y(1),v,DECOR_T,0,DECT.rug2); // bathroom mat
+      one(1,B,DEC.bathtub);one(1,B,DEC.toilet);one(1,B,DEC.sink);hang(1,B,DECT.mirror);bed(1,A);bed(1,A);one(1,A,DEC.nightstand);one(1,A,DEC.wardrobe);one(1,A,DEC.dresser);rug(1,A,DECT.rug)}
+    else if(up===1){one(1,B,DEC.bunk);row(1,B,[DEC.shelf,{b:45}],[3,1,2,0],1);rug(1,B,DECT.rug2);hang(1,B,DECT.poster);bed(1,A);one(1,A,DEC.schooldesk);one(1,A,DEC.wardrobe);rug(1,A,DECT.rug3);hang(1,A,DECT.poster);hang(1,A,DECT.clock)}
+    else if(up===2){bed(1,B);one(1,B,DEC.nightstand);one(1,B,DEC.wardrobe);hang(1,B,DECT.frame);one(1,A,DEC.desk);one(1,A,DEC.officechair);row(1,A,[DEC.filing,DEC.filing],[1,3,2,0],1);row(1,A,[{b:42},{b:42},{b:42}],[2,0,1,3],1);one(1,A,DEC.armchair);hang(1,A,DECT.whiteboard);rug(1,A,DECT.rug)}
+    else if(up===3){bed(1,A);for(let k=0;k<4;k++)one(1,A,DEC.tallplant,[0,3,1,2]);one(1,A,DEC.stool,[2,0]);one(1,A,DEC.cabinet);one(1,A,DEC.armchair);table(1,A,mid,D/2,1);rug(1,A,DECT.rug3);for(const v of[DECT.frame,DECT.frame2,DECT.frame,DECT.frame2,DECT.poster])hang(1,A,v)}
+    else if(up===4){bed(1,B);one(1,B,DEC.dresser);one(1,B,DEC.safe);hang(1,B,DECT.mirror);sofaTv(1,A,DEC.tvstand);one(1,A,DEC.drinksfridge);one(1,A,DEC.coffeetable);rug(1,A,DECT.rug2);hang(1,A,DECT.poster)}
+    else{bed(1,A,[0,2,3,1]);row(1,A,[{b:42},{b:42},{b:42},{b:42}],[1,3,2],1);row(1,A,[{b:42},{b:42},{b:42},{b:42}],[3,2,1],1);one(1,A,DEC.piano);one(1,A,DEC.armchair);one(1,A,DEC.armchair);one(1,A,DEC.coffeetable);rug(1,A,DECT.rug);hang(1,A,DECT.clock)}
+    for(const r of B?[A,B]:[A]){const c=[2,1,3,0].find(c=>wallRun(r,c).some(([u,v])=>free(1,u,v)));if(c!=null){const[u,v]=wallRun(r,c).find(([u,v])=>free(1,u,v));put(u,Y(1),v,DECOR_T,c,DECT.floorlamp);take(1,u,v)}}
+  }
   // ---- park ----
   // nothing in a park may hang in mid air: keep only what joins the ground face to face, remove the rest
   function settle(x0,z0,x1,z1,base){const seen=new Set(),q=[],inside=(x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1;
@@ -1413,8 +1487,9 @@ function* genCityLayoutG(hm,reserved,T,S){
       for(let y=9;y<=11;y++)S(16,y,8,gold,SH.POST);box(15,17,8,8,7,9,gold);for(const[a,b]of[[15,7],[17,7],[15,9],[17,9],[16,8]])U(a,8,b,lamp);
       for(const y of[4,8,12])for(const a of[3,8,25,31])for(const b of[3,10])U(a,y,b,lamp);
       // twin-flight staircase up the west side
-      for(let k=0;k<4;k++){const b=10-k,c=6+k;for(const a of[2,3]){if(k<3)U(a,4,b,0);box(a,a,1,k,b,b,wal);S(a,1+k,b,wal,SH.STAIRS,2)}
-        for(const a of[4,5]){if(k<3)U(a,8,c,0);if(k)box(a,a,5,4+k,c,c,wal);S(a,5+k,c,wal,SH.STAIRS,0)}}
+      // COMMON ERROR (this was built back to front): the first flight climbs towards -z so takes rot 0, the second climbs towards +z so takes rot 2
+      for(let k=0;k<4;k++){const b=10-k,c=6+k;for(const a of[2,3]){if(k<3)U(a,4,b,0);box(a,a,1,k,b,b,wal);S(a,1+k,b,wal,SH.STAIRS,0)}
+        for(const a of[4,5]){if(k<3)U(a,8,c,0);if(k)box(a,a,5,4+k,c,c,wal);S(a,5+k,c,wal,SH.STAIRS,2)}}
       // ground floor: reception under the city crest, waiting benches, plants
       for(let a=15;a<=18;a++)D(a,1,3,DEC.reception,0);box(14,19,1,3,1,1,navy);box(16,17,2,3,1,1,gold);
       for(const b of[5,7,9])for(const a of[8,9,24,25])Fu(a,1,b,44,2);
@@ -1513,7 +1588,7 @@ function* genCityLayoutG(hm,reserved,T,S){
     // suburbs: four detached houses with gardens and fences
     const hw=lw>>1,hd=ld>>1;for(const[a0,b0,front]of[[0,0,0],[hw,0,0],[0,hd,2],[hw,hd,2]]){const px=lx+a0,pz=lz+b0;
       for(let a=0;a<hw;a++)for(let b=0;b<hd;b++){const e=a===0||b===0||a===hw-1||b===hd-1,shared=(a0>0&&a===0&&b>0&&b<hd-1)||(b0>0&&b===0&&a>(a0>0?-1:0)&&a<hw-1);P(px+a,G,pz+b,C.grass);if(e&&!shared&&!(front===0&&b===0&&Math.abs(a-(hw>>1))<=1)&&!(front===2&&b===hd-1&&Math.abs(a-(hw>>1))<=1))Sh(px+a,G+1,pz+b,gcol('#f4f1ea'),SH.FENCE)}
-      const w=10+Math.floor(r()*3),d=9+Math.floor(r()*2),x=px+((hw-w)>>1),z=front===0?pz+3:pz+hd-3-d;house(x,z,w,d,front);FWB(x,z,w,d,2,'home');
+      const w=10+Math.floor(r()*3),d=9+Math.floor(r()*2),x=px+((hw-w)>>1),z=front===0?pz+3:pz+hd-3-d;house(x,z,w,d,front);homeInside(x,z,w,d,front,homeN++);
       for(let k=1;k<(front===0?3:hd-(z-pz)-d);k++)P(px+(hw>>1),G,front===0?pz+k:z+d+k-1,C.pave);
       if(px+2<x-1||px+2>x+w)F(px+2,G+1,pz+(hd>>1),66,0);houses.push({x:px+hw/2,z:pz+hd/2,kind:'house'});addPlace('house',px+hw/2,pz+hd/2,G+1,7)}
   }
@@ -1667,7 +1742,7 @@ function* genCityLayoutG(hm,reserved,T,S){
             if(t===tb&&!stair){Sh(X,CG+1,Z,cream,SH.FENCE);if(k%12===0)Sh(X,CG+1,Z,teal,SH.POST)}
             if(t===tb+1&&k%12===0)F(X,CG+1,Z,63,0);if(t===tb+6&&k%12===6)F(X,CG+1,Z,44,(toLand+2)&3)}
           // stairs down to the sand through a gap in the railing
-          if(stair){let y=CG;for(let t=tb-1;t>=Math.max(0,tb-6)&&y>0;t--){const[X,Z]=IN(t),h=hm[X+W*Z];if(h>=y)break;for(let yy=h+1;yy<y;yy++)P(X,yy,Z,wall);Sh(X,y,Z,C.planks,SH.STAIRS,toLand);y--;if(y<=h)break}}
+          if(stair){let y=CG;for(let t=tb-1;t>=Math.max(0,tb-6)&&y>0;t--){const[X,Z]=IN(t),h=hm[X+W*Z];if(h>=y)break;for(let yy=h+1;yy<y;yy++)P(X,yy,Z,wall);Sh(X,y,Z,C.planks,SH.STAIRS,toLand&1?toLand:toLand^2/* SH stair rot: z is flipped, see shBoxes */);y--;if(y<=h)break}}
           // the beach: parasols with towels, and now and then a lifeguard tower
           if(k%110===40&&tb>18){const[X,Z]=IN(Math.round(tb*.42)),h=hm[X+W*Z],rd=gcol('#d8352a'),wh=gcol('#f4f4f4');
             for(let a=-1;a<=1;a+=2)for(let b=-1;b<=1;b+=2)for(let y=h+1;y<=h+3;y++)Sh(X+a,y,Z+b,wh,SH.POST);
@@ -3213,6 +3288,10 @@ function rotB(b,r){let[x0,y0,z0,x1,y1,z1]=b;for(let i=0;i<r;i++){const nx0=16-z1
 function shBoxes(code,x,y,z,col){const t=shType(code),r=shRot(code),a=shA(code),b=shB(code),out=[];const R=bx=>out.push(rotB(bx,r));
   switch(t){
     case SH.SLAB:out.push(a?[0,8,0,16,16,16]:[0,0,0,16,8,16]);break;
+    // ===== COMMON ERROR: STAIRS BUILT BACK TO FRONT =====
+    // For SH.STAIRS, rot is the direction you WALK when going UP (the tall half is on that side): 0 = -z, 1 = +x, 2 = +z, 3 = -x.
+    // The old furniture stair block (id 43) has the z directions the other way round: 0 = +z, 1 = +x, 2 = -z, 3 = -x.
+    // Never copy a rot value from one to the other. A flight whose next step up is at z-1 takes SH rot 0, at z+1 takes SH rot 2.
     case SH.STAIRS:if(a){out.push([0,8,0,16,16,16]);R([0,0,0,16,8,8])}else{out.push([0,0,0,16,8,16]);R([0,8,0,16,16,8])}break;
     case SH.WALL:{const m=shConn(x,y,z,t),hh=col?24:13,ph=col?24:16,straight=(m[0]&&m[2]&&!m[1]&&!m[3])||(m[1]&&m[3]&&!m[0]&&!m[2]);
       if(straight&&!col){if(m[0])out.push([5,0,0,11,14,16]);else out.push([0,0,5,16,14,11])}else{out.push([4,0,4,12,ph,12]);if(m[0])out.push([5,0,0,11,hh,4]);if(m[1])out.push([12,0,5,16,hh,11]);if(m[2])out.push([5,0,12,11,hh,16]);if(m[3])out.push([0,0,5,4,hh,11])}break}
@@ -7339,7 +7418,7 @@ function genHouse(t,st){
   const dx=Math.floor(W/2);g.fur(dx,0,-1,43,2);for(let x=dx-1;x<=dx+1;x++){g.set(x,4,-1,C.roofD);g.set(x,4,-2,C.roof)}
   for(let x=0;x<W;x++)if(Math.abs(x-dx)>1)g.set(x,1,-1,7);for(const s of[-2,2])g.set(dx+s,3,-1,23);
   furnishLiving(g,1,1,1,W-2,D-2);furnishKitchen(g,W-6,1,1,W-2);g.set(cx,1,D-3,0);g.fur(cx-2,1,D-3,47,2);
-  if(fl>1){for(let k=0;k<4;k++)g.fur(1+k,1+k,D-2,43,1);for(let k=0;k<4;k++)g.set(1+k,4,D-2,CARVE);furnishBed(g,W-3,5,1,1);furnishBed(g,W-5,5,1,1);g.fur(2,5,1,42,0);g.set(Math.floor(W/2),7,2,23)}
+  if(fl>1){for(let k=0;k<4;k++)g.fur(1+k,1+k,D-2,43,1);for(let k=0;k<3;k++)g.set(1+k,4,D-2,CARVE);furnishBed(g,W-3,5,1,1);furnishBed(g,W-5,5,1,1);g.fur(2,5,1,42,0);g.set(Math.floor(W/2),7,2,23)}
   else furnishBed(g,1,1,1,1);
   for(let z=-5;z<=-2;z++)g.set(dx,0,z,13);for(const s of[-3,3]){g.set(dx+s,1,-5,6);g.set(dx+s,2,-5,23)}
   return g.packB();
@@ -7502,7 +7581,7 @@ function genHospital(t){const C=scheme(t,{wall:'#f2f3f5',trim:'#1f4e6b',roof:'#3
   for(let y=1;y<=R+3;y++)for(let x=22;x<=25;x++)for(let z=14;z<=17;z++){const edge=x===22||x===25||z===14||z===17,door=z===14&&(x===23||x===24)&&(y-1)%fh<2;g.set(x,y,z,edge&&!door?steel:CARVE)}
   box(22,R+4,14,25,R+4,17,C.trim);
   // switchback stairs from the lobby to the roof
-  for(let f=0;f<3;f++){const sx=f%2?5:2;for(let k=0;k<5;k++)for(let x=sx;x<sx+2;x++){if(k<4)g.set(x,(f+1)*fh,10+k,CARVE);sh(x,f*fh+1+k,10+k,mar,SH.STAIRS,0)}}
+  for(let f=0;f<3;f++){const sx=f%2?5:2;for(let k=0;k<5;k++)for(let x=sx;x<sx+2;x++){if(k<4)g.set(x,(f+1)*fh,10+k,CARVE);sh(x,f*fh+1+k,10+k,mar,SH.STAIRS,2)}}
   // lobby
   for(let x=12;x<=16;x++)dec(x,1,8,DEC.reception,2);for(const x of[9,19]){dec(x,1,2,DEC.tallplant);dec(x,1,8,DEC.tallplant)}
   for(const z of[3,5])for(const x of[3,4,5,6,21,22,23,24])g.fur(x,1,z,44,z===3?0:2);
@@ -7638,7 +7717,7 @@ function genLibrary(t){const C=scheme(t,{wall:'#d9c7a0',trim:'#f1ead8',roof:'#4f
   for(const x of[6,22]){for(let z=1;z<14;z++)sh(x,U+1,z,gold,SH.FENCE);for(const z of[4,9,13])for(let y=1;y<U;y++)sh(x,y,z,C.trim,SH.ROUND)}
   for(let x=7;x<=21;x++)if(!(x<=9||x>=19))sh(x,U+1,14,gold,SH.FENCE);
   // twin stairs up to the galleries
-  for(const x0 of[8,19])for(let k=0;k<6;k++)for(let x=x0;x<x0+2;x++){const z=8+k;if(k)box(x,1,z,x,k,z,dark);sh(x,1+k,z,oak,SH.STAIRS,0)}
+  for(const x0 of[8,19])for(let k=0;k<6;k++)for(let x=x0;x<x0+2;x++){const z=8+k;if(k)box(x,1,z,x,k,z,dark);sh(x,1+k,z,oak,SH.STAIRS,2)}
   // books: tall wall cases on both floors, and stacks to wander between
   for(let x=1;x<W-1;x++){if(x<11||x>17)for(const y of[1,2,3])g.fur(x,y,D-2,42,2);for(const y of[7,8,9])g.fur(x,y,D-2,42,2)}
   for(let z=1;z<D-2;z++)for(const y of[1,2,7,8]){g.fur(1,y,z,42,1);g.fur(W-2,y,z,42,3)}
@@ -7682,7 +7761,7 @@ function genMuseum(t){const C=scheme(t,{wall:'#e6dfcd',trim:'#f4f0e4',roof:'#4f8
   box(12,F+1,0,12,F+5,0,C.trim);box(18,F+1,0,18,F+5,0,C.trim);box(13,F+5,0,17,F+5,0,gold);
   // ---- portico: two broad steps, six round columns, entablature and a proper pediment ----
   box(3,1,-4,27,F,-1,base);for(let x=3;x<=27;x++)for(let z=-4;z<0;z++)g.set(x,F,z,mar);
-  for(let x=5;x<=25;x++){sh(x,1,-6,mar2,SH.STAIRS,0);g.set(x,1,-5,base);sh(x,2,-5,mar2,SH.STAIRS,0)}
+  for(let x=5;x<=25;x++){sh(x,1,-6,mar2,SH.STAIRS,2);g.set(x,1,-5,base);sh(x,2,-5,mar2,SH.STAIRS,2)}
   for(const x of[5,8,11,19,22,25]){g.set(x,F+1,-3,C.trim);for(let y=F+2;y<=F+8;y++)sh(x,y,-3,C.trim,SH.ROUND);g.set(x,F+9,-3,C.trim)}
   box(4,F+10,-3,26,F+10,-1,C.trim);box(4,F+11,-3,26,F+11,-1,C.wall);
   for(let x=5;x<=25;x+=2)g.set(x,F+11,-3,gold);
@@ -7704,7 +7783,7 @@ function genMuseum(t){const C=scheme(t,{wall:'#e6dfcd',trim:'#f4f0e4',roof:'#4f8
   for(let z=1;z<=15;z++){sh(8,U+1,z,gold,SH.FENCE);sh(22,U+1,z,gold,SH.FENCE)}
   for(let x=9;x<=21;x++)if(x<13||x>17)sh(x,U+1,16,gold,SH.FENCE);
   // ---- grand stair up the middle, solid underneath ----
-  for(let k=0;k<5;k++){const z=11+k;for(let x=13;x<=17;x++){box(x,F+1,z,x,F+k,z,C.wall);sh(x,F+1+k,z,mar,SH.STAIRS,0)}
+  for(let k=0;k<5;k++){const z=11+k;for(let x=13;x<=17;x++){box(x,F+1,z,x,F+k,z,C.wall);sh(x,F+1+k,z,mar,SH.STAIRS,2)}
     for(const x of[12,18]){box(x,F+1,z,x,F+1+k,z,C.wall);sh(x,F+2+k,z,gold,SH.FENCE)}}
   // ---- the centrepiece: a long-necked dinosaur skeleton on a plinth, side on to the door ----
   for(let x=10;x<=20;x++)for(let z=5;z<=7;z++)sh(x,F+1,z,mar2,SH.SLAB);
@@ -8721,8 +8800,8 @@ function genGym(t){const g=GB(),{b,hall}=lux(g),W=23,D=15,dark=gcol('#23262e'),o
   b(1,W-2,0,0,1,D-2,(x,y,z)=>x%2?oak:gcol('#8f6134'));b(5,17,7,7,-1,-1,gold);
   // mezzanine, weights, treadmills, rooftop terrace with pergola
   b(1,W-2,5,5,9,D-2,oak);for(let x=2;x<W-2;x+=3){b(x,x,1,1,4,5,dark);g.set(x,2,4,gcol('#c9ced6'));b(x,x,6,6,11,11,dark);g.set(x,7,11,gglow('#7ae0ff'))}
-  for(let k=0;k<5;k++)for(const x of[1,2])g.sh(x,1+k,4+k,oak,SH.STAIRS,0);
-  for(let k=0;k<5;k++)for(const x of[W-3,W-2]){if(k<4)g.set(x,10,12-k,CARVE);g.sh(x,6+k,12-k,oak,SH.STAIRS,2)}
+  for(let k=0;k<5;k++)for(const x of[1,2])g.sh(x,1+k,4+k,oak,SH.STAIRS,2);
+  for(let k=0;k<5;k++)for(const x of[W-3,W-2]){if(k<4)g.set(x,10,12-k,CARVE);g.sh(x,6+k,12-k,oak,SH.STAIRS,0)}
   for(const x of[3,9,13,19])for(const z of[3,11])b(x,x,11,13,z,z,oak);for(let z=3;z<=11;z+=2){b(3,9,14,14,z,z,oak);b(13,19,14,14,z,z,oak)}
   for(const x of[1,11,21])for(const z of[1,13]){g.set(x,11,z,dark);g.set(x,12,z,C_LEAF())}return g.packB()}
 function genPostOffice(t){const C=scheme(t,{wall:'#b3423a',trim:'#f5c23a',roof:'#3a3e46',door:'#7a1424'}),g=GB(),W=15,D=11;slab(g,-2,-5,W+1,D+1,0,13);storeys(g,0,0,W-1,D-1,2,4,C,{doorX:7,posts:true});hip(g,0,W-1,0,D-1,9,C);for(let x=3;x<=11;x++)g.set(x,4,-1,x%2?C.trim:gcol('#d8352a'));
@@ -8813,9 +8892,9 @@ function genObservatory(t){const C=scheme(t,{wall:'#e8e1cf',trim:'#f6f2e6',roof:
     else if(d<=R+1.4){if(a<.12||a>.88){for(let y=1;y<=8;y++)sh(x,y,z,C.trim,SH.ROUND)}g.set(x,9,z,C.trim);g.set(x,10,z,gold)}}
   for(let x=-R;x<=R;x++)for(let z=-R;z<=R;z++)for(let y=0;y<=R;y++){const d=Math.hypot(x,y,z);if(d>R+.4||d<=R-.7)continue;const slit=z<0&&Math.abs(x)<=2&&y>2,a=(Math.atan2(x,z)/(Math.PI/6)+12)%1;
     g.set(x,10+y,z,slit?CARVE:z<0&&Math.abs(x)===3&&y>2?gold:a<.1&&y<R-1?C.trim:C.roof)}
-  // the great refractor: fluted marble pier, brass fork, banded tube out through the slit
+  // the refractor's mount: fluted marble pier and brass fork
   box(-1,1,1,1,1,3,stone);for(let y=2;y<=6;y++)sh(0,y,2,gcol('#ece8dc'),SH.ROUND);g.set(0,7,2,gold);for(const x of[-1,1]){g.set(x,7,2,brass);g.set(x,8,2,brass);sh(x,9,2,gold,SH.PEDESTAL)}
-  [[0,8,3,brass],[0,11,0,gold],[0,12,-1,navy],[0,16,-5,gold],[0,17,-6,brass],[0,21,-10,gold],[0,23,-12,null]].forEach((p,i,a)=>{if(p[3])g.line(p.slice(0,3),a[i+1].slice(0,3),p[3],i>3?4:3)});g.set(0,23,-13,star);
+  // no telescope tube: a thick voxel diagonal up to the slit just looked like a giant staircase
   // entrance portico and steps
   box(-2,1,-R-1,2,5,-R+1,CARVE);for(const x of[-3,3]){for(let y=1;y<=5;y++)sh(x,y,-R-2,C.trim,SH.ROUND);g.set(x,4,-R-3,lamp)}
   box(-4,6,-R-2,4,6,-R,C.trim);box(-2,7,-R-2,2,7,-R-1,C.trim);box(-1,8,-R-2,1,8,-R-2,gold);
@@ -14479,6 +14558,8 @@ $('sensSlider').addEventListener('input',e=>{sens=e.target.value/100;try{localSt
 
 $('savesBtn').onclick=()=>SAVES.open();
 // Alt is the 'fly down' key: stop the browser turning Alt (menu bar) or Alt+letter (Alt+D = address bar, Alt+F, Alt+E...) into its own shortcuts mid-game
+// holding Ctrl while playing must never set off a browser shortcut (Ctrl+S saves the page as a download, Ctrl+J opens Downloads, Ctrl+D bookmarks). Ctrl+W/T/N can't be blocked by a web page.
+addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||!started||menuOpen||chatOpen||kbIsField(e.target)||kbIsField(document.activeElement))return;if(e.shiftKey&&(e.code==='KeyI'||e.code==='KeyJ'))return;e.preventDefault()},true);
 for(const ev of['keydown','keyup'])addEventListener(ev,e=>{if(!started||menuOpen||chatOpen||e.ctrlKey||e.metaKey)return;if(!(e.altKey||e.code==='AltLeft'||e.code==='AltRight'))return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||(a&&a.isContentEditable))return;e.preventDefault()},true);
 addEventListener('keydown',e=>{
   if(chatOpen||e.target===chat)return;

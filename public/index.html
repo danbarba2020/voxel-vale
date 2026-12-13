@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.236</div></div>
+<div class="lver">v1.237</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -2358,7 +2358,7 @@ function shadowFollow(){
   // The sun turns smoothly every frame. The shadow box stays put in the world and only re-centres (on whole shadow-map texels) once the
   // player has wandered several blocks from its centre. Re-snapping to the texel grid every frame while the sun turned was what made
   // shadow edges shimmer: the rounding flipped from frame to frame.
-  const d=_shQ.copy(LIGHTDIR).normalize();_shR.set(0,1,0).cross(d);if(_shR.lengthSq()<1e-6)_shR.set(1,0,0);_shR.normalize();_shU.copy(d).cross(_shR).normalize();
+  const d=_shQ.copy(LIGHTDIR).normalize();SHFADE.c.value.copy(P.pos);SHFADE.l.value.copy(d);_shR.set(0,1,0).cross(d);if(_shR.lengthSq()<1e-6)_shR.set(1,0,0);_shR.normalize();_shU.copy(d).cross(_shR).normalize();
   const cam=sun.shadow.camera,tx=(cam.right-cam.left)/sun.shadow.mapSize.x;
   if(!_shInit||_shT.distanceToSquared(P.pos)>36){
     const a=Math.round(P.pos.dot(_shR)/tx)*tx,b=Math.round(P.pos.dot(_shU)/tx)*tx,c=Math.round(P.pos.dot(d)/4)*4;
@@ -2375,6 +2375,8 @@ sun.castShadow=true;/* 4096 texels over the ~220-block shadow box: each texel is
 Object.assign(sun.shadow.camera,{left:-SHHALF,right:SHHALF,top:SHHALF,bottom:-SHHALF,near:1,far:320});
 sun.shadow.bias=-.0006;sun.shadow.normalBias=.04*SHHALF/70;
 scene.add(sun,sun.target);
+// centre and light direction for fading shadows out before the edge of that box (see voxelMaterial)
+const SHFADE={c:{value:new THREE.Vector3()},l:{value:new THREE.Vector3(0,1,0)}};
 const SUNDIR=new THREE.Vector3(.55,1,.35).normalize(),LIGHTDIR=SUNDIR.clone();
 const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{sunDir:{value:SUNDIR},uTop:{value:new THREE.Color()},uMid:{value:new THREE.Color()},uHor:{value:new THREE.Color()},uNight:{value:0}},
   vertexShader:'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}',
@@ -2468,6 +2470,21 @@ function voxelMaterial(extra={},opts={}){
         diffuseColor.rgb*=base*shade*vAo;`)
       .replace('#include <envmap_fragment>','#include <envmap_fragment>\n if(vKind>1.5&&vKind<2.5)outgoingLight+=diffuseColor.rgb*.75;');
     if(opts.fade)sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uLoad;uniform vec2 uWorldF;uniform float uFadeOn;').replace('void main() {','void main() {\n if(uFadeOn>.5){float L=texture2D(uLoad,(vVox.xz+.5)/uWorldF).r;float dz=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(L<.995&&L<dz)discard;}');
+    // shadows only exist inside a box around you, and its edge jumps forward as you move: fade them out before the edge, by distance
+    // from you, so they ease in as you fly or drive instead of snapping on in strips
+    sh.uniforms.uShC=SHFADE.c;sh.uniforms.uShL=SHFADE.l;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\n#ifdef USE_SHADOWMAP\nvarying vec3 vShW;\n#endif').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nvShW=worldPosition.xyz;\n#endif');
+    sh.fragmentShader=sh.fragmentShader.replace(/\* getShadowMask\(\);/g,'* vvShadow();').replace('#include <shadowmask_pars_fragment>',`#include <shadowmask_pars_fragment>
+#ifdef USE_SHADOWMAP
+uniform vec3 uShC;uniform vec3 uShL;varying vec3 vShW;
+#endif
+float vvShadow(){
+#ifdef USE_SHADOWMAP
+  vec3 d=vShW-uShC;d-=uShL*dot(d,uShL);return mix(getShadowMask(),1.,smoothstep(48.,70.,length(d)));
+#else
+  return 1.;
+#endif
+}`);
   };
   return m;
 }

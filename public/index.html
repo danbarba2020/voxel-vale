@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.223</div></div>
+<div class="lver">v1.224</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -1080,6 +1080,23 @@ const CG=14; // street level
 // city trees are real blocks (trunk and leaves), so you can bump into them and climb up onto the canopy
 function ctree(x,y,z,big){const t=big?5:4,r=big?2.6:2.1,cy=y+t;for(let k=0;k<t;k++)put(x,y+k,z,6);
   for(let dx=-3;dx<=3;dx++)for(let dy=-2;dy<=3;dy++)for(let dz=-3;dz<=3;dz++){const d=Math.hypot(dx,dy*1.25,dz);if(d<=r&&!(dx===0&&dz===0&&dy<0)&&!get(x+dx,cy+dy,z+dz))put(x+dx,cy+dy,z+dz,(dx*3+dy*5+dz*7)&3?7:15)}}
+// street trees and hedges are planted before the buildings, so some end up on a doorstep: for every outside door, take out any tree or hedge in the 3-wide, 6-deep path in front of it
+function clearDoorways(X0,Z0,X1,Z1){
+  const sol=(x,y,z)=>{const v=getRaw(x,y,z);return v&&v!==38&&!NONSOLID.has(v)&&!isDoorId(v)};
+  const LV=v=>v===6||v===7||v===15;
+  const dropTree=(tx,ty,tz)=>{let b=ty;while(getRaw(tx,b-1,tz)===6)b--;for(let y=b;getRaw(tx,y,tz)===6;y++)put(tx,y,tz,0);
+    for(let a=-3;a<=3;a++)for(let c=-3;c<=3;c++)for(let y=b+1;y<=b+9;y++){const v=getRaw(tx+a,y,tz+c);if(v===7||v===15)put(tx+a,y,tz+c,0)}};
+  const nearTrunk=(x,y,z)=>{for(let r=0;r<=4;r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(c))!==r)continue;for(let yy=y+3;yy>=y-5;yy--)if(getRaw(x+a,yy,z+c)===6)return[x+a,yy,z+c]}return null};
+  const yTop=Math.min(H-4,80);
+  for(let z=Math.max(3,Z0);z<Math.min(D-3,Z1);z++)for(let x=Math.max(3,X0);x<Math.min(W-3,X1);x++)for(let y=2;y<yTop;y++){
+    if(!isDoorId(getRaw(x,y,z))||isDoorId(getRaw(x,y-1,z)))continue;
+    for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){
+      const ix=x-dx,iz=z-dz;if(sol(ix,y,iz)||sol(ix,y+1,iz))continue;
+      if(!(sol(x+dz,y,z+dx)||isDoorId(getRaw(x+dz,y,z+dx)))||!(sol(x-dz,y,z-dx)||isDoorId(getRaw(x-dz,y,z-dx))))continue;
+      let cov=false;for(let t=y+2;t<y+16&&!cov;t++)if(sol(ix,t,iz))cov=true;if(!cov)continue;
+      let sky=false;for(let k=3;k<=5&&!sky;k++){let o=true;for(let t=y+6;t<y+20;t++)if(sol(x+dx*k,t,z+dz*k)){o=false;break}if(o)sky=true}if(!sky)continue;
+      for(let k=1;k<=6;k++)for(let l=-1;l<=1;l++){const X=x+dx*k+Math.abs(dz)*l,Z=z+dz*k+Math.abs(dx)*l;
+        for(let yy=y;yy<=y+2;yy++){const v=getRaw(X,yy,Z);if(!LV(v))continue;const t=nearTrunk(X,yy,Z);if(t)dropTree(t[0],t[1],t[2]);else if(v!==6)put(X,yy,Z,0)}}}}}
 function cityTerrain(hm,S){
   const R=mulberry(S*31+7),seaDir=Math.floor(R()*4),M=118;
   const sea=new Uint8Array(W*D),rv=new Uint8Array(W*D),beach=new Uint8Array(W*D),kc=seaDir%2?(W>>1):(D>>1);
@@ -1643,6 +1660,7 @@ function* genCityLayoutG(hm,reserved,T,S){
   // countryside beyond the grid keeps its trees
   yield .85;
   for(let x=0;x<W;x++)for(let z=0;z<D;z++){if(x<gridX0-6||z<gridZ0-6||x>gridX1+6||z>gridZ1+6)reserved[x+W*z]=0}
+  try{clearDoorways(gridX0,gridZ0,gridX1,gridZ1)}catch(e){console.error(e)}
 
   // ---------- AIRPORT: out beyond the grid on one side, levelled out of the hills: runway, taxiway, apron, terminal, control tower, hangars ----------
   try{const side=(seaDir+1)%4,vc=side%2?cx:cz,uG=side===0?gridX0:side===1?gridZ0:side===2?W-1-gridX1:D-1-gridZ1;

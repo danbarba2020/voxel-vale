@@ -4996,8 +4996,8 @@ function driveStep(dt,ghost){
 }
 
 // ---------- riding creatures ----------
-const RIDE_SPEED={horse:10,unicorn:11,zebra:10,donkey:7,camel:8,llama:7,elephant:6,bison:8,moose:8,cow:6,pig:6,sheep:6,goat:7,wolf:11,husky:10,dog:9,deer:11,bear:8,polarbear:8,panda:5,lion:11,tiger:12,cheetah:17,leopard:13,giraffe:9,rhino:9,hippo:6,kangaroo:12,crocodile:6,alligator:6,komodo:6,dinosaur:10,raptor:14,triceratops:8,stegosaurus:7,brontosaurus:7,gorilla:8,turtle:4,walrus:4,ostrich:13,dragon:7,eagle:7};
-const RIDEABLE=new Set(Object.keys(RIDE_SPEED)),FLYERS=new Set(['dragon','eagle']);
+const RIDE_SPEED={horse:10,unicorn:11,zebra:10,donkey:7,camel:8,llama:7,elephant:6,bison:8,moose:8,cow:6,pig:6,sheep:6,goat:7,wolf:11,husky:10,dog:9,deer:11,bear:8,polarbear:8,panda:5,lion:11,tiger:12,cheetah:17,leopard:13,giraffe:9,rhino:9,hippo:6,kangaroo:12,crocodile:6,alligator:6,komodo:6,dinosaur:10,raptor:14,triceratops:8,stegosaurus:7,brontosaurus:7,gorilla:8,turtle:4,walrus:4,ostrich:13,dragon:7,eagle:7,bat:8};
+const RIDEABLE=new Set(Object.keys(RIDE_SPEED)),FLYERS=new Set(['dragon','eagle','bat']);
 function nearestMount(){let best=null,bd=3.4;for(const m of mobs){if(m.dead||!m.spec||!(RIDEABLE.has(m.spec.a)||m.winged||m.saddled)||m.spec.k==='person')continue;const d=Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z);if(d<bd&&Math.abs(m.pos.y-P.pos.y)<2.5){bd=d;best=m}}return best}
 // where a rider's seat goes: measured off the animal's real back. The old guess scaled the model's bounding box, which counts a bronto's long neck, a dragon's wings and a giraffe's head, so riders hovered well above the back
 const _seatRay=new THREE.Raycaster(),_seatDn=new THREE.Vector3(0,-1,0),_seatAt=new THREE.Vector3();
@@ -5799,6 +5799,43 @@ function buildEastern(parent,t,A){
   return{legs,head:segs[N-1],tail:null,wings:[],body:segs[0],segs,kind:'dragon',A,height:1.4,quad:false,snake:true,serpent:true};
 }
 
+// the bat: furry body, big ears, glowing eyes, fangs, and two-jointed scalloped wings that fold when it's down
+function buildBat(parent,kind,t,A){
+  const sc=1/16,C=gcol(A.c[0]),CL=gcol(tone(A.c[0],1.45)),CD=gcol(tone(A.c[0],.6)),SKIN=gcol('#5a3346'),BONE=gcol('#241a22'),PINK=gcol('#c9758c'),EYE=gglow('#ff5a36'),FANG=gcol('#f8f4ea');
+  const ball=(w,h,d,fn)=>(x,y,z)=>((x-(w-1)/2)/(w/2))**2+((y-(h-1)/2)/(h/2))**2+((z-(d-1)/2)/(d/2))**2>1.15?0:fn(x,y,z);
+  const body=vp(parent,sc,6,7,6,ball(6,7,6,(x,y,z)=>z>3&&y<5?CL:(x+y*2+z)%5===0?CD:C),[3,0,3],[0,3,0]);
+  const head=vp(parent,sc,6,5,5,ball(6,5,5,(x,y,z)=>z===4&&y===2&&(x===1||x===4)?EYE:(x*3+y+z)%6===0?CD:C),[3,0,2.5],[0,9,1.5]);
+  vp(head,sc,2,2,2,(x,y)=>y?PINK:SKIN,[1,0,0],[0,0,2]);
+  for(const s of[-1,1]){vp(head,sc,1,1,1,()=>FANG,[.5,0,0],[s*.6,-1,2.5]);
+    const ear=vp(head,sc,3,6,1,(x,y)=>Math.abs(x-1)>(y<3?1:0)?0:x===1&&y>0&&y<4?PINK:CD,[1.5,0,.5],[s*2.2,4,0]);ear.rotation.z=-s*.3}
+  const legs=[],wings=[],tips=[];
+  for(const s of[-1,1]){const leg=vp(parent,sc,1,3,1,()=>BONE,[.5,3,.5],[s*1.5,3,-1]);vp(leg,sc,1,1,2,()=>BONE,[.5,1,0],[0,-2,0]);legs.push(leg);
+    const wing=(on,n,at,trail,lead,bone)=>{const g=vp(on,sc,n,1,9,(x,y,z)=>{const X=s>0?x:n-1-x,top=lead(X);if(z>top||z<trail[X])return 0;return z===top||bone(X,z)?BONE:SKIN},[s>0?0:n,.5,4.5],at);g.children[0].scale.y*=.45;return g};
+    const inner=wing(parent,8,[s*2.5,8,0],[2,1,1,2,3,1,1,2],()=>8,(X,z)=>X===7||X===0),
+      outer=wing(inner,11,[s*8,0,0],[2,1,0,1,3,2,1,2,4,5,6],X=>8-Math.floor(X*X/40),(X,z)=>X===0||Math.abs(z-(8-X*1.4))<.7||Math.abs(z-(8-X*.6))<.6);
+    vp(outer,sc,1,1,2,()=>FANG,[.5,0,0],[0,0,4]);wings.push(inner);tips.push(outer)}
+  const tail=vp(parent,sc,5,1,4,(x,y,z)=>Math.abs(x-2)<=z*.7?SKIN:0,[2.5,0,4],[0,3.5,-2]);
+  return{legs,head,tail,wings,tips,body,kind,A,height:19*sc,quad:false,bat:true};
+}
+function batAnim(m,rig,p){
+  const air=m.flying||p.y-groundAt(Math.floor(p.x),Math.floor(p.z))>.8,T=clock.elapsedTime*11+(m.batSeed||0)*3;
+  for(let i=0;i<2;i++){const s=i?1:-1,w=rig.wings[i],o=rig.tips[i];
+    if(air){w.rotation.set(0,0,s*(Math.sin(T)*.65+.1));o.rotation.set(0,s*(.15+Math.max(0,Math.cos(T))*.35),s*Math.sin(T-.9)*.7)}
+    else{w.rotation.set(0,s*.5,-s*1.2);o.rotation.set(0,s*2.3,-s*.2)}
+    rig.legs[i].rotation.x=air?1.1:0}
+  rig.head.rotation.x=Math.sin(clock.elapsedTime*2+p.x)*.08;
+}
+// bats never walk anywhere: they flit about a few blocks up, jinking as they go, and dive at you if they're angry
+function batFly(m,dt,hostile){
+  const p=m.pos,fx=Math.floor(p.x),fz=Math.floor(p.z);let gy=Math.floor(p.y);while(gy>1&&!getRaw(fx,gy-1,fz))gy--;
+  const T=clock.elapsedTime+(m.batSeed||(m.batSeed=1+Math.random()*9));
+  if(!hostile&&!(m.flee>0)){m.yaw+=(Math.sin(T*.9)*1.8+Math.sin(T*2.3)*1.1)*dt;
+    if(m.home&&Math.hypot(m.home.x-p.x,m.home.z-p.z)>12){const h=Math.atan2(m.home.x-p.x,m.home.z-p.z);m.yaw+=Math.atan2(Math.sin(h-m.yaw),Math.cos(h-m.yaw))*Math.min(1,dt*2)}}
+  const sp=hostile?(Math.hypot(P.pos.x-p.x,P.pos.z-p.z)<1.4?0:5.5):m.flee>0?7:3.4,alt=hostile?P.pos.y+.5:gy+2.8+Math.sin(T*1.7)*1.2;
+  const nx=p.x+Math.sin(m.yaw)*sp*dt,nz=p.z+Math.cos(m.yaw)*sp*dt;let ny=p.y+(alt-p.y)*Math.min(1,dt*2.5)+Math.sin(T*8)*dt*.8;
+  if(nx<3||nz<3||nx>W-3||nz>D-3||getRaw(Math.floor(nx),Math.floor(p.y+.5),Math.floor(nz))){m.yaw+=2.2;ny=p.y+4*dt}else{p.x=nx;p.z=nz}
+  if(!getRaw(Math.floor(p.x),Math.floor(ny+.6),Math.floor(p.z)))p.y=Math.max(gy,Math.min(H-4,ny));
+  m.vy=0;m.flying=true;return sp}
 function buildAnimal(parent,kind,t){
   const A=Object.assign({},AN[kind]);const cols=parseColors(t||'');
   if(cols[0]&&!/zebra|panda/.test(kind)){A.c=A.c.slice();A.c[0]=cols[0];A.c[1]=tone(cols[0],1.25)}
@@ -5807,7 +5844,8 @@ function buildAnimal(parent,kind,t){
   if(/unicorn/.test(t||'')){A.c=['#f4f4f8','#e8e4f8','#ff8ac2','#c8b8e8'];A.horns='unicorn';A.maneC='#ff8ac2'}
   if(APES[kind])return buildApe(parent,kind,t,A);
   if(A.bug)return buildBug(parent,kind,t,A);
-  if(A.bird&&!A.bat&&!A.insect)return buildBird2(parent,kind,t,A);
+  if(A.bat)return buildBat(parent,kind,t,A);
+  if(A.bird&&!A.insect)return buildBird2(parent,kind,t,A);
   if(kind==='dinosaur'||kind==='raptor')return buildDino(parent,kind==='raptor'?'raptor':dinoVariant(t),t,A);
   if(kind==='dragon'){dragonPal(A,t);if(dragonVariant(t)==='eastern')return buildEastern(parent,t,A)}
   const sc=A.sc,c=h=>gcol(h),tn=(h,f)=>gcol(tone(h,f));
@@ -6417,6 +6455,7 @@ function updateMobs(dt){
           if(ch.t-(ch.s||0)>3.5&&Math.random()<dt*.6){ch.s=ch.t;mobSay(m,['Stop!','Get back here!','Thief!','My car!'][Math.floor(Math.random()*4)])}}}}
     // the railway: ordinary wanderers keep off the tracks, and anyone who ends up on them walks straight off
     let railBlk=false;if(railZone.size&&m!==P.mount&&!hostile&&!m.chase&&!m.disNav&&!(m.flee>0)&&!m.talking&&!m.conv&&!m.sit&&!(m.sleepT>0)&&!(m.cmd&&m.cmd.type!=='wander'&&m.cmd.type!=='stay')){const ex=railZone.get(Math.floor(p.x)+W*Math.floor(p.z));if(ex!==undefined){m.yaw=ex;m.walk=true;m.t=Math.max(m.t,.5)}else railBlk=true}
+    if(rig.bat&&!(m.sleepT>0)){if(!(m.netOwner&&m.netOwner!==MP.myNet))sp=batFly(m,dt,hostile)}else{
     sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.smart&&m.hurry)||m.disNav?1.9:1):0;
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
     if(rig.frog){m.hop-=dt;if(m.walk&&m.hop<=0&&m.vy===0){m.hop=.9;m.vy=4.5}sp=m.vy!==0?m.speed*1.6:0}
@@ -6431,6 +6470,7 @@ function updateMobs(dt){
     // people in deep water swim: they float with their head out and paddle instead of walking on the bottom
     {const fx=Math.floor(p.x),fz=Math.floor(p.z);m.swim=false;if(m.spec.k==='person'&&getRaw(fx,Math.floor(p.y+1.3),fz)===38){let top=Math.floor(p.y+1.3);while(top<H-1&&getRaw(fx,top+1,fz)===38)top++;const ty=Math.max(gy,top+1-1.3);m.swim=true;m.vy=0;p.y+=(ty-p.y)*Math.min(1,dt*4)}}
     if(m.swim){}else if(p.y>gy+.01||m.vy>0){m.vy-=20*dt;p.y+=m.vy*dt;if(p.y<=gy){p.y=gy;m.vy=0}}else{p.y+=(gy-p.y)*Math.min(1,dt*12);m.vy=0}
+    }
     }
     m.g.position.copy(p);if(m.sit&&!m.walk)m.g.position.y-=.5*(m.g.scale.y||1);{let d=m.yaw-m.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.g.rotation.y+=Math.abs(d)<.02?d:d*Math.min(1,dt*11)}
     mobAnim(m,rig,sp,p,dt,near,hostile,dpl);if(m.fl)mobFlinchStep(m,dt);
@@ -6470,6 +6510,7 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
       if(m.swim){const t=clock.elapsedTime*(sp>0?6:3.2)+(m.nid||0),k=sp>0?1:.55;rig.armL.rotation.set(-1.5+Math.sin(t)*1.3*k,0,.35+Math.cos(t)*.25);rig.armR.rotation.set(-1.5-Math.sin(t)*1.3*k,0,-.35-Math.cos(t)*.25);rig.legL.rotation.x=Math.sin(t*1.6)*.45*k+.25;rig.legR.rotation.x=-Math.sin(t*1.6)*.45*k+.25;rig.head.rotation.x=-.25}
       if(m.punchT>0){m.punchT-=dt;rig.armR.rotation.set(-1.7,0,0);rig.armL.rotation.set(-1.2,0,0)}else if(hostile&&dpl<4){rig.armL.rotation.x=-.9;rig.armR.rotation.x=-.9}
       if(m.fear&&m.fear.cower&&!hostile){const q=Math.sin(clock.elapsedTime*18)*.05;rig.armL.rotation.set(-2.85+q,0,.35);rig.armR.rotation.set(-2.85-q,0,-.35);if(m.fear.crouch){rig.legL.rotation.x=rig.legR.rotation.x=-.55;rig.head.rotation.x=.35}}}
+    else if(rig.bat)batAnim(m,rig,p);
     else if(rig.quad){const air=!!(rig.wings||m.winged)&&(m.flying||p.y-groundAt(Math.floor(p.x),Math.floor(p.z))>1.2),sw=sp>0&&!air?.55:0,[a,b,c2,d]=rig.legs;if(air){a.rotation.x=b.rotation.x=.95;c2.rotation.x=d.rotation.x=1.15}else{a.rotation.x=s*sw;d.rotation.x=s*sw;b.rotation.x=-s*sw;c2.rotation.x=-s*sw}
       if(rig.head){if(air){// in flight the head rides the wingbeat: a slow nod that grows with airspeed, eased so it never jitters
           const k=Math.min(1,Math.max(0,(P.mount===m?m.rideV:sp*2.5)||0)/20),tg=Math.sin(clock.elapsedTime*(m.vy>1?9:5)+.7)*.07*k-Math.max(-.25,Math.min(.25,(m.vy||0)*.02));rig.head.rotation.x+=(tg-rig.head.rotation.x)*Math.min(1,dt*7);rig.head.rotation.y+=(Math.sin(clock.elapsedTime*1.3)*.05*k-rig.head.rotation.y)*Math.min(1,dt*4)}

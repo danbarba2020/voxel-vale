@@ -6362,7 +6362,22 @@ function corpseTick(dt){{const life=corpseLife()*1000,now=performance.now();for(
     c.lay=Math.min(1,c.lay+dt*3);c.g.position.set(c.x,c.y,c.z);c.g.rotation.z=c.side*Math.PI/2*c.lay;c.g.position.y+=c.lay*Math.min(.6,c.h*.25);
     if(c.rig&&c.rig.legs)for(const l of c.rig.legs)l.rotation.x*=.9;if(c.rig&&c.rig.wings)for(const w of c.rig.wings){w.rotation.z*=.9}
     if(c.t>corpseLife()&&!isKept(c)){puff(c.x,c.y+.5,c.z,1.1);scene.remove(c.g);CORPSES.splice(i,1)}}}
+// the car you're driving, as something people can see coming: where it is and which way it's really moving
+const THREAT={e:null,x:0,y:0,z:0,vx:0,vz:0,spd:0};
+function threatTick(dt){const e=P.drive;if(!e||!e.b){THREAT.e=null;THREAT.spd=0;return}
+  const p=e.b.position;if(THREAT.e===e&&dt>0){const vx=(p.x-THREAT.x)/dt,vz=(p.z-THREAT.z)/dt,sp=Math.hypot(vx,vz);
+    if(sp<80){const k=Math.min(1,dt*12);THREAT.vx+=(vx-THREAT.vx)*k;THREAT.vz+=(vz-THREAT.vz)*k}}else{THREAT.vx=THREAT.vz=0}
+  THREAT.e=e;THREAT.x=p.x;THREAT.y=p.y;THREAT.z=p.z;THREAT.spd=Math.hypot(THREAT.vx,THREAT.vz)}
+// notice a car that's about to hit (or only just miss) them, after a split-second reaction, and keep watching it for a moment
+function npcWatchCar(m,dt){
+  if(m.sleepT>0||m.ride||m.dead||m===P.mount){m.spotT=m.watchT=0;return}
+  if(THREAT.e&&THREAT.spd>5){const rx=m.pos.x-THREAT.x,rz=m.pos.z-THREAT.z,dx=THREAT.vx/THREAT.spd,dz=THREAT.vz/THREAT.spd,ahead=rx*dx+rz*dz,side=Math.abs(rx*dz-rz*dx),h=THREAT.e.veh.half;
+    if(ahead>0&&ahead<Math.min(34,THREAT.spd*1.5+3)&&side<(h?h.x:1)+2.2&&Math.abs(m.pos.y-THREAT.y)<3.5){
+      if(m.spotT==null||m.spotT<=0&&!(m.watchT>0))m.spotT=.08+Math.random()*.22;
+      if(m.spotT>0)m.spotT-=dt;if(m.spotT<=0)m.watchT=1.3;return}}
+  if(!(m.watchT>0))m.spotT=0}
 function updateMobs(dt){
+  threatTick(dt);
   for(const m of mobs){
     if(m.flA)mobUnflinch(m);if(m.throwT>0){riseEnd(m);throwStep(m,dt);continue}if(m.rise){riseStep(m,dt);continue}mobMartialStep(m,dt);
     const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}
@@ -6388,7 +6403,9 @@ function updateMobs(dt){
     let sp=0;
     if(m===P.mount){sp=mountMove(m,dt)}else{
     if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);
-      if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/car/.test(m.grudge.what)?['You! Where\'s my car?!','Car thief!','Don\'t you dare come near me.']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>25){m.said=clock.elapsedTime;mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)])}}
+      if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/car/.test(m.grudge.what)?['You! Where\'s my car?!','Car thief!','Don\'t you dare come near me.']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45){m.said=clock.elapsedTime;
+        if(m.guide||m.mood==='aggressive'||(m.look&&CREATURE_BODY.has(m.look.body))||m.spec.k!=='person')mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)]);
+        else if(!m.conv&&!m.talking&&clock.elapsedTime>talkNext&&Math.random()<.6){talkNext=clock.elapsedTime+9;mobSay(m,smallTalk(m))}}}
     else if(m.t<=0){m.walk=m.flee>0||!m.walk||Math.random()<.25;m.t=m.walk?2+Math.random()*3:1.5+Math.random()*3;if(m.walk){m.yaw+=(Math.random()-.5)*2.4;const hd=Math.hypot(p.x-m.home.x,p.z-m.home.z);if(hd>18)m.yaw=Math.atan2(m.home.x-p.x,m.home.z-p.z)}}
     if(m.smart&&!hostile&&m!==P.mount&&!m.disNav)lifeTick(m,dt,dpl);
     if(m.chase){const ch=m.chase;ch.t+=dt;const ce=ch.e,cq=ce&&ce.b&&ce.b.position;
@@ -6440,7 +6457,12 @@ function fearTick(dt){fearScanT-=dt;if(fearScanT>0)return;fearScanT=.15;const it
 function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
     m.phase+=dt*(sp>0?sp*3.2:0);const s=Math.sin(m.phase),cc=Math.cos(m.phase);
     if(m.spec.k==='person'){const sw=sp>0?.7:0;rig.legL.rotation.x=s*sw;rig.legR.rotation.x=-s*sw;rig.armL.rotation.x=-s*sw*.8;rig.armR.rotation.x=s*sw*.8-(m.look.held?.25:0);
-      rig.head.rotation.y=near?Math.sin(clock.elapsedTime*.7)*.15:0;if(rig.cape)rig.cape.rotation.x=.15+(sp>0?.25+Math.abs(s)*.1:Math.sin(clock.elapsedTime*1.3)*.05);
+      npcWatchCar(m,dt);let look=near?Math.sin(clock.elapsedTime*.7)*.15:0,turn=4;
+      if(m.watchT>0){m.watchT-=dt;const want=Math.atan2(THREAT.x-p.x,THREAT.z-p.z),rel=Math.atan2(Math.sin(want-m.g.rotation.y),Math.cos(want-m.g.rotation.y));
+        look=Math.max(-1.45,Math.min(1.45,rel));turn=14;
+        // coming from behind: a neck only goes so far, so they stop and twist round to see
+        if(Math.abs(rel)>1.45&&!(m.flee>0)&&!hostile){m.walk=false;m.t=Math.max(m.t,.5);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5)}}
+      m.lookY=(m.lookY||0)+(look-(m.lookY||0))*Math.min(1,dt*turn);rig.head.rotation.y=m.lookY;if(rig.cape)rig.cape.rotation.x=.15+(sp>0?.25+Math.abs(s)*.1:Math.sin(clock.elapsedTime*1.3)*.05);
       if(near&&m.bubbleT>2.6)rig.armR.rotation.set(-2.6+Math.sin(clock.elapsedTime*14)*.3,0,-.2);
       if(m.sit&&!m.walk){rig.legL.rotation.x=rig.legR.rotation.x=-1.45}
       if(m.disSafe&&m.disSafe.climb&&rig.armL){const c=Math.sin(clock.elapsedTime*7+(m.nid||0));rig.armL.rotation.set(-2.75+c*.45,0,.18);rig.armR.rotation.set(-2.75-c*.45,0,-.18);rig.legL.rotation.x=-.35-Math.max(0,c)*.85;rig.legR.rotation.x=-.35-Math.max(0,-c)*.85}
@@ -9562,9 +9584,9 @@ const WORK={chef:['pizza','diner','noodles','sushi','cafe','restaurant','pub','b
   judge:['town hall'],mayor:['town hall'],politician:['town hall'],postman:['post office'],delivery:['post office','shop'],musician:['plaza','park','pub'],bard:['pub','plaza','village square'],rockstar:['plaza','pub'],gardener:['park','central park','garden'],painter:['park','lake'],
   athlete:['stadium','park'],footballer:['stadium','park'],tourist:['museum','ferris wheel','beach','clock tower','park'],scientist:['observatory','museum'],janitor:['school','hospital','office tower'],business:['office tower','bank'],builder:['house','shop'],bricklayer:['house'],plumber:['house'],electrician:['house','office tower'],
   housekeeper:['hotel','house'],conductor:['train station','metro station'],pilot:['train station'],reporter:['town hall','plaza'],gamer:['arcade'],skater:['park','plaza'],surfer:['beach'],barber:['barber'],pharmacist:['pharmacy']};
-const WORK_SAY={chef:['Order up!','Mind the hot pan!','Needs more garlic.'],baker:['Fresh bread, straight from the oven!','Smell that?'],firefighter:['All clear here.','Keep the hydrants free!'],police:['Move along, nothing to see.','All quiet on my beat.'],doctor:['Next patient, please.'],farmer:['These crops won\'t water themselves.'],
-  musician:['♪ la la la ♪','♪ ♫ ♪'],bard:['♪ A tale of old... ♪'],gardener:['Lovely roses this year.'],painter:['Hmm, a touch more blue.'],builder:['Measure twice, cut once.'],teacher:['Settle down, everyone.'],librarian:['Shhh!']};
-const BREAK_SAY=['Time for a break.','Ahh, that\'s better.','Five minutes...','*yawn*','I needed this.'],NIGHT_SAY=['Off home for the night.','Long day.','Goodnight!'];
+const WORK_SAY={chef:['Right, where did I put that pan?','That needs a few more minutes.'],baker:['Those came out alright, actually.'],firefighter:['That\'s the kit checked.'],police:['Quiet one today.'],doctor:['Who have I got next?'],farmer:['This won\'t do itself, will it?'],
+  musician:['♪ la la la ♪','♪ ♫ ♪'],bard:['♪ A tale of old... ♪'],gardener:['Coming along nicely, that.'],painter:['Hmm, a touch more blue.'],builder:['Hang on, is that level?'],teacher:['Where was I?'],librarian:['Who keeps putting these back wrong?']};
+const BREAK_SAY=['Oh, it\'s good to sit down.','Five more minutes, then I\'ll get up.','I needed that.','*yawn*'],NIGHT_SAY=['Off home for the night.','Long day.','Goodnight!'];
 function roleOf(m){return m.look&&m.look.role||'villager'}
 // where a routine sends people. They used to all take the single nearest match and stand within a block of the same doorway, so a whole street bunched up outside one shop.
 // Now: look at the nearest few matches and skip ones that are already busy, then fan out around the entrance instead of piling on one spot
@@ -9616,8 +9638,62 @@ function workFx(m,dt){const r=roleOf(m);m.workT=(m.workT||0)+dt;if(m.station){co
     else if(r==='blacksmith'){sparkBurst(p.x,p.y+.4,p.z,'#ffb43a',6,3);SFX.play('place',.15)}
     else if(r==='gardener'||r==='farmer')puff(p.x,p.y+.2,p.z,.3,'#7ac8ff')}
   if(r==='firefighter')for(const o of mobs)if(o.burn>0&&o.pos.distanceTo(m.pos)<6){o.burn=0;puff(o.pos.x,o.pos.y+1,o.pos.z,1,'#9fd8ff')}}
+// ---------- what people say when you walk up to them: ordinary talk, not job catchphrases ----------
+const CREATURE_BODY=new Set(['vampire','mummy','ghost','demon','skeleton','zombie','robot','alien','goblin','troll','monk']);
+const TALK={
+  any:['Oh, hi. Sorry, I was miles away.','Alright? How\'s your day going?','Hiya. You lost, or just having a wander?','Sorry, do you need to get past?','I swear I\'ve seen you around before.','I came out for one thing and I\'ve forgotten what it was.','Did I lock my front door? I think I did.','I keep meaning to ring my sister back.','You don\'t know what time the shop shuts, do you?','My feet are absolutely done today.','I\'ve had the same song stuck in my head since breakfast.','I should\'ve worn different shoes.'],
+  morning:['Morning. I\'m not properly awake yet.','You\'re up early.','I need a cup of tea before I can do anything.'],
+  day:['It\'s not a bad day, is it?','I\'ve still not had lunch.','This afternoon\'s really dragging.'],
+  night:['Bit late to be out, isn\'t it?','I was meant to be home an hour ago.','I\'m shattered. Straight to bed after this.'],
+  job:{
+    plumber:['I\'ve been under a sink all morning, my back\'s gone.','People will try fixing it themselves first, and then they ring me.'],
+    mechanic:['Bloke told me it was only making a little noise. The exhaust was hanging off.','I can\'t get this oil off my hands.'],
+    electrician:['Half my day is finding where the last person hid the fuse box.'],
+    nurse:['I\'ve been on my feet for ten hours.','I keep telling people to drink water and then I forget to.'],
+    doctor:['Long shift. I\'d love to sit down for five minutes.'],
+    teacher:['I\'ve got a stack of marking waiting at home.','The kids were lovely today. Loud, but lovely.'],
+    chef:['I cook all day and then go home and have toast.'],
+    baker:['I was up at four. It catches up with you.'],
+    farmer:['We could do with a bit of rain, to be honest.','One of the cows got out again. Took me an hour.'],
+    builder:['We\'re waiting on a delivery, so I\'m stretching my legs.'],
+    police:['It\'s been quiet so far. Don\'t jinx it.','You alright there? Just checking.'],
+    firefighter:['Quiet shift. We mostly cleaned the truck.'],
+    postman:['Every other house has a dog that hates me.'],
+    student:['I\'ve got work due tomorrow and I haven\'t started.'],
+    business:['That meeting could easily have been a message.'],
+    taxidriver:['The traffic by the centre is a nightmare.'],
+    busdriver:['People still try to pay me with a fifty.'],
+    shopworker:['Finally on my break. Don\'t ask me where anything is.'],
+    waiter:['Table six sent the soup back twice. Twice!'],
+    barista:['I can\'t even smell coffee any more.'],
+    gardener:['The slugs are winning this year.'],
+    janitor:['I mopped that floor and someone walked straight across it.'],
+    fisherman:['Sat there all morning and caught one boot.'],
+    tourist:['Sorry, do you know the way back to the centre? I\'ve gone in circles.'],
+    grandma:['You look like you could do with a decent meal, love.'],
+    grandpa:['None of this was here when I was young. It was all grass.'],
+    knight:['You\'ve no idea how hot it gets in this armour.'],
+    king:['Everyone wants a decision from me before breakfast.'],
+    wizard:['I\'ve put my reading glasses down somewhere. Again.'],
+    pirate:['Haven\'t been to sea in weeks. I miss it, if I\'m honest.']}};
+let talkNext=0;const talkRecent=[];
+function smallTalk(m){
+  const role=(m.look&&m.look.role)||'villager',job=TALK.job[role],tod=dayT<.22||dayT>.78?'night':dayT<.4?'morning':'day';
+  let L=job&&Math.random()<.45?job:TALK.any.concat(TALK[tod]);
+  const fresh=L.filter(l=>!talkRecent.includes(l));if(fresh.length)L=fresh;
+  const line=L[Math.floor(Math.random()*L.length)];talkRecent.push(line);if(talkRecent.length>12)talkRecent.shift();return line}
 // ---------- NPC chit-chat ----------
-let convCd=0;const CHAT_LINES={greet:['Morning!','Hey there!','Oh, hello!','Alright?','Good to see you!'],talk:['Lovely weather today.','Did you hear about the dragon?','Work\'s been busy.','Have you tried the new bakery?','I could really use a holiday.','Someone keeps spawning cows everywhere.','My feet are killing me.','Did you see that flying car?!'],bye:['See you later!','Take care!','Right, back to it.','Catch you later.']};
+let convCd=0;const CHATS=[
+  ['Alright? Haven\'t seen you in ages.','I know, work\'s been mad.','Still at the same place?','For my sins, yeah.'],
+  ['Did you sleep at all? You look shattered.','Next door\'s dog. All night.','Again? Have you said anything?','I left a note. A polite one.'],
+  ['What are you doing for tea tonight?','No idea. Whatever\'s in the fridge.','What\'s in the fridge?','Half an onion and some regret.'],
+  ['Did you see that car fly over earlier?','I did. I\'m choosing not to think about it.','It nearly took the roof off.','See, now I\'m thinking about it.'],
+  ['How\'s your mum doing?','Much better, thanks. Back to bossing everyone about.','That\'s how you know.','Exactly.'],
+  ['Have you tried the new bakery?','Went Saturday. Queued for ages.','Worth it?','Annoyingly, yes.'],
+  ['You still owe me a fiver.','Do I? From when?','The other week. The chips.','Oh. Yeah. Next time.'],
+  ['Where are you off to?','Only the shop. We\'re out of milk.','Get me some bread while you\'re there?','You\'ve got legs.'],
+  ['Someone\'s been spawning cows again.','I wondered what that smell was.','There was one on the church roof.','How do you even get it down?'],
+  ['Are you going on Friday?','I said maybe.','Maybe means no.','Maybe means I\'ll see how tired I am.']];
 const CHAT_SCHEMA={type:'object',properties:{lines:{type:'array',items:{type:'object',properties:{who:{type:'integer'},say:{type:'string'}},required:['who','say']}}},required:['lines']};
 async function aiChat(a,b){const ctx={a:npcContext(a),b:npcContext(b)};try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
     if(AI.mode==='cloud'){const r=await fetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'chat',mode:'chat2',chat:ctx}),signal:ctl.signal});clearTimeout(to);const j=await r.json().catch(()=>({}));return j.lines||null}}catch(e){}return null}
@@ -9628,7 +9704,7 @@ function convTick(dt){convCd-=dt;for(const st of STATIONS){const o=st.userData.o
   const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<60&&(m.chatCd||0)<clock.elapsedTime);
   for(let i=0;i<idle.length;i++)for(let j=i+1;j<idle.length;j++){const a=idle[i],b=idle[j];if(a.pos.distanceTo(b.pos)>6||Math.random()<.5)continue;
     a.chatCd=b.chatCd=clock.elapsedTime+45+Math.random()*40;const C={other:b,lead:true,t:.3,lines:[]},D={other:a,lead:false};a.conv=C;b.conv=D;
-    const pick=k=>CHAT_LINES[k][Math.floor(Math.random()*CHAT_LINES[k].length)];C.lines=[{who:0,say:pick('greet')},{who:1,say:pick('greet')},{who:0,say:pick('talk')},{who:1,say:pick('bye')}];
+    C.lines=CHATS[Math.floor(Math.random()*CHATS.length)].map((say,n)=>({who:n%2,say}));
     if(AI.ok&&AI.mode==='cloud'&&a.pos.distanceTo(P.pos)<25&&(window._aiChatT||0)<clock.elapsedTime){window._aiChatT=clock.elapsedTime+40;aiChat(a,b).then(L=>{if(L&&L.length&&a.conv===C)C.lines=L.slice(0,6).map(l=>({who:l.who?1:0,say:String(l.say||'')})).filter(l=>l.say)})}
     return}}
 

@@ -13625,7 +13625,7 @@ function jetTick(dt){const el=jetHud();if(!jetOn()||P.dead||P.drive||P.fly||subO
   if(!P.jetting)return;jetTick.t=(jetTick.t||0)-dt;if(jetTick.t>0)return;jetTick.t=.04;const bx=P.pos.x-Math.sin(P.face)*.38,bz=P.pos.z-Math.cos(P.face)*.38;for(const s of[-1,1]){const ox=Math.cos(P.face)*.18*s,oz=-Math.sin(P.face)*.18*s;puff(bx+ox,P.pos.y+.75,bz+oz,.35,Math.random()<.5?'#ffb03a':'#ff6a1a')}}
 function wingTick(dt){if(subOn||!wingsOn()||P.dead||P.drive||P.fly||P.ground||!keys.Space||P.vel.y>-1)return;P.vel.y=Math.max(P.vel.y,-1.7);const fx=-Math.sin(yaw),fz=-Math.cos(yaw);P.vel.x+=fx*9*dt;P.vel.z+=fz*9*dt;const hs=Math.hypot(P.vel.x,P.vel.z);if(hs>13){P.vel.x*=13/hs;P.vel.z*=13/hs}}
 function jetHud(){let el=document.getElementById('jetFuel');if(!el&&jetOn()){el=document.createElement('div');el.id='jetFuel';el.title='Jetpack fuel';el.innerHTML='<i></i><b>Fuel</b>';document.body.appendChild(el)}if(el){const b=$('bar'),r=b&&b.getBoundingClientRect();if(r&&r.width&&!matchMedia('(max-width:800px)').matches){el.style.left='auto';el.style.right=Math.max(8,innerWidth-r.left+12)+'px';el.style.bottom=Math.max(10,innerHeight-r.bottom)+'px'}else{el.style.left=el.style.right=el.style.bottom=''}}return el}
-const keys={};let lastLook=0,fp=false,yaw=Math.PI,pitch=.3,dist=10,locked=false,dragging=false,lockFailed=false,menuOpen=true,chatOpen=false,lastSpace=0;
+const keys={},rawKeys={}; /* rawKeys: what is physically held, even while a lock (ragdoll, get-up) keeps wiping `keys` every frame */ let lastLook=0,fp=false,yaw=Math.PI,pitch=.3,dist=10,locked=false,dragging=false,lockFailed=false,menuOpen=true,chatOpen=false,lastSpace=0;
 const coarse=matchMedia('(pointer:coarse)').matches;
 const mouse=new THREE.Vector2(),chat=$('chat'),menu=$('menu');
 let lockFails=0;
@@ -13712,10 +13712,10 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyQ'&&!e.repeat){const dropNow=(all)=>{const it=inv[sel];if(!it)return;const n=all?it.count:1;if(dropStack(it,n)){it.count-=n;if(it.count<=0){inv[sel]=null;updateHand()}renderBar()}};
     if(e.ctrlKey||e.metaKey){e.preventDefault();dropNow(true)}else{const q={done:false,t0:performance.now(),drop:()=>dropNow(false)};QHOLD=q;q.tm=setTimeout(()=>{if(QHOLD===q&&inv[sel]){q.done=true;dropNow(false)}},380)}}
   if(e.code==='AltLeft'||e.code==='AltRight')e.preventDefault();
-  keys[e.code]=true;
+  keys[e.code]=true;rawKeys[e.code]=true;
 });
-addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyQ'&&QHOLD){const q=QHOLD;QHOLD=null;clearTimeout(q.tm);if(!q.done&&!chatOpen&&!menuOpen&&!invOpen&&!P.dead){if(performance.now()-q.t0>=380){if(sel<9)q.drop()}else toggleHolster()}}if(e.code==='AltLeft'||e.code==='AltRight')e.preventDefault()});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+addEventListener('keyup',e=>{keys[e.code]=false;rawKeys[e.code]=false;if(e.code==='KeyQ'&&QHOLD){const q=QHOLD;QHOLD=null;clearTimeout(q.tm);if(!q.done&&!chatOpen&&!menuOpen&&!invOpen&&!P.dead){if(performance.now()-q.t0>=380){if(sel<9)q.drop()}else toggleHolster()}}if(e.code==='AltLeft'||e.code==='AltRight')e.preventDefault()});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;for(const k in rawKeys)rawKeys[k]=false});
 let downX=0,downY=0,moved=false,holdBtn=-1,holdT=0;
 cnv.addEventListener('contextmenu',e=>e.preventDefault());addEventListener('contextmenu',e=>{const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;e.preventDefault()});
 cnv.addEventListener('mousedown',e=>{
@@ -15670,10 +15670,12 @@ function floorTick(dt){
   P.face=yw;player.rotation.order='YXZ';P.rising={t:0,bl:from?0:1,from,qs,c0,off:rr&&rr.off,head:rr&&rr.head,K:back?RISE_BACK:RISE_FRONT,h:Math.max(.4,(legL.position.y||.7)*(P.sizeK||1)),yaw:yw,rate:1.7,camFrom,camPrev:camera.position.clone(),camFirst:!camFrom};P.riseDrop=P.riseDropS=(1-.2)*(P.eyeH||1.62)*(P.sizeK||1)*.85}
 const RISE_G=new THREE.Vector3(),_rq=new THREE.Quaternion(),_rq2=new THREE.Quaternion(),_re=new THREE.Euler(0,0,0,'YXZ'),_rv=new THREE.Vector3(),_rv2=new THREE.Vector3(),_rl=new THREE.Euler();
 // the player's get-up: input is locked while it plays, the model (or the first-person camera) follows the same keyframes as the NPCs
-function riseCancel(){const R=P.rising;if(!R)return;const hd=player.userData.rag.head;if(hd&&R.head)hd.quaternion.copy(R.head);P.rising=null;P.riseDrop=P.riseDropS=0;player.rotation.set(0,R.yaw,0,'YXZ')} // the body is built 'YXZ': leaving another order behind tilted every later lean (flying, lying in bed) sideways
+// movement keys still physically held when a lock ends come back on, so you don't have to let go and press again
+function restoreHeldKeys(){if(chatOpen||menuOpen||invOpen||P.dead)return;for(const c of['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'])if(rawKeys[c])keys[c]=true}
+function riseCancel(){const R=P.rising;if(!R)return;restoreHeldKeys();const hd=player.userData.rag.head;if(hd&&R.head)hd.quaternion.copy(R.head);P.rising=null;P.riseDrop=P.riseDropS=0;player.rotation.set(0,R.yaw,0,'YXZ')} // the body is built 'YXZ': leaving another order behind tilted every later lean (flying, lying in bed) sideways
 function riseTick(dt){const R=P.rising;if(!R.free){for(const k in keys)keys[k]=false;P.vel.x=P.vel.z=0}if(P.dead||P.drive||P.mount||P.seat||sleep){riseCancel();return}
   R.bl=Math.min(1,R.bl+dt/.5);R.t+=dt*R.rate*(.3+.7*R.bl); // the get-up starts gently while the ragdoll pose is still easing into it
-  const end=R.K[R.K.length-1][0];if(R.t>=end){riseCancel();return}R.free=R.t>=end-.2*R.rate; // the last ~0.2s: the player already has control while the pose finishes easing into standing, so nothing ever snaps
+  const end=R.K[R.K.length-1][0];if(R.t>=end){riseCancel();return}R.free=R.t>=end-.2*R.rate;if(R.free&&!R.freed){R.freed=true;restoreHeldKeys()} // the last ~0.2s: the player already has control while the pose finishes easing into standing, so nothing ever snaps
   P.riseDrop=(1-riseAt(R.K,R.t)[2])*(P.eyeH||1.62)*(P.sizeK||1)*.85;P.riseDropS+=(P.riseDrop-P.riseDropS)*(1-Math.exp(-dt*7))}
 // runs after every other pose has been applied, so nothing overwrites it
 function risePose(){const R=P.rising;if(!R)return;const[,a,hy,hz,leg,arm]=riseAt(R.K,R.t),lag=riseAt(R.K,R.t-.12),f=(hz-Math.sin(a))*R.h,y=(hy-Math.cos(a))*R.h+(hy<.3?.12:0)*(1-Math.min(1,R.t/1.2));

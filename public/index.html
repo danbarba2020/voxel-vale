@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.220</div></div>
+<div class="lver">v1.221</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -10149,29 +10149,31 @@ function smallTalk(m){
   const fresh=L.filter(l=>!talkRecent.includes(l));if(fresh.length)L=fresh;
   const line=L[Math.floor(Math.random()*L.length)];talkRecent.push(line);if(talkRecent.length>12)talkRecent.shift();return line}
 // ---------- NPC chit-chat ----------
-let convCd=0;const CHATS=[
-  ['Alright? Haven\'t seen you in ages.','I know, work\'s been mad.','Still at the same place?','For my sins, yeah.'],
-  ['Did you sleep at all? You look shattered.','Next door\'s dog. All night.','Again? Have you said anything?','I left a note. A polite one.'],
-  ['What are you doing for tea tonight?','No idea. Whatever\'s in the fridge.','What\'s in the fridge?','Half an onion and some regret.'],
-  ['Did you see that car fly over earlier?','I did. I\'m choosing not to think about it.','It nearly took the roof off.','See, now I\'m thinking about it.'],
-  ['How\'s your mum doing?','Much better, thanks. Back to bossing everyone about.','That\'s how you know.','Exactly.'],
-  ['Have you tried the new bakery?','Went Saturday. Queued for ages.','Worth it?','Annoyingly, yes.'],
-  ['You still owe me a fiver.','Do I? From when?','The other week. The chips.','Oh. Yeah. Next time.'],
-  ['Where are you off to?','Only the shop. We\'re out of milk.','Get me some bread while you\'re there?','You\'ve got legs.'],
-  ['Someone\'s been spawning cows again.','I wondered what that smell was.','There was one on the temple roof.','How do you even get it down?'],
-  ['Are you going on Friday?','I said maybe.','Maybe means no.','Maybe means I\'ll see how tired I am.']];
+// every conversation is written fresh by the same AI the player talks to; with no AI available, people simply don't stop to chat
+let convCd=0,chatBusy=false,chatNext=0;const CHAT_SAID=[];
 const CHAT_SCHEMA={type:'object',properties:{lines:{type:'array',items:{type:'object',properties:{who:{type:'integer'},say:{type:'string'}},required:['who','say']}}},required:['lines']};
-async function aiChat(a,b){const ctx={a:npcContext(a),b:npcContext(b)};try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
-    if(AI.mode==='cloud'){const r=await fetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'chat',mode:'chat2',chat:ctx}),signal:ctl.signal});clearTimeout(to);const j=await r.json().catch(()=>({}));return j.lines||null}}catch(e){}return null}
+const CHAT_SYS=`Write a short, natural overheard conversation (3 to 6 lines) between two characters A (who 0) and B (who 1) who just bumped into each other in Blockwise, a cheerful voxel sandbox world. Use their character sheets: their jobs, moods, memories and opinions. Write how real people actually talk: casual, specific, each line answering the one before. No catchphrases, slogans, job cliches or narrating what their job does. Each line max 18 words. already_said lists lines overheard around town recently: pick a different subject and do not reuse them. Reply JSON {lines:[{who,say}]}.`;
+async function aiChat(a,b){const ctx={already_said:CHAT_SAID.slice(-12),a:npcContext(a),b:npcContext(b)},ctl=new AbortController();let to;
+  const run=async()=>{
+    if(AI.mode==='cloud'){const r=await fetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'chat',mode:'chat2',chat:ctx}),signal:ctl.signal});const j=await r.json().catch(()=>({}));return j.lines}
+    const messages=[{role:'system',content:CHAT_SYS},{role:'user',content:JSON.stringify(ctx)}];let j=null;
+    if(AI.mode==='ollama'){const r=await fetch(AI.url+'/api/chat',{method:'POST',signal:ctl.signal,body:JSON.stringify({model:AI.model,stream:false,format:CHAT_SCHEMA,options:{temperature:.9,num_predict:350},messages,think:false})});j=parseJSON(((await r.json()).message||{}).content)}
+    else if(AI.engine){const r=await AI.engine.chat.completions.create({messages,temperature:.9,max_tokens:350,response_format:{type:'json_object',schema:JSON.stringify(CHAT_SCHEMA)}});j=parseJSON(r.choices[0].message.content)}
+    return j&&j.lines};
+  try{return await Promise.race([run(),new Promise(r=>{to=setTimeout(()=>{ctl.abort();r(null)},16000)})])||null}catch(e){return null}finally{clearTimeout(to)}}
 function convTick(dt){convCd-=dt;for(const st of STATIONS){const o=st.userData.owner;if(!o||o.dead||!mobs.includes(o)||o.station!==st||!o.rt||o.rt.st!=='work'||o.pos.distanceTo(st.position)>4){STATIONS.delete(st);scene.remove(st);if(o&&o.station===st)o.station=null}}
   for(const m of mobs){const C=m.conv;if(!C)continue;const o=C.other;if(m.dead||o.dead||!mobs.includes(o)){m.conv=null;continue}const want=Math.atan2(o.pos.x-m.pos.x,o.pos.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);m.walk=false;m.t=1;
-    if(C.lead){C.t-=dt;if(C.t<=0){const ln=C.lines.shift();if(!ln){m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m;mobSay(sp,ln.say.slice(0,90));sp.bubbleT=3.2;C.t=2.6+ln.say.length*.03}}}
+    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){const ln=C.lines.shift();if(!ln){m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m;mobSay(sp,ln.say.slice(0,90));sp.bubbleT=3.2;C.t=2.6+ln.say.length*.03}}}
   if(convCd>0)return;convCd=2.5;
-  const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<60&&(m.chatCd||0)<clock.elapsedTime);
+  if(!AI.ok||chatBusy||clock.elapsedTime<chatNext)return;
+  const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<25&&(m.chatCd||0)<clock.elapsedTime);
   for(let i=0;i<idle.length;i++)for(let j=i+1;j<idle.length;j++){const a=idle[i],b=idle[j];if(a.pos.distanceTo(b.pos)>6||Math.random()<.5)continue;
-    a.chatCd=b.chatCd=clock.elapsedTime+45+Math.random()*40;const C={other:b,lead:true,t:.3,lines:[]},D={other:a,lead:false};a.conv=C;b.conv=D;
-    C.lines=CHATS[Math.floor(Math.random()*CHATS.length)].map((say,n)=>({who:n%2,say}));
-    if(AI.ok&&AI.mode==='cloud'&&a.pos.distanceTo(P.pos)<25&&(window._aiChatT||0)<clock.elapsedTime){window._aiChatT=clock.elapsedTime+40;aiChat(a,b).then(L=>{if(L&&L.length&&a.conv===C)C.lines=L.slice(0,6).map(l=>({who:l.who?1:0,say:String(l.say||'')})).filter(l=>l.say)})}
+    a.chatCd=b.chatCd=clock.elapsedTime+45+Math.random()*40;const C={other:b,lead:true,t:.3,lines:[],wait:true},D={other:a,lead:false};a.conv=C;b.conv=D;
+    chatBusy=true;chatNext=clock.elapsedTime+25;
+    aiChat(a,b).then(L=>{chatBusy=false;if(a.conv!==C)return;
+      const lines=(Array.isArray(L)?L:[]).slice(0,6).map(l=>({who:l&&l.who?1:0,say:String(l&&l.say||'')})).filter(l=>l.say);
+      if(!lines.length){a.conv=null;if(b.conv===D)b.conv=null;return}
+      C.lines=lines;C.wait=false;CHAT_SAID.push(...lines.map(l=>l.say.slice(0,90)));CHAT_SAID.splice(0,CHAT_SAID.length-12)});
     return}}
 
 // ================= POLICE: officers step in when they see violence =================

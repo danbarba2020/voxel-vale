@@ -824,7 +824,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.188</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><div class="lver">v1.189</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -11181,17 +11181,32 @@ const ENCY_ICON=new Map();
 const ENCY_Q=[];let encyPump=0;
 // people and animals have no model file to mesh, so build the real rig off-screen and photograph it the same way props are
 const ik=e=>e.make?e.name:e.cat+':'+e.name,isMobE=e=>!e.make&&(e.cat==='Animals'||e.cat==='People'),setIc=(el,u)=>{el.classList.remove('an','pp');el.style.backgroundImage='url('+u+')'};
-function encyMobIcon(e){
-  const inner=new THREE.Group();
-  if(e.cat==='People'){const L=personLook(e.name,1);if(L.body==='monk')buildMonk(inner,'#f0902c');else buildPerson(inner,L)}
-  else{const k=AN[e.name]?e.name:AN[e.name.replace(/ /g,'')]?e.name.replace(/ /g,''):null;if(!k)return null;buildAnimal(inner,k,e.name)}
+// photograph any off-screen object the same way props are
+function encyShot(inner,free){
   const g=new THREE.Group();g.add(inner);g.rotation.set(.18,.65,0);g.updateMatrixWorld(true);
   const bb=new THREE.Box3().setFromObject(g),sz=bb.getSize(new THREE.Vector3()),ce=bb.getCenter(new THREE.Vector3()),mx=Math.max(sz.x,sz.y);if(!(mx>0))return null;const k2=1.78/mx;
   g.scale.setScalar(k2);g.position.set(-ce.x*k2,-ce.y*k2,0);
-  iconScene.add(g);iconR.render(iconScene,iconCam);const url=iconR.domElement.toDataURL();iconScene.remove(g);inner.traverse(o=>o.geometry&&o.geometry.dispose());return url}
-function encyIcon(e,el){if(ENCY_ICON.has(ik(e))){setIc(el,ENCY_ICON.get(ik(e)));return}if(!e.make&&!isMobE(e))return;ENCY_Q.push([e,el]);
+  iconScene.add(g);iconR.render(iconScene,iconCam);const url=iconR.domElement.toDataURL();iconScene.remove(g);if(free)inner.traverse(o=>o.geometry&&o.geometry.dispose());return url}
+// people and animals have no model file to mesh, so build the real rig off-screen (sea creatures borrow the hologram's mesh)
+function encyMobIcon(e){
+  const inner=new THREE.Group(),t=' '+e.name+' ';
+  if(e.cat==='People'){const L=personLook(e.name,1);if(L.body==='monk')buildMonk(inner,'#f0902c');else buildPerson(inner,L)}
+  else{const k=AN[e.name]?e.name:AN[e.name.replace(/ /g,'')]?e.name.replace(/ /g,''):null;
+    if(!k){const q=SEA_RE.find(q=>q[1].test(t));return q?encyShot(holoSea(q[0],q[2],parseMods(t),7),false):null}
+    buildAnimal(inner,k,e.name)}
+  return encyShot(inner,true)}
+// entries with no ready-made preview (ammo, money, tools, wearables, special vehicles): build the model the spawner would, without spawning it
+function encyOtherIcon(e){
+  const n=e.name,t=' '+n+' ';
+  if(e.cat==='Recent'){const o=holoThing(n);return o?encyShot(o,false):null}
+  const ak=Object.keys(AMMO_KINDS).find(k=>(k==='fuel'?'fuel can':AMMO_KINDS[k][0].toLowerCase())===n);if(ak)return makeIcon(ammoItemModel(ak).pack());
+  if(e.cat==='Vehicles'){const v=detectVehicle(t);if(!v)return null;const st=vehStyle(v,t,7),gen=v.custom&&VEH_CUSTOM[v.custom]||VEH_GEN[st.type];return makeIcon(gen(Object.assign({},st,{custom:v.custom,_rotor:null,_wheels:null})))}
+  const am=n.match(/^(\w+) (helmet|chestplate|leggings|boots)$/);if(am&&ARMOR_MAT[am[1]])return makeIcon(genArmorIcon({helmet:'head',chestplate:'chest',leggings:'legs',boots:'feet'}[am[2]],ARMOR_MAT[am[1]],null));
+  if(n==='cloak')return makeIcon(genBackItem('cape',['#4a3a6a']));
+  const it=captureItem((/^[aeiou]/.test(n)?'an ':'a ')+n);return it&&it.model?makeIcon(it.model):null}
+function encyIcon(e,el){if(ENCY_ICON.has(ik(e))){setIc(el,ENCY_ICON.get(ik(e)));return}ENCY_Q.push([e,el]);
   if(!encyPump)encyPump=setTimeout(function pump(){const t0=performance.now();while(ENCY_Q.length&&performance.now()-t0<6){const[e,el]=ENCY_Q.shift();if(!el.isConnected)continue;
-      let u=ENCY_ICON.get(ik(e));if(!u){try{if(e.make){const r=e.make(' '+e.name+' ');if(r&&r.md)u=makeIcon(r.md)}else u=encyMobIcon(e);if(u)ENCY_ICON.set(ik(e),u)}catch(er){}}if(u)setIc(el,u)}
+      let u=ENCY_ICON.get(ik(e));if(!u){try{if(e.make){const r=e.make(' '+e.name+' ');if(r&&r.md)u=makeIcon(r.md)}else u=isMobE(e)?encyMobIcon(e):encyOtherIcon(e);if(u)ENCY_ICON.set(ik(e),u)}catch(er){}}if(u)setIc(el,u)}
     encyPump=ENCY_Q.length?setTimeout(pump,16):0},16)}
 function phoneSpawnerApp(b,mk){const inp=mk('input');inp.placeholder='Search or spawn anything';inp.style.cssText='width:100%;margin-bottom:10px';
   const cats=['All','Recent','Props','Items','Weapons','Wearables','Vehicles','Buildings','Animals','People'];PHONE.ecat=PHONE.ecat||'All';
@@ -11200,7 +11215,7 @@ function phoneSpawnerApp(b,mk){const inp=mk('input');inp.placeholder='Search or 
   const spawn=t=>{handleChat(t);PHONE.recent=[t].concat((PHONE.recent||[]).filter(x=>x!==t)).slice(0,12);SFX.play('uiClick',.4)};
   const io=('IntersectionObserver' in window)?new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){io.unobserve(x.target);const e=x.target._e;if(e)encyIcon(e,x.target.querySelector('i'))}},{rootMargin:'200px'}):null;
   const draw=()=>{ENCY_Q.length=0;grid.textContent='';const q=inp.value.trim().toLowerCase(),c=PHONE.ecat;let list;
-    if(c==='Recent'&&!q)list=(PHONE.recent||[]).map(n=>({name:n,cat:'Recent',make:(encyBuild().find(e=>e.name===n.replace(/^an? /,''))||{}).make}));
+    if(c==='Recent'&&!q)list=(PHONE.recent||[]).map(n=>encyBuild().find(e=>e.name===n.replace(/^an? /,''))||{name:n,cat:'Recent'});
     else list=encyBuild().filter(e=>(c==='All'||c==='Recent'||e.cat===c)&&(!q||e.name.includes(q)));
     info.textContent=q&&!list.length?'Nothing by that name in the library. Press Enter and the spawner will try to make it anyway.':list.length+' '+(c==='All'?'things':c.toLowerCase())+(q?' matching "'+q+'"':'');
     for(const e of list){const t=mk('button','encyt',null,grid);t.type='button';const ic=mk('i',null,null,t);if(!e.make)ic.classList.add(e.cat==='Animals'?'an':'pp');mk('span',null,e.name,t);t._e=e;

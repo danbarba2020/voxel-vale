@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.221</div></div>
+<div class="lver">v1.222</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -3374,6 +3374,7 @@ function updateSky(dt){
   water.material.color.setHex(0x0d2a55).lerp(cWa,day);
   
 }
+let SHELL_MUL=1; // explosive shells (explosive rifle, launchers, cannons) hit vehicles twice as hard
 let VEH_BLAST=0; // set while a wrecked car's own blast runs: it shoves and scorches neighbours but doesn't chain-kill them
 function explode(px,py,pz,r){
   const rm=[],R=Math.ceil(r);
@@ -3384,7 +3385,7 @@ function explode(px,py,pz,r){
     const p=e.b.position,dx=p.x-px,dy=p.y-py,dz=p.z-pz,L=Math.hypot(dx,dy,dz);if(L>r*2.6)continue;
     if(e.gas&&!e.blown){if(L<r*2.1)setTimeout(()=>gasBlow(e),120+Math.random()*260);continue}
     if(e.kind==='bomb'){if(!VEH_BLAST&&e.fuse!=null&&L<r*1.8)e.fuse=Math.min(e.fuse,.12+Math.random()*.25);continue}
-    if(e.veh&&!e.veh.dead){const k=Math.max(0,1-L/(r*2.6));if(e.ai&&e.traffic&&!VEH_BLAST&&k>.15){try{const c=e.ai;lcDriverEject(c,k>.6);lcCarRemove(c,true)}catch(_){}}if(e.b.type===CANNON.Body.KINEMATIC&&k>.15&&e!==P.drive){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties()}damageVehicle(e,(40+r*38)*k*k*(VEH_BLAST?.35:1)+(VEH_BLAST?0:30*k))}
+    if(e.veh&&!e.veh.dead){const k=Math.max(0,1-L/(r*2.6));if(e.ai&&e.traffic&&!VEH_BLAST&&k>.15){try{const c=e.ai;lcDriverEject(c,k>.6);lcCarRemove(c,true)}catch(_){}}if(e.b.type===CANNON.Body.KINEMATIC&&k>.15&&e!==P.drive){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties()}damageVehicle(e,((40+r*38)*k*k*(VEH_BLAST?.35:1)+(VEH_BLAST?0:30*k))*(VEH_BLAST?1:SHELL_MUL))}
     e.b.wakeUp();const f=e.b.mass*Math.min(16,r*5/(L+1));
     e.b.applyImpulse(new CANNON.Vec3(dx/(L+.01)*f,(dy/(L+.01)+.7)*f,dz/(L+.01)*f),new CANNON.Vec3((Math.random()-.5)*.6,(Math.random()-.5)*.6,(Math.random()-.5)*.6));
   }
@@ -14847,7 +14848,7 @@ function updateOrbs(dt){
     let done=o.life<=0||o.pos.y<-5;
     // riders you can see (bikes, open-top cars) can be shot off their seats
     if(!done&&!o.owner&&!o.q.douse&&typeof LC!=='undefined'&&LC.cars.length){const dr=[];for(const c of LC.cars)if(c.drv&&c.drv.visible&&c.drv.parent&&c.drv.children.length&&(c.e.b.position.x-o.pos.x)**2+(c.e.b.position.z-o.pos.z)**2<400)dr.push(c.drv);if(dr.length){const dh=tmpR.intersectObjects(dr,true)[0];if(dh&&(!h||dh.distance<h.t)&&(!bh||dh.distance<=bh.distance+.05)){let q=dh.object;while(q&&!q.userData.lcDriver)q=q.parent;const c=q&&q.userData.lcDriver;if(c){hitMarker();o.pos.copy(dh.point);try{lcDriverEject(c,true,{x:dir.x*2,y:1.5,z:dir.z*2},Math.abs(c.v||0))}catch(e){console.error(e)}try{lcCarRemove(c,true)}catch(e){}done=true}}}}
-    if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.veh)damageVehicle(bh.object.userData.e,o.q.dmg??10);
+    if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.veh)damageVehicle(bh.object.userData.e,(o.q.dmg??10)*(o.q.explode>0?2:1));
     if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.gas&&!o.q.douse&&(o.q.dmg||0)>0){gasBlow(bh.object.userData.e);o.pos.copy(bh.point);done=true}
     if(!done&&bh&&(!h||bh.distance<h.t)){const b=bh.object.userData.e.b,f=o.q.knockback*(.5+o.q.size)*(o.kb||1);hitMarker();b.wakeUp();b.applyImpulse(new CANNON.Vec3(dir.x*f,dir.y*f+f*.2,dir.z*f),new CANNON.Vec3(bh.point.x-b.position.x,bh.point.y-b.position.y,bh.point.z-b.position.z));o.pos.copy(bh.point);done=true}
     else if(!done&&h&&o.q.bounce&&(o.bn||0)<o.q.bounce){o.bn=(o.bn||0)+1;o.pos.addScaledVector(dir,Math.max(0,h.t-.05));const df=[o.pos.x-h.x-.5,o.pos.y-h.y-.5,o.pos.z-h.z-.5].map(Math.abs),ax=df[0]>df[1]&&df[0]>df[2]?'x':df[1]>df[2]?'y':'z';o.vel[ax]*=-.8;try{ptHitBlock(h,{kind:ptProjKind(o),name:o.srcName||'',by:o.owner?'npc':'me'})}catch(e){}sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,4,3);SFX.play('place',.25)}
@@ -14864,7 +14865,7 @@ function updateOrbs(dt){
     if(done==='mob'){ammoLand(o);if(o.fw)fwBurst(o.pos,o.fw,true);continue}
     if(o.pos.y<WLS&&o.vel.y<0&&!o.wet){o.wet=true;splash(o.pos.x,o.pos.z,.5)}
     if(o.m.userData.model){if(o.q.returns)o.m.rotation.y+=dt*22;else o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}else if(o.m.userData.style){const k=Math.max(.7,Math.min(1.5,o.q.size/.16));o.m.scale.setScalar(o.m.userData.style==='flame'?1:k);o.m.lookAt(tmpV.copy(o.pos).add(o.vel));projAnim(o,dt)}else{o.m.scale.set(o.q.size,o.q.size,o.q.size+Math.min(2.5,o.vel.length()*.025));o.m.lookAt(tmpV.copy(o.pos).add(o.vel))}
-    if(done){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);ammoLand(o);if(o.fw){fwBurst(o.pos,o.fw,true);continue}if(o.q.fx==='lightning')bolt(new THREE.Vector3(o.pos.x,o.pos.y+14,o.pos.z),o.pos.clone());else if(o.q.fx==='fire'){for(let k=0;k<4;k++)puff(o.pos.x+(Math.random()-.5),o.pos.y+.3,o.pos.z+(Math.random()-.5),.6,'#ff7a1a');try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.8,o.q.lighter?1:4,o.q.lighter?0:7)}catch(e){}}else if(o.q.fx==='ice')sparkBurst(o.pos.x,o.pos.y,o.pos.z,'#e8f8ff',12,4);if(o.m.userData.style==='flame'&&!o.q.fx)try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,2.4,4,Math.random()<.5?4:0)}catch(e){}if(o.q.douse||o.m.userData.style==='water')try{fireOut(o.pos.x,o.pos.y,o.pos.z,o.q.douse?2.2:1.6)}catch(e){}if(o.q.explode>0)explode(o.pos.x,o.pos.y,o.pos.z,o.q.explode);else{sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,6,5);puff(o.pos.x,o.pos.y,o.pos.z,.35,o.q.color)}}
+    if(done){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);ammoLand(o);if(o.fw){fwBurst(o.pos,o.fw,true);continue}if(o.q.fx==='lightning')bolt(new THREE.Vector3(o.pos.x,o.pos.y+14,o.pos.z),o.pos.clone());else if(o.q.fx==='fire'){for(let k=0;k<4;k++)puff(o.pos.x+(Math.random()-.5),o.pos.y+.3,o.pos.z+(Math.random()-.5),.6,'#ff7a1a');try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.8,o.q.lighter?1:4,o.q.lighter?0:7)}catch(e){}}else if(o.q.fx==='ice')sparkBurst(o.pos.x,o.pos.y,o.pos.z,'#e8f8ff',12,4);if(o.m.userData.style==='flame'&&!o.q.fx)try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,2.4,4,Math.random()<.5?4:0)}catch(e){}if(o.q.douse||o.m.userData.style==='water')try{fireOut(o.pos.x,o.pos.y,o.pos.z,o.q.douse?2.2:1.6)}catch(e){}if(o.q.explode>0){SHELL_MUL=2;try{explode(o.pos.x,o.pos.y,o.pos.z,o.q.explode)}finally{SHELL_MUL=1}}else{sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,6,5);puff(o.pos.x,o.pos.y,o.pos.z,.35,o.q.color)}}
   }
 }
 // grapple: web line, swing on a rope constraint

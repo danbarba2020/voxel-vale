@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.246</div></div>
+<div class="lver">v1.247</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -6287,39 +6287,29 @@ const ragMat=new CANNON.Material('rag');world.addContactMaterial(new CANNON.Cont
 // ---- blood: droplets that fly and leave splats, plus a pool under bodies. A server setting (World), on unless turned off
 const BLOOD={d:[],s:[],di:0,si:0,geo:new THREE.BoxGeometry(.09,.09,.09),flat:new THREE.CircleGeometry(.5,9).rotateX(-Math.PI/2),mat:new THREE.MeshLambertMaterial({color:0x8f0d0d}),pool:new THREE.MeshLambertMaterial({color:0x6e0808,polygonOffset:true,polygonOffsetFactor:-2})};
 const bloodOn=()=>MG.blood!==false,bloodless=m=>!!(m.g&&m.g.userData.skel)||/skelet|bones|robot|ghost|golem|slime|snowman|statue|dummy/i.test(((m.spec&&(m.spec.t||m.spec.a))||'')+' '+(m.role||''));
-// splat outlines: irregular blobs, rayed splashes, teardrops (for droplets that hit while moving), pears, kidneys, a main blob with satellite droplets, and a pinched neck used to join two puddles. All flat, facing up, about 1 unit across.
+// splat outlines: all close to round (just a gentle wobble in the edge) so puddles look natural, plus a neck used to join two puddles. Flat, facing up, about 1 unit across.
 BLOOD.pick=a=>a[(Math.random()*a.length)|0];
 BLOOD.shapes=(()=>{
   const tri=(a,b,c)=>((b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1]))>=0?[a,b,c]:[a,c,b];
   const geo=T=>{const pos=new Float32Array(T.length*9),nor=new Float32Array(T.length*9);T.forEach((t,i)=>{for(let k=0;k<3;k++){pos[i*9+k*3]=t[k][0];pos[i*9+k*3+2]=t[k][1];nor[i*9+k*3+1]=1}});const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));return g};
   const fan=(cx,cz,r,n)=>{const c=[cx,cz],P=[],T=[];for(let i=0;i<n;i++){const a=i/n*6.2832,R=r(a);P.push([cx+Math.cos(a)*R,cz+Math.sin(a)*R])}for(let i=0;i<n;i++)T.push(tri(c,P[i],P[(i+1)%n]));return T};
   const strip=(hw,M)=>{const T=[],top=[],bot=[];for(let i=0;i<=M;i++){const x=-.5+i/M,w=hw(x);top.push([x,w]);bot.push([x,-w])}for(let i=0;i<M;i++){T.push(tri(top[i],bot[i],top[i+1]));T.push(tri(bot[i],bot[i+1],top[i+1]))}return T};
-  const rng=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-  const ang=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
-  const blob=(p1,p2,p3,a1,a2,a3)=>geo(fan(0,0,a=>Math.min(.5,.38+a1*Math.sin(2*a+p1)+a2*Math.sin(3*a+p2)+a3*Math.sin(5*a+p3)),28));
-  const star=(k,seed)=>{const rn=rng(seed),rays=[];for(let i=0;i<k;i++)rays.push([i/k*6.2832+(rn()-.5)*.55,.1+rn()*.16,.07+rn()*.06]);
-    return geo(fan(0,0,a=>{let r=.2+.04*Math.sin(3*a+seed);for(const[ra,len,w]of rays)r+=len*Math.exp(-((ang(a,ra)/w)**2));return Math.min(.5,r)},84))};
-  const cluster=(seed)=>{const rn=rng(seed),T=fan(0,0,a=>.27+.04*Math.sin(3*a+seed),20),k=4+Math.floor(rn()*3);for(let i=0;i<k;i++){const a=rn()*6.2832,d=.36+rn()*.1,r=.05+rn()*.06;T.push(...fan(Math.cos(a)*d,Math.sin(a)*d,()=>r,8))}return geo(T)};
-  const drop=(len)=>geo(strip(x=>{const u=x+.5;return Math.sin(Math.PI*Math.pow(u,.6))*len*(1-.5*u)},16));
+  const blob=(p1,p2,p3,a1,a2,a3)=>geo(fan(0,0,a=>Math.min(.5,.42+a1*Math.sin(2*a+p1)+a2*Math.sin(3*a+p2)+a3*Math.sin(5*a+p3)),32));
   const bridge=(pinch,skew)=>geo(strip(x=>.5*(pinch+(1-pinch)*Math.pow(2*Math.abs(x),2.2))*(1+skew*x),14));
-  return{blob:[blob(0,1.3,2.1,.07,.05,.03),blob(2.2,.4,4,.05,.08,.03),blob(4.1,3.3,.7,.09,.03,.05)],star:[star(7,3),star(9,11),star(6,23)],cluster:[cluster(5),cluster(17)],
-    pear:[geo(fan(0,0,a=>.3+.13*Math.cos(a)+.04*Math.sin(2*a),28))],kidney:[geo(fan(0,0,a=>.36+.07*Math.sin(2*a+.5)-.13*Math.exp(-((ang(a,1.57)/.55)**2)),32))],
-    drop:[drop(.34),drop(.28)],bridge:[bridge(.38,.18),bridge(.55,-.2)]}})();
-function bloodShape(pool){const S=BLOOD.shapes,r=Math.random(),P=BLOOD.pick;
-  if(pool)return r<.38?P(S.blob):r<.58?P(S.pear):r<.8?P(S.cluster):r<.9?P(S.kidney):P(S.star);
-  return r<.3?P(S.blob):r<.5?P(S.star):r<.7?P(S.cluster):r<.85?P(S.pear):P(S.kidney)}
+  return{blob:[blob(0,1.3,2.1,.03,.02,.012),blob(2.2,.4,4,.02,.03,.01),blob(4.1,3.3,.7,.035,.015,.02),blob(1.1,5.2,3.3,.025,.025,.015),blob(3.3,2.2,1.4,.015,.03,.02)],bridge:[bridge(.6,.1),bridge(.72,-.1)]}})();
+function bloodShape(){return BLOOD.pick(BLOOD.shapes.blob)}
 function bloodBurst(x,y,z,n,dx=0,dz=0){if(!bloodOn())return;for(let i=0;i<n;i++){let o=BLOOD.d[BLOOD.di];if(!o){o=BLOOD.d[BLOOD.di]={m:new THREE.Mesh(BLOOD.geo,BLOOD.mat),v:new THREE.Vector3()};scene.add(o.m)}BLOOD.di=(BLOOD.di+1)%200;
   o.m.position.set(x,y,z);o.m.visible=true;o.m.scale.setScalar(.6+Math.random());o.t=0;o.v.set(dx*(1+Math.random()*4)+(Math.random()-.5)*4,1+Math.random()*4,dz*(1+Math.random()*4)+(Math.random()-.5)*4)}}
 // only a full, solid block top holds a splat (not furniture, fences, shaped blocks, glass panes or water), so nothing hangs in the air
 function bloodSolid(X,Y,Z){const id=get(X,Y,Z);return!!id&&id!==38&&!FURN.has(id)&&!NONSOLID.has(id)&&!(SHP.size&&shGet(X,Y,Z))}
 function bloodSlot(){let o=BLOOD.s[BLOOD.si];if(!o){o=BLOOD.s[BLOOD.si]={m:new THREE.Mesh(BLOOD.shapes.blob[0],BLOOD.pool)};scene.add(o.m)}BLOOD.si=(BLOOD.si+1)%220;o.link=null;o.pool=false;return o}
-// a splat: one of several outlines, randomly turned; a droplet that hit while moving fast leaves a teardrop streak pointing the way it was going (opt.dir, opt.sp), a body's pool is bigger (opt.pool)
+// a splat: one of several near-round outlines, randomly turned (a body's pool is bigger, via the size passed in)
 function bloodSplat(x,y,z,size,grow,opt){opt=opt||{};if(!bloodSolid(Math.floor(x),Math.floor(y-.05),Math.floor(z)))return null;
-  const o=bloodSlot(),streak=opt.sp>4.5&&opt.dir!=null&&Math.random()<.7;
-  o.m.geometry=streak?BLOOD.pick(BLOOD.shapes.drop):bloodShape(!!opt.pool);
-  o.m.position.set(x,y+.012+Math.random()*.01,z);o.m.rotation.y=streak?opt.dir:Math.random()*6.283;
+  const o=bloodSlot();
+  o.m.geometry=bloodShape();
+  o.m.position.set(x,y+.012+Math.random()*.01,z);o.m.rotation.y=Math.random()*6.283;
   o.size=size;o.grow=grow||.08;o.t=0;o.pool=!!opt.pool;
-  if(streak){o.sx=1.3+Math.min(.9,opt.sp*.05);o.sz=.75+Math.random()*.2}else{o.sx=.88+Math.random()*.27;o.sz=o.sx*(.8+Math.random()*.25)}
+  o.sx=.9+Math.random()*.25;o.sz=o.sx*(.9+Math.random()*.15);
   o.m.visible=true;o.m.scale.setScalar(.01);o.id=BLOOD.n=(BLOOD.n||0)+1;
   try{bloodBridges(o)}catch(e){}return o}
 // sometimes join a new splat to a close one with a pinched neck of blood, so separate puddles read as one connected pool (same colour, so the overlap is seamless)

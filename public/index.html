@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.228</div></div>
+<div class="lver">v1.229</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -3756,6 +3756,25 @@ function genDone(text,bad){
   const el=document.createElement('div');el.className='job done'+(bad?' bad':'');const ic=document.createElement('i'),tx=document.createElement('span');ic.textContent=bad?'!':'✓';tx.textContent=text;el.append(ic,tx);
   $('gen').appendChild(el);while($('gen').children.length>4)$('gen').firstChild.remove();setTimeout(()=>el.classList.add('out'),3600);setTimeout(()=>el.remove(),4100);
 }
+// /teleport: admins on a server, anyone playing solo. /teleport temple (a place by name) or /teleport 50 150 -40 (X Y Z, Y is up). On its own it says where you are
+function teleportCmd(arg){
+  if(!arg){log('You are at '+Math.round(P.pos.x)+' '+Math.round(P.pos.y)+' '+Math.round(P.pos.z)+'. Use /teleport temple or /teleport X Y Z (x 0-'+(W-1)+', y 1-'+(H-2)+', z 0-'+(D-1)+')','chat');return}
+  let x,y,z,label=null;
+  const nm=arg.match(/^(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)$/);
+  if(nm){x=+nm[1];y=+nm[2];z=+nm[3]}
+  else{
+    if(/^[-\d.,\s]+$/.test(arg)){log('Give all three numbers: /teleport X Y Z','err');return}
+    const pl=findPlace(arg,P.pos)||findPlace(arg,{x:W/2,z:D/2});
+    if(!pl){const names=[...new Set(places.map(q=>q.name))].sort();log('No place called "'+arg+'"'+(names.length?'. Try: '+names.slice(0,12).join(', ')+(names.length>12?'...':''):''),'err');return}
+    const e=placeEntry(pl);x=e.x;y=e.y;z=e.z;label=pl.name}
+  const cx=Math.max(1.5,Math.min(W-1.5,x)),cz=Math.max(1.5,Math.min(D-1.5,z));let cy=Math.max(1,Math.min(H-2,y));
+  while(cy<H-2&&(hit(cx,cy+.05,cz)||hit(cx,cy+1.05,cz)))cy++; // never leave anyone inside a block
+  if(P.drive)exitVehicle();else if(P.mount)dismount();
+  if(sleep)wake();try{if(hook)releaseHook()}catch(er){}
+  puff(P.pos.x,P.pos.y+1,P.pos.z,1,'#c88aff');
+  P.pos.set(cx,cy,cz);P.vel.set(0,0,0);
+  puff(P.pos.x,P.pos.y+1,P.pos.z,1,'#c88aff');SFX.play('magic',.5);
+  log('Teleported to '+(label?label+' ':'')+'('+Math.round(cx)+' '+Math.round(cy)+' '+Math.round(cz)+')'+(!label&&(cx!==x||cz!==z||cy!==Math.max(1,Math.min(H-2,y))||y>H-2||y<1)?' (kept inside the world)':''),'chat')}
 async function handleChat(text){
   text=text.trim();if(!text)return;
   if(/^\/respawn ?mobs\s*$/i.test(text)){if(mgBlockSpawn&&mgBlockSpawn()){genDone('Spawning is turned off in this minigame',true);return}respawnMobs();return}
@@ -3766,7 +3785,8 @@ async function handleChat(text){
      if(!WX_SET.has(w)){log('Unknown weather. Try normal, rain, thunder, snow, blizzard or fog','err');return}
      if(MP.role==='client'){log('Only the host can change the weather','err');return}
      hostSetWeather(w);log('Weather set to '+wxLabel(w).toLowerCase(),'chat');return}}
-   if(/^\//.test(text)){log('Unknown command. Try /limit 10, /weather rain, /clearmobs, /clearbots or /clearall','chat');return}}
+   {const tp=text.match(/^\/(?:teleport|tp)(?:\s+(.*))?$/i);if(tp){if(MP.role&&!mgAdmin(myId())){log('Only admins can use /teleport on a server','err');return}teleportCmd((tp[1]||'').trim());return}}
+   if(/^\//.test(text)){log('Unknown command. Try /limit 10, /weather rain, /teleport temple, /clearmobs, /clearbots or /clearall','chat');return}}
   {const tg=npcForText(text);if(tg){if(tg.m)talkToNPC(tg.m,tg.msg);return}}
   if(!srvFree()&&MG.cd){const left=MG.cd-(performance.now()-SRVG.last)/1000;if(left>0){genDone('Wait '+Math.ceil(left)+'s before spawning again',true);return}}
   if(MP.role)sendUp({t:'chat',n:MP.name,text:text.slice(0,200)});SRVG.last=performance.now();
@@ -6180,7 +6200,7 @@ function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConst
 function hurtMob(m,n,from,hit){
   if(m.dead)return;try{policeNote(m,from)}catch(e){}try{if(from&&m.spec&&m.spec.k==='person')npcAlarm(m.pos.x,m.pos.z,16,6,m)}catch(e){}if(m.guide){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Hey! I\'m here to help!','Careful there!','Ow, that\'s no way to treat a guide!'][Math.floor(Math.random()*3)]);return}m.hp-=n;m.walk=false;m.t=1.2;if(m.spec&&m.spec.k==='person'&&from&&!P.dead&&Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<2.5&&!(m.grudge&&performance.now()-m.grudge.t<20000)&&m.mood!=='aggressive')npcGrudge(m,'attacked me for no reason');if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=Math.max(m.angry||0,npcWeapon(m).kind==='gun'?25:15)}
   else if(m.spec&&m.spec.k==='person'&&m.hp>0&&!m.alive&&(!isCop(m)||m.hitByPlayer)&&(npcWeapon(m).kind==='gun'||FEAR_BRAVE.test((m.look&&m.look.role)||''))){const was=m.angry>0;m.flee=0;m.angry=Math.max(m.angry||0,25);if(m.fear)m.fear.t=0;if(!was){const L=npcWeapon(m).kind==='gun'?['Big mistake.','You just made this personal.','Nobody does that to me.','Now you\'re gonna get it!']:['Right, that\'s it!','You asked for it!','Bad idea, pal.'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
-  const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;const kk=(hit&&hit.kb)||1;m.pos.x+=dx/dl*.2*kk;m.pos.z+=dz/dl*.2*kk;if(n>=30)m.vy=Math.max(m.vy||0,2*kk);if(m.hp>0){const away=Math.atan2(dx,dz);m.turnTo=away+Math.PI;m.turnT=.5;try{mobFlinch(m,n,from,hit)}catch(e){}}
+  const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;const kk=(hit&&hit.kb)||1;{const nx=m.pos.x+dx/dl*.2*kk,nz=m.pos.z+dz/dl*.2*kk;if(!hit(nx,m.pos.y+.1,nz)&&!hit(nx,m.pos.y+1.1,nz)&&!hit(nx,m.pos.y+1.7,nz)){m.pos.x=nx;m.pos.z=nz}}if(n>=30)m.vy=Math.max(m.vy||0,2*kk);if(m.hp>0){const away=Math.atan2(dx,dz);m.turnTo=away+Math.PI;m.turnT=.5;try{mobFlinch(m,n,from,hit)}catch(e){}}
   sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.lines&&m.hp>0)mobSay(m,['Ouch!','Hey!','Stop that!','Ow!'][Math.floor(Math.random()*4)]);
   if(m.hp<=0)killMob(m,from);
 }
@@ -6522,7 +6542,9 @@ function updateMobs(dt){
       const wfx=Math.floor(nx),wfz=Math.floor(nz),inW=getRaw(Math.floor(p.x),Math.floor(p.y),Math.floor(p.z))===38||getRaw(Math.floor(p.x),Math.floor(p.y)-1,Math.floor(p.z))===38,toW=!inW&&m.spec.k==="person"&&(getRaw(wfx,Math.floor(g2),wfz)===38||getRaw(wfx,Math.floor(g2)-1,wfz)===38);
       if(inW&&g2-p.y>1.1&&g2-p.y<=1.8&&m.vy===0)m.vy=6.2;
       if(toW||g2<=WL&&!rig.frog&&!m.smart&&!m.disNav||g2-p.y>(inW?1.8:1.1)||nx<2||nz<2||nx>W-2||nz>D-2||railBlk&&railZone.has(Math.floor(nx)+W*Math.floor(nz))){if(m.smart&&m.path||m.disNav){m.stuck=(m.stuck||0)+dt;if(m.stuck>.6&&m.vy===0&&g2-p.y<=2.2)m.vy=m.disNav?7.6:5.5}else{m.yaw+=Math.PI*(.6+Math.random()*.6);m.t=Math.min(m.t,1)}}else{p.x=nx;p.z=nz;if(m.smart||m.disNav)m.stuck=0}}
-    const gy=surfY(p.x,p.z,(m.smart||m.indoor||m.disNav)?(floorAt(Math.floor(p.x),Math.floor(p.z),p.y)??groundAt(Math.floor(p.x),Math.floor(p.z))):groundAt(Math.floor(p.x),Math.floor(p.z)));
+    const gy=surfY(p.x,p.z,(()=>{const cx=Math.floor(p.x),cz=Math.floor(p.z),top=groundAt(cx,cz);if(m.smart||m.indoor||m.disNav)return floorAt(cx,cz,p.y)??top;
+      // groundAt is the top of the column, i.e. a building's roof: someone knocked in under an overhang stays on the floor they are standing on instead of being lifted onto the roof
+      if(top-p.y>2.2&&!m.flying){const fl=floorAt(cx,cz,p.y);return fl!=null?fl:p.y}return top})());
     // people in deep water swim: they float with their head out and paddle instead of walking on the bottom
     {const fx=Math.floor(p.x),fz=Math.floor(p.z);m.swim=false;if(m.spec.k==='person'&&getRaw(fx,Math.floor(p.y+1.3),fz)===38){let top=Math.floor(p.y+1.3);while(top<H-1&&getRaw(fx,top+1,fz)===38)top++;const ty=Math.max(gy,top+1-1.3);m.swim=true;m.vy=0;p.y+=(ty-p.y)*Math.min(1,dt*4)}}
     if(m.swim){}else if(p.y>gy+.01||m.vy>0){m.vy-=20*dt;p.y+=m.vy*dt;if(p.y<=gy){p.y=gy;m.vy=0}}else{p.y+=(gy-p.y)*Math.min(1,dt*12);m.vy=0}
@@ -14765,6 +14787,33 @@ function rbTick(dt){
 }
 const SHOTGUN_SPREAD_MUL=1.15; // shotguns are 15% less accurate, hip-fire and scoped alike (applies to every shotgun variant)
 const SHOTGUN_KB_MUL=.75; // how hard shotgun pellets shove things, as a share of the old push (every shotgun variant)
+// ---- the tank's cannon: click while driving a tank to fire a shell from the end of the barrel (hold to keep firing as it reloads) ----
+let tankCd=0;
+const TANK_Q=(()=>{const q=mkProj({color:'#2a2d33',size:.75,speed:46,gravity:6,explode:4.6,knockback:16,rate:.7,breaks:true});q.dmg=110;q.cannonball=true;return q})();
+const isTank=e=>!!(e&&e.veh&&e.veh.st&&e.veh.st.custom==='tank');
+function tankFire(e){
+  if(tankCd>0||e.veh.dead)return;
+  const V=e.veh,md=V.md,sc=V.sc,q=TANK_Q,it={name:'Tank Cannon',gclass:'launcher'};
+  // the muzzle is the end of the barrel in the tank model (voxel -0.5, 11, 40), carried into the world with the hull
+  const mz=new THREE.Vector3((-.5-md.min[0]+.5-md.nx/2)*sc,(11-md.min[1]+.5-md.ny/2)*sc,(40.5-md.min[2]+.5-md.nz/2)*sc);
+  e.m.updateMatrixWorld(true);e.m.localToWorld(mz);
+  // the shell goes toward whatever is under the crosshair, but the gun only traverses so far either side of the hull and elevates a little
+  const o=raycaster.ray.origin,d0=raycaster.ray.direction,h=voxelRay(o,d0,160),aimPt=o.clone().addScaledVector(d0,h?h.t:120);
+  const want=aimPt.sub(mz).normalize(),hd=vehHeading(e.b);
+  let dy=Math.atan2(want.x,want.z)-hd;dy=Math.atan2(Math.sin(dy),Math.cos(dy));dy=Math.max(-.8,Math.min(.8,dy))+hd;
+  const pt=Math.max(-.12,Math.min(.5,Math.asin(Math.max(-1,Math.min(1,want.y)))));
+  const d=new THREE.Vector3(Math.sin(dy)*Math.cos(pt),Math.sin(pt),Math.cos(dy)*Math.cos(pt));
+  mz.addScaledVector(d,.6);
+  tankCd=1/q.rate;lastShot=clock.elapsedTime;try{npcAlarm(P.pos.x,P.pos.z,60,8)}catch(er){}
+  const m=projMesh(projStyle(it,q),q);m.position.copy(mz);scene.add(m);
+  orbs.push({m,q,pos:m.position,vel:d.clone().multiplyScalar(q.speed),life:5,t:0,srcName:it.name,kb:1,ignore:e});
+  if(orbs.length>220){const o2=orbs.shift();scene.remove(o2.m)}
+  shotSend(it,q,projStyle(it,q),mz,[d]);
+  muzzle.position.copy(mz);muzzle.material.color.set('#ffb347').lerp(new THREE.Color(0xfff2d0),.5);muzzle.scale.setScalar(1.1);muzzle.material.opacity=.9;muzzle.material.rotation=Math.random()*6.28;muzzle.visible=true;muzzleT=.07;
+  flash.position.copy(mz);flash.color.set('#ffb347');flash.intensity=Math.max(flash.intensity,1.2);
+  for(let k=0;k<5;k++)puff(mz.x+d.x*k*.35,mz.y+d.y*k*.35,mz.z+d.z*k*.35,.5+k*.12,'#cfc8bc');
+  SFX.play('gunHeavy',1);shake=Math.max(shake,.45);
+}
 function fireGun(it){faceAim();
   const q=it.proj;if(gunCd>0)return;const ammoSp=ammoGate(it);if(ammoSp===false)return;gunCd=1/q.rate;lastShot=clock.elapsedTime;try{npcAlarm(P.pos.x,P.pos.z,it.silent||/silenc|suppress/i.test(it.name||'')?10:38,7)}catch(e){}
   // muzzle position: in front of the held gun
@@ -14877,7 +14926,7 @@ function genFwLauncher(c){const g=G(),dark=gcol(GUNMD),stl=gcol(STEEL),stD=gcol(
   return g.pack()}
 let kick=0,lastShot=-9,ads=false,adsK=0,fpGun=null,tpGun=null;
 function updateOrbs(dt){
-  gunCd=Math.max(0,gunCd-dt);kick=Math.max(0,kick-dt*8);fxTick(dt);
+  gunCd=Math.max(0,gunCd-dt);tankCd=Math.max(0,tankCd-dt);kick=Math.max(0,kick-dt*8);fxTick(dt);
   fwTick(dt);for(const o of orbs.slice()){orbSteer(o,dt);
     if(o.fw){fwFlight(o,dt);if((o.t||0)>=o.fw.fuse||o.life<=dt){fwBurst(o.pos,o.fw);scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
     const p0=o.pos.clone();
@@ -14885,7 +14934,7 @@ function updateOrbs(dt){
     if(o.q.returns&&o.t>.55){const back=new THREE.Vector3(P.pos.x,P.pos.y+1.3,P.pos.z).sub(o.pos);const bl=back.length();o.vel.lerp(back.normalize().multiplyScalar(o.q.speed),Math.min(1,dt*4));if(bl<1.2){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);SFX.play('place',.4);continue}}
     if(o.q.trail&&Math.random()<dt*30)puff(o.pos.x,o.pos.y,o.pos.z,.5,'#d8d2c8');const stepLen=o.vel.length()*dt,dir=tmpV.copy(o.vel).normalize();
     const h=voxelRay(o.pos,dir,stepLen+o.q.size*.5);
-    tmpR.set(o.pos,dir);tmpR.far=stepLen+o.q.size;const bh=tmpR.intersectObjects(dyn.filter(e=>e.kind!=='debris').map(e=>e.m),true).find(q=>q.object.userData.e);
+    tmpR.set(o.pos,dir);tmpR.far=stepLen+o.q.size;const bh=tmpR.intersectObjects(dyn.filter(e=>e.kind!=='debris'&&e!==o.ignore).map(e=>e.m),true).find(q=>q.object.userData.e);
     let done=o.life<=0||o.pos.y<-5;
     // riders you can see (bikes, open-top cars) can be shot off their seats
     if(!done&&!o.owner&&!o.q.douse&&typeof LC!=='undefined'&&LC.cars.length){const dr=[];for(const c of LC.cars)if(c.drv&&c.drv.visible&&c.drv.parent&&c.drv.children.length&&(c.e.b.position.x-o.pos.x)**2+(c.e.b.position.z-o.pos.z)**2<400)dr.push(c.drv);if(dr.length){const dh=tmpR.intersectObjects(dr,true)[0];if(dh&&(!h||dh.distance<h.t)&&(!bh||dh.distance<=bh.distance+.05)){let q=dh.object;while(q&&!q.userData.lcDriver)q=q.parent;const c=q&&q.userData.lcDriver;if(c){hitMarker();o.pos.copy(dh.point);try{lcDriverEject(c,true,{x:dir.x*2,y:1.5,z:dir.z*2},Math.abs(c.v||0))}catch(e){console.error(e)}try{lcCarRemove(c,true)}catch(e){}done=true}}}}
@@ -14953,6 +15002,7 @@ function updateRope(dt){
 function primary(){
   if(P.dead)return;
   if(ptClick())return;
+  if(P.drive&&isTank(P.drive)){tankFire(P.drive);return}
   try{if(!inv[sel]||!/gun|bow|grapple|bomb/.test(inv[sel].type))corpseClick()}catch(e){}
   if(P.species&&!P.drive&&!P.mount){speciesPrimary();return}
   if(inv[sel]&&inv[sel].type==='powertool'){usePowerTool();return}

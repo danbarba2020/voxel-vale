@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.204</div></div>
+<div class="lver">v1.205</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -16186,13 +16186,17 @@ function lazyFurnTick(){const L=cityInfo&&cityInfo.lazy;if(!L||!L.length||!P||!P
 const LIFTS=[];
 function liftColumn(b){const G=b.G,inside=(x,y,z)=>{if(!getRaw(x,y-1,z))return false;for(let k=2;k<=8;k++)if(getRaw(x,y+k,z))return true;return false};
   const ok2=(x,z,f)=>{const y=G+4*f+1;return inside(x,y,z)&&inside(x+1,y,z)&&inside(x,y,z+1)&&inside(x+1,y,z+1)};
-  let col=b.fixed?[b.fixed.x,b.fixed.z]:null;for(let r=0;r<Math.max(b.w,b.d)&&!col;r++)for(let a=-r;a<=r&&!col;a++)for(let c=-r;c<=r&&!col;c++){if(Math.max(Math.abs(a),Math.abs(c))!==r)continue;const x=(b.lobbyAt?b.lobbyAt[0]:Math.floor(b.x+b.w/2))+a,z=(b.lobbyAt?b.lobbyAt[1]:Math.floor(b.z+b.d/2))+c;if(x-1<b.x||z-1<b.z||x+2>b.x+b.w-1||z+2>b.z+b.d-1)continue;let ok=0;for(let f=0;f<b.total;f++)if(ok2(x,z,f))ok++;if(ok>=Math.max(2,b.total-1))col=[x,z]}
-  if(!col)return;const[x,z]=col;let f0=-1,f1=-1;for(let f=0;f<b.total;f++)if(ok2(x,z,f)){if(f0<0)f0=f;f1=f}if(!b.fixed&&f1-f0<1)return;
-  const ys=b.fixed?b.fixed.ys.slice():[];if(!b.fixed)for(let f=f0;f<=f1;f++)ys.push(G+4*f+1);
+  // find the real floor levels in each 2x2 column (setbacks shift upper floors off the 4-block grid) and take the column that serves the most
+  const open=q=>!q||FURN.has(q)||q===DECOR||q===DECOR_T;
+  const levels=(x,z)=>{const out=[];for(let y=G+1;y<=G+4*b.total+4;y++){if([[0,0],[1,0],[0,1],[1,1]].every(([i,k])=>inside(x+i,y,z+k)&&!open(getRaw(x+i,y-1,z+k))&&open(getRaw(x+i,y,z+k))&&open(getRaw(x+i,y+1,z+k)))){out.push(y);y+=2}}return out};
+  let col=b.fixed?[b.fixed.x,b.fixed.z]:null,ys=b.fixed?b.fixed.ys.slice():[];
+  for(let r=0;!b.fixed&&r<Math.max(b.w,b.d)&&ys.length<b.total;r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(c))!==r)continue;const x=(b.lobbyAt?b.lobbyAt[0]:Math.floor(b.x+b.w/2))+a,z=(b.lobbyAt?b.lobbyAt[1]:Math.floor(b.z+b.d/2))+c;if(x-1<b.x||z-1<b.z||x+2>b.x+b.w-1||z+2>b.z+b.d-1)continue;const l=levels(x,z);if(l.length>1&&l.length>ys.length){col=[x,z];ys=l}}
+  if(!col)return;const[x,z]=col;
   // doors go on the side with the most open floor in front of them
   const SIDE=[[0,-1],[1,0],[0,1],[-1,0]],DC=s=>s===0?[[x,z-1],[x+1,z-1]]:s===2?[[x+1,z+2],[x,z+2]]:s===1?[[x+2,z],[x+2,z+1]]:[[x-1,z+1],[x-1,z]];
   let side=b.fixed?b.fixed.side:0,best=b.fixed?1e9:-1;for(let s=0;s<4;s++){const[dx,dz]=SIDE[s];let n=0;for(const y of ys)for(const[cx,cz]of DC(s)){const px=cx+dx,pz=cz+dz;if(!getRaw(px,y,pz)&&!getRaw(px,y+1,pz)&&getRaw(px,y-1,pz))n++}if(n>best){best=n;side=s}}
   const doors=DC(side),rot=[0,3,2,1][side],[sdx,sdz]=SIDE[side],wall=colorId('#a7adb5'),trim=colorId('#5d656f'),cabF=colorId('#3a3e46'),isDoor=(a,c)=>doors.some(d=>d[0]===a&&d[1]===c);
+  for(let y=ys[0];y<ys[ys.length-1];y++)for(let a=0;a<2;a++)for(let c=0;c<2;c++)put(x+a,y,z+c,0);
   ys.forEach((y,i)=>{for(let a=-1;a<=2;a++)for(let c=-1;c<=2;c++){const X=x+a,Z=z+c,edge=a===-1||a===2||c===-1||c===2;
       for(let yy=y;yy<=y+2;yy++){if(!edge){put(X,yy,Z,0);continue}if(isDoor(X,Z)&&yy<=y+1)continue;put(X,yy,Z,yy===y+2?trim:wall)}
       if(!edge&&i>0)put(X,y-1,Z,0)} // the shaft is open between floors

@@ -825,8 +825,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.278. -->
-<div class="lver">v1.278</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.279. -->
+<div class="lver">v1.279</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -5118,7 +5118,19 @@ function damageVehicle(e,n,from,attacker){
 }
 // flying into something solid is far harsher than a car crash: any real hit takes at least half the craft's health, a fast one blows it up
 function airCrashFrac(v,spd){const heli=v.info.air==='heli',lo=heli?5:7,boom=heli?12:22;return spd<lo?0:spd>=boom?1:.5+.4*(spd-lo)/(boom-lo)}
-function airCrash(e,spd){const v=e.veh,f=airCrashFrac(v,spd),now=performance.now();if(!f||now-(v.hitT||0)<700)return;v.hitT=now;
+function planeCrashTerrain(e,spd,hit){
+  const v=e&&e.veh;if(!v||!v.info||v.info.air!=='plane')return false;
+  const b=e.b,p=hit||b.position,now=performance.now(),last=v.blockCrash;
+  if(last&&now-last.t<1800&&Math.hypot(p.x-last.x,p.z-last.z)<3.5)return false;
+  v.blockCrash={x:p.x,z:p.z,t:now};
+  const r=Math.min(4,2.4+Math.max(0,spd-7)*.05),R=Math.ceil(r),cx=Math.floor(p.x),cy=Math.floor(p.y),cz=Math.floor(p.z),rm=[];
+  for(let x=-R;x<=R;x++)for(let y=-R;y<=R;y++)for(let z=-R;z<=R;z++){
+    if(x*x+y*y+z*z>r*r)continue;const X=cx+x,Y=cy+y,Z=cz+z;if(Y<1||Y>=H||!inB(X,Y,Z))continue;
+    const id=vox[I(X,Y,Z)];if(id&&id!==38)rm.push([X,Y,Z,id])}
+  if(!rm.length)return false;withDoorPairs(rm);
+  const was=regenNote(rm),blast={x:p.x,y:p.y,z:p.z,r};breakVoxels(rm,blast);regenQueue(was);return true}
+function airCrash(e,spd,hit){const v=e.veh,f=airCrashFrac(v,spd),now=performance.now();if(!f||now-(v.hitT||0)<700)return;v.hitT=now;
+  if(v.info.air==='plane')try{planeCrashTerrain(e,spd,hit)}catch(er){console.error(er)}
   const n=f>=1?v.hp:v.hpMax*f;if(n>=v.hp)v.mv=null; // a wreck drops where it hit instead of carrying on into the wall
   shake=Math.max(shake,.4+.4*f);SFX.play('crash',.6+.4*f,f);damageVehicle(e,n)}
 // is the nose (or either side of it) about to be inside something solid?
@@ -5263,7 +5275,7 @@ function driveStep(dt,ghost){
       if(fly&&st&&b.position.y-gy>2.5){v.ar-=st*3.6*dt;v.rolling=true}else{const k=Math.round((v.ar-bankT)/6.2832),tg=bankT+k*6.2832;v.ar+=(tg-v.ar)*Math.min(1,dt*2.6);if(Math.abs(tg-v.ar)<.02&&k){v.ar-=k*6.2832}v.rolling=Math.abs(tg-v.ar)>.5}
       const sp=v.v,dx=Math.sin(v.hd)*Math.cos(pitch)*sp,dy=Math.sin(pitch)*sp-(fly?0:2),dz=Math.cos(v.hd)*Math.cos(pitch)*sp;
       let nx=b.position.x+dx*dt,ny=Math.max(gy,b.position.y+dy*dt),nz=b.position.z+dz*dt;
-      if(airBlocked(v,nx,ny,nz,1)){const imp=Math.abs(v.v);v.v*=-.2;airCrash(e,imp);if(v.dead)return}
+      if(airBlocked(v,nx,ny,nz,1)){const imp=Math.abs(v.v);v.v*=-.2;airCrash(e,imp,{x:nx+Math.sin(v.hd)*v.half.z*.75,y:ny,z:nz+Math.cos(v.hd)*v.half.z*.75});if(v.dead)return}
       else b.position.set(nx,ny,nz);
       _q.setFromEuler(I.air==='rocket'?new THREE.Euler(Math.PI/2-pitch,v.hd,v.ar,'YXZ'):new THREE.Euler(-pitch,v.hd,v.ar,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w)}
     b.velocity.set(0,0,0);

@@ -826,7 +826,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 </head>
 <body>
 <div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.198. -->
-<div class="lver">v1.267</div></div>
+<div class="lver">v1.268</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -3241,14 +3241,14 @@ function streamChunks(budget){
   // spreads the work out evenly instead of spiking whole frames and shaking the camera
   if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
   // fast travel (driving) gets a slightly bigger slice of the frame so the streamed edge keeps up with you
-  const spd=P.drive?Math.abs(P.drive.veh&&P.drive.veh.v||0):Math.hypot(P.vel.x,P.vel.y,P.vel.z),fast=spd>10,vf=spd>28,nowT=performance.now(),k=Math.min(2,Math.max(.25,(nowT-(_stLast||nowT-16.7))/16.7)),left=FRAME_BUDGET-(nowT-FRAME_T0);_stLast=nowT;
+  const spd=P.drive?Math.abs(P.drive.veh&&P.drive.veh.v||0):Math.hypot(P.vel.x,P.vel.y,P.vel.z),fast=spd>10,vf=spd>28,nowT=performance.now(),k=Math.min(1,Math.max(.25,(nowT-(_stLast||nowT-16.7))/16.7)),left=FRAME_BUDGET-(nowT-FRAME_T0);_stLast=nowT;
   streamTok=Math.max(-2*k,Math.min((vf?11:fast?8:6)*k,Math.min(streamTok+(vf?9:fast?6:4.5)*k,Math.max((vf?4:fast?2.5:1.5)*k,left))));
   while(streamTok>0){
     if(!streamJob){let ci=-1;while(streamQueue.length){const c=streamQueue.pop()[1];if(!loaded.has(c)){ci=c;break}}if(ci<0){for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkStagedGen(ci)}}}
     const t0=performance.now();let r;try{r=streamJob.gen.next()}catch(er){console.error(er);streamJob=null;continue}
     streamTok-=performance.now()-t0;if(r.done)streamJob=null}
 }
-let streamTok=0,_stLast=0; // _stLast: when chunk streaming last ran, so its time allowance can follow the real frame time
+let streamTok=0,_stLast=0; // _stLast: when chunk streaming last ran. The allowance shrinks for fast frames but must never grow for slow ones, or a slow frame buys more work and the next is slower still
 const SOFTQ=new Set();function softDirty(x,z){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(loaded.has(ci))SOFTQ.add(ci)}}
 function* softRebuildGen(ci,job){const old=[chunkMeshes[ci],chunkGlass[ci],chunkWater[ci],chunkFurn[ci],chunkShp[ci]].filter(Boolean);job.old=old;chunkMeshes[ci]=chunkGlass[ci]=chunkWater[ci]=chunkFurn[ci]=chunkShp[ci]=null;
   yield*buildChunkStagedGen(ci);for(const m of old){worldGroup.remove(m);try{disposeCM(m)}catch(e){try{m.geometry&&m.geometry.dispose()}catch(_){}}}job.old=null}
@@ -15974,9 +15974,9 @@ renderer.shadowMap.autoUpdate=false;let shFrame=0;
 let fpShadowOn=false;{const sm=renderer.shadowMap,orig=sm.render;sm.render=function(l,sc,c){if(fpShadowOn&&!player.visible){player.visible=true;try{return orig.call(this,l,sc,c)}finally{player.visible=false}}return orig.call(this,l,sc,c)}}
 const _shP=new THREE.Vector3();
 // the shadow map is redrawn every other frame to save GPU time, but when the player is moving it has to be every frame or shadows step along in jolts
-let _shAt=0;function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.001,dt||.016),now=performance.now();_shP.copy(P.pos);
-  // redrawn at most about 80 times a second while you move (every frame at 60 fps, so shadows follow smoothly) and about 40 when you stand still
-  if(++shFrame<4||now-_shAt>=(sp>1.5?12:25)){_shAt=now;renderer.shadowMap.needsUpdate=true}}
+let _shAt=0;function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.001,dt||.016),now=performance.now(),mv=sp>1.5;_shP.copy(P.pos);shFrame++;
+  // moving: at most every frame and about 80 a second. Standing: at most every OTHER frame and about 40 a second, so a slow frame rate never pays for more shadow redraws
+  if(shFrame<4||(mv?now-_shAt>=12:now-_shAt>=25&&(shFrame&1)===0)){_shAt=now;renderer.shadowMap.needsUpdate=true}}
 // ================= HIDDEN CHUNKS: in a city most chunks are completely behind other buildings, so they aren't drawn =================
 // After the solid world is drawn, the graphics chip is asked whether any pixel of a chunk's bounding box (padded, so it is noticed
 // just before it comes into view) would show. A chunk is skipped only after several "no" answers in a row and comes back on the

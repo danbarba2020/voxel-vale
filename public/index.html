@@ -825,8 +825,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body>
-<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.279. -->
-<div class="lver">v1.279</div></div>
+<div id="loading"><div class="lmid"><div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div><div class="lprog"><div class="lbar" aria-hidden="true"><i></i></div><div class="lspin" role="progressbar" aria-label="Building the world" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ldial" aria-hidden="true"></div><div class="lcomet" aria-hidden="true"></div><div class="lseg" aria-hidden="true"></div><div class="lcore"><div class="lnum"><span id="lpct">0</span><small>%</small></div></div><div id="lstat">Shaping the terrain</div></div></div></div><div class="ltip"><span id="ltip"></span></div><!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.280. -->
+<div class="lver">v1.280</div></div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
 <div id="hpw"><div id="hpb"><i id="hpf"></i><i id="hpl"></i></div><div id="hgw" hidden><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><ellipse cx="10" cy="6" rx="5" ry="4.2" fill="#d8902a" transform="rotate(-35 10 6)"/><ellipse cx="9" cy="5" rx="2.4" ry="1.4" fill="#f0b860" transform="rotate(-35 9 5)"/><rect x="3.4" y="8.6" width="2.6" height="5" rx="1" fill="#f1e6c8" transform="rotate(-35 4.7 11)"/><circle cx="2.8" cy="13.6" r="1.6" fill="#f1e6c8"/></svg><div id="hgb"><i id="hgf"></i></div></div></div>
@@ -3138,6 +3138,7 @@ const _pmR=new THREE.Matrix4();
 function partMat(pr,x,y,z,ang){if(!pr._L){const inner=pr.m.children[0];pr.m.updateMatrix();inner.updateMatrix();const L=new THREE.Matrix4().compose(pr.c,pr.m.quaternion,pr.m.scale);L.multiply(inner.matrix);pr._L=L;pr._G=inner.geometry}
   const M=new THREE.Matrix4().makeRotationY(ang);M.setPosition(x+.5,y,z+.5);M.multiply(pr._L);return[pr._G,M]}
 function buildChunkFurn(ci){
+  batInvalidateChunk(ci);
   if(chunkFurn[ci]){worldGroup.remove(chunkFurn[ci]);chunkFurn[ci].geometry&&chunkFurn[ci].geometry.dispose();chunkFurn[ci]=null}
   const cx=ci%NCX,cz=Math.floor(ci/NCX),top=Math.min(H,(chunkTop[ci]||H)+16);let grp=null;const parts=[],tlF=[];
   for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const id=vox[I(x,y,z)];if(!FURN.has(id)||id===37||id===DECOR||(id===DECOR_T&&!STREET_DEC((furnVar.get(I(x,y,z))||0)&31)))continue;if(slideAnim.size&&SLIDE_IDS.has(id)&&slideAnim.has(I(x,y,z)))continue;
@@ -3169,6 +3170,7 @@ const GLASS_IDS=new Set([11]),glassMat=voxelMaterial({transparent:true,opacity:.
 const getGlass=(x,y,z)=>{const v=get(x,y,z);return GLASS_IDS.has(v)&&!(SHP.size&&shGet(x,y,z))?v:0};
 const disposeCM=m=>{if(m.isGroup){for(const k of m.children)k.geometry.dispose()}else m.geometry.dispose()};
 function buildChunk(ci){
+  batInvalidateChunk(ci);
   let fresh=!loaded.has(ci);if(streamJob&&streamJob.ci===ci){if(streamJob.old)for(const q of streamJob.old){worldGroup.remove(q);try{disposeCM(q)}catch(e){}}streamJob=null;fresh=true} // a sliced build in flight is replaced by this full one
   {const r=DIRTY_Y.get(ci);DIRTY_Y.delete(ci);if(!fresh&&r&&r!=='all'&&chunkMeshes[ci]){sectRebuild(ci,r);if(r.other){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H,chunkTop[ci]+2);
       if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
@@ -3192,6 +3194,7 @@ function buildChunk(ci){
 // Builds a brand-new chunk in small slices (a few ms each) so streaming in a tall city chunk never costs one big frame.
 // The ground goes up in eight strips as they finish; the furniture, shaped blocks and decor follow on later slices.
 function* buildChunkStagedGen(ci){
+  batInvalidateChunk(ci);
   const cx=ci%NCX,cz=Math.floor(ci/NCX),x0=cx*CS,z0=cz*CS,yTop=Math.min(H,chunkTop[ci]+2),wg=worldGroup,ter=new THREE.Group();
   wg.add(ter);chunkMeshes[ci]=ter;
   for(let s=0;s<8;s++){
@@ -3201,7 +3204,7 @@ function* buildChunkStagedGen(ci){
   if(waterChunks.has(ci)){const gw=(x,y,z)=>getRaw(x,y,z)===38?38:0;const wm=new THREE.Mesh(packGeo(mesh(gw,(id,x,y,z,o)=>{o[0]=.2;o[1]=.58;o[2]=.9},x0,x0+CS,0,H,z0,z0+CS,()=>3)),waterMat);wm.renderOrder=2;wg.add(wm);chunkWater[ci]=wm;yield}
   {const gg=packGeo(mesh(getGlass,terrainColour,x0,x0+CS,0,yTop,z0,z0+CS));if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;wg.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
   yield;buildChunkFurn(ci);yield;
-  const sm=yield*buildChunkShapesGen(ci);if(sm){wg.add(sm);chunkShp[ci]=sm}
+  const sm=yield*buildChunkShapesGen(ci);if(sm){batInvalidateChunk(ci);wg.add(sm);chunkShp[ci]=sm}
   yield;buildChunkDecor(ci);
   // fold the ground strips into one mesh so a chunk costs a single draw call (and one shadow draw) again
   if(chunkMeshes[ci]===ter&&wg===worldGroup&&ter.children.length){const gs=ter.children.map(m=>m.geometry),names=Object.keys(gs[0].attributes);let nv=0,ni=0;for(const g of gs){nv+=g.attributes.position.count;ni+=g.index.count}
@@ -3211,9 +3214,10 @@ function* buildChunkStagedGen(ci){
     let vo=0,io=0;for(const g of gs){const a=g.index.array;for(let b=0;b<a.length;b+=8192){const e=Math.min(a.length,b+8192);for(let i=b;i<e;i++)ix[io+i]=a[i]+vo;yield}io+=a.length;vo+=g.attributes.position.count}
     mg.setIndex(new THREE.BufferAttribute(ix,1));mg.boundingBox=box;const center=new THREE.Vector3(),size=new THREE.Vector3();box.getCenter(center);box.getSize(size);mg.boundingSphere=new THREE.Sphere(center,size.length()/2);
     yield*packGeoStaged(mg);
-    const mm=new THREE.Mesh(mg,chunkMat);mm.castShadow=mm.receiveShadow=true;wg.remove(ter);for(const g of gs)g.dispose();wg.add(mm);chunkMeshes[ci]=mm}
+    const mm=new THREE.Mesh(mg,chunkMat);mm.castShadow=mm.receiveShadow=true;batInvalidateChunk(ci);wg.remove(ter);for(const g of gs)g.dispose();wg.add(mm);chunkMeshes[ci]=mm}
   cityMask(ci,1)}
 function unloadChunk(ci){
+  batInvalidateChunk(ci);
   SOFTQ.delete(ci);if(streamJob&&streamJob.ci===ci){if(streamJob.old)for(const m of streamJob.old){worldGroup.remove(m);try{disposeCM(m)}catch(e){}}streamJob=null}cityMask(ci,0);
   const m=chunkMeshes[ci];if(m){worldGroup.remove(m);disposeCM(m);chunkMeshes[ci]=null}if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
   if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
@@ -3354,7 +3358,7 @@ function shBoxes(code,x,y,z,col){const t=shType(code),r=shRot(code),a=shA(code),
   return out}
 // ---- meshing: shaped cells are skipped by the cube mesher and drawn here with the same look ----
 const chunkShp=[];
-function buildChunkShapes(ci){if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);chunkShp[ci].geometry.dispose();chunkShp[ci]=null}if(!shpChunk[ci])return;
+function buildChunkShapes(ci){batInvalidateChunk(ci);if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);chunkShp[ci].geometry.dispose();chunkShp[ci]=null}if(!shpChunk[ci])return;
   const g=buildChunkShapesGen(ci);let r;while(!(r=g.next()).done);if(r.value){worldGroup.add(r.value);chunkShp[ci]=r.value}}
 // generator form: yields once per column of blocks so a chunk can be built a slice at a time; returns the mesh (not yet added to the scene)
 function* buildChunkShapesGen(ci){if(!shpChunk[ci])return null;
@@ -15978,9 +15982,9 @@ const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(
 
 // ================= PERFORMANCE: far furniture, trims and glass are hidden; the shadow map redraws every other frame =================
 // how far street furniture, trims and glass stay drawn, by render distance setting (Short, Normal, Far, Extreme)
-const cullR=()=>RDK>=4?{furn:230,shp:340,glass:420}:RDK>=3?{furn:140,shp:220,glass:260}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110};
+let _cullRDK=-1,_cullRVal;const cullR=()=>{if(_cullRDK!==RDK){_cullRDK=RDK;_cullRVal=RDK>=4?{furn:230,shp:340,glass:420}:RDK>=3?{furn:140,shp:220,glass:260}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110}}return _cullRVal};
 function cullChunk(ci){if(!camera)return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
-  const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f){f.userData.distanceCulled=true;f.userData.distanceVisible=d<R.furn+CS;f.visible=f.userData.distanceVisible}if(s2){s2.userData.distanceCulled=true;s2.userData.distanceVisible=d<R.shp+CS;s2.visible=s2.userData.distanceVisible}if(g)g.visible=d<R.glass+CS}
+  const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f){f.userData.distanceCulled=true;f.userData.distanceVisible=d<R.furn+CS;f.visible=!f.userData.batch&&f.userData.distanceVisible;batSyncMesh(f)}if(s2){s2.userData.distanceCulled=true;s2.userData.distanceVisible=d<R.shp+CS;s2.visible=!s2.userData.batch&&s2.userData.distanceVisible;batSyncMesh(s2)}if(g)g.visible=d<R.glass+CS}
 // vehicles used to be drawn as soon as they existed, so traffic and parked cars out beyond the loaded streets showed up floating over the distant skyline before any ground or buildings around them.
 // Now a vehicle stays hidden until the chunk under it has loaded and (in the city) mostly dissolved in, so it arrives together with its surroundings. The player's own vehicle is always shown.
 let vcT=0;function vehChunkTick(dt){vcT-=dt;if(vcT>0)return;vcT=.1;const city=typeof isCityMode==='function'&&isCityMode()&&cityLoadArr;
@@ -16006,7 +16010,7 @@ const OCC={on:!/[?&]occ=0/.test(location.search)&&renderer.capabilities.isWebGL2
   group:new THREE.Group(),geo:new THREE.BoxGeometry(1,1,1),mat:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide,fog:false})};
 scene.add(OCC.group);
 const OCC_PAD=2,OCC_NEAR=24,_occF=new THREE.Frustum(),_occM=new THREE.Matrix4(),_occB=new THREE.Box3(),_occP=new THREE.Vector3(),_occL=[];
-function occShow(r){r.miss=0;if(r.hid){r.hid=false;for(const m of r.ms)m.userData.occ=false}}
+function occShow(r){r.miss=0;if(r.hid){r.hid=false;for(const m of r.ms){m.userData.occ=false;batSyncMesh(m)}}}
 function occDrop(r){occShow(r);OCC.group.remove(r.probe);if(r.q)renderer.getContext().deleteQuery(r.q)}
 function occProbe(){const r={ms:[],box:new THREE.Box3(),miss:0,hid:false,q:null,pending:false,live:false,probe:new THREE.Mesh(OCC.geo,OCC.mat)},p=r.probe;
   p.visible=false;p.frustumCulled=false;p.matrixAutoUpdate=false;p.renderOrder=800; // after the solid world, before the sky
@@ -16035,7 +16039,7 @@ function occTick(){
     let res=-1;if(r.pending&&gl.getQueryParameter(r.q,gl.QUERY_RESULT_AVAILABLE)){res=gl.getQueryParameter(r.q,gl.QUERY_RESULT)?1:0;r.pending=false}
     const test=!jumped&&r.box.distanceToPoint(camera.position)>OCC_NEAR&&occInside(_occF,r.box);
     if(!test||res===1)occShow(r);
-    else if(res===0&&++r.miss>=3&&!r.hid){r.hid=true;for(const m of r.ms)m.userData.occ=true}
+    else if(res===0&&++r.miss>=3&&!r.hid){r.hid=true;for(const m of r.ms){m.userData.occ=true;batSyncMesh(m)}}
     // hidden or doubtful chunks are asked every frame, ones known to show only now and then
     r.probe.visible=test&&!r.pending&&(r.hid||r.miss>0||(OCC.n+ci)%8===0);
     if(r.hid)OCC.hidden++}
@@ -16044,8 +16048,13 @@ function occTick(){
 // One draw call per chunk was most of the CPU cost of a frame in the city. Each 3x3 block of finished chunks is copied into one
 // mesh and the originals are hidden. The moment any chunk in a block changes (edited, rebuilt, unloaded) the originals come back
 // in the same frame, and the batch is remade once the block has settled. Add ?batch=0 to the address to turn this off and compare.
-const BAT={on:!/[?&]batch=0\b/.test(location.search),size:3,tiles:[],wg:null};
-function batDrop(t){for(const b of t.batches){for(const m of b.userData.ms)m.visible=m.userData.distanceVisible!==false;if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches.length=0;t.built=false}
+const BAT={on:!/[?&]batch=0\b/.test(location.search),size:3,tiles:[],wg:null,frame:0,pending:new Map(),wheel:Array.from({length:32},()=>new Set())};
+function batTileIndex(ci){const cx=ci%NCX,cz=Math.floor(ci/NCX),across=Math.ceil(NCX/BAT.size);return Math.floor(cz/BAT.size)*across+Math.floor(cx/BAT.size)}
+function batTile(k){return BAT.tiles[k]||(BAT.tiles[k]={sig:[],batches:[],built:false,age:0})}
+function batQueue(k,delay=20){const due=BAT.frame+delay;if(BAT.pending.get(k)===due)return;BAT.pending.set(k,due);BAT.wheel[due%BAT.wheel.length].add(k)}
+function batInvalidateChunk(ci){if(!BAT.on||BAT.wg!==worldGroup||ci<0||ci>=NCX*NCZ)return;const k=batTileIndex(ci),t=BAT.tiles[k];if(t&&t.built)batDrop(t);if(t)t.age=0;batQueue(k,20)}
+function batSyncMesh(m){const b=m&&m.userData&&m.userData.batch;if(!b)return;const ms=b.userData.ms;b.visible=ms.some(q=>!q.userData.distanceCulled||q.userData.distanceVisible!==false);b.userData.occ=ms.every(q=>q.userData.occ)}
+function batDrop(t){for(const b of t.batches){for(const m of b.userData.ms){m.visible=m.userData.distanceVisible!==false;if(m.userData.batch===b)delete m.userData.batch}if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches.length=0;t.built=false}
 // meshes can only share a draw if they share a material and a vertex layout
 function batKey(m){const A=m.geometry.attributes;let k=m.material.id+'|'+(m.castShadow?1:0)+(m.receiveShadow?1:0)+'|'+m.renderOrder;for(const n in A){const a=A[n];k+='|'+n+a.itemSize+(a.data?a.data.array.constructor.name+a.data.stride:a.array.constructor.name)+a.normalized}return k}
 function batMerge(ms){
@@ -16062,22 +16071,25 @@ function batMerge(ms){
   const b=new THREE.Mesh(g,ms[0].material);b.castShadow=ms[0].castShadow;b.receiveShadow=ms[0].receiveShadow;b.renderOrder=ms[0].renderOrder;b.matrixAutoUpdate=false;b.userData.ms=ms;return b}
 function batTick(){
   if(!BAT.on)return;const n=BAT.size,across=Math.ceil(NCX/n),down=Math.ceil(NCZ/n);
-  if(BAT.wg!==worldGroup){for(const t of BAT.tiles)if(t)batDrop(t);BAT.tiles=[];BAT.wg=worldGroup}
-  let budget=2;
-  for(let tz=0;tz<down;tz++)for(let tx=0;tx<across;tx++){
-    const k=tz*across+tx,t=BAT.tiles[k]||(BAT.tiles[k]={sig:[],batches:[],built:false,age:0});let changed=false,i=0;
+  const reset=BAT.wg!==worldGroup;
+  if(reset){for(const t of BAT.tiles)if(t)batDrop(t);BAT.tiles=[];BAT.pending.clear();for(const q of BAT.wheel)q.clear();BAT.wg=worldGroup}
+  BAT.frame++;
+  if(reset)for(const ci of loaded)batQueue(batTileIndex(ci),20);
+  const due=BAT.wheel[BAT.frame%BAT.wheel.length],work=[...due];due.clear();let budget=2;
+  for(const k of work){if(BAT.pending.get(k)!==BAT.frame)continue;BAT.pending.delete(k);
+    const tx=k%across,tz=Math.floor(k/across),t=batTile(k);let changed=false,i=0;
     for(let dz=0;dz<n;dz++)for(let dx=0;dx<n;dx++,i++){const cx=tx*n+dx,cz=tz*n+dz,valid=cx<NCX&&cz<NCZ,ci=valid?cz*NCX+cx:-1;let main=valid?chunkMeshes[ci]:null;
       // Edited or sectioned terrain stays on its own. Opaque furniture and block-shape meshes join the same tile batches.
       if(main&&!(main.isMesh&&main.geometry.index&&main.geometry.userData.packed))main=null;
       const src=valid?[main,chunkFurn[ci],chunkShp[ci]]:[null,null,null],sig=src.map(m=>m&&m.isMesh&&m.geometry&&m.geometry.index&&m.material&&!m.material.transparent?m:null),old=t.sig[i];
       if(!old||old.some((m,j)=>m!==sig[j])){t.sig[i]=sig;changed=true}}
-    if(changed){batDrop(t);t.age=0;continue}
-    if(!t.built){if(++t.age<20||budget<=0)continue;budget--;t.built=true;
+    if(changed){if(t.built)batDrop(t);t.age=0}
+    if(!t.built){if(budget<=0){batQueue(k,1);continue}budget--;t.built=true;
       const by=new Map();for(const sig of t.sig)for(const m of sig||[])if(m){const key=batKey(m);if(!by.has(key))by.set(key,[]);by.get(key).push(m)}
       for(const ms of by.values()){if(ms.length<2)continue;const b=batMerge(ms);worldGroup.add(b);t.batches.push(b);
-        for(const m of ms){m.visible=false;m.geometry.dispose()}}} // dispose frees the GPU copy only: the mesh can be shown again at any time
-    // a batch is skipped only when the occlusion test has hidden every chunk in it
-    for(const b of t.batches){const ms=b.userData.ms;if(ms.some(m=>m.userData.distanceCulled))b.visible=ms.some(m=>!m.userData.distanceCulled||m.userData.distanceVisible!==false);for(const m of ms)m.visible=false;b.userData.occ=ms.every(m=>m.userData.occ)}}
+        b.visible=ms.some(m=>!m.userData.distanceCulled||m.userData.distanceVisible!==false);b.userData.occ=ms.every(m=>m.userData.occ);
+        for(const m of ms){m.userData.batch=b;m.visible=false;m.geometry.dispose()}}} // dispose frees the GPU copy only: the mesh can be shown again at any time
+  }
 }
 const FPSM={el:null,n:0,t:0,worst:0,last:0};
 // add ?perf=1 to the address and the FPS meter also shows where each frame goes: update = all the game logic, render = CPU time spent handing the scene to the GPU.

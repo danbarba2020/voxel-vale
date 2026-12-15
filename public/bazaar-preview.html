@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>City Bazaar Preview</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;background:#0c1114;color:#eee9dc;font:14px/1.5 system-ui,sans-serif}
+body{display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 10%,#263a37 0,#11191a 42%,#0b1013 100%)}
+main{width:min(1100px,100%);height:min(780px,calc(100vh - 40px));min-height:380px;display:flex;flex-direction:column;border:1px solid #ffffff20;border-radius:22px;overflow:hidden;background:#11191be8;box-shadow:0 28px 100px #0009}
+header{display:flex;align-items:center;gap:16px;padding:16px 20px;background:linear-gradient(100deg,#2a342b,#172326);border-bottom:1px solid #ffffff18}
+.mark{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#e6b558,#b95c3c);font-size:22px}
+h1{margin:0;color:#fff1cf;font-size:18px;letter-spacing:.02em}header p{margin:2px 0 0;color:#b9c5bb;font-size:12px}
+#status{margin-left:auto;color:#d7c58d;font-size:12px}
+#view{display:block;flex:1;width:100%;min-height:0;touch-action:none;cursor:grab}#view:active{cursor:grabbing}
+footer{display:flex;justify-content:space-between;gap:16px;padding:12px 20px;color:#9eaaa2;font-size:12px;border-top:1px solid #ffffff14}
+#source{position:fixed;left:-8px;top:-8px;width:2px;height:2px;opacity:.001;pointer-events:none;border:0}
+@media(max-width:600px){body{padding:8px}main{height:calc(100vh - 16px);border-radius:16px}header{padding:12px}.mark{width:36px;height:36px}footer{padding:10px 12px;font-size:11px}}
+</style>
+</head>
+<body>
+<iframe id="source" title="Game geometry source" src="./index.html?bazaar-preview-source=1" aria-hidden="true"></iframe>
+<main>
+  <header><div class="mark" aria-hidden="true">✦</div><div><h1>City Bazaar</h1><p>Procedural lot preview · shared game voxel geometry</p></div><div id="status">Loading game geometry…</div></header>
+  <canvas id="view" aria-label="Interactive 3D preview of bazaar stalls"></canvas>
+  <footer><span>Drag to rotate · scroll to zoom</span><span>Uses the game’s shared stall builder and voxel mesher</span></footer>
+</main>
+<script>
+(()=>{
+  const frame=document.getElementById('source'),canvas=document.getElementById('view'),status=document.getElementById('status');
+  function fail(msg){status.textContent=msg;status.style.color='#f0987d'}
+  function start(tries=0){
+    let api;try{api=frame.contentWindow&&frame.contentWindow.vv}catch(e){fail('Open from the game site to share its geometry');return}
+    if(!api||!api.bazaarPreview){if(tries<120){setTimeout(()=>start(tries+1),250);return}fail('Game geometry did not load');return}
+    try{
+      const out=api.bazaarPreview(),T=out.THREE,mesh=out.mesh,scene=new T.Scene();
+      scene.background=new T.Color('#11191d');scene.add(new T.HemisphereLight(0xeaf3eb,0x455044,2.1));
+      const sun=new T.DirectionalLight(0xffedcf,2.6);sun.position.set(35,60,28);scene.add(sun);
+      const group=new T.Group();group.add(mesh);const box=new T.Box3().setFromObject(group),center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3()),span=Math.max(size.x,size.y,size.z);
+      group.position.sub(center);scene.add(group);
+      const camera=new T.PerspectiveCamera(38,1,.1,span*12);camera.position.set(span*.72,span*.62,span*1.08);camera.lookAt(0,0,0);
+      const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));if('outputColorSpace'in renderer&&T.SRGBColorSpace)renderer.outputColorSpace=T.SRGBColorSpace;
+      let drag=false,lastX=0,lastY=0,zoom=1;group.rotation.set(-.28,.42,0);
+      const resize=()=>{const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()};new ResizeObserver(resize).observe(canvas);resize();
+      canvas.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});
+      canvas.addEventListener('pointerup',()=>drag=false);canvas.addEventListener('pointercancel',()=>drag=false);
+      canvas.addEventListener('pointermove',e=>{if(!drag)return;group.rotation.y+=(e.clientX-lastX)*.008;group.rotation.x=Math.max(-1.1,Math.min(.25,group.rotation.x+(e.clientY-lastY)*.006));lastX=e.clientX;lastY=e.clientY});
+      canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.62,Math.min(2.4,zoom*Math.exp(e.deltaY*.001)));camera.position.set(span*.72*zoom,span*.62*zoom,span*1.08*zoom);camera.lookAt(0,0,0)},{passive:false});
+      const draw=()=>{renderer.render(scene,camera);requestAnimationFrame(draw)};draw();status.textContent='Ready · drag to inspect';status.style.color='#d7c58d';
+    }catch(e){console.error(e);fail('Preview could not create the game mesh')}
+  }
+  frame.addEventListener('load',()=>start());if(frame.contentDocument&&frame.contentDocument.readyState==='complete')start();
+})();
+</script>
+</body>
+</html>

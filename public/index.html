@@ -809,7 +809,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.331</div>
+<div class="lver">v1.332</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -14947,9 +14947,8 @@ function updateSleep(dt){
 }
 let throwKind='',act=null,combo=0,lastAtk=-9,swingT=0,charging=false,charge=0,chargeKind='',throwT=0,meleeT=0,meleeKind='',meleeCd=0,hook=null;
 const arcGeo=new THREE.BufferGeometry();arcGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(36*3),3));
-const arc=new THREE.Points(arcGeo,new THREE.PointsMaterial({color:0xffd76a,size:.2,transparent:true,opacity:.9,depthWrite:false}));arc.visible=false;arc.frustumCulled=false;scene.add(arc);
-// dots right by your hand are close to the camera: cap how big they draw
-arc.material.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <logdepthbuf_vertex>','gl_PointSize=min(gl_PointSize,14.0);\n#include <logdepthbuf_vertex>')};
+const arcDot=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const q=c.getContext('2d');q.fillStyle='#fff';q.beginPath();q.arc(16,16,15,0,7);q.fill();return new THREE.CanvasTexture(c)})();
+const arc=new THREE.Points(arcGeo,new THREE.PointsMaterial({color:0xffd76a,size:7*Math.min(2,devicePixelRatio||1),sizeAttenuation:false,map:arcDot,alphaTest:.5,transparent:true,opacity:.95,depthWrite:false}));arc.visible=false;arc.frustumCulled=false;scene.add(arc);
 const XBOW={n:'Crossbow',ch:1.1,sp:1.6,dmg:1.7};
 const bowStat=()=>inv[sel]&&inv[sel].gclass==='crossbow'?XBOW:BOWS[(inv[sel]&&inv[sel].bow)||'bow']||BOWS.bow;
 const chargeTime=()=>chargeKind==='bow'?bowStat().ch:1.1;
@@ -14964,19 +14963,25 @@ function releaseCharge(){
   if(k==='bow'&&(it.type==='bow'||it.gclass==='crossbow')){const bsp=gunPrep(it);if(bsp&&!bsp.inf&&ammoHave(bsp.k)<=0){ammoDry(bsp);return}if(bsp&&!bsp.inf)ammoTake(bsp.k,1);const bs=it.gclass==='crossbow'?XBOW:BOWS[it.bow||'bow']||BOWS.bow,n=bs.multi||1;const weak=it.type==='bow'&&c<.35?.3+.7*(c/.35):1;for(let q=0;q<n;q++)fireArrow(sp,c,(q-(n-1)/2)*.09,bs.dmg*weak,it.fx);throwT=.22;throwKind='bow';SFX.play('twang',.5+c*.5);pitch-=.01*c;pitchRec+=.008*c}
 }
 function launchOrigin(){const d=raycaster.ray.direction;return[P.pos.x+d.x*.8,P.pos.y+1.5,P.pos.z+d.z*.8]}
-// the dots leave from the throwing hand and ease onto the true flight path over the first few blocks, spaced by distance so a fast throw doesn't start far away
-const arcHand=new THREE.Vector3();
+// The dots curve out of the throwing hand onto the true flight path, spaced evenly on screen (not in the world), so they
+// read as one tidy dotted arc however fast or far the throw is. The last dot marks where it lands.
+const arcHand=new THREE.Vector3(),arcP=new THREE.Vector3(),arcUp=new THREE.Vector3();
 function updateArc(){
   const d=raycaster.ray.direction,sp=launchSpeed(),g=launchGrav(),pa=arcGeo.attributes.position;
-  let[x,y,z]=launchOrigin(),vx=d.x*sp+P.vel.x,vy=d.y*sp+(chargeKind==='bow'?0:4)+P.vel.y*.5,vz=d.z*sp+P.vel.z,dist=0,i=0;
-  (fp?fpItem:hand).getWorldPosition(arcHand);const ox=arcHand.x-x,oy=arcHand.y-y,oz=arcHand.z-z;
-  const put=()=>{const w=Math.max(0,1-dist/8);pa.setXYZ(i++,x+ox*w,y+oy*w,z+oz*w)};
-  for(let n=0;n<8000&&i<36;n++){
-    while(i<36&&dist>=.35+i*.5+i*i*.09)put();
-    const sv=Math.hypot(vx,vy,vz),dt=Math.min(.02,.2/(sv+1));x+=vx*dt;y+=vy*dt;z+=vz*dt;vy-=g*dt;dist+=sv*dt;
+  let[x,y,z]=launchOrigin(),vx=d.x*sp+P.vel.x,vy=d.y*sp+(chargeKind==='bow'?0:4)+P.vel.y*.5,vz=d.z*sp+P.vel.z,dist=0;
+  const path=[[x,y,z,0]];
+  for(let n=0;n<1500&&dist<160;n++){const sv=Math.hypot(vx,vy,vz),dt=Math.min(.02,(dist<12?.08:.3)/(sv+1));x+=vx*dt;y+=vy*dt;z+=vz*dt;vy-=g*dt;dist+=sv*dt;path.push([x,y,z,dist]);
     if(get(Math.floor(x),Math.floor(y),Math.floor(z))||y<WLS)break}
-  while(i<36)put();
-  pa.needsUpdate=true;arc.visible=charge>.08;
+  camera.updateMatrixWorld();(fp?fpItem:hand).getWorldPosition(arcHand);arcUp.set(0,1,0).applyQuaternion(camera.quaternion);
+  const[x0,y0,z0]=path[0],ox=arcHand.x-x0,oy=arcHand.y-y0,oz=arcHand.z-z0,D=Math.min(16,dist||1),GAP=Math.max(18,innerHeight*.04);
+  let i=0,px=null,py=0,run=0;
+  for(let n=0;n<path.length&&i<35;n++){const q=path[n],t=Math.min(1,q[3]/D),w=(1-t)*(1-t),lift=4*t*(1-t)*D*.07;
+    arcP.set(q[0]+ox*w+arcUp.x*lift,q[1]+oy*w+arcUp.y*lift,q[2]+oz*w+arcUp.z*lift);const X=arcP.x,Y=arcP.y,Z=arcP.z;
+    arcP.project(camera);if(arcP.z>1){px=null;continue}
+    const sx=arcP.x*innerWidth/2,sy=arcP.y*innerHeight/2;if(px!==null)run+=Math.hypot(sx-px,sy-py);px=sx;py=sy;
+    if(run>=GAP){pa.setXYZ(i++,X,Y,Z);run=0}}
+  const end=path[path.length-1];pa.setXYZ(i++,end[0],end[1],end[2]);
+  arcGeo.setDrawRange(0,i);pa.needsUpdate=true;arc.visible=charge>.08;
 }
 // arrows: ray-marched projectiles that stick into blocks and shove physics bodies
 const arrows=[];

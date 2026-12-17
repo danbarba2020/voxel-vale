@@ -848,8 +848,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.293. -->
-<div class="lver">v1.293</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.294. -->
+<div class="lver">v1.294</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1922,7 +1922,7 @@ function* genCityLayoutG(hm,reserved,T,S){
 const rdBoost=()=>RDK>=4?1.3:1; // Extreme sees a bit further
 function cityNearR(){return (72+55*Math.min(RDK,6.8))*rdBoost()}
 function cityAerial(){return !!(isCityMode()&&P&&P.pos.y-groundAt(P.pos.x,P.pos.z)>64)}
-function cityDetailR(){const nr=cityNearR();if(isSmooth120())return Math.min(192,nr);return cityAerial()?Math.min(nr,Math.max(144,Math.min(192,nr*.5))):nr}
+function cityDetailR(){const nr=cityNearR();if(isSmooth120())return Math.min(128,nr);return cityAerial()?Math.min(nr,Math.max(144,Math.min(192,nr*.5))):nr} // Smooth 120 parks far buildings: full detail only to 128 blocks (was 192), the rest is the LOD skyline. Fog is untouched (cityNearR), so far still looks far.
 function buildCityLOD(){
   cityLoadArr=new Uint8Array(NCX*NCZ);cityLoadTex=new THREE.DataTexture(cityLoadArr,NCX,NCZ,THREE.LuminanceFormat,THREE.UnsignedByteType);cityLoadTex.magFilter=cityLoadTex.minFilter=THREE.NearestFilter;cityLoadTex.unpackAlignment=1;cityLoadTex.needsUpdate=true;
   if(cityLOD){scene.remove(cityLOD);cityLOD.traverse(o=>{if(o.geometry)o.geometry.dispose()})}cityLOD=null;
@@ -3292,7 +3292,7 @@ function sectRebuild(ci,r){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H
   const have=new Set(grp.children.map(c=>c.userData.y0));for(let y=0;y<yTop;y+=SECT)if(!have.has(y))grp.add(sectMesh(cx,cz,y,Math.min(yTop,y+SECT)))}
 let streamKey=-1,streamQueue=[],streamJob=null;
 // how many chunks out to build, straight from the render distance setting (the fog isn't set until the first frame has run)
-const viewRadius=()=>isCityMode()&&cityLOD?Math.ceil(cityDetailR()/CS)+1:Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1));
+const viewRadius=()=>isCityMode()&&cityLOD?(isSmooth120()?8:Math.ceil(cityDetailR()/CS)+1):Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1)); // Smooth 120: 8 chunks / 128 blocks, ~200 chunks loaded instead of ~500. Balanced keeps the old radius.
 function streamChunks(budget){
   if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
   const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS),key=pcx*1000+pcz+(cityAerial()?1000000:0);
@@ -3305,8 +3305,10 @@ function streamChunks(budget){
     VIEW=viewRadius();
     for(let a=-VIEW;a<=VIEW;a++)for(let c=-VIEW;c<=VIEW;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ||a*a+c*c>VIEW*VIEW)continue;const ci=x+NCX*z;if(!loaded.has(ci))streamQueue.push([a*a+c*c-fwdBias*(a*fwx+c*fwz),ci])}
     streamQueue.sort((p,q)=>q[0]-p[0]);
-    for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>(VIEW+2)**2)unloadChunk(ci)}
+    for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>((isSmooth120()?VIEW+1:VIEW+2))**2)unloadChunk(ci)} // Smooth 120 parks at VIEW+1 (one chunk of grace, so crossing a boundary does not unload/reload the edge every frame); Balanced keeps VIEW+2.
   }
+  // Smooth 120: park far chunks every frame, not only when the player crosses a chunk boundary — flying in circles inside one chunk used to leave the old ring loaded forever. A chunk beyond the park ring is unloaded: unloadChunk drops its terrain/glass/water/furniture/shape/decor meshes, drops its batch tile, and cityMask returns it to the LOD skyline, which is the parked representation (one mesh for the whole city). occTick and cullTick only iterate loaded chunks, and vehChunkTick hides vehicles whose chunk is not loaded, so the parked chunk costs nothing to draw or check. Voxels are untouched, so flying back just remeshes it. The active build, soft rebuilds and dirty chunks are skipped: the v1.293 far-build parking decides about the active build, and a soft/dirty chunk is mid-rebuild of something near the player.
+  if(isSmooth120()&&isCityMode()&&cityLOD){const pr=VIEW+1;for(const ci of[...loaded]){if(streamJob&&streamJob.ci===ci)continue;if(SOFTQ.has(ci)||dirty.has(ci))continue;const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)*(x-pcx)+(z-pcz)*(z-pcz)>pr*pr)unloadChunk(ci)}}
   // A chunk that started building while it was near can be far away by the time it finishes if the player keeps flying. If a chunk near the player is waiting, park the far build: unloadChunk drops its half-built meshes and clears it from loaded, so it is re-queued and rebuilt later. Its voxels are untouched, so nothing is lost. Soft rebuilds are never parked — their old meshes are still the visible ones.
   if(streamJob&&!streamJob.soft){const jcx=streamJob.ci%NCX,jcz=Math.floor(streamJob.ci/NCX),jd=(jcx-pcx)*(jcx-pcx)+(jcz-pcz)*(jcz-pcz);if(jd>16){let nearQ=-1;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<=4){nearQ=c;break}}if(nearQ>=0){const oldCi=streamJob.ci;unloadChunk(oldCi);streamQueue.push([jd,oldCi]);streamQueue.sort((p,q)=>q[0]-p[0])}}}
   let n=0;
@@ -16989,7 +16991,7 @@ function lcSpawnPed(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){c
     const gy=R.h?Math.round(R.h(x,z)):R.G,fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-(gy+1))>2)continue;if(!lcInGrid(x,z))continue;if(lcSeen(x,z)&&Math.hypot(x-P.pos.x,z-P.pos.z)<60)continue;
     const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:lcPickRole(),seed:Math.floor(Math.random()*999)},{x,z,f:Math.random()*6.283});if(m){m.ambient=true;m.rt={st:'idle',t:Math.random()*4};LC.peds.push(m)}}catch(er){}finally{curSpawn=cs}return}}
 function lcPedRemove(m){const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g);freeObj(m.g)}if(m.keepOwn)netMobRm(m)}
-function vspawnTick(){const L=cityInfo&&cityInfo.vspawns;if(!L||!L.length||!P||!P.pos)return;for(const s2 of L){if(s2.done||Math.hypot(s2.x-P.pos.x,s2.z-P.pos.z)>170)continue;s2.done=true;
+function vspawnTick(){const L=cityInfo&&cityInfo.vspawns;if(!L||!L.length||!P||!P.pos)return;for(const s2 of L){if(s2.done||Math.hypot(s2.x-P.pos.x,s2.z-P.pos.z)>(isSmooth120()?128:170))continue;s2.done=true;
     try{const v0=detectVehicle(' '+s2.t+' ');if(!v0)continue;const st=vehStyle(v0,' '+s2.t+' ');const cs=curSpawn;let e=null;try{curSpawn=null;e=spawnVehicle(st,{x:s2.x,y:s2.y,z:s2.z,f:s2.f})}finally{curSpawn=cs}if(e)e.parked=true}catch(er){console.error(er)}}}
 // joggers lapping the park's running track while you're nearby
 
@@ -17183,7 +17185,7 @@ let liftEl=null;function liftMenu(L,st){dlgOpen=true;if(!liftEl){liftEl=document
   const c=document.createElement('button');c.textContent='Close';c.style.cssText="padding:6px;border:0;background:none;color:#aab;font:inherit;cursor:pointer";c.onclick=()=>{liftEl.style.display='none';dlgOpen=false;try{renderer.domElement.requestPointerLock()}catch(e){}};liftEl.appendChild(c);liftEl.style.display='grid'}
 addEventListener('keydown',e=>{if(e.code==='Escape'&&liftEl&&liftEl.style.display!=='none'){liftEl.style.display='none';dlgOpen=false;e.stopPropagation()}},true);
 function joggerTick(){const T=cityInfo&&cityInfo.track;LC.jog=(LC.jog||[]).filter(m=>mobs.includes(m)&&!m.dead);if(!T||!P||!P.pos)return;const d=Math.hypot(T.x-P.pos.x,T.z-P.pos.z);
-  if(d>170){for(const m of LC.jog){const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}LC.jog=[];return}
+  if(d>(isSmooth120()?128:170)){for(const m of LC.jog){const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}LC.jog=[];return}
   for(let n=0;d<130&&LC.jog.length<4&&n<1;n++){const i=Math.floor(Math.random()*T.pts.length),q=T.pts[i],cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:Math.random()<.7?'athlete':'yoga',seed:Math.floor(Math.random()*999)},{x:q[0],z:q[1],f:0});if(m){m.ambient=true;m.routine=false;m.cmd={type:'jog',pts:T.pts,i:(i+1)%T.pts.length};LC.jog.push(m)}}catch(e){}finally{curSpawn=cs}}
   for(const m of LC.jog)if(!m.cmd||m.cmd.type!=='jog'){if(!(m.flee>0)&&!(m.angry>0)&&!m.talking)m.cmd={type:'jog',pts:T.pts,i:0}}}
 function livingTick(dt){if(cityInfo&&cityInfo.lazy){LC.lfT=(LC.lfT||0)-dt;if(LC.lfT<=0){LC.lfT=.08;try{lazyLiftTick()}catch(e){console.error(e)}}LC.lzT=(LC.lzT||0)-dt;
@@ -17193,8 +17195,8 @@ function livingTick(dt){if(cityInfo&&cityInfo.lazy){LC.lfT=(LC.lfT||0)-dt;if(LC.
   for(const c of LC.cars.slice())lcCarTick(c,dt);
   {const sc=P.seat&&P.seat.car;if(sc&&!sc.proxy&&LC.cars.includes(sc)&&!(P.dead||P.drive||P.mount||sleep)){const q=vehSeat(P.seat);if(q){P.seat.last.set(q.x,q.y,q.z);P.pos.copy(P.seat.last);P.vel.set(0,0,0);P.face=q.yaw}}} // the seat is placed before the cab moves, so put it back on the cab now or the rider shakes
   LC.t-=dt;if(LC.t>0)return;LC.t=.3;
-  for(const c of LC.cars.slice()){const p=c.e.b.position;if(c.special)continue;if(lcFar(p)>160&&!lcSeen(p.x,p.z))lcCarRemove(c)}
-  for(const m of LC.peds.slice()){if(!mobs.includes(m)){LC.peds.splice(LC.peds.indexOf(m),1);continue}if(lcFar(m.pos)>135&&!lcSeen(m.pos.x,m.pos.z))lcPedRemove(m)}
+  for(const c of LC.cars.slice()){const p=c.e.b.position;if(c.special)continue;if(lcFar(p)>(isSmooth120()?128:160)&&!lcSeen(p.x,p.z))lcCarRemove(c)}
+  for(const m of LC.peds.slice()){if(!mobs.includes(m)){LC.peds.splice(LC.peds.indexOf(m),1);continue}if(lcFar(m.pos)>(isSmooth120()?128:135)&&!lcSeen(m.pos.x,m.pos.z))lcPedRemove(m)}
   // one new car or person at a time: building both in the same frame was a visible stall while driving
   if(performance.now()-FRAME_T0>FRAME_BUDGET*.6){LC.t=.05;return}
   LC.turn=!LC.turn;const cc=lcCentre(LC.cars.map(c=>c.e.b.position),LC.carN),pc=lcCentre(LC.peds.map(m=>m.pos),LC.pedN);if(cc&&(LC.turn||!pc)){LC.at=cc;lcSpawnCar()}else if(pc){LC.at=pc;lcSpawnPed()}}

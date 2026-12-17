@@ -852,8 +852,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.302. -->
-<div class="lver">v1.305</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.306. -->
+<div class="lver">v1.306</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3294,7 +3294,7 @@ const viewRadius=()=>isCityMode()?Math.ceil(cityDetailR()/CS)+1:Math.max(9,Math.
 // Chunk streaming, Minecraft-style: a circle of chunks around the player, built strictly nearest first,
 // each one revealed only when complete, and dropped once it is two chunks outside the circle.
 function streamChunks(budget){
-  if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
+  if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci))){BUILDING.delete(streamJob.ci);streamJob=null}
   const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS);VIEW=viewRadius();
   const key=pcx+','+pcz+','+VIEW,d2=ci=>(ci%NCX-pcx)**2+(Math.floor(ci/NCX)-pcz)**2;
   if(key!==streamKey){
@@ -16044,7 +16044,9 @@ const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(
 // ================= PERFORMANCE: far furniture, trims and glass are hidden; the shadow map redraws every other frame =================
 // how far street furniture, trims and glass stay drawn, by render distance setting (Short, Normal, Far, Extreme)
 const _cullRVal={furn:1e6,shp:1e6,glass:1e6},cullR=()=>_cullRVal; // v1.303: nothing inside the loaded radius is hidden by distance any more
-function cullChunk(ci){if(!camera||BUILDING.has(ci))return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
+// v1.306 SAFETY NET: buildChunkAtomicGen hides a chunk's meshes while it builds. If a build is cut short (edit mid-build, world swap) nothing reveals them and the blocks look transparent. Only the chunk that is really mid-build (streamJob) may stay hidden; every other chunk is revealed here, every cullTick.
+function revealChunk(ci){for(const m of[chunkMeshes[ci],chunkWater[ci],chunkInt[ci]])if(m&&!m.visible)m.visible=true;const d=chunkDecor[ci];if(d)for(const im of d.meshes)if(!im.visible)im.visible=true}
+function cullChunk(ci){if(!camera)return;if(BUILDING.has(ci)){if(streamJob&&streamJob.ci===ci)return;BUILDING.delete(ci)}revealChunk(ci);const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
   const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f){f.userData.distanceCulled=true;f.userData.distanceVisible=d<R.furn+CS;f.visible=!f.userData.batch&&f.userData.distanceVisible;batSyncMesh(f)}if(s2){s2.userData.distanceCulled=true;s2.userData.distanceVisible=d<R.shp+CS;s2.visible=!s2.userData.batch&&s2.userData.distanceVisible;batSyncMesh(s2)}if(g)g.visible=d<R.glass+CS}
 // vehicles used to be drawn as soon as they existed, so traffic and parked cars out beyond the loaded streets showed up floating over the distant skyline before any ground or buildings around them.
 // Now a vehicle stays hidden until the chunk under it has loaded and (in the city) mostly dissolved in, so it arrives together with its surroundings. The player's own vehicle is always shown.
@@ -16383,7 +16385,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
   const under=camera.position.y<WLS||getRaw(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z))===38;document.body.classList.toggle('underwater',under);
   if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityDetailR();scene.fog.near=nr*(RDK>=4?.72:RDK>=3?.62:.45);scene.fog.far=nr*.98}else{scene.fog.near=Math.min(560,80*RDK*rdBoost());scene.fog.far=Math.min(1100,165*RDK*rdBoost())}
-  if(!under&&worldMode!=='space'){const rr=readyRadius(dt);if(rr<scene.fog.far){scene.fog.far=rr;scene.fog.near=Math.min(scene.fog.near,rr*.65)}}
+  if(!under&&worldMode!=='space'){const rr=Math.max(readyRadius(dt),scene.fog.far*.6); /* v1.306: floor, so one slow or stuck chunk can never haze the whole view */ if(rr<scene.fog.far){scene.fog.far=rr;scene.fog.near=Math.min(scene.fog.near,rr*.65)}}
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   try{updateAim()}catch(e){console.error(e)}try{if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false}catch(e){}PROJ_DONE=true;try{updateArrows(dt)}catch(e){console.error(e)}try{updateOrbs(dt)}catch(e){console.error(e)}try{ammoTick(dt)}catch(e){}try{updateRope(dt)}catch(e){}

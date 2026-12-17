@@ -809,7 +809,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.327</div>
+<div class="lver">v1.328</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3396,22 +3396,32 @@ function buildChunkDecor(ci){
   chunkDecor[ci]={meshes,cells};
 }
 
-// connectivity: detach floating components as rigid bodies
-function checkFloating(seeds){
-  const seen=new Set(),out=[],LIMIT=2600,NB=[[0,1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]];
+// thin things (fences, rails, furniture, hedges) can't cantilever: after a blast they go if nothing is under them
+const THIN_SH=new Set([SH.FENCE,SH.GATE,SH.WALL,SH.PANE,SH.BARS,SH.CARPET,SH.LAYER,SH.POST,SH.RAIL]);
+function needsFooting(k){const v=vox[k],t=shType(SHP.get(k)||0);if(t)return THIN_SH.has(t)||(t===SH.SLAB&&v===7);return FURN.has(v)&&v!==DECOR_T&&!DOOR_BITS.has(v)}
+// adds to a blast's removal list everything thin that it leaves without footing, spreading along fence runs
+function loseFooting(rm){const gone=new Set(rm.map(([x,y,z])=>I(x,y,z)));
+  for(let i=0;i<rm.length;i++){const[x,y,z]=rm[i];for(const n of DIRS){const X=x+n[0],Y=y+n[1],Z=z+n[2];if(Y<1||!inB(X,Y,Z))continue;const k=I(X,Y,Z),u=I(X,Y-1,Z);
+    if(!vox[k]||gone.has(k)||(vox[u]&&vox[u]!==38&&!gone.has(u))||!needsFooting(k))continue;gone.add(k);rm.push([X,Y,Z,vox[k]])}}}
+
+// connectivity: detach floating components as rigid bodies; ones too big to simulate are destroyed
+function checkFloating(seeds,blast){
+  const seen=new Set(),firm=new Set(),out=[],BODY_MAX=2600,LIMIT=120000,NB=[[0,1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]];
   for(const[sx,sy,sz]of seeds){
     if(!inB(sx,sy,sz))continue;const k0=I(sx,sy,sz);if(seen.has(k0)||!vox[k0])continue;
     const local=new Set([k0]),stack=[k0];let grounded=false;
     while(stack.length){
       const c=stack.pop();if(local.size>LIMIT){grounded=true;break}
       const x=c%W,z=Math.floor(c/W)%D,y=Math.floor(c/(W*D));
-      if(y<=1){grounded=true;break}
+      if(y<=1||firm.has(c)){grounded=true;break}
       for(const n of NB){const nx=x+n[0],ny=y+n[1],nz=z+n[2];if(!inB(nx,ny,nz))continue;const nk=I(nx,ny,nz);if(!vox[nk]||vox[nk]===38||local.has(nk)||(own[c]!==own[nk]&&((own[c]&&LEAF.has(vox[c]))||(own[nk]&&LEAF.has(vox[nk])))))continue;local.add(nk);stack.push(nk)}
     }
     for(const c of local)seen.add(c);
-    if(grounded)continue;
+    if(grounded){for(const c of local)firm.add(c);continue}
     const list=[];for(const c of local){const x=c%W,z=Math.floor(c/W)%D,y=Math.floor(c/(W*D));list.push([x,y,z,vox[c]])}
+    const was=blast&&list.length>BODY_MAX?regenNote(list):null;
     for(const[x,y,z]of list)setV(x,y,z,0);
+    if(list.length>BODY_MAX){regenQueue(was);const step=Math.ceil(list.length/40);for(let i=0;i<list.length;i+=step){const[x,y,z,id]=list[i];spawnDebris(x+.5,y+.5,z+.5,id,[0,0,0]);if(i%(step*4)===0)puff(x+.5,y+.5,z+.5,2.5,0x8a8a8e)}continue}
     if(list.length<=2){for(const[x,y,z,id]of list)spawnDebris(x+.5,y+.5,z+.5,id,[0,0,0]);continue}
     const e=makeBody(list);e.b.angularVelocity.set((Math.random()-.5)*.6,0,(Math.random()-.5)*.6);out.push(e);
   }
@@ -3433,7 +3443,7 @@ function breakVoxels(rm,blast,noDeb){
     }
   }
   const c=rm[0];wakeNear(c[0],c[1],c[2],12);if(!blast)SFX.play('crunch',distVol(c[0],c[1],c[2]));
-  return checkFloating(seeds);
+  return checkFloating(seeds,blast);
 }
 // ---- which tool breaks which block: earth needs a shovel or hoe, wood an axe, stone a pickaxe ----
 const EARTH_IDS=new Set([1,2,4,5]),WOOD_IDS=new Set([6,7,8,12,15,16,17,27,28,51,36,37,39,40,41,42,44,45,46,47,48,57,58,59,60,61,65,66,68,69]);let MAT_OF_COL=null;
@@ -3539,7 +3549,7 @@ function explode(px,py,pz,r,quiet){
   const rm=[],R=Math.ceil(r);
   for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){const X=Math.floor(px)+a,Y=Math.floor(py)+b,Z=Math.floor(pz)+c;if(Y<1||!inB(X,Y,Z))continue;if((X+.5-px)**2+(Y+.5-py)**2+(Z+.5-pz)**2>r*r)continue;const id=vox[I(X,Y,Z)];if(id===62){setTimeout(()=>igniteTNT(X,Y,Z,.35+Math.random()*.5),0);continue}if(id)rm.push([X,Y,Z,id])}
   const blast={x:px,y:py,z:pz,r};
-  const was=regenNote(rm);breakVoxels(rm,blast);regenQueue(was);try{fireIgnite(px,py,pz,r+1.5,Math.round(2+r*1.5),0)}catch(e){}
+  loseFooting(rm);const was=regenNote(rm);breakVoxels(rm,blast);regenQueue(was);try{fireIgnite(px,py,pz,r+1.5,Math.round(2+r*1.5),0)}catch(e){}
   for(const e of dyn){
     const p=e.b.position,dx=p.x-px,dy=p.y-py,dz=p.z-pz,L=Math.hypot(dx,dy,dz);if(L>r*2.6)continue;
     if(e.gas&&!e.blown){if(L<r*2.1)setTimeout(()=>gasBlow(e),120+Math.random()*260);continue}
@@ -15470,15 +15480,15 @@ function nukeBlast(x,y,z){
 // the flash, rumble and mushroom cloud: every player runs this, the thrower directly and everyone else from the 'nuke' message
 function nukeFx(x,y,z){
   if(![x,y,z].every(isFinite))return;
-  // two beats with their own sounds: the flash (a sharp crack and sizzle), then the shockwave arriving (a deep rolling roar and the shake).
-  // The farther away you are, the later the shockwave reaches you and the weaker it hits
+  // the deep rumble starts as it explodes (the crack and sizzle already played on the throw); the farther away you are, the weaker it hits
   const d=Math.hypot(P.pos.x-x,P.pos.y-y,P.pos.z-z),loud=Math.max(.25,1-d/250),hit=Math.pow(Math.max(0,1-Math.max(0,d-NUKE_R)/(150-NUKE_R)),1.5);
-  flash.position.set(x,y+2,z);flash.intensity=40;try{SFX.play('nukeFlash',loud)}catch(e){}
-  setTimeout(()=>{try{SFX.play('nukeWave',loud)}catch(e){}
-    for(let i=0;i<4;i++)setTimeout(()=>{shake=Math.max(shake,hit*(1-i*.12))},i*220)},Math.min(2000,500+d*7));
+  flash.position.set(x,y+2,z);flash.intensity=40;try{SFX.play('nukeWave',loud)}catch(e){}
+  for(let i=0;i<4;i++)setTimeout(()=>{shake=Math.max(shake,hit*(1-i*.12))},i*220);
   // mushroom cloud: a rising stem, then a fiery cap that rolls out and cools to grey smoke
   for(let i=0;i<26;i++)setTimeout(()=>{puff(x+(Math.random()-.5)*3,y+2+i*1.2,z+(Math.random()-.5)*3,3.5+Math.random()*2,i<10?0xffa030:0x8a8a8e)},i*55);
   for(let i=0;i<36;i++){const a=i/36*Math.PI*2,r=4+Math.random()*7;setTimeout(()=>{puff(x+Math.cos(a)*r,y+31+Math.random()*4,z+Math.sin(a)*r,4+Math.random()*3,i%3?0xff7a1a:0x6d6f73)},900+i*30)}}
+// the sharp crack and sizzle as it leaves the hand: the thrower directly, everyone else from the 'nukethrow' message
+function nukeThrowFx(x,y,z){if(![x,y,z].every(isFinite))return;try{SFX.play('nukeFlash',Math.max(.25,1-Math.hypot(P.pos.x-x,P.pos.y-y,P.pos.z-z)/250))}catch(e){}}
 function nukeStep(e,dt){const b=e.b,p=b.position;e.age=(e.age||0)+dt;
   // only the model spins (end over end, top going forward, plus a slow roll); the physics body and the hit test are untouched
   const sp=e.m.children[0];sp.rotation.x+=NUKE_TUMBLE*dt;sp.rotation.z+=NUKE_ROLL*dt;
@@ -15501,7 +15511,7 @@ function throwThing(it,speed,isBomb,at){
   else{b.velocity.set(d.x*speed+P.vel.x,d.y*speed+4+P.vel.y*.5,d.z*speed+P.vel.z);b.angularVelocity.set(Math.random()*6-3,Math.random()*6-3,Math.random()*6-3)}
   world.addBody(b);
   g.traverse(o=>{o.castShadow=true});const e={b,m:g,kind:isBomb?'bomb':'prop',t:0,still:0,settle:false,fuse:2.2,power:it.power!=null?it.power:3.5,local:md.list.map(([x,y,z,id])=>[(x+.5-md.nx/2)*s,(y+.5-md.ny/2)*s,(z+.5-md.nz/2)*s,id])};
-  if(it.nuke&&!at){e.nuke=true;e.fuse=1e9;b.angularVelocity.set(0,0,0);b.angularDamping=.9;
+  if(it.nuke&&!at){const o=b.position;nukeThrowFx(o.x,o.y,o.z);if(MP.role)sendUp({t:'nukethrow',x:+o.x.toFixed(2),y:+o.y.toFixed(2),z:+o.z.toFixed(2)});e.nuke=true;e.fuse=1e9;b.angularVelocity.set(0,0,0);b.angularDamping=.9;
     // leaves the hand nose first along the throw, then nukeStep tumbles it
     const v=b.velocity;m.rotation.order='YXZ';m.rotation.set(-Math.atan2(v.y,Math.hypot(v.x,v.z)),Math.atan2(v.x,v.z),0);b.addEventListener('collide',ev=>{if(ev&&ev.body&&ev.body.collisionFilterGroup===G_DEBRIS)return;e.hit=true})}
   g.traverse(o=>o.userData.e=e);dyn.push(e);return e;
@@ -15783,6 +15793,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='prm'){applyPropRemove(d);bcast(d,conn)}
   else if(d.t==='pvp'){d.by=conn.pid;mgPvpRecv(d)}
   else if(d.t==='shot'){d.i=conn.pid;applyShot(d);bcast(d,conn)}
+  else if(d.t==='nukethrow'){nukeThrowFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='nuke'){nukeFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='sms'){d.i=conn.pid;applySms(d)}
   else if(d.t==='bank'){bankHost(conn,d)}
@@ -15854,6 +15865,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
+    case'nukethrow':nukeThrowFx(+d.x,+d.y,+d.z);break;
     case'nuke':nukeFx(+d.x,+d.y,+d.z);break;
     case'bots':botsRecv(d);break;
     case'sms':applySms(d);break;

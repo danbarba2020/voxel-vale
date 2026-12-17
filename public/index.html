@@ -808,8 +808,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.315. -->
-<div class="lver">v1.315</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.316. -->
+<div class="lver">v1.316</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5553,6 +5553,10 @@ function personLook(t,seed,forceRole){
   if(/with (a )?cape|caped/.test(t)&&!look.cape)look.cape=cols[1]||'#b3263a';
   {const wm=t.match(/\b(with|holding|carrying|wielding)\b(.*)$/);if(wm){const w=wm[2];if(/gun|rifle|pistol|revolver/.test(w))look.held=/revolver|pistol/.test(w)?'revolver':'rifle';else if(/sword|katana|axe|hammer|spear|staff|dagger|knife|mace|scythe/.test(w)){const c2=meleeClassOf(w);look.held=c2==='mace'||c2==='greatsword'||c2==='scythe'?'sword':c2}else if(/book/.test(w))look.held='book';else if(/guitar/.test(w))look.held='guitar'}}
   if(/beard/.test(t))look.beard='full';if(/bald/.test(t))look.hairStyle='bald';if(/long hair/.test(t))look.hairStyle='long';if(/glasses/.test(t))look.glasses=true;
+  // BODY TYPES NEVER BLOCK CUSTOMISING: skeleton / robot / mummy / ghost presets are just 'bare' by default (top & bottom 'none', barefoot, bald).
+  // buildPerson draws their bones / plating / wraps wherever nothing is worn, and draws any top, bottoms, shoes, hair, beard, belt etc. you add on top of them.
+  if(look.body==='skeleton'||look.body==='robot'||look.body==='mummy'||look.body==='ghost'){if(!R.top)look.top='none';if(!R.bottom)look.bottom='none';if(!R.shoes)look.barefoot=true;if(!R.beard)look.beard='none'}
+  if(look.body==='skeleton'||look.body==='robot'||look.body==='mummy'||look.body==='ghost'||look.body==='alien'){if(!R.hairStyle&&!/hair/.test(t))look.hairStyle='bald'}
   const first=pick(FIRST);look.name=((R.title?R.title+' ':'')+first).trim();look.lines=R.lines;
   return look;
 }
@@ -5595,12 +5599,19 @@ function buildPerson(parent,L){
   if(!L.skinDye)if(L.body==='skeleton')skin='#e8e4d8';else if(L.body==='mummy')skin='#e4dcc4';else if(L.body==='ghost')skin='#f4f6fa';else if(L.body==='vampire')skin='#dfe4ea';else if(L.body==='demon')skin='#c0392b';else if(L.body==='troll')skin='#7a8a6a';else if(L.body==='zombie')skin='#7aa35a';else if(L.body==='robot')skin='#aeb6c0';else if(L.body==='alien')skin='#8fd16a';else if(L.body==='goblin')skin='#6fa04a';
   const S=c(skin),SD=tn(skin,.85),T=c(L.topC),TD=tn(L.topC,.78),TL=tn(L.topC,1.2),T2=c(L.top2),B=c(L.botC),BD=tn(L.botC,.78),SH=c(L.shoes),SHD=tn(L.shoes,.7);
   const H=c(L.hair),HD=tn(L.hair,.75),EYE=L.eyes==='glow'?gglow(L.eye||'#5ad1ff'):c(L.eye),WH=c('#ffffff'),MOUTH=c(L.lip||'#b8675a'),CHEEK=c('#f2a08a'),BELT=c(L.belt||'#3a2b1a'),BUCK=L.belt?c(tone(L.belt,1.25)):c('#e0b13a'),GLOW=gglow(L.body==='robot'?'#7ff6ff':'#ff3a3a');
-  const robot=L.body==='robot',skel=L.body==='skeleton',wrap=L.body==='mummy'||L.body==='ghost';parent.userData.skel=skel;if(wrap){L.top='wrap';L.topC=skin;L.bottom='wrap';L.botC=skin;L.hairStyle='bald'}
+  const robot=L.body==='robot',skel=L.body==='skeleton',wrap=L.body==='mummy'||L.body==='ghost';parent.userData.skel=skel;
+  // RULE: a body type (skeleton, robot, mummy, ghost...) only decides what is drawn where NOTHING is worn (top/bottom 'none', barefoot).
+  // Anything you put on (top, bottoms, shoes, hair, beard, glasses, mask, belt, cape, hat) or paint is always drawn on top of it. Never add a body check that skips a customisation.
+  const noTop=L.top==='none',noBot=L.bottom==='none',barefoot=!!L.barefoot,skelT=skel&&noTop,skelB=skel&&noBot,robT=robot&&noTop,robB=robot&&noBot;
+  if(wrap){if(noTop){L.top='wrap';L.topC=skin}if(noBot){L.bottom='wrap';L.botC=skin}}
+  const wrapT=wrap&&L.top==='wrap',wrapB=wrap&&L.bottom==='wrap',hasFace=!!(L.eyes||L.mouth||L.brows||L.freckles||L.scar||L.blush===false);
   const legFn=(x,y,z)=>{
-    if(skel)return(x===1||x===2)&&z>=1&&z<=3?(y<2?SD:S):0;
-    if(robot)return y<2?c('#5a616d'):(y%4===0?c('#7a828e'):S);
-    if(wrap)return(y+x)%3===0?SD:S;
-    if(y<2)return y===0?SHD:(z===4&&y===1?SH:SH);
+    if(y<2&&!barefoot&&(skelB||robB||wrapB))return y===0?SHD:SH; // shoes sit over bare bones / plating / wraps
+    if(skelB)return(x===1||x===2)&&z>=1&&z<=3?(y<2?SD:S):0;
+    if(robB)return y<2?c('#5a616d'):(y%4===0?c('#7a828e'):S);
+    if(wrapB)return(y+x)%3===0?SD:S;
+    if(y<2)return barefoot?S:(y===0?SHD:SH);
+    if(noBot)return S;
     if(L.bottom==='shorts'&&y<6)return S;
     if(L.bottom==='armor')return y>=6&&y<=7?c('#d4dae2'):(x===0||x===3)?BD:B;
     if(L.bottom==='overalls')return y===10&&x===1?BUCK:(x===0&&y%3===0)?BD:B;
@@ -5609,12 +5620,13 @@ function buildPerson(parent,L){
   const legL=vp(parent,V,4,11,5,legFn,[2,11,2.5],[-2.5,11,0]),legR=vp(parent,V,4,11,5,legFn,[2,11,2.5],[2.5,11,0]);
   const robe=L.bottom==='robe'||L.bottom==='dress';
   const hips=robe?vp(parent,V,12,6,8,(x,y,z)=>y===0?BD:x%3===0?BD:y===5?(L.bottom==='dress'?c('#f4f4f4'):tn(L.botC,1.2)):B,[0,0,0],[-6,7,-4])
-    :vp(parent,V,10,4,6,(x,y,z)=>skel?(x>2&&x<7?S:0):robot?(y===3?c('#5a616d'):S):y===3?(z===5&&(x===4||x===5)?BUCK:BELT):(L.bottom==='overalls'?B:(x===0||x===9)?BD:B),[0,0,0],[-5,9,-3]);
+    :vp(parent,V,10,4,6,(x,y,z)=>{const bz=z===5&&(x===4||x===5)?BUCK:BELT,bt=y===3&&L.belt;if(skelB)return bt?bz:(x>2&&x<7?S:0);if(robB)return bt?bz:(y===3?c('#5a616d'):S);if(wrapB)return bt?bz:((y+x)%3===0?SD:S);if(noBot)return bt?bz:S;return y===3?bz:(L.bottom==='overalls'?B:(x===0||x===9)?BD:B)},[0,0,0],[-5,9,-3]);
   const torso=vp(parent,V,10,8,6,(x,y,z)=>{
     const front=z===5,back=z===0;
-    if(skel){if(y===7&&(z===2||z===3))return S;if(front)return(y%2===0&&x>1&&x<8)?S:(x===4||x===5)?S:0;return(x===4||x===5)&&(z===2||z===3)?S:0}
-    if(robot){if(front&&y>=3&&y<=5&&x>=3&&x<=6)return(x+y)%2?GLOW:c('#2a2d33');return y===7?c('#7a828e'):S}
+    if(skelT){if(y===7&&(z===2||z===3))return S;if(front)return(y%2===0&&x>1&&x<8)?S:(x===4||x===5)?S:0;return(x===4||x===5)&&(z===2||z===3)?S:0}
+    if(robT){if(front&&y>=3&&y<=5&&x>=3&&x<=6)return(x+y)%2?GLOW:c('#2a2d33');return y===7?c('#7a828e'):S}
     switch(L.top){
+      case'none':return S;
       case'armor':return front&&y>=2&&y<=5&&(x===4||x===5)?c('#e0b13a'):(y===7||y===0)?TD:(x+y)%4===0?TL:T;
       case'robe':return front&&(x===4||x===5)?c('#e0b13a'):y===0?TD:y===7?TL:T;
       case'dress':return y<=1?TD:front&&y===4&&x>2&&x<7?c('#f4f4f4'):T;
@@ -5647,24 +5659,24 @@ function buildPerson(parent,L){
   },[0,0,0],[-5,13,-3]);
   const neck=vp(parent,V,4,1,4,()=>skel?S:SD,[0,0,0],[-2,21,-2]);
   if(/^(helmet|kabuto|space|hood|nemes|roman|army|viking|viking2|miner|hardhat)$/.test(L.hat)&&/long|ponytail|bun|spiky|mohawk/.test(L.hairStyle))L.hairStyle='short';
-  const hs=L.hairStyle,bald=hs==='bald'||robot||skel||L.body==='alien';
+  const hs=L.hairStyle,bald=hs==='bald';
   const head=vp(parent,V,11,9,9,(x,y,z)=>{
     if(L.hat==='space'&&Math.hypot((x-5)/7.2,(y-4)/6.4,(z-4)/6.4)>.82)return 0; // keep the head inside the glass bubble
     if(x===0||x===10){if(L.hat==='space')return 0;if(L.ears==='pointy'||L.body==='goblin')return(y>=3&&y<=6&&z>=3&&z<=5)?S:0;return(y===3||y===4)&&(z===3||z===4)&&!robot&&!skel?SD:(robot&&y===4&&z===4?c('#5a616d'):0)}
     const fx=x-1;
     if(z===8){
-      if(skel){if((fx===1||fx===2||fx===6||fx===7)&&(y===3||y===4))return c('#1d1f24');if(fx===4&&y===3)return c('#1d1f24');if(y===1&&fx>=2&&fx<=6)return fx%2?c('#1d1f24'):S;return S}
-      if(robot){if(y>=3&&y<=4&&fx>=1&&fx<=7)return(fx===2||fx===6)?GLOW:c('#2a2d33');if(y===1&&fx>=2&&fx<=6)return fx%2?GLOW:c('#2a2d33');return S}
-      if(L.body==='alien'&&(fx===1||fx===2||fx===6||fx===7)&&y>=2&&y<=5)return c('#141418');
       if(L.mask==='eyes'&&y>=3&&y<=5)return(fx===2||fx===7)&&y===4?WH:c(L.topC);
       if(L.mask&&L.mask!=='eyes'&&y<=2)return c(L.mask);
-      if(L.body==='mummy'&&(y===3||y===4)&&(fx===1||fx===2||fx===6||fx===7))return c('#1d1f24');if(wrap&&!(y===3||y===4))return(y+fx)%3===0?SD:S;
-      if(L.body==='ghost'&&(fx===1||fx===2||fx===6||fx===7)&&(y===3||y===4))return c('#1d1f24');
       if(L.glasses){/* lenses cover all three eye rows (3-5) so eyes can't poke out above or below; clear glasses still let the eyes show through */
         const lens=fx===1||fx===2||fx===6||fx===7,FR=c('#2a2d33');
         if(lens&&y>=3&&y<=5){if(L.glasses==='dark')return c('#1d1f24');const fv=(L.eyes||L.mouth||L.brows||L.freckles||L.scar||L.blush===false)?faceDot(L,fx,y,{E:L.body==='zombie'?c('#e0e070'):EYE,W:WH,S,SD,M:MOUTH,B:bald?SD:HD,K:CHEEK,D:c('#3a1a1a'),T:c('#e8607a'),X:c('#b0605a')}):((y===3||y===4)?((fx===2||fx===7)&&y===4?WH:EYE):undefined);return(fv!==undefined&&(fv===EYE||fv===WH))?fv:c('#cfe8ff')}
         if(lens&&(y===6||(y===2&&(fx===1||fx===7))))return FR;
         if(y===4&&(fx===0||fx===8||fx===3||fx===4||fx===5))return FR}
+      if(skel&&!hasFace){if((fx===1||fx===2||fx===6||fx===7)&&(y===3||y===4))return c('#1d1f24');if(fx===4&&y===3)return c('#1d1f24');if(y===1&&fx>=2&&fx<=6)return fx%2?c('#1d1f24'):S;return S}
+      if(robot&&!hasFace){if(y>=3&&y<=4&&fx>=1&&fx<=7)return(fx===2||fx===6)?GLOW:c('#2a2d33');if(y===1&&fx>=2&&fx<=6)return fx%2?GLOW:c('#2a2d33');return S}
+      if(L.body==='alien'&&!hasFace&&(fx===1||fx===2||fx===6||fx===7)&&y>=2&&y<=5)return c('#141418');
+      if(!hasFace&&L.body==='mummy'&&(y===3||y===4)&&(fx===1||fx===2||fx===6||fx===7))return c('#1d1f24');if(!hasFace&&wrap&&!(y===3||y===4))return(y+fx)%3===0?SD:S;
+      if(!hasFace&&L.body==='ghost'&&(fx===1||fx===2||fx===6||fx===7)&&(y===3||y===4))return c('#1d1f24');
       if(L.eyes||L.mouth||L.brows||L.freckles||L.scar||L.blush===false){const fv=faceDot(L,fx,y,{E:L.body==='zombie'?c('#e0e070'):EYE,W:WH,S,SD,M:MOUTH,B:bald?SD:HD,K:CHEEK,D:c('#3a1a1a'),T:c('#e8607a'),X:c('#b0605a')});if(fv!==undefined)return fv}
       if((fx===1||fx===2||fx===6||fx===7)&&(y===3||y===4))return(fx===2||fx===7)&&y===4?WH:(L.body==='zombie'?c('#e0e070'):EYE);
       if((fx===1||fx===2||fx===6||fx===7)&&y===6)return bald?SD:HD;
@@ -5745,15 +5757,15 @@ function buildPerson(parent,L){
   head.userData.hatFrom=_hatFrom;head.userData.hatTo=head.children.length;
   head.userData.pv={cx:5.5*V,cz:4.5*V,px:head.position.x,py:head.position.y,pz:head.position.z}; // the head's mesh hangs off its back-left-bottom corner, so turning it needs this neck pivot (see headPivotFix)
   const armFn=(x,y,z)=>{
-    if(skel)return(x===1&&(z===1||z===2))||(y===9&&(z===1||z===2))?S:0;
-    if(robot)return y<2?c('#5a616d'):(y===5?c('#7a828e'):S);
+    if(skelT)return(x===1&&(z===1||z===2))||(y===9&&(z===1||z===2))?S:0;
+    if(robT)return y<2?c('#5a616d'):(y===5?c('#7a828e'):S);
     if(y<2)return L.top==='armor'?TD:S;
-    if(L.gloves&&y<3)return c(L.gloves);if(wrap)return(y+x)%3===0?SD:S;
+    if(L.gloves&&y<3)return c(L.gloves);if(wrapT)return(y+x)%3===0?SD:S;if(noTop)return S;
     if(L.top==='tank')return S;if((L.top==='jersey'||L.top==='flowers')&&y<6)return S;
     if((L.top==='hivis'||L.top==='vest'||L.top==='apron')&&y<6)return L.top==='vest'||L.top==='apron'?T2:S;
     return y===2?(L.top==='labcoat'||L.top==='robe'?TD:TD):y===9?TL:(L.top==='plaid'&&(y%3===0)?TD:T);
   };
-  const ax=skel?5.5:6.5,armL=vp(parent,V,3,10,4,armFn,[1.5,10,2],[-ax,21,0]),armR=vp(parent,V,3,10,4,armFn,[1.5,10,2],[ax,21,0]);
+  const ax=skelT?5.5:6.5,armL=vp(parent,V,3,10,4,armFn,[1.5,10,2],[-ax,21,0]),armR=vp(parent,V,3,10,4,armFn,[1.5,10,2],[ax,21,0]);
   if(L.back==='tank')vp(parent,V,4,10,4,(x,y)=>y===9?c('#5a616d'):c(L.backC),[2,10,0],[0,21,-7]);
   if(L.back==='backpack')vp(parent,V,8,9,3,(x,y)=>y===8||x===0||x===7?tn(L.backC,.75):c(L.backC),[4,9,0],[0,21,-6]);
   if(L.back==='wings'||L.back==='fairy'){const fy=L.back==='fairy';for(const sx of[-1,1])vp(parent,V,8,fy?10:14,1,(x,y)=>{const X=sx>0?x:7-x;return(X+y*.6<(fy?9:12)&&X>=0)?(fy?gglow(L.backC):(y%3===0?tn(L.backC,.85):c(L.backC))):0},[sx>0?0:8,fy?10:14,0],[sx*1,22,-4])}
@@ -13848,12 +13860,12 @@ function mixLook(mix){const g=k=>avLookOf(mix[k]||mix.body);const L=g('body');
   const H=g('head');for(const k of['hat','hatC','hair','hairStyle','beard','glasses','ears','mask','eye'])L[k]=H[k];
   const T=g('top');L.top=T.top;L.topC=T.topC;L.top2=T.top2;
   const B=g('legs');L.bottom=B.bottom;L.botC=B.botC;L.belt=B.belt;
-  L.shoes=g('feet').shoes;L.cape=mix.cape?g('cape').cape||null:null;L.held=null;return L}
+  L.shoes=g('feet').shoes;L.barefoot=!!g('feet').barefoot;L.cape=mix.cape?g('cape').cape||null:null;L.held=null;return L}
 function cleanMix(m){if(!m||typeof m!=='object')return null;const o={};for(const[k]of AV_SLOTS){const v=m[k];if(k==='cape'&&(v==null||v===''))o[k]=null;else if(typeof v==='string'&&AVATARS.some(a=>a.id===v))o[k]=v;else return null}return o}
 function defaultMix(id){const m={};for(const[k]of AV_SLOTS)m[k]=id;m.cape=avLookOf(id).cape?id:null;return m}
 var CUSTOM_MIX=null;try{CUSTOM_MIX=cleanMix(JSON.parse(localStorage.getItem('vv-mix')||'null'))}catch(e){}
 let avatarId='monk';try{avatarId=localStorage.getItem('vv-avatar')||'monk';if(avatarId==='skymonk')avatarId='samurai';if(avatarId==='karate')avatarId='scarecrow';if(avatarId==='custom'&&!CUSTOM_MIX&&!localStorage.getItem('vv-look'))avatarId='monk'}catch(e){}
-function applyDyeToLook(L,d){if(d.skin){L.skin=d.skin;L.skinDye=true}if(d.hair)L.hair=d.hair;if(d.top)L.topC=d.top;if(d.bottom)L.botC=d.bottom;if(d.shoes)L.shoes=d.shoes;if(d.hat)L.hatC=d.hat;if(d.cape&&L.cape)L.cape=d.cape}
+function applyDyeToLook(L,d){if(d.skin){L.skin=d.skin;L.skinDye=true}if(d.hair)L.hair=d.hair;if(d.top){L.topC=d.top;if(L.top==='none')L.top='tunic'}if(d.bottom){L.botC=d.bottom;if(L.bottom==='none')L.bottom='pants'}if(d.shoes){L.shoes=d.shoes;L.barefoot=false}if(d.hat)L.hatC=d.hat;if(d.cape&&L.cape)L.cape=d.cape}
 function buildAvatarInto(g,id,dyeO,mixO){const av=avById(id),d=dyeO||(typeof DYE!=='undefined'&&DYE[av.id])||{};if(av.robe)return buildMonk(g,d.top||av.robe,d);
   const lk=arguments[4];const L=av.custom?(lk?Object.assign({},lk):mixO?mixLook(mixO):(typeof CUSTOM_LOOK!=='undefined'&&CUSTOM_LOOK)?Object.assign({},CUSTOM_LOOK):mixLook(CUSTOM_MIX||defaultMix('monk'))):avLook(av);applyDyeToLook(L,d);return buildPerson(g,L)}
 // ---- dye individual body parts of your avatar (saved per avatar) ----
@@ -13872,7 +13884,7 @@ var DYE_BUSY=false;
 function dyeEditing(){return !!(WD&&WD.open&&WD.tab==='edit')}
 function dyeCols(){if(!dyeEditing()){const d=dyeOf(avatarId);return dyeParts(avatarId).map(([k,l])=>[k,l,d[k]])}
   const L=edLook();const ord=['skin','hair','topC','botC','shoes','hatC','cape','eye','lip','top2','belt'];return ED_PAINT.filter(([k])=>!(k==='hatC'&&L.hat==='none'||k==='cape'&&!L.cape||k==='belt'&&!L.belt)).sort((a,b)=>ord.indexOf(a[0])-ord.indexOf(b[0])).map(([k,l])=>[k,l,L[k]])}
-function dyeApply(k,c){if(dyeEditing())edSet({[k]:c});else setDye(k,c)}
+function dyeApply(k,c){if(dyeEditing())edSet(k==='shoes'?{shoes:c,barefoot:false}:{[k]:c});else setDye(k,c)}
 const DYE_KEY={skin:'skin',hair:'hair',topC:'top',botC:'bottom',shoes:'shoes',hatC:'hat',cape:'cape'};
 function dyeLook(){const av=avById(avatarId);if(av.robe)return null;const L=av.custom?mixLook(CUSTOM_MIX||defaultMix('monk')):avLook(av);applyDyeToLook(L,dyeOf(avatarId));return L}
 function openDye(){let p=$('dyePop');if(!p){p=document.createElement('div');p.id='dyePop';p.onmousedown=e=>e.stopPropagation();document.body.appendChild(p);addEventListener('mousedown',e=>{const q=$('dyePop');if(q&&!q.hidden&&!q.contains(e.target)&&e.target.id!=='dyeBtn'&&e.target.id!=='wdDyeBtn')q.hidden=true});addEventListener('resize',placeDye)}p.hidden=false;p.textContent='';
@@ -13981,8 +13993,8 @@ const ED_OPTS={
   hairStyle:[['short','Short'],['long','Long'],['ponytail','Ponytail'],['bun','Bun'],['spiky','Spiky'],['mohawk','Mohawk'],['bald','Bald']],
   beard:[['none','None'],['moustache','Moustache'],['full','Full beard'],['long','Long beard']],
   hat:[['none','None'],['cap','Cap'],['beanie','Beanie'],['fedora','Fedora'],['tophat','Top hat'],['cowboy','Cowboy'],['straw','Straw hat'],['beret','Beret'],['hood','Hood'],['headband','Headband'],['headphones','Headphones'],['crown','Crown'],['tiara','Tiara'],['wizard','Wizard'],['party','Party'],['santa','Santa'],['chef','Chef'],['hardhat','Hard hat'],['miner','Miner'],['helmet','Helmet'],['army','Army'],['viking','Viking'],['viking2','Horned helm'],['roman','Roman'],['kabuto','Kabuto'],['ninja','Ninja'],['tricorn','Tricorn'],['sailor','Sailor'],['pith','Pith'],['surgcap','Surgical cap'],['nemes','Nemes'],['halo','Halo'],['horns','Horns'],['space','Space helmet'],['scuba','Scuba']],
-  top:[['tunic','Tunic'],['shirt','Shirt'],['plain','T-shirt'],['tank','Tank top'],['hoodie','Hoodie'],['cardigan','Cardigan'],['plaid','Plaid'],['stripes','Stripes'],['spots','Spots'],['flowers','Flowers'],['rainbow','Rainbow'],['jersey','Jersey'],['suit','Suit'],['suit2','Waistcoat suit'],['dbsuit','Double-breasted'],['coat','Coat'],['uniform','Uniform'],['labcoat','Lab coat'],['hivis','Hi-vis'],['vest','Vest'],['apron','Apron'],['chef','Chef whites'],['gi','Martial arts gi'],['wetsuit','Wetsuit'],['robe','Robe'],['dress','Dress'],['armor','Armour'],['clown','Clown']],
-  bottom:[['pants','Trousers'],['shorts','Shorts'],['suit','Suit trousers'],['overalls','Overalls'],['dress','Skirt'],['robe','Robe'],['armor','Armour']],
+  top:[['tunic','Tunic'],['shirt','Shirt'],['plain','T-shirt'],['tank','Tank top'],['hoodie','Hoodie'],['cardigan','Cardigan'],['plaid','Plaid'],['stripes','Stripes'],['spots','Spots'],['flowers','Flowers'],['rainbow','Rainbow'],['jersey','Jersey'],['suit','Suit'],['suit2','Waistcoat suit'],['dbsuit','Double-breasted'],['coat','Coat'],['uniform','Uniform'],['labcoat','Lab coat'],['hivis','Hi-vis'],['vest','Vest'],['apron','Apron'],['chef','Chef whites'],['gi','Martial arts gi'],['wetsuit','Wetsuit'],['robe','Robe'],['dress','Dress'],['armor','Armour'],['clown','Clown'],['none','Bare']],
+  bottom:[['pants','Trousers'],['shorts','Shorts'],['suit','Suit trousers'],['overalls','Overalls'],['dress','Skirt'],['robe','Robe'],['armor','Armour'],['none','Bare']],
   glasses:[[false,'None'],[true,'Glasses'],['dark','Sunglasses']],
   mask:[[null,'None'],['eyes','Eye mask'],['#22252b','Face mask']],
   ears:[['','Normal'],['pointy','Pointy']],
@@ -13995,8 +14007,8 @@ const ED_OPTS={
 // slots: what each holds, the thumbnail crop, and what taking it off leaves
 const ED_SLOTS=[
   ['hat','Hat','hat','head',['hat','none']],['hair','Hair','hairStyle','head',null],['face','Face','face','head',null],['glasses','Glasses','glasses','head',['glasses',false]],
-  ['beard','Beard','beard','head',['beard','none']],['mask','Mask','mask','head',['mask',null]],['top','Top','top','top',null],['belt','Belt','belt','top',['belt',null]],
-  ['cape','Cape','cape','cape',['cape',null]],['bottom','Bottoms','bottom','legs',null],['shoes','Shoes',null,'feet',null],['body','Body','body','full',null]];
+  ['beard','Beard','beard','head',['beard','none']],['mask','Mask','mask','head',['mask',null]],['top','Top','top','top',['top','none']],['belt','Belt','belt','top',['belt',null]],
+  ['cape','Cape','cape','cape',['cape',null]],['bottom','Bottoms','bottom','legs',['bottom','none']],['shoes','Shoes',null,'feet',['barefoot',true]],['body','Body','body','full',null]];
 // paintable parts: look key, label
 const ED_PAINT=[['skin','Skin'],['hair','Hair'],['eye','Eyes'],['lip','Lips'],['hatC','Hat'],['topC','Top'],['top2','Top trim'],['botC','Bottoms'],['shoes','Shoes'],['belt','Belt'],['cape','Cape']];
 const ED_SWATCH=['#f4f4f4','#9aa3ad','#3a3e46','#1d1f24','#d8352a','#8c1a2a','#f39a2b','#f5d33f','#e0b13a','#4cbb3c','#2f7a4a','#2a9d8f','#5ad1ff','#2a6bd1','#26357a','#7d3cc8','#e05aa8','#ffb6c8','#a0522d','#5a3622','#3a2b1a','#f0bf93','#d9a066','#8d5524','#5c3a21','#c9a14a'];
@@ -14004,14 +14016,14 @@ var CUSTOM_LOOK=null;
 function cleanLook(o){if(!o||typeof o!=='object')return null;const L={role:'villager',name:'You',lines:[],held:null,ears:''},col=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
   for(const[k,list]of Object.entries(ED_OPTS)){if(!(k in o))continue;const v=o[k];if(k==='cape'||k==='belt'){if(v==null||col(v))L[k]=v||null;continue}if(k==='mask'){if(v==null||v==='eyes'||col(v))L[k]=v||null;continue}if(list.some(q=>q[0]===v))L[k]=v}
   for(const k of['skin','hair','eye','lip','hatC','topC','top2','botC','shoes'])if(col(o[k]))L[k]=o[k];
-  for(const k of['freckles','scar'])if(o[k]===true)L[k]=true;if(o.blush===false)L.blush=false;
+  for(const k of['freckles','scar','barefoot','skinDye'])if(o[k]===true)L[k]=true;if(o.blush===false)L.blush=false;
   const need={skin:'#f0bf93',hair:'#3a2b1a',hairStyle:'short',beard:'none',top:'tunic',topC:'#3f6fb5',top2:'#f1e6c8',bottom:'pants',botC:'#3a5a8a',shoes:'#3a2b1a',hat:'none',hatC:'#7a4a2a',body:'human',eye:'#22252e',glasses:false,cape:null,belt:null,mask:null};
   for(const[k,v]of Object.entries(need))if(!(k in L))L[k]=v;return L}
 try{CUSTOM_LOOK=cleanLook(JSON.parse(localStorage.getItem('vv-look')||'null'))}catch(e){CUSTOM_LOOK=null}
 // the look you're editing right now: your custom look, or the preset you're wearing turned into one
 function edLook(){if(avatarId==='custom'&&CUSTOM_LOOK)return Object.assign({},CUSTOM_LOOK);
   const av=avById(avatarId),L=av.custom?mixLook(CUSTOM_MIX||defaultMix('monk')):avLookOf(avatarId);applyDyeToLook(L,dyeOf(avatarId));return cleanLook(Object.assign({},L,{glasses:L.glasses}))||cleanLook({})}
-function edSet(patch){const L=Object.assign(edLook(),patch);CUSTOM_LOOK=cleanLook(L);try{localStorage.setItem('vv-look',JSON.stringify(CUSTOM_LOOK))}catch(e){}
+function edSet(patch){patch=Object.assign({},patch);if(patch.skin)patch.skinDye=true;const L=Object.assign(edLook(),patch);CUSTOM_LOOK=cleanLook(L);try{localStorage.setItem('vv-look',JSON.stringify(CUSTOM_LOOK))}catch(e){}
   DYE.custom={};try{localStorage.setItem('vv-dye',JSON.stringify(DYE))}catch(e){}applyAvatar('custom');WD.lookVer=(WD.lookVer||0)+1;wdPreviewBuild();wdHeader();edRender(true)}
 const ED_CROP={full:[1.05,1.25,-.35],head:[1.83,.5,-.35],top:[1.18,.55,-.35],legs:[.55,.58,-.35],feet:[.22,.34,-.4],cape:[1.15,1.05,Math.PI+.4]};
 const edThumbs=new Map();
@@ -14023,7 +14035,7 @@ let edQ=[],edBusy=false;
 function edLoad(img,L,crop){edQ.push([img,L,crop]);if(!edBusy){edBusy=true;requestAnimationFrame(edPump)}}
 function edPump(){const t0=performance.now();while(edQ.length&&performance.now()-t0<12){const[img,L,crop]=edQ.shift();if(!img.isConnected)continue;try{img.src=edThumb(L,crop)}catch(e){console.error(e)}}if(edQ.length)requestAnimationFrame(edPump);else edBusy=false}
 const edVal=(L,k0)=>{const k=k0==='hair'?'hairStyle':k0;return k==='face'?(ED_OPTS.eyes.find(q=>q[0]===(L.eyes||'normal'))||['','Normal'])[1]+', '+(ED_OPTS.mouth.find(q=>q[0]===(L.mouth||'neutral'))||['','Neutral'])[1].toLowerCase():k==='shoes'?'Shoes':((ED_OPTS[k]||[]).find(q=>q[0]===L[k]||(q[0]===null&&L[k]==null))||[null,ED_LABEL(String(L[k]))])[1]};
-const edPatchFor=(slot,v)=>{if(slot==='cape'||slot==='belt'){const L=edLook();return{[slot]:v?(L[slot]||v):null}}return{[slot==='hair'?'hairStyle':slot]:v}};
+const edPatchFor=(slot,v)=>{if(slot==='shoes')return{shoes:v,barefoot:false};if(slot==='cape'||slot==='belt'){const L=edLook();return{[slot]:v?(L[slot]||v):null}}return{[slot==='hair'?'hairStyle':slot]:v}};
 function edEquip(slot,v){SFX.play('uiClick');edSet(edPatchFor(slot,v))}
 function edDragData(e){try{const d=JSON.parse(e.dataTransfer.getData('text/x-avpart')||'null');return d&&typeof d.s==='string'?d:null}catch(_){return null}}
 function edRender(keep){wdDock();const W=WD,body=W.body,L=edLook(),old=body.querySelector('.wdGrid'),st=keep&&old?old.scrollTop:0;body.textContent='';body.className='wdBody mix ed';
@@ -14049,7 +14061,7 @@ function edRender(keep){wdDock();const W=WD,body=W.body,L=edLook(),old=body.quer
   if(cat==='face'){for(const[k,t]of[['eyes','Eyes'],['mouth','Mouth'],['brows','Brows']]){section(t);for(const[v,l]of ED_OPTS[k])grid.appendChild(tile(k,v,l,Object.assign({},L,{[k]:v,hat:'none',glasses:false,mask:null}),'head',(L[k]||ED_OPTS[k][0][0])===v))}
     section('Details');for(const[k,l]of[['freckles','Freckles'],['scar','Scar'],['blush','Rosy cheeks']]){const on=k==='blush'?L.blush!==false:!!L[k];const LL=Object.assign({},L,{hat:'none',glasses:false,mask:null,[k]:k==='blush'?!on?undefined:false:!on});const b=tile(k,!on,l,Object.assign({},L,{hat:'none',glasses:false,mask:null},k==='blush'?{blush:on?false:undefined}:{[k]:true}),'head',on);b.onclick=()=>{SFX.play('uiClick');edSet(k==='blush'?{blush:on?false:undefined}:{[k]:!on})};b.draggable=false;grid.appendChild(b)}
     section('Ears');for(const[v,l]of ED_OPTS.ears)grid.appendChild(tile('ears',v,l,Object.assign({},L,{ears:v,hat:'none'}),'head',(L.ears||'')===v))}
-  else if(cat==='shoes'){for(const h of ED_SWATCH.slice(0,16))grid.appendChild(tile('shoes',h,'',Object.assign({},L,{shoes:h}),'feet',L.shoes===h))}
+  else if(cat==='shoes'){for(const h of ED_SWATCH.slice(0,16))grid.appendChild(tile('shoes',h,'',Object.assign({},L,{shoes:h,barefoot:false}),'feet',L.shoes===h&&!L.barefoot))}
   else{const key=cat==='hair'?'hairStyle':cat,list=ED_OPTS[key]||[],crop=(ED_SLOTS.find(q=>q[0]===cat)||[])[3]||'full';
     for(const[v,l]of list){const LL=Object.assign({},L,edPatchFor(cat,v));if(cat==='hat'&&v!=='none'&&LL.hatC===L.hatC&&false);grid.appendChild(tile(cat,v,l,LL,crop,(L[key]===v)||(v===null&&L[key]==null)||(cat==='cape'||cat==='belt')&&v&&L[key]))}}
   const tools=document.createElement('div');tools.className='wdTools';const rb=document.createElement('button');rb.type='button';rb.className='wdBtn';rb.textContent='Randomise';rb.onclick=edRandom;tools.appendChild(rb);side.appendChild(tools);
@@ -14057,7 +14069,7 @@ function edRender(keep){wdDock();const W=WD,body=W.body,L=edLook(),old=body.quer
   // the shared colour menu sits under the avatar, leaving the whole right side for items (narrow screens have no avatar column)
   {const dp=$('dyePop');if(dp&&matchMedia('(max-width:760px)').matches)main.appendChild(dp)}if(st)grid.scrollTop=st}
 function edRandom(){const pick=a=>a[Math.floor(Math.random()*a.length)][0],c=()=>ED_SWATCH[Math.floor(Math.random()*ED_SWATCH.length)];
-  edSet({hairStyle:pick(ED_OPTS.hairStyle),hat:Math.random()<.5?'none':pick(ED_OPTS.hat),top:pick(ED_OPTS.top),bottom:pick(ED_OPTS.bottom.slice(0,4)),beard:Math.random()<.75?'none':pick(ED_OPTS.beard),
+  edSet({hairStyle:pick(ED_OPTS.hairStyle),hat:Math.random()<.5?'none':pick(ED_OPTS.hat),top:pick(ED_OPTS.top.slice(0,-1)),bottom:pick(ED_OPTS.bottom.slice(0,4)),barefoot:false,beard:Math.random()<.75?'none':pick(ED_OPTS.beard),
     eyes:pick(ED_OPTS.eyes.slice(0,9)),mouth:pick(ED_OPTS.mouth.slice(0,7)),brows:pick(ED_OPTS.brows.slice(0,4)),glasses:Math.random()<.2?pick(ED_OPTS.glasses):false,cape:Math.random()<.2?c():null,
     topC:c(),top2:c(),botC:c(),shoes:c(),hatC:c(),hair:pick(HAIRS.map(h=>[h])),skin:pick(SKINS.map(h=>[h])),body:'human'})}
 // clicking the avatar while painting: find which part was hit (by the rig piece and the colour under the cursor)
@@ -14065,10 +14077,12 @@ function edPaintAt(cx,cy){const W=WD;if(!W.g)return;const r=W.cv.getBoundingClie
   const hit=rc.intersectObject(W.g,true)[0];if(!hit)return;const ed=dyeEditing(),L=ed?edLook():dyeLook(),brush=W.brush||'#d8352a',rag=W.g.userData.rag||{};let o=hit.object,part=null;while(o&&o!==W.g){for(const[k,v]of Object.entries(rag))if(v===o)part=part||k;if(o===W.gCape)part='cape';o=o.parent}
   if(!L){const k=part==='head'||part==='neck'?'skin':part==='legL'||part==='legR'?'shoes':'top';SFX.play('uiClick');setDye(k,brush);openDye();return}
   let col=null;try{const ca=hit.object.geometry.attributes.color;if(ca&&hit.face){col=[ca.getX(hit.face.a),ca.getY(hit.face.a),ca.getZ(hit.face.a)]}}catch(e){}
-  const cand0=part==='head'||part==='neck'?['skin','hair','eye','lip','hatC']:part==='torso'||part==='hips'?['topC','top2','belt','skin','cape']:part==='armL'||part==='armR'?['topC','top2','skin']:part==='legL'||part==='legR'?['botC','shoes','belt','topC']:part==='cape'?['cape']:['topC','botC','skin','hatC','hair','shoes','cape'],cand=cand0.filter(k=>ed||DYE_KEY[k]);if(!cand.length)return;
+  const cand0=part==='head'||part==='neck'?['skin','hair','eye','lip','hatC']:part==='torso'||part==='hips'?['topC','top2','belt','skin','cape']:part==='armL'||part==='armR'?['topC','top2','skin']:part==='legL'||part==='legR'?['botC','shoes','belt','topC','skin']:part==='cape'?['cape']:['topC','botC','skin','hatC','hair','shoes','cape'],cand=cand0.filter(k=>ed||DYE_KEY[k]);if(!cand.length)return;
   const rgb=h=>{const c=new THREE.Color(h);return[c.r,c.g,c.b]};let best=cand[0],bd=1e9;
-  if(col)for(const k of cand){const h=L[k];if(!h||typeof h!=='string')continue;const b=rgb(h);for(const f of[.55,.65,.75,.85,1,1.15,1.3]){const d=(col[0]-b[0]*f)**2+(col[1]-b[1]*f)**2+(col[2]-b[2]*f)**2;if(d<bd){bd=d;best=k}}}
-  if(best==='hatC'&&L.hat==='none')best='hair';SFX.play('uiClick');if(ed)edSet({[best]:brush});else{setDye(DYE_KEY[best],brush);openDye()}}
+  // body types (skeleton, robot...) draw their own skin colour unless you've dyed it: match against what is really on screen
+  const BODY_SKIN={skeleton:'#e8e4d8',mummy:'#e4dcc4',ghost:'#f4f6fa',vampire:'#dfe4ea',demon:'#c0392b',troll:'#7a8a6a',zombie:'#7aa35a',robot:'#aeb6c0',alien:'#8fd16a',goblin:'#6fa04a'},Le=Object.assign({},L);if(!L.skinDye&&BODY_SKIN[L.body])Le.skin=BODY_SKIN[L.body];
+  if(col)for(const k of cand){const h=Le[k];if(!h||typeof h!=='string')continue;const b=rgb(h);for(const f of[.55,.65,.75,.85,1,1.15,1.3]){const d=(col[0]-b[0]*f)**2+(col[1]-b[1]*f)**2+(col[2]-b[2]*f)**2;if(d<bd){bd=d;best=k}}}
+  if(best==='hatC'&&L.hat==='none')best='hair';if(best==='hair'&&L.hairStyle==='bald')best='skin';if(((best==='topC'||best==='top2')&&L.top==='none')||(best==='botC'&&L.bottom==='none')||(best==='shoes'&&L.barefoot)||(best==='belt'&&!L.belt))best='skin'; // never paint something that isn't being worn: bare parts are skinSFX.play('uiClick');if(ed)edSet({[best]:brush});else{setDye(DYE_KEY[best],brush);openDye()}}
 
 function wdCurMix(){return avatarId==='custom'&&CUSTOM_MIX?CUSTOM_MIX:defaultMix(avatarId)}
 // every change to a mix goes through here: it becomes your avatar (saved), and the dye on the parts that changed is cleared

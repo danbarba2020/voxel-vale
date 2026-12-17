@@ -853,7 +853,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.302. -->
-<div class="lver">v1.304</div>
+<div class="lver">v1.305</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3291,44 +3291,39 @@ function sectRebuild(ci,r){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H
 let streamKey=-1,streamQueue=[],streamJob=null;
 // how many chunks out to build, straight from the render distance setting (the fog isn't set until the first frame has run)
 const viewRadius=()=>isCityMode()?Math.ceil(cityDetailR()/CS)+1:Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1)); // Performance: 8 chunks / 128 blocks, ~200 chunks loaded instead of ~500. Quality keeps the old radius.
+// Chunk streaming, Minecraft-style: a circle of chunks around the player, built strictly nearest first,
+// each one revealed only when complete, and dropped once it is two chunks outside the circle.
 function streamChunks(budget){
   if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
-  const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS),key=pcx*1000+pcz+(cityAerial()?1000000:0);
-  // Nearby chunks missing? Scan the 7x7 chunk neighbourhood (3 chunks / 48 blocks out) for anything not loaded yet. Performance uses this to spend more of the frame on streaming when the player has outrun it.
-  let nearMissing=false;if(isPerformance()){for(let a=-3;a<=3&&!nearMissing;a++)for(let c=-3;c<=3;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ)continue;if(!loaded.has(x+NCX*z)){nearMissing=true;break}}}
+  const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS);VIEW=viewRadius();
+  const key=pcx+','+pcz+','+VIEW,d2=ci=>(ci%NCX-pcx)**2+(Math.floor(ci/NCX)-pcz)**2;
   if(key!==streamKey){
     streamKey=key;streamQueue=[];
-    // build what's ahead of you first: while driving the road in front matters, the road behind doesn't
-    let fwx=0,fwz=0,fwdBias=0;if(P.drive&&P.drive.veh&&P.drive.veh.hd!=null){fwx=Math.sin(P.drive.veh.hd);fwz=Math.cos(P.drive.veh.hd);if(P.drive.veh.v<0){fwx=-fwx;fwz=-fwz}fwdBias=Math.min(12,Math.abs(P.drive.veh.v||0)*.4)}else{const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>4){fwx=P.vel.x/sp;fwz=P.vel.z/sp;fwdBias=Math.min(10,3+Math.max(0,sp-10)*.25)}}
-    VIEW=viewRadius();
-    for(let a=-VIEW;a<=VIEW;a++)for(let c=-VIEW;c<=VIEW;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ||a*a+c*c>VIEW*VIEW)continue;const ci=x+NCX*z;if(!loaded.has(ci))streamQueue.push([a*a+c*c-fwdBias*(a*fwx+c*fwz),ci])}
-    streamQueue.sort((p,q)=>q[0]-p[0]);
-    for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>((isPerformance()?VIEW+1:VIEW+2))**2)unloadChunk(ci)} // Performance parks at VIEW+1 (one chunk of grace, so crossing a boundary does not unload/reload the edge every frame); Quality keeps VIEW+2.
+    for(let a=-VIEW;a<=VIEW;a++)for(let c=-VIEW;c<=VIEW;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ||a*a+c*c>VIEW*VIEW)continue;if(!loaded.has(x+NCX*z))streamQueue.push([a*a+c*c,x+NCX*z])}
+    streamQueue.sort((p,q)=>q[0]-p[0]); // farthest first, so pop() takes the nearest
+    for(const ci of[...loaded])if(d2(ci)>(VIEW+2)**2)unloadChunk(ci);
   }
-  // Performance: park far chunks every frame, not only when the player crosses a chunk boundary — flying in circles inside one chunk used to leave the old ring loaded forever. A chunk beyond the park ring is unloaded: unloadChunk drops its terrain/glass/water/furniture/shape/decor meshes, drops its batch tile, and cityMask returns it to the LOD skyline, which is the parked representation (one mesh for the whole city). occTick and cullTick only iterate loaded chunks, and vehChunkTick hides vehicles whose chunk is not loaded, so the parked chunk costs nothing to draw or check. Voxels are untouched, so flying back just remeshes it. The active build, soft rebuilds and dirty chunks are skipped: the v1.293 far-build parking decides about the active build, and a soft/dirty chunk is mid-rebuild of something near the player.
-  if(isPerformance()&&isCityMode()&&cityLOD){const pr=VIEW+1;for(const ci of[...loaded]){if(streamJob&&streamJob.ci===ci)continue;if(SOFTQ.has(ci)||dirty.has(ci))continue;const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)*(x-pcx)+(z-pcz)*(z-pcz)>pr*pr)unloadChunk(ci)}}
-  // A chunk that started building while it was near can be far away by the time it finishes if the player keeps flying. If a chunk near the player is waiting, park the far build: unloadChunk drops its half-built meshes and clears it from loaded, so it is re-queued and rebuilt later. Its voxels are untouched, so nothing is lost. Soft rebuilds are never parked — their old meshes are still the visible ones.
-  if(streamJob&&!streamJob.soft){const jcx=streamJob.ci%NCX,jcz=Math.floor(streamJob.ci/NCX),jd=(jcx-pcx)*(jcx-pcx)+(jcz-pcz)*(jcz-pcz);if(jd>16){let nearQ=-1;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<=4){nearQ=c;break}}if(nearQ>=0){const oldCi=streamJob.ci;unloadChunk(oldCi);streamQueue.push([jd,oldCi]);streamQueue.sort((p,q)=>q[0]-p[0])}}}
-  let n=0;
+  let n=0; // player edits first
   for(const ci of dirty){buildChunk(ci);dirty.delete(ci);if(++n>=Math.min(budget,2))break}
-  // new chunks stream on a time budget (a token bucket of ~6ms a frame), so fast travel through heavy city chunks
-  // spreads the work out evenly instead of spiking whole frames and shaking the camera
   if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
-  // fast travel (driving) gets a slightly bigger slice of the frame so the streamed edge keeps up with you
-  const spd=P.drive?Math.abs(P.drive.veh&&P.drive.veh.v||0):Math.hypot(P.vel.x,P.vel.y,P.vel.z),fast=spd>10,vf=spd>28,nowT=performance.now(),k=Math.min(1,Math.max(.25,(nowT-(_stLast||nowT-16.7))/16.7)),left=FRAME_BUDGET-(nowT-FRAME_T0);_stLast=nowT;
-  // Performance, nearby chunks missing (or flying very fast): spend more of the frame on streaming so the streamed edge keeps up. The token floor rises to 5ms a frame (from 1.5-2.5ms) and the loop below also stops once the frame is 6ms in, so render still fits in the 8.3ms 120fps budget. FRAME_BUDGET itself is untouched.
-  const boost=isPerformance()&&(nearMissing||vf);
-  streamTok=Math.max(-2*k,Math.min((vf?11:fast?8:6)*k,Math.min(streamTok+(vf?9:fast?6:4.5)*k,Math.max((boost?5:vf?4:fast?2.5:1.5)*k,left))));
-  if(PREWARM)streamTok=40; // v1.304: the game loop is paused behind the loading screen (FRAME_T0 is stale), so there is no frame to protect: build in big slices, not 1.5-5 ms per paint
-  while(streamTok>0){
-    // Start the nearest queued chunk, judged by where the player is now — not by the order the queue was sorted in when it was built, which goes stale while flying inside one chunk. Chunks already loaded are skipped; stale entries are cleared when the queue is rebuilt on the next chunk crossing.
-    if(!streamJob){let ci=-1,bestI=-1,bestD=Infinity;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<bestD){bestD=dd;bestI=i}}if(bestI>=0){ci=streamQueue[bestI][1];streamQueue.splice(bestI,1)}if(ci<0){for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkAtomicGen(ci)}}}
-    const t0=performance.now();let r;try{r=streamJob.gen.next()}catch(er){console.error(er);streamJob=null;continue}
-    streamTok-=performance.now()-t0;if(r.done)streamJob=null;
-    // Boosted streaming stops once the frame is 6ms in, so render still fits in 8.3ms. budget===3 is the per-frame call from step(); prewarm calls use budget 1 and are not frame-bound, and a stale FRAME_T0 (over 100ms old) means no live frame is running, so the guard is skipped there too.
-    if(boost&&budget===3){const fa=performance.now()-FRAME_T0;if(fa>6&&fa<100)break}}
+  // a steady slice of each frame for building; big slices behind the loading screen, where no frame is running
+  const slice=PREWARM?40:Math.max(isPerformance()?2.5:4,Math.min(8,FRAME_BUDGET-(performance.now()-FRAME_T0))),start=performance.now();
+  do{
+    if(!streamJob){
+      let ci=-1;while(streamQueue.length&&ci<0){const c=streamQueue.pop()[1];if(!loaded.has(c))ci=c}
+      if(ci>=0){loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkAtomicGen(ci)}}
+      else{for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}
+    }
+    try{if(streamJob.gen.next().done)streamJob=null}catch(e){console.error(e);streamJob=null}
+  }while(performance.now()-start<slice);
 }
-let streamTok=0,_stLast=0; // _stLast: when chunk streaming last ran. The allowance shrinks for fast frames but must never grow for slow ones, or a slow frame buys more work and the next is slower still
+// how far the world is complete around the player: the fog stops just short of it, so unfinished chunks are never seen
+let fogR=0;
+function readyRadius(dt){
+  const dist=ci=>Math.hypot((ci%NCX+.5)*CS-P.pos.x,(Math.floor(ci/NCX)+.5)*CS-P.pos.z);
+  let r=2000;if(streamJob&&!streamJob.soft)r=dist(streamJob.ci);
+  for(let i=streamQueue.length-1;i>=0;i--){const ci=streamQueue[i][1];if(!loaded.has(ci)){r=Math.min(r,dist(ci));break}}
+  r=Math.max(48,r-CS*.5);fogR=fogR?fogR+(r-fogR)*Math.min(1,dt*(r>fogR?1.5:6)):r;return fogR}
 const SOFTQ=new Set();function softDirty(x,z){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(loaded.has(ci))SOFTQ.add(ci)}}
 function* softRebuildGen(ci,job){const old=[chunkMeshes[ci],chunkGlass[ci],chunkWater[ci],chunkFurn[ci],chunkShp[ci]].filter(Boolean);job.old=old;chunkMeshes[ci]=chunkGlass[ci]=chunkWater[ci]=chunkFurn[ci]=chunkShp[ci]=null;
   yield*buildChunkAtomicGen(ci);for(const m of old){worldGroup.remove(m);try{disposeCM(m)}catch(e){try{m.geometry&&m.geometry.dispose()}catch(_){}}}job.old=null}
@@ -16388,6 +16383,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
   const under=camera.position.y<WLS||getRaw(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z))===38;document.body.classList.toggle('underwater',under);
   if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityDetailR();scene.fog.near=nr*(RDK>=4?.72:RDK>=3?.62:.45);scene.fog.far=nr*.98}else{scene.fog.near=Math.min(560,80*RDK*rdBoost());scene.fog.far=Math.min(1100,165*RDK*rdBoost())}
+  if(!under&&worldMode!=='space'){const rr=readyRadius(dt);if(rr<scene.fog.far){scene.fog.far=rr;scene.fog.near=Math.min(scene.fog.near,rr*.65)}}
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   try{updateAim()}catch(e){console.error(e)}try{if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false}catch(e){}PROJ_DONE=true;try{updateArrows(dt)}catch(e){console.error(e)}try{updateOrbs(dt)}catch(e){console.error(e)}try{ammoTick(dt)}catch(e){}try{updateRope(dt)}catch(e){}

@@ -808,8 +808,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.311. -->
-<div class="lver">v1.311</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.312. -->
+<div class="lver">v1.312</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5068,7 +5068,7 @@ function exitVehicle(){
   player.rotation.set(0,hd,0);legL.rotation.set(0,0,0);legR.rotation.set(0,0,0);
 }
 function damageVehicle(e,n,from){
-  const v=e.veh;if(!v||v.dead||n<=0)return;v.hp-=n;if(v.hp<=0)coastEnd(e);const p=e.b.position;sparkBurst(p.x,p.y+v.half.y*.5,p.z,'#ffd08a',6,5);
+  const v=e.veh;if(!v||v.dead||n<=0)return;v.hp-=n;if(from!=='water')try{policeCarHit(e,n)}catch(er){console.error(er)}if(v.hp<=0)coastEnd(e);const p=e.b.position;sparkBurst(p.x,p.y+v.half.y*.5,p.z,'#ffd08a',6,5);
   if(v.hp<=0){v.dead=true;v.hp=0;if(P.drive===e)exitVehicle();
     let md=modifyModel(v.md,{broken:true,burnt:from!=='water'});const old=e.m.children[0];const nm=modelMesh(md);nm.scale.copy(old.scale);nm.position.copy(old.position);nm.rotation.copy(old.rotation);nm.traverse(o=>{o.castShadow=true;o.userData.e=e});e.m.remove(old);e.m.add(nm);
     for(const w of v.wheels){w.steer.rotation.z=(Math.random()-.5)*.8}e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties();e.b.wakeUp();
@@ -5077,7 +5077,11 @@ function damageVehicle(e,n,from){
 }
 // flying into something solid is far harsher than a car crash: any real hit takes at least half the craft's health, a fast one blows it up
 function airCrashFrac(v,spd){const heli=v.info.air==='heli',lo=heli?5:7,boom=heli?12:22;return spd<lo?0:spd>=boom?1:.5+.4*(spd-lo)/(boom-lo)}
+// a plane hitting something takes a bite out of it: blocks around the nose break and grow back later (same regrowth as shot blocks)
+function planeCrashBlast(e,f){const v=e.veh,p=e.b.position,a=(v.half.z||2)+1.2,x=Math.floor(p.x+Math.sin(v.hd)*a),y=Math.floor(p.y+(v.half.y||1)*.5),z=Math.floor(p.z+Math.cos(v.hd)*a),r=2.6+f*3.2;
+  shotBreak(x,y,z,r);for(let k=0;k<6;k++)puff(x+(Math.random()-.5)*r,y+(Math.random()-.5)*r*.6,z+(Math.random()-.5)*r,1+Math.random(),k%2?'#8a8a8a':'#5a4a3a');sparkBurst(x,y,z,'#ffd08a',14,7)}
 function airCrash(e,spd){const v=e.veh,f=airCrashFrac(v,spd),now=performance.now();if(!f||now-(v.hitT||0)<700)return;v.hitT=now;
+  if(v.info&&v.info.air==='plane'){try{planeCrashBlast(e,f)}catch(er){console.error(er)}}
   const n=f>=1?v.hp:v.hpMax*f;if(n>=v.hp)v.mv=null; // a wreck drops where it hit instead of carrying on into the wall
   shake=Math.max(shake,.4+.4*f);SFX.play('crash',.6+.4*f,f);damageVehicle(e,n)}
 // is the nose (or either side of it) about to be inside something solid?
@@ -6247,7 +6251,7 @@ function spawnMob(spec,at){srvGate('mob');
   if(y<gTop-1.5)m.indoor=true;
   const mob=Object.assign(m,{g,rig,spec,pos:new THREE.Vector3(x,y,z),home:new THREE.Vector3(x,y,z),yaw:at?at.f||0:Math.atan2(P.pos.x-x,P.pos.z-z),walk:false,t:1+Math.random()*2,phase:0,hp:spec.k==='person'?60:Math.round(30+(rig.A&&rig.A.L||10)*2),flee:0,said:-99,vy:0,hop:0,tag});mob.hpMax=mob.hp;
   if(spec.k==='person'){const hm=(' '+String(spec.t||'').toLowerCase()+' ').match(/\b(?:with|holding|carrying|wielding|armed with)\s+(?:a |an |the |his |her |some |two )?([a-z0-9' -]{2,60})/);if(hm){const cs=curSpawn;curSpawn=null;try{npcEquip(mob,hm[1].trim())}catch(e){}curSpawn=cs}}
-  if(spec.k==='person'&&mob.look&&mob.look.role==='police'&&!mob.held){const cs=curSpawn;curSpawn=null;try{npcEquip(mob,Math.random()<.45?'pistol':'police baton')}catch(e){}curSpawn=cs}
+  if(spec.k==='person'&&mob.look&&mob.look.role==='police'){const cs=curSpawn;curSpawn=null;try{policeKit(mob)}catch(e){console.error(e)}curSpawn=cs}
   mob.mine=!MP.applying;mob.spawnYaw=mob.yaw;
   g.position.copy(mob.pos);mobs.push(mob);if(!at||curSpawn){phaseIn(g,.7);spawnBeam(mob.pos.x,mob.pos.y,mob.pos.z,Math.max(.7,mob.r*1.6),(rig.height||2)*msc+2.5)}registerSpawn('mob',mob);return mob;
 }
@@ -6695,13 +6699,14 @@ function updateMobs(dt){
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
     if(m.sleepT>0){m.sleepT-=dt;m.walk=false;m.t=1;m.flee=0;m.g.rotation.z+=(1.45-m.g.rotation.z)*Math.min(1,dt*4);if(Math.random()<dt*.3)mobSay(m,'Zzz...');if(m.sleepT<=0)m.g.rotation.z=0}
     if(m.jack)jackStep(m,dt);
-    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.sleepT>0)&&!(m.stunT>0)&&!(P.hiddenT>0)&&!P.dead&&!P.drive&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun');
+    const copCh=!!P.drive&&m.angry>0&&dpl<70&&isCop(m)&&copsWantPlayer()&&npcWeapon(m).kind==='gun';
+    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.sleepT>0)&&!(m.stunT>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun');
     if(!hostile&&m.march&&disMarch(m,dt)){}
     else if(!hostile&&disNpc(m,dt)){}
     else if(!hostile&&npcReboard(m,dt)){}
     else if(!hostile&&npcFearStep(m,dt,dpl)){}
     else if(hostile){m.flee=0;m.t=1;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*8);m.walk=dpl>1.45;
-      m.atkT=(m.atkT||0)-dt;const w0=m.spec.k==='person'?npcWeapon(m):null;if(w0&&w0.kind==='gun'&&dpl>1.3&&dpl<40){m.walk=dpl>24;if(m.atkT<=0){m.atkT=1/Math.max(.6,Math.min(5,w0.q.rate||2));npcShoot(m,P.pos.x,P.pos.y+1.2,P.pos.z,w0.q)}}
+      m.atkT=(m.atkT||0)-dt;const w0=m.spec.k==='person'?npcWeapon(m):null;if(w0&&w0.kind==='gun'&&dpl>1.3&&dpl<(copCh?60:40)){m.walk=dpl>24;if(m.atkT<=0){m.atkT=1/Math.max(.6,Math.min(5,w0.q.rate||2));const dv=copCh&&P.drive.b?P.drive.b.position:null;if(dv)npcShoot(m,dv.x,dv.y+.4,dv.z,w0.q);else npcShoot(m,P.pos.x,P.pos.y+1.2,P.pos.z,w0.q)}}
       else if(ninjaRanged(m,dpl,P.pos.x,P.pos.y+1.2,P.pos.z)){}
       else if(dpl<1.9+m.r*.5&&Math.abs(P.pos.y-p.y)<2&&m.atkT<=0){m.atkT=1.05;m.punchT=.28;
         if(npcMartialVsPlayer(m,p)){}
@@ -10312,8 +10317,8 @@ function npcWeapon(m){const h=m.held;if(h){if(h.type==='gun'&&h.proj)return{kind
   const L=m.look&&m.look.held;if(L==='rifle'||L==='revolver'||L==='bow')return{kind:'gun',q:mkProj({rate:L==='rifle'?3:1.6,speed:L==='bow'?40:70,color:L==='bow'?'#c9a87a':'#ffd23f',size:.18,dmg:L==='rifle'?12:10}),dmg:10};
   if(L&&HELD_WEAPON[L])return{kind:'melee',dmg:HELD_WEAPON[L]};return{kind:'fists',dmg:m.dmg||6}}
 function npcShoot(m,tx,ty,tz,q){try{npcAlarm(m.pos.x,m.pos.z,30,6,m)}catch(e){}const from=new THREE.Vector3(m.pos.x+Math.sin(m.yaw)*.6,m.pos.y+1.35*(m.g.scale.x||1),m.pos.z+Math.cos(m.yaw)*.6),d=new THREE.Vector3(tx-from.x,ty-from.y,tz-from.z).normalize();
-  d.x+=(Math.random()-.5)*.06;d.y+=(Math.random()-.5)*.04;d.z+=(Math.random()-.5)*.06;d.normalize();let mesh;if(q.ammo)mesh=ammoMesh(q);else mesh=new THREE.Mesh(orbGeo,orbMat(q.color||'#ffd23f'));mesh.position.copy(from);scene.add(mesh);
-  orbs.push({m:mesh,q,pos:mesh.position,vel:d.multiplyScalar(Math.min(q.speed||60,70)),life:3,t:0,owner:m,kb:m.held&&m.held.gclass==='shotgun'?SHOTGUN_KB_MUL:1});m.punchT=.15;SFX.play('laser',.25)}
+  const npel=m.held&&m.held.gclass==='shotgun'?6:1,d0=d.clone();for(let pi=0;pi<npel;pi++){d.copy(d0);const sj=npel>1?.2:.06;d.x+=(Math.random()-.5)*sj;d.y+=(Math.random()-.5)*(npel>1?.12:.04);d.z+=(Math.random()-.5)*sj;d.normalize();let mesh;if(q.ammo)mesh=ammoMesh(q);else mesh=new THREE.Mesh(orbGeo,orbMat(q.color||'#ffd23f'));mesh.position.copy(from);scene.add(mesh);
+  orbs.push({m:mesh,q,pos:mesh.position,vel:d.multiplyScalar(Math.min(q.speed||60,70)),life:3,t:0,owner:m,kb:m.held&&m.held.gclass==='shotgun'?SHOTGUN_KB_MUL:1});}m.punchT=.15;SFX.play('laser',.25)}
 // ---------- routines ----------
 const WORK={chef:['pizza','diner','noodles','sushi','cafe','restaurant','pub','bakery'],baker:['bakery','cafe'],barista:['cafe'],waiter:['diner','pizza','cafe','pub'],butcher:['butcher','grocer'],doctor:['hospital','pharmacy'],nurse:['hospital'],surgeon:['hospital'],paramedic:['hospital'],
   police:['police station','plaza','town square'],detective:['police station'],security:['bank','shop'],guard:['town hall','castle','bank','town square'],knight:['castle','town square'],firefighter:['fire station'],librarian:['library','books'],student:['library','school'],teacher:['school','library'],
@@ -10450,18 +10455,35 @@ function convTick(dt){convCd-=dt;for(const st of STATIONS){const o=st.userData.o
 // ================= POLICE: officers step in when they see violence =================
 // you hurting someone, someone going for you, or two people fighting: nearby officers go after whoever started it
 let HIT_BY_PLAYER=false;const isCop=m=>!!(m&&m.look&&m.look.role==='police');
+// every officer, on foot or out of a patrol car, carries a pistol; 1 in 8 carry a shotgun instead. No batons and no assault rifles
+// (a weapon the player asked for in the spawn text, like a baton or a pistol, is left alone; only long guns and nothing-at-all are replaced)
+const POL_LONG=new Set(['rifle','sniper','smg','mg','minigun','launcher','missile','mortar','flamethrower']);
+function policeKit(m){const h=m.held;if(h&&!(h.type==='gun'&&POL_LONG.has(h.gclass||'rifle')))return;
+  if(!h&&m.look&&m.look.held&&m.look.held!=='rifle'&&m.look.held!=='revolver')return;
+  if(!npcEquip(m,Math.random()<1/8?'shotgun':'pistol')){m.held=null;if(m.look&&m.look.held==='rifle')m.look.held='revolver'}}
+// wanted: set whenever you commit a crime in view of the police (hurting someone, shooting a car, damaging a patrol car), and it lasts while officers stay close
+const WANT_MS=25000;let VEH_HIT_NPC=false;
+const copsWantPlayer=()=>!P.dead&&P.wantedT>0&&performance.now()-P.wantedT<WANT_MS;
+function setCrime(x,z){const n=performance.now();P.crime={x,z,t:n};P.wantedT=n}
+// someone damaged a patrol car: the officers inside get out and come for you, nearby officers join in, and you're wanted
+function policeCarHit(e,n){const v=e&&e.veh;if(!v||!v.st||v.st.livery!=='police'||VEH_HIT_NPC||VEH_BLAST||P.dead||P.drive===e)return;
+  const p=e.b.position,now=performance.now();if(Math.hypot(P.pos.x-p.x,P.pos.z-p.z)>120||now-(v.copT||0)<1500)return;v.copT=now;
+  setCrime(p.x,p.z);const c=e.ai;
+  if(c){try{lcFightBack(e,1)}catch(er){}try{if(c.mate){const m2=lcMateOut(c);if(m2){m2.angry=30;m2.mood='aggressive';mobSay(m2,['Oi! That\'s a police car!','Police! Stop that!','You\'re nicked!'][Math.floor(Math.random()*3)])}}}catch(er){}}}
 function policeNote(v,from){const byP=HIT_BY_PLAYER||(from&&Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<2.6&&!(v.lastAttacker&&performance.now()-(v.lastAttackerT||0)<300));HIT_BY_PLAYER=false;v.hitByPlayer=!!byP;if(!v.spec||v.spec.k!=='person')return;
   if(byP){if(v.mood==='aggressive'||(v.angry>0&&!v.grudge)||(v.cmd&&v.cmd.type==='fight'))return; // fighting back is self-defence
-    P.crime={x:P.pos.x,z:P.pos.z,t:performance.now()}}}
+    setCrime(P.pos.x,P.pos.z)}}
 let POL_T=0;
 // once you're dead the police drop it: no more chasing, and the crime is forgotten so they don't pick it back up when you respawn
-function policeStandDown(){P.crime=null;for(const m of mobs){if(!isCop(m)||m.dead)continue;if(m.angry>0||m.mood==='aggressive'){m.angry=0;if(m.mood==='aggressive')m.mood='neutral';m.flee=0;m.grudge=null}if(m.cmd&&m.cmd.type==='fight'&&(!m.cmd.target||!m.cmd.target.spec))m.cmd={type:'wander'}}}
+function policeStandDown(){P.crime=null;P.wantedT=0;for(const m of mobs){if(!isCop(m)||m.dead)continue;if(m.angry>0||m.mood==='aggressive'){m.angry=0;if(m.mood==='aggressive')m.mood='neutral';m.flee=0;m.grudge=null}if(m.cmd&&m.cmd.type==='fight'&&(!m.cmd.target||!m.cmd.target.spec))m.cmd={type:'wander'}}}
 function policeTick(dt){POL_T-=dt;if(POL_T>0)return;POL_T=.4;if(P.dead){policeStandDown();return}const now=performance.now(),cops=mobs.filter(m=>isCop(m)&&!m.dead&&m.pos.distanceTo(P.pos)<90);if(!cops.length)return;
+  const wanted=copsWantPlayer();if(wanted&&cops.some(c=>c.pos.distanceTo(P.pos)<45))P.wantedT=Math.max(P.wantedT,now-WANT_MS+10000);
   const hostile=mobs.filter(m=>!m.dead&&!isCop(m)&&m.spec.k==='person'&&(m.mood==='aggressive'||m.angry>0)&&!m.fbk&&!P.dead&&m.pos.distanceTo(P.pos)<22); // m.fbk: a driver whose car you shot is hitting back at you, so the player is the instigator, not them
   const brawlers=mobs.filter(m=>!m.dead&&!isCop(m)&&m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!isCop(m.cmd.target));
   for(const c of cops){if(c.cmd&&c.cmd.type==='fight'&&c.cmd.target&&!c.cmd.target.dead)continue;
     const cr=P.crime&&now-P.crime.t<5000&&Math.hypot(P.crime.x-c.pos.x,P.crime.z-c.pos.z)<32?P.crime:null;
     if(cr&&!P.dead){const was=c.angry>0;c.angry=Math.max(c.angry||0,30);c.mood='aggressive';c.flee=0;if(!was)mobSay(c,c.held&&c.held.type==='gun'?['Police! Drop your weapon!','Armed police, stop!','Hands where I can see them!'][Math.floor(Math.random()*3)]:['Oi! Stop right there!','You\'re nicked!','Police! Stay where you are!'][Math.floor(Math.random()*3)]);continue}
+    if(wanted&&P.drive&&c.pos.distanceTo(P.pos)<70){const was=c.angry>0;c.angry=Math.max(c.angry||0,10);c.flee=0;if(!was)mobSay(c,['Stop that vehicle!','Suspect is fleeing, open fire!','Police! Pull over!'][Math.floor(Math.random()*3)]);continue} // fleeing in a vehicle: they fire on it
     let tg=null,bd=26;for(const h of hostile){const d=h.pos.distanceTo(c.pos);if(d<bd){bd=d;tg=h}}for(const b of brawlers){const d=b.pos.distanceTo(c.pos);if(d<bd){bd=d;tg=b}}
     if(tg){c.cmd={type:'fight',target:tg};c.path=null;c.flee=0;mobSay(c,['Break it up!','Police! Stop that now!','That\'s enough!'][Math.floor(Math.random()*3)])}}}
 // ---------- fights ----------
@@ -15191,7 +15213,7 @@ function updateOrbs(dt){
     let done=o.life<=0||o.pos.y<-5;
     // riders you can see (bikes, open-top cars) can be shot off their seats
     if(!done&&!o.owner&&!o.q.douse&&typeof LC!=='undefined'&&LC.cars.length){const dr=[];for(const c of LC.cars)if(c.drv&&c.drv.visible&&c.drv.parent&&c.drv.children.length&&(c.e.b.position.x-o.pos.x)**2+(c.e.b.position.z-o.pos.z)**2<400)dr.push(c.drv);if(dr.length){const dh=tmpR.intersectObjects(dr,true)[0];if(dh&&(!h||dh.distance<h.t)&&(!bh||dh.distance<=bh.distance+.05)){let q=dh.object;while(q&&!q.userData.lcDriver)q=q.parent;const c=q&&q.userData.lcDriver;if(c){hitMarker();o.pos.copy(dh.point);try{lcDriverEject(c,true,{x:dir.x*2,y:1.5,z:dir.z*2},Math.abs(c.v||0))}catch(e){console.error(e)}try{lcCarRemove(c,true)}catch(e){}done=true}}}}
-    if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.veh){const ve=bh.object.userData.e;damageVehicle(ve,(o.q.dmg??10)*(o.q.explode>0?2:1));if(!o.owner)try{lcFightBack(ve)}catch(er){console.error(er)}}
+    if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.veh){const ve=bh.object.userData.e;VEH_HIT_NPC=!!o.owner;try{damageVehicle(ve,(o.q.dmg??10)*(o.q.explode>0?2:1))}finally{VEH_HIT_NPC=false}if(o.owner&&ve===P.drive){shake=Math.max(shake,.18);SFX.play('hit',.35)}if(!o.owner)try{lcFightBack(ve)}catch(er){console.error(er)}}
     if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.gas&&!o.q.douse&&(o.q.dmg||0)>0){gasBlow(bh.object.userData.e);o.pos.copy(bh.point);done=true}
     if(!done&&bh&&(!h||bh.distance<h.t)){const b=bh.object.userData.e.b,f=o.q.knockback*(.5+o.q.size)*(o.kb||1);hitMarker();b.wakeUp();b.applyImpulse(new CANNON.Vec3(dir.x*f,dir.y*f+f*.2,dir.z*f),new CANNON.Vec3(bh.point.x-b.position.x,bh.point.y-b.position.y,bh.point.z-b.position.z));o.pos.copy(bh.point);done=true}
     else if(!done&&h&&o.q.bounce&&(o.bn||0)<o.q.bounce){o.bn=(o.bn||0)+1;o.pos.addScaledVector(dir,Math.max(0,h.t-.05));const df=[o.pos.x-h.x-.5,o.pos.y-h.y-.5,o.pos.z-h.z-.5].map(Math.abs),ax=df[0]>df[1]&&df[0]>df[2]?'x':df[1]>df[2]?'y':'z';o.vel[ax]*=-.8;try{ptHitBlock(h,{kind:ptProjKind(o),name:o.srcName||'',by:o.owner?'npc':'me'})}catch(e){}sparkBurst(o.pos.x,o.pos.y,o.pos.z,o.q.color,4,3);SFX.play('place',.25)}
@@ -16706,7 +16728,7 @@ function lcFightBack(e,chance){
   try{curSpawn=null;m=spawnMob({k:'person',t:(c.look&&c.look.role)||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(P.pos.x-x,P.pos.z-z)})}catch(er){m=null}finally{curSpawn=cs}
   if(!m)return false;
   c.fbT=now+20000;lcCarRemove(c,true); // out of traffic while the driver is out; the car stays where it is
-  m.ambient=true;LC.peds.push(m);m.flee=0;m.angry=Math.max(m.angry||0,30);m.fbk=true;m.reboard={c,e,t:0};P.crime={x:P.pos.x,z:P.pos.z,t:performance.now()}; // you started it: officers nearby go for you, not the driver
+  m.ambient=true;LC.peds.push(m);m.flee=0;m.angry=Math.max(m.angry||0,30);m.fbk=true;m.reboard={c,e,t:0};setCrime(P.pos.x,P.pos.z); // you started it: officers nearby go for you, not the driver
   mobSay(m,['Oi! What was that for?!','Right, you asked for it!','You\'re paying for that!','Wrong car, pal!'][Math.floor(Math.random()*4)]);
   return true}
 // someone who's had their car taken: comes after it, drags the thief out if they sit still, and attacks on foot

@@ -848,8 +848,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.291. -->
-<div class="lver">v1.291</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.292. -->
+<div class="lver">v1.292</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1942,8 +1942,9 @@ function buildCityLOD(){
       else if(dj===1)quad([[x,y0,z+S2],[x+S2,y0,z+S2],[x+S2,y1,z+S2],[x,y1,z+S2]],cc,.9);else quad([[x+S2,y0,z],[x,y0,z],[x,y1,z],[x+S2,y1,z]],cc,.8)}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
   const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+  // Smooth crossfade, not a dither: the LOD mesh and the real chunk swap at the same moving front. fwT is 0 at a chunk's centre and 1 at its corners, fwS is the chunk's load (0..1) eased with a smoothstep, so as a chunk loads the real geometry wipes in from its centre and the LOD wipes away from the same front. Opaque throughout: no transparency, no sorting change, and the two shaders use the identical field so exactly one of them draws any pixel.
   mat.onBeforeCompile=sh=>{sh.uniforms.uNear=cityLODNear;sh.uniforms.uNight=LOD_NIGHT;sh.uniforms.uLoad={value:cityLoadTex};sh.uniforms.uWorld={value:new THREE.Vector2(W,D)};sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vNY=normal.y;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;uniform vec3 uNear;uniform sampler2D uLoad;uniform vec2 uWorld;uniform float uNight;').replace('void main() {','void main() {\n{float Lm=texture2D(uLoad,vWP.xz/uWorld).r;float dzz=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if((Lm>=.995||Lm>=dzz)&&Lm>.004)discard;}\n').replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(abs(vNY)<.5&&mod(vWP.y,4.0)>1.6&&mod(vWP.y,4.0)<3.2&&mod(vWP.x+vWP.z,3.0)>1.0){float wl=fract(sin(dot(vec2(floor(vWP.y/4.0),floor((vWP.x+vWP.z)/3.0)),vec2(12.9898,78.233)))*43758.5453);gl_FragColor.rgb*=.72;if(wl>.42)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.86,.55)*(.8+.3*wl),uNight*.92);}')};
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;uniform vec3 uNear;uniform sampler2D uLoad;uniform vec2 uWorld;uniform float uNight;').replace('void main() {','void main() {\n{float Lm=texture2D(uLoad,vWP.xz/uWorld).r;vec2 fwX=fract(vWP.xz/16.0);float fwT=length(fwX-vec2(.5))*1.41421356;float fwS=Lm*Lm*(3.0-2.0*Lm);if(Lm>.004&&(Lm>=.995||fwS>=fwT))discard;}\n').replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(abs(vNY)<.5&&mod(vWP.y,4.0)>1.6&&mod(vWP.y,4.0)<3.2&&mod(vWP.x+vWP.z,3.0)>1.0){float wl=fract(sin(dot(vec2(floor(vWP.y/4.0),floor((vWP.x+vWP.z)/3.0)),vec2(12.9898,78.233)))*43758.5453);gl_FragColor.rgb*=.72;if(wl>.42)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.86,.55)*(.8+.3*wl),uNight*.92);}')};
   const m=new THREE.Mesh(g,mat);m.frustumCulled=false;grp.add(m);cityLOD=grp;scene.add(grp);
 }
 const LOD_NIGHT={value:0}; // distant windows light up after dark, like the real buildings
@@ -2643,7 +2644,8 @@ function voxelMaterial(extra={},opts={}){
         float shade=1.-line*.3*k+bev*k*(vNrm.y>.5?.2:.09)*(1.-smoothstep(.75,.95,dot(base,vec3(.333))));
         diffuseColor.rgb*=base*shade*vAo;`)
       .replace('#include <envmap_fragment>','#include <envmap_fragment>\n if(vKind>1.5&&vKind<2.5)outgoingLight+=diffuseColor.rgb*.75;');
-    if(opts.fade)sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uLoad;uniform vec2 uWorldF;uniform float uFadeOn;').replace('void main() {','void main() {\n if(uFadeOn>.5){float L=texture2D(uLoad,(vVox.xz+.5)/uWorldF).r;float dz=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(L<.995&&L<dz)discard;}');
+    // Same smooth wipe as the cityLOD shader (see buildCityLOD): the real chunk wipes in from its centre as its load ramps, instead of dissolving in with a per-pixel screen-space hash. Opaque discard, so chunk meshes stay in the opaque pass with correct depth and sorting.
+    if(opts.fade)sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uLoad;uniform vec2 uWorldF;uniform float uFadeOn;').replace('void main() {','void main() {\n if(uFadeOn>.5){float L=texture2D(uLoad,(vVox.xz+.5)/uWorldF).r;vec2 fwX=fract(vVox.xz/16.0);float fwT=length(fwX-vec2(.5))*1.41421356;float fwS=L*L*(3.0-2.0*L);if(L<.995&&fwS<=fwT)discard;}');
     // distance dissolve: opts.df = {value:Vector2(range, fadeWidth)}. Fully drawn inside range-fadeWidth, dithered away towards range, gone beyond it, so detail meshes that are switched on by distance fade in as you approach instead of popping
     if(opts.df)sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec2 uDF;').replace('void main() {','void main() {\n{float dd=distance(vVox.xz,cameraPosition.xz);float a=clamp((uDF.x-dd)/uDF.y,0.,1.);float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(a<=n)discard;}');
     // shadows only exist inside a box around you, and its edge jumps forward as you move: fade them out before the edge, by distance

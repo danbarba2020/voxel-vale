@@ -848,8 +848,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.292. -->
-<div class="lver">v1.292</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.293. -->
+<div class="lver">v1.293</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3296,6 +3296,8 @@ const viewRadius=()=>isCityMode()&&cityLOD?Math.ceil(cityDetailR()/CS)+1:Math.ma
 function streamChunks(budget){
   if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
   const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS),key=pcx*1000+pcz+(cityAerial()?1000000:0);
+  // Nearby chunks missing? Scan the 7x7 chunk neighbourhood (3 chunks / 48 blocks out) for anything not loaded yet. Smooth 120 uses this to spend more of the frame on streaming when the player has outrun it.
+  let nearMissing=false;if(isSmooth120()){for(let a=-3;a<=3&&!nearMissing;a++)for(let c=-3;c<=3;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ)continue;if(!loaded.has(x+NCX*z)){nearMissing=true;break}}}
   if(key!==streamKey){
     streamKey=key;streamQueue=[];
     // build what's ahead of you first: while driving the road in front matters, the road behind doesn't
@@ -3305,6 +3307,8 @@ function streamChunks(budget){
     streamQueue.sort((p,q)=>q[0]-p[0]);
     for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>(VIEW+2)**2)unloadChunk(ci)}
   }
+  // A chunk that started building while it was near can be far away by the time it finishes if the player keeps flying. If a chunk near the player is waiting, park the far build: unloadChunk drops its half-built meshes and clears it from loaded, so it is re-queued and rebuilt later. Its voxels are untouched, so nothing is lost. Soft rebuilds are never parked — their old meshes are still the visible ones.
+  if(streamJob&&!streamJob.soft){const jcx=streamJob.ci%NCX,jcz=Math.floor(streamJob.ci/NCX),jd=(jcx-pcx)*(jcx-pcx)+(jcz-pcz)*(jcz-pcz);if(jd>16){let nearQ=-1;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<=4){nearQ=c;break}}if(nearQ>=0){const oldCi=streamJob.ci;unloadChunk(oldCi);streamQueue.push([jd,oldCi]);streamQueue.sort((p,q)=>q[0]-p[0])}}}
   let n=0;
   for(const ci of dirty){buildChunk(ci);dirty.delete(ci);if(++n>=Math.min(budget,2))break}
   // new chunks stream on a time budget (a token bucket of ~6ms a frame), so fast travel through heavy city chunks
@@ -3312,11 +3316,16 @@ function streamChunks(budget){
   if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
   // fast travel (driving) gets a slightly bigger slice of the frame so the streamed edge keeps up with you
   const spd=P.drive?Math.abs(P.drive.veh&&P.drive.veh.v||0):Math.hypot(P.vel.x,P.vel.y,P.vel.z),fast=spd>10,vf=spd>28,nowT=performance.now(),k=Math.min(1,Math.max(.25,(nowT-(_stLast||nowT-16.7))/16.7)),left=FRAME_BUDGET-(nowT-FRAME_T0);_stLast=nowT;
-  streamTok=Math.max(-2*k,Math.min((vf?11:fast?8:6)*k,Math.min(streamTok+(vf?9:fast?6:4.5)*k,Math.max((vf?4:fast?2.5:1.5)*k,left))));
+  // Smooth 120, nearby chunks missing (or flying very fast): spend more of the frame on streaming so the streamed edge keeps up. The token floor rises to 5ms a frame (from 1.5-2.5ms) and the loop below also stops once the frame is 6ms in, so render still fits in the 8.3ms 120fps budget. FRAME_BUDGET itself is untouched.
+  const boost=isSmooth120()&&(nearMissing||vf);
+  streamTok=Math.max(-2*k,Math.min((vf?11:fast?8:6)*k,Math.min(streamTok+(vf?9:fast?6:4.5)*k,Math.max((boost?5:vf?4:fast?2.5:1.5)*k,left))));
   while(streamTok>0){
-    if(!streamJob){let ci=-1;while(streamQueue.length){const c=streamQueue.pop()[1];if(!loaded.has(c)){ci=c;break}}if(ci<0){for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkStagedGen(ci)}}}
+    // Start the nearest queued chunk, judged by where the player is now — not by the order the queue was sorted in when it was built, which goes stale while flying inside one chunk. Chunks already loaded are skipped; stale entries are cleared when the queue is rebuilt on the next chunk crossing.
+    if(!streamJob){let ci=-1,bestI=-1,bestD=Infinity;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<bestD){bestD=dd;bestI=i}}if(bestI>=0){ci=streamQueue[bestI][1];streamQueue.splice(bestI,1)}if(ci<0){for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkStagedGen(ci)}}}
     const t0=performance.now();let r;try{r=streamJob.gen.next()}catch(er){console.error(er);streamJob=null;continue}
-    streamTok-=performance.now()-t0;if(r.done)streamJob=null}
+    streamTok-=performance.now()-t0;if(r.done)streamJob=null;
+    // Boosted streaming stops once the frame is 6ms in, so render still fits in 8.3ms. budget===3 is the per-frame call from step(); prewarm calls use budget 1 and are not frame-bound, and a stale FRAME_T0 (over 100ms old) means no live frame is running, so the guard is skipped there too.
+    if(boost&&budget===3){const fa=performance.now()-FRAME_T0;if(fa>6&&fa<100)break}}
 }
 let streamTok=0,_stLast=0; // _stLast: when chunk streaming last ran. The allowance shrinks for fast frames but must never grow for slow ones, or a slow frame buys more work and the next is slower still
 const SOFTQ=new Set();function softDirty(x,z){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(loaded.has(ci))SOFTQ.add(ci)}}
@@ -17096,6 +17105,8 @@ function lazyLiftTick(){const L=cityInfo&&cityInfo.lazy;if(!L||!L.length||!P||!P
   best.lift=true;try{liftColumn(best)}catch(e){console.error(e)}for(let x=best.x;x<=best.x+best.w;x+=8)for(let z=best.z;z<=best.z+best.d;z+=8)softDirty(x,z);softDirty(best.x+best.w,best.z+best.d)}
 function lazyFurnTick(){const L=cityInfo&&cityInfo.lazy;if(!L||!L.length||!P||!P.pos)return;let best=null,bd=70;
   for(const b of L){if(b.done>=b.total&&b.lift)continue;const d=Math.hypot(b.x+b.w/2-P.pos.x,b.z+b.d/2-P.pos.z)-Math.max(b.w,b.d)/2;if(d<bd){bd=d;best=b}}if(!best)return;const b=best,G=b.G;
+  // Don't furnish into a building whose chunks are being built right now: the staged build could mesh the area before the new voxels land and never revisit it. A soft rebuild is fine — it re-reads voxels as it goes, and softDirty re-queues anything it missed.
+  if(streamJob&&!streamJob.soft){const jcx=streamJob.ci%NCX,jcz=Math.floor(streamJob.ci/NCX);if(jcx>=Math.floor(b.x/CS)-1&&jcx<=Math.floor((b.x+b.w)/CS)+1&&jcz>=Math.floor(b.z/CS)-1&&jcz<=Math.floor((b.z+b.d)/CS)+1)return}
   const A={get:(X,Y,Z)=>getRaw(X,Y,Z),put:(X,Y,Z,id,rr=0,vv=null)=>{if(!inB(X,Y,Z)||EDITK.has(I(X,Y,Z)))return;furnRot.set(I(X,Y,Z),rr&3);if(vv!=null)furnVar.set(I(X,Y,Z),vv);put(X,Y,Z,id)},clear:(X,Y,Z)=>{if(inB(X,Y,Z))put(X,Y,Z,0)}};
   // the lift goes in first, the moment you come near, so you never walk into a lobby that's waiting for one
   const redraw=()=>{for(let x=b.x;x<=b.x+b.w;x+=8)for(let z=b.z;z<=b.z+b.d;z+=8)softDirty(x,z);softDirty(b.x+b.w,b.z+b.d)}; // whatever just changed has to be re-meshed to be seen
@@ -17175,7 +17186,10 @@ function joggerTick(){const T=cityInfo&&cityInfo.track;LC.jog=(LC.jog||[]).filte
   if(d>170){for(const m of LC.jog){const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}LC.jog=[];return}
   for(let n=0;d<130&&LC.jog.length<4&&n<1;n++){const i=Math.floor(Math.random()*T.pts.length),q=T.pts[i],cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:Math.random()<.7?'athlete':'yoga',seed:Math.floor(Math.random()*999)},{x:q[0],z:q[1],f:0});if(m){m.ambient=true;m.routine=false;m.cmd={type:'jog',pts:T.pts,i:(i+1)%T.pts.length};LC.jog.push(m)}}catch(e){}finally{curSpawn=cs}}
   for(const m of LC.jog)if(!m.cmd||m.cmd.type!=='jog'){if(!(m.flee>0)&&!(m.angry>0)&&!m.talking)m.cmd={type:'jog',pts:T.pts,i:0}}}
-function livingTick(dt){if(cityInfo&&cityInfo.lazy){LC.lfT=(LC.lfT||0)-dt;if(LC.lfT<=0){LC.lfT=.08;try{lazyLiftTick()}catch(e){console.error(e)}}LC.lzT=(LC.lzT||0)-dt;if(LC.lzT<=0&&!streamQueue.length&&!streamJob&&!SOFTQ.size&&performance.now()-FRAME_T0<FRAME_BUDGET*.5){LC.lzT=.1;try{lazyFurnTick()}catch(e){console.error(e)}}}if(lcOn()){LC.vsT=(LC.vsT||0)-dt;if(LC.vsT<=0){LC.vsT=1;vspawnTick();try{joggerTick()}catch(e){console.error(e)}}}if(!lcOn()){if(LC.cars.length||LC.peds.length){for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m)}return}
+function livingTick(dt){if(cityInfo&&cityInfo.lazy){LC.lfT=(LC.lfT||0)-dt;if(LC.lfT<=0){LC.lfT=.08;try{lazyLiftTick()}catch(e){console.error(e)}}LC.lzT=(LC.lzT||0)-dt;
+  // Interiors near the player furnish while streaming runs: one floor per call, only when the frame still has headroom. The old gate waited for the whole stream queue to drain, which never happens after flying — so nearby buildings stayed empty. In Smooth 120 the queue condition is dropped (lazyFurnTick itself only picks buildings within 70 blocks, and skips any whose chunks are mid-build); other modes keep the old strict gate. The Smooth 120 headroom is 3ms instead of FRAME_BUDGET*0.5 (1.25ms): one floor is sub-ms, and 3ms still leaves room for the rest of step plus render in 8.3ms.
+  const lzClear=isSmooth120()||(!streamQueue.length&&!streamJob&&!SOFTQ.size),lzBudget=isSmooth120()?3:FRAME_BUDGET*.5;
+  if(LC.lzT<=0&&lzClear&&performance.now()-FRAME_T0<lzBudget){LC.lzT=.1;try{lazyFurnTick()}catch(e){console.error(e)}}}if(lcOn()){LC.vsT=(LC.vsT||0)-dt;if(LC.vsT<=0){LC.vsT=1;vspawnTick();try{joggerTick()}catch(e){console.error(e)}}}if(!lcOn()){if(LC.cars.length||LC.peds.length){for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m)}return}
   for(const c of LC.cars.slice())lcCarTick(c,dt);
   {const sc=P.seat&&P.seat.car;if(sc&&!sc.proxy&&LC.cars.includes(sc)&&!(P.dead||P.drive||P.mount||sleep)){const q=vehSeat(P.seat);if(q){P.seat.last.set(q.x,q.y,q.z);P.pos.copy(P.seat.last);P.vel.set(0,0,0);P.face=q.yaw}}} // the seat is placed before the cab moves, so put it back on the cab now or the rider shakes
   LC.t-=dt;if(LC.t>0)return;LC.t=.3;

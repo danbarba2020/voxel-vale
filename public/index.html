@@ -848,8 +848,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.294. -->
-<div class="lver">v1.294</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.295. -->
+<div class="lver">v1.295</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -930,7 +930,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <div class="mgtabs" id="optTabs"><button type="button" data-t="set" class="on">Settings</button><button type="button" data-t="ctl">Controls</button></div>
       <div class="optsec on" data-ot="set">
         <div class="prow"><label for="rdSel">Render distance</label><select id="rdSel"><option value="1">Short</option><option value="2">Normal</option><option value="3">Far</option><option value="4.4">Extreme</option></select></div>
-        <div class="prow"><label for="gfxSel">Graphics</label><select id="gfxSel"><option value="balanced">Balanced</option><option value="smooth120">Smooth 120</option></select></div>
+        <div class="prow"><label for="gfxSel">Graphics</label><select id="gfxSel"><option value="balanced">Balanced</option><option value="performance">Performance</option></select></div>
         <div class="prow"><label for="sensSlider">Mouse sensitivity</label><input type="range" id="sensSlider" min="20" max="250" value="100"></div>
         <div class="prow"><label for="volSlider">Master Volume</label><input type="range" id="volSlider" min="0" max="100" value="70"></div>
         <div class="prow"><label for="musicSlider">Music Volume</label><input type="range" id="musicSlider" min="0" max="100" value="55"></div>
@@ -1046,10 +1046,11 @@ function renderKeys(){const dl=document.querySelector('#optCtl .keys');if(!dl)re
 setTimeout(renderKeys,0);
 // Keep visual effects and render scale at their normal quality; distant aerial geometry uses the city's existing LOD mesh.
 let RDK=(()=>{try{const NEW=[1,2,3,4.4];let v=+localStorage.getItem('vv-rd4');if(!v){let i=[1.2,2.6,4.2,6.8].indexOf(+localStorage.getItem('vv-rd3'));if(i<0)i=[.8,1.6,2.4,3.4].indexOf(+localStorage.getItem('vv-rd2'));if(i>=0)v=NEW[i]}if(!NEW.includes(v))v=2;return v}catch(e){return 2}})(); // view distance (halved from the previous settings)
-// Graphics setting: Balanced is the current behaviour, unchanged. Smooth 120 is an opt-in performance mode aimed at a steady 120fps on PC.
-// It is persisted like the render distance, and every cost it cuts is gated on isSmooth120().
-let GFX=(()=>{try{const v=localStorage.getItem('vv-gfx');return v==='smooth120'?'smooth120':'balanced'}catch(e){return 'balanced'}})();
-const isSmooth120=()=>GFX==='smooth120';
+// Graphics setting: Balanced is the current behaviour, unchanged. Performance is an opt-in mode aimed at a steady 120fps on PC.
+// It is persisted like the render distance, and every cost it cuts is gated on isPerformance().
+// Migration: 'smooth120' was the stored value in v1.291-v1.294; accept it as Performance and rewrite it to 'performance', so existing players do not fall back to Balanced.
+let GFX=(()=>{try{const v=localStorage.getItem('vv-gfx');if(v==='performance'||v==='smooth120'){if(v==='smooth120')try{localStorage.setItem('vv-gfx','performance')}catch(e){}return 'performance'}return 'balanced'}catch(e){return 'balanced'}})();
+const isPerformance=()=>GFX==='performance';
 let W=512,D=512,NCX=32,NCZ=32;const H=96,WL=9,CS=16;
 let seed=Math.floor(Math.random()*1e9),forcedMode=null,forcedSize=null;const NAT_W=1024;
 const isCityMode=()=>worldMode==='city'||worldMode==='disaster';
@@ -1922,7 +1923,7 @@ function* genCityLayoutG(hm,reserved,T,S){
 const rdBoost=()=>RDK>=4?1.3:1; // Extreme sees a bit further
 function cityNearR(){return (72+55*Math.min(RDK,6.8))*rdBoost()}
 function cityAerial(){return !!(isCityMode()&&P&&P.pos.y-groundAt(P.pos.x,P.pos.z)>64)}
-function cityDetailR(){const nr=cityNearR();if(isSmooth120())return Math.min(128,nr);return cityAerial()?Math.min(nr,Math.max(144,Math.min(192,nr*.5))):nr} // Smooth 120 parks far buildings: full detail only to 128 blocks (was 192), the rest is the LOD skyline. Fog is untouched (cityNearR), so far still looks far.
+function cityDetailR(){const nr=cityNearR();if(isPerformance())return Math.min(128,nr);return cityAerial()?Math.min(nr,Math.max(144,Math.min(192,nr*.5))):nr} // Performance parks far buildings: full detail only to 128 blocks (was 192), the rest is the LOD skyline. Fog is untouched (cityNearR), so far still looks far.
 function buildCityLOD(){
   cityLoadArr=new Uint8Array(NCX*NCZ);cityLoadTex=new THREE.DataTexture(cityLoadArr,NCX,NCZ,THREE.LuminanceFormat,THREE.UnsignedByteType);cityLoadTex.magFilter=cityLoadTex.minFilter=THREE.NearestFilter;cityLoadTex.unpackAlignment=1;cityLoadTex.needsUpdate=true;
   if(cityLOD){scene.remove(cityLOD);cityLOD.traverse(o=>{if(o.geometry)o.geometry.dispose()})}cityLOD=null;
@@ -2505,7 +2506,7 @@ function* packGeoStaged(g,batch=2048){const A=g.attributes,P=A.position;if(!P||!
   SC.lights_lambert_vertex=c;SL.vertexShader=vs;
   SL.fragmentShader=fs.replace(oldF,'reflectedLight.directDiffuse *= BRDF_Diffuse_Lambert( diffuseColor.rgb );\n\t#ifdef DOUBLE_SIDED\n\t\treflectedLight.directDiffuse += ( gl_FrontFacing ? vSunFront : vSunBack ) * BRDF_Diffuse_Lambert( diffuseColor.rgb ) * getShadowMask();\n\t#else\n\t\treflectedLight.directDiffuse += vSunFront * BRDF_Diffuse_Lambert( diffuseColor.rgb ) * getShadowMask();\n\t#endif')}catch(_){}})();
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setPixelRatio(isSmooth120()?1:Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(isPerformance()?1:Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.setClearColor(0xcfe9fa,1);
 const cnv=renderer.domElement;cnv.id='game';cnv.tabIndex=0;document.body.prepend(cnv);
@@ -2531,8 +2532,8 @@ function shadowFollow(){
   sun.target.position.copy(_shT);sun.position.copy(_shT).addScaledVector(d,dist);sun.target.updateMatrixWorld()}
 const hemi=new THREE.HemisphereLight(0xcfe6ff,0x8a6a44,.6);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0cf,.82);
-sun.castShadow=true;/* 4096 texels over the ~220-block shadow box: each texel is about a eighteenth of a block, so edges stay smooth and a slowly turning sun slides them along instead of clicking */const SHRES=Math.min(isSmooth120()?1024:2048,renderer.capabilities.maxTextureSize||2048);sun.shadow.mapSize.set(SHRES,SHRES);
-/* half-width of the shadow box in blocks. Shadows only exist inside it, so anything further out is lit flat and its shadow pops in as you drive up to it. Bigger = shadows appear further away but get softer and cost more in the shadow pass (it was 70). Smooth 120 uses a 60-block half-width (120-block box) */let SHHALF=isSmooth120()?60:78;
+sun.castShadow=true;/* 4096 texels over the ~220-block shadow box: each texel is about a eighteenth of a block, so edges stay smooth and a slowly turning sun slides them along instead of clicking */const SHRES=Math.min(isPerformance()?1024:2048,renderer.capabilities.maxTextureSize||2048);sun.shadow.mapSize.set(SHRES,SHRES);
+/* half-width of the shadow box in blocks. Shadows only exist inside it, so anything further out is lit flat and its shadow pops in as you drive up to it. Bigger = shadows appear further away but get softer and cost more in the shadow pass (it was 70). Performance uses a 60-block half-width (120-block box) */let SHHALF=isPerformance()?60:78;
 Object.assign(sun.shadow.camera,{left:-SHHALF,right:SHHALF,top:SHHALF,bottom:-SHHALF,near:1,far:320});
 sun.shadow.bias=-.0006;sun.shadow.normalBias=.04*SHHALF/70;
 scene.add(sun,sun.target);
@@ -2582,15 +2583,15 @@ function buildHorizon(seed){
 }
 let composer=null,bloom=null;
 function buildComposer(){if(!THREE.EffectComposer||!THREE.UnrealBloomPass)return;try{/* the post-processing target has no anti-aliasing of its own (the canvas's AA is bypassed), which is what made edges look jagged: give it 4x MSAA */let rt=null;try{if(renderer.capabilities.isWebGL2&&THREE.WebGLMultisampleRenderTarget){const sz=renderer.getDrawingBufferSize(new THREE.Vector2());rt=new THREE.WebGLMultisampleRenderTarget(sz.x,sz.y,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat});rt.samples=4}}catch(e){rt=null}composer=rt?new THREE.EffectComposer(renderer,rt):new THREE.EffectComposer(renderer);composer.setPixelRatio(Math.min(devicePixelRatio,1.5));composer.addPass(new THREE.RenderPass(scene,camera));bloom=new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.5,.5,.995);composer.addPass(bloom);{const m=bloom.materialCopy;if(m){m.blending=THREE.CustomBlending;m.blendEquation=THREE.AddEquation;m.blendSrc=THREE.SrcAlphaFactor;m.blendDst=THREE.OneFactor;m.blendSrcAlpha=THREE.ZeroFactor;m.blendDstAlpha=THREE.OneFactor;m.needsUpdate=true}}}catch(e){composer=null;bloom=null}}
-// Smooth 120 skips the composer (and its 4x MSAA render target and bloom blur passes) at load; frame() then renders directly, and the renderer already has antialias:true.
-if(!isSmooth120())buildComposer();
+// Performance skips the composer (and its 4x MSAA render target and bloom blur passes) at load; frame() then renders directly, and the renderer already has antialias:true.
+if(!isPerformance())buildComposer();
 // Re-apply the live-switchable parts of the graphics setting. Only called from the Options change handler, after the whole script has loaded,
 // so the renderer, composer, sun, LOWFX and FRAME_BUDGET it touches are all initialised by then. The per-frame gates (cullR, cityDetailR,
-// shadowPace, physics) read isSmooth120() directly, so they pick a change up on their own.
-function applyShadowSettings(){const res=Math.min(isSmooth120()?1024:2048,renderer.capabilities.maxTextureSize||2048),half=isSmooth120()?60:78;
+// shadowPace, physics) read isPerformance() directly, so they pick a change up on their own.
+function applyShadowSettings(){const res=Math.min(isPerformance()?1024:2048,renderer.capabilities.maxTextureSize||2048),half=isPerformance()?60:78;
   if(sun.shadow.mapSize.x!==res){sun.shadow.mapSize.set(res,res);if(sun.shadow.map){try{sun.shadow.map.dispose()}catch(e){}sun.shadow.map=null}}
   if(SHHALF!==half){SHHALF=half;Object.assign(sun.shadow.camera,{left:-half,right:half,top:half,bottom:-half});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.04*half/70}}
-function applyGFX(){const s=isSmooth120();
+function applyGFX(){const s=isPerformance();
   try{renderer.setPixelRatio(s?1:Math.min(devicePixelRatio,2))}catch(e){}
   LOWFX=s;FRAME_BUDGET=s?2.5:10.5;
   if(s){if(composer){try{if(composer.renderTarget1)composer.renderTarget1.dispose();if(composer.renderTarget2)composer.renderTarget2.dispose()}catch(e){}composer=null;bloom=null}}
@@ -3292,12 +3293,12 @@ function sectRebuild(ci,r){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H
   const have=new Set(grp.children.map(c=>c.userData.y0));for(let y=0;y<yTop;y+=SECT)if(!have.has(y))grp.add(sectMesh(cx,cz,y,Math.min(yTop,y+SECT)))}
 let streamKey=-1,streamQueue=[],streamJob=null;
 // how many chunks out to build, straight from the render distance setting (the fog isn't set until the first frame has run)
-const viewRadius=()=>isCityMode()&&cityLOD?(isSmooth120()?8:Math.ceil(cityDetailR()/CS)+1):Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1)); // Smooth 120: 8 chunks / 128 blocks, ~200 chunks loaded instead of ~500. Balanced keeps the old radius.
+const viewRadius=()=>isCityMode()&&cityLOD?(isPerformance()?8:Math.ceil(cityDetailR()/CS)+1):Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1)); // Performance: 8 chunks / 128 blocks, ~200 chunks loaded instead of ~500. Balanced keeps the old radius.
 function streamChunks(budget){
   if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
   const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS),key=pcx*1000+pcz+(cityAerial()?1000000:0);
-  // Nearby chunks missing? Scan the 7x7 chunk neighbourhood (3 chunks / 48 blocks out) for anything not loaded yet. Smooth 120 uses this to spend more of the frame on streaming when the player has outrun it.
-  let nearMissing=false;if(isSmooth120()){for(let a=-3;a<=3&&!nearMissing;a++)for(let c=-3;c<=3;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ)continue;if(!loaded.has(x+NCX*z)){nearMissing=true;break}}}
+  // Nearby chunks missing? Scan the 7x7 chunk neighbourhood (3 chunks / 48 blocks out) for anything not loaded yet. Performance uses this to spend more of the frame on streaming when the player has outrun it.
+  let nearMissing=false;if(isPerformance()){for(let a=-3;a<=3&&!nearMissing;a++)for(let c=-3;c<=3;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ)continue;if(!loaded.has(x+NCX*z)){nearMissing=true;break}}}
   if(key!==streamKey){
     streamKey=key;streamQueue=[];
     // build what's ahead of you first: while driving the road in front matters, the road behind doesn't
@@ -3305,10 +3306,10 @@ function streamChunks(budget){
     VIEW=viewRadius();
     for(let a=-VIEW;a<=VIEW;a++)for(let c=-VIEW;c<=VIEW;c++){const x=pcx+a,z=pcz+c;if(x<0||z<0||x>=NCX||z>=NCZ||a*a+c*c>VIEW*VIEW)continue;const ci=x+NCX*z;if(!loaded.has(ci))streamQueue.push([a*a+c*c-fwdBias*(a*fwx+c*fwz),ci])}
     streamQueue.sort((p,q)=>q[0]-p[0]);
-    for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>((isSmooth120()?VIEW+1:VIEW+2))**2)unloadChunk(ci)} // Smooth 120 parks at VIEW+1 (one chunk of grace, so crossing a boundary does not unload/reload the edge every frame); Balanced keeps VIEW+2.
+    for(const ci of[...loaded]){const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)**2+(z-pcz)**2>((isPerformance()?VIEW+1:VIEW+2))**2)unloadChunk(ci)} // Performance parks at VIEW+1 (one chunk of grace, so crossing a boundary does not unload/reload the edge every frame); Balanced keeps VIEW+2.
   }
-  // Smooth 120: park far chunks every frame, not only when the player crosses a chunk boundary — flying in circles inside one chunk used to leave the old ring loaded forever. A chunk beyond the park ring is unloaded: unloadChunk drops its terrain/glass/water/furniture/shape/decor meshes, drops its batch tile, and cityMask returns it to the LOD skyline, which is the parked representation (one mesh for the whole city). occTick and cullTick only iterate loaded chunks, and vehChunkTick hides vehicles whose chunk is not loaded, so the parked chunk costs nothing to draw or check. Voxels are untouched, so flying back just remeshes it. The active build, soft rebuilds and dirty chunks are skipped: the v1.293 far-build parking decides about the active build, and a soft/dirty chunk is mid-rebuild of something near the player.
-  if(isSmooth120()&&isCityMode()&&cityLOD){const pr=VIEW+1;for(const ci of[...loaded]){if(streamJob&&streamJob.ci===ci)continue;if(SOFTQ.has(ci)||dirty.has(ci))continue;const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)*(x-pcx)+(z-pcz)*(z-pcz)>pr*pr)unloadChunk(ci)}}
+  // Performance: park far chunks every frame, not only when the player crosses a chunk boundary — flying in circles inside one chunk used to leave the old ring loaded forever. A chunk beyond the park ring is unloaded: unloadChunk drops its terrain/glass/water/furniture/shape/decor meshes, drops its batch tile, and cityMask returns it to the LOD skyline, which is the parked representation (one mesh for the whole city). occTick and cullTick only iterate loaded chunks, and vehChunkTick hides vehicles whose chunk is not loaded, so the parked chunk costs nothing to draw or check. Voxels are untouched, so flying back just remeshes it. The active build, soft rebuilds and dirty chunks are skipped: the v1.293 far-build parking decides about the active build, and a soft/dirty chunk is mid-rebuild of something near the player.
+  if(isPerformance()&&isCityMode()&&cityLOD){const pr=VIEW+1;for(const ci of[...loaded]){if(streamJob&&streamJob.ci===ci)continue;if(SOFTQ.has(ci)||dirty.has(ci))continue;const x=ci%NCX,z=Math.floor(ci/NCX);if((x-pcx)*(x-pcx)+(z-pcz)*(z-pcz)>pr*pr)unloadChunk(ci)}}
   // A chunk that started building while it was near can be far away by the time it finishes if the player keeps flying. If a chunk near the player is waiting, park the far build: unloadChunk drops its half-built meshes and clears it from loaded, so it is re-queued and rebuilt later. Its voxels are untouched, so nothing is lost. Soft rebuilds are never parked — their old meshes are still the visible ones.
   if(streamJob&&!streamJob.soft){const jcx=streamJob.ci%NCX,jcz=Math.floor(streamJob.ci/NCX),jd=(jcx-pcx)*(jcx-pcx)+(jcz-pcz)*(jcz-pcz);if(jd>16){let nearQ=-1;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<=4){nearQ=c;break}}if(nearQ>=0){const oldCi=streamJob.ci;unloadChunk(oldCi);streamQueue.push([jd,oldCi]);streamQueue.sort((p,q)=>q[0]-p[0])}}}
   let n=0;
@@ -3318,8 +3319,8 @@ function streamChunks(budget){
   if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
   // fast travel (driving) gets a slightly bigger slice of the frame so the streamed edge keeps up with you
   const spd=P.drive?Math.abs(P.drive.veh&&P.drive.veh.v||0):Math.hypot(P.vel.x,P.vel.y,P.vel.z),fast=spd>10,vf=spd>28,nowT=performance.now(),k=Math.min(1,Math.max(.25,(nowT-(_stLast||nowT-16.7))/16.7)),left=FRAME_BUDGET-(nowT-FRAME_T0);_stLast=nowT;
-  // Smooth 120, nearby chunks missing (or flying very fast): spend more of the frame on streaming so the streamed edge keeps up. The token floor rises to 5ms a frame (from 1.5-2.5ms) and the loop below also stops once the frame is 6ms in, so render still fits in the 8.3ms 120fps budget. FRAME_BUDGET itself is untouched.
-  const boost=isSmooth120()&&(nearMissing||vf);
+  // Performance, nearby chunks missing (or flying very fast): spend more of the frame on streaming so the streamed edge keeps up. The token floor rises to 5ms a frame (from 1.5-2.5ms) and the loop below also stops once the frame is 6ms in, so render still fits in the 8.3ms 120fps budget. FRAME_BUDGET itself is untouched.
+  const boost=isPerformance()&&(nearMissing||vf);
   streamTok=Math.max(-2*k,Math.min((vf?11:fast?8:6)*k,Math.min(streamTok+(vf?9:fast?6:4.5)*k,Math.max((boost?5:vf?4:fast?2.5:1.5)*k,left))));
   while(streamTok>0){
     // Start the nearest queued chunk, judged by where the player is now — not by the order the queue was sorted in when it was built, which goes stale while flying inside one chunk. Chunks already loaded are skipped; stale entries are cleared when the queue is rebuilt on the next chunk crossing.
@@ -14740,7 +14741,7 @@ let sens=1;try{const v=+localStorage.getItem('vv-sens');if(v)sens=v}catch(e){}
 $('sensSlider').value=Math.round(sens*100);
 $('sensSlider').addEventListener('input',e=>{sens=e.target.value/100;try{localStorage.setItem('vv-sens',sens)}catch(_){}});
 {const rs=$('rdSel');rs.value=String(RDK);if(!rs.value)rs.value='2';rs.addEventListener('change',()=>{RDK=+rs.value||2;streamKey=-1;try{localStorage.setItem('vv-rd4',RDK)}catch(e){}})}
-{const gs=$('gfxSel');if(gs){gs.value=GFX;gs.addEventListener('change',()=>{GFX=gs.value==='smooth120'?'smooth120':'balanced';try{localStorage.setItem('vv-gfx',GFX)}catch(e){}applyGFX();streamKey=-1;})}}
+{const gs=$('gfxSel');if(gs){gs.value=GFX;gs.addEventListener('change',()=>{GFX=gs.value==='performance'?'performance':'balanced';try{localStorage.setItem('vv-gfx',GFX)}catch(e){}applyGFX();streamKey=-1;})}}
 
 $('savesBtn').onclick=()=>SAVES.open();
 // Alt is the 'fly down' key: stop the browser turning Alt (menu bar) or Alt+letter (Alt+D = address bar, Alt+F, Alt+E...) into its own shortcuts mid-game
@@ -16044,7 +16045,7 @@ const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(
 
 // ================= PERFORMANCE: far furniture, trims and glass are hidden; the shadow map redraws every other frame =================
 // how far street furniture, trims and glass stay drawn, by render distance setting (Short, Normal, Far, Extreme)
-let _cullKey=-1,_cullRVal;const cullR=()=>{const k=RDK+(isSmooth120()?100:0);if(_cullKey!==k){_cullKey=k;_cullRVal=isSmooth120()?{furn:120,shp:180,glass:220}:RDK>=4?{furn:230,shp:340,glass:420}:RDK>=3?{furn:140,shp:220,glass:260}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110}}return _cullRVal};
+let _cullKey=-1,_cullRVal;const cullR=()=>{const k=RDK+(isPerformance()?100:0);if(_cullKey!==k){_cullKey=k;_cullRVal=isPerformance()?{furn:120,shp:180,glass:220}:RDK>=4?{furn:230,shp:340,glass:420}:RDK>=3?{furn:140,shp:220,glass:260}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110}}return _cullRVal};
 function cullChunk(ci){if(!camera)return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
   const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f){f.userData.distanceCulled=true;f.userData.distanceVisible=d<R.furn+CS;f.visible=!f.userData.batch&&f.userData.distanceVisible;batSyncMesh(f)}if(s2){s2.userData.distanceCulled=true;s2.userData.distanceVisible=d<R.shp+CS;s2.visible=!s2.userData.batch&&s2.userData.distanceVisible;batSyncMesh(s2)}if(g)g.visible=d<R.glass+CS}
 // vehicles used to be drawn as soon as they existed, so traffic and parked cars out beyond the loaded streets showed up floating over the distant skyline before any ground or buildings around them.
@@ -16061,8 +16062,8 @@ let fpShadowOn=false;{const sm=renderer.shadowMap,orig=sm.render;sm.render=funct
 const _shP=new THREE.Vector3();
 // the shadow map is redrawn every other frame to save GPU time, but when the player is moving it has to be every frame or shadows step along in jolts
 let _shAt=0;function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.001,dt||.016),now=performance.now(),mv=sp>1.5;_shP.copy(P.pos);shFrame++;
-  // Smooth 120: shadows update at most every 3rd frame while moving, and freeze while standing still.
-  if(isSmooth120()){if(shFrame<4||(mv&&now-_shAt>=25&&(shFrame%3)===0)){_shAt=now;renderer.shadowMap.needsUpdate=true}}
+  // Performance: shadows update at most every 3rd frame while moving, and freeze while standing still.
+  if(isPerformance()){if(shFrame<4||(mv&&now-_shAt>=25&&(shFrame%3)===0)){_shAt=now;renderer.shadowMap.needsUpdate=true}}
   // moving: at most every frame and about 80 a second. Standing: at most every OTHER frame and about 40 a second, so a slow frame rate never pays for more shadow redraws
   else if(shFrame<4||(mv?now-_shAt>=12:now-_shAt>=25&&(shFrame&1)===0)){_shAt=now;renderer.shadowMap.needsUpdate=true}}
 // ================= HIDDEN CHUNKS: in a city most chunks are completely behind other buildings, so they aren't drawn =================
@@ -16383,7 +16384,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   updateBowString(ce);updateFx(dt);updateFish(dt);updateMobs(dt);updateAppear(dt);vehicleFx(dt);
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
   const under=camera.position.y<WLS||getRaw(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z))===38;document.body.classList.toggle('underwater',under);
-  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityNearR();scene.fog.near=nr*(RDK>=4?.72:RDK>=3?.62:.45);scene.fog.far=nr*.98;cityLODNear.value.set(camera.position.x,camera.position.z,nr);if(cityLOD)cityLOD.visible=cityAerial()||isSmooth120()}else{scene.fog.near=Math.min(560,80*RDK*rdBoost());scene.fog.far=Math.min(1100,165*RDK*rdBoost())}
+  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityNearR();scene.fog.near=nr*(RDK>=4?.72:RDK>=3?.62:.45);scene.fog.far=nr*.98;cityLODNear.value.set(camera.position.x,camera.position.z,nr);if(cityLOD)cityLOD.visible=cityAerial()||isPerformance()}else{scene.fog.near=Math.min(560,80*RDK*rdBoost());scene.fog.far=Math.min(1100,165*RDK*rdBoost())}
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   try{updateAim()}catch(e){console.error(e)}try{if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false}catch(e){}PROJ_DONE=true;try{updateArrows(dt)}catch(e){console.error(e)}try{updateOrbs(dt)}catch(e){console.error(e)}try{ammoTick(dt)}catch(e){}try{updateRope(dt)}catch(e){}
@@ -16396,7 +16397,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   if(P.drive||P.dead||P.mount||P.seat){playerBody.position.set(0,-200,0);playerBody.velocity.set(0,0,0)}else{playerBody.position.set(P.pos.x,P.pos.y+.9,P.pos.z);playerBody.velocity.set(P.vel.x,P.vel.y,P.vel.z)}
   for(const e of dyn){const b=e.b;if(b.position.y<WLS+.3&&e.kind!=='debris'){if(!e.wet&&b.velocity.length()>3)splash(b.position.x,b.position.z,.8);e.wet=true}else e.wet=false}
   driveStep(dt);
-  world.solver.iterations=isSmooth120()?8:(RAGS.size?30:8);world.step(1/60,dt,isSmooth120()?1:3);
+  world.solver.iterations=isPerformance()?8:(RAGS.size?30:8);world.step(1/60,dt,isPerformance()?1:3);
   {const dd=P.drive;if(dd&&dd.b.type===CANNON.Body.KINEMATIC&&dd.b.interpolatedPosition){dd.b.interpolatedPosition.copy(dd.b.position);dd.b.interpolatedQuaternion.copy(dd.b.quaternion)}}
   try{vehTick(dt)}catch(e){}
   for(const e of dyn.slice()){
@@ -16444,7 +16445,7 @@ function updateWaterFx(dt){
   for(const m of rings)if(m.visible){const u=m.userData;u.life+=dt;m.scale.setScalar((1+u.life*3.2)*u.s);{const f=1-u.life/1.1;m.material.opacity=Math.max(0,.3*f*f)}if(u.life>1.1)m.visible=false}
 }
 // Keep bloom, the full shadow map and the normal render scale enabled.
-const DYN={lvl:0};let LOWFX=isSmooth120();let shadowTick=0;
+const DYN={lvl:0};let LOWFX=isPerformance();let shadowTick=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;FRAME_TS=0;clock.getDelta()});
 // ================= NATURAL DISASTERS: the "Natural disasters" world type is the city, struck by a disaster every few in-game days =================
 // The host runs the calendar (calm -> disaster -> subsiding -> respite) and sends it to everyone. Each client draws the effects itself.
@@ -16991,7 +16992,7 @@ function lcSpawnPed(){const R=cityInfo.roads;for(let tries=0;tries<30;tries++){c
     const gy=R.h?Math.round(R.h(x,z)):R.G,fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-(gy+1))>2)continue;if(!lcInGrid(x,z))continue;if(lcSeen(x,z)&&Math.hypot(x-P.pos.x,z-P.pos.z)<60)continue;
     const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:lcPickRole(),seed:Math.floor(Math.random()*999)},{x,z,f:Math.random()*6.283});if(m){m.ambient=true;m.rt={st:'idle',t:Math.random()*4};LC.peds.push(m)}}catch(er){}finally{curSpawn=cs}return}}
 function lcPedRemove(m){const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g);freeObj(m.g)}if(m.keepOwn)netMobRm(m)}
-function vspawnTick(){const L=cityInfo&&cityInfo.vspawns;if(!L||!L.length||!P||!P.pos)return;for(const s2 of L){if(s2.done||Math.hypot(s2.x-P.pos.x,s2.z-P.pos.z)>(isSmooth120()?128:170))continue;s2.done=true;
+function vspawnTick(){const L=cityInfo&&cityInfo.vspawns;if(!L||!L.length||!P||!P.pos)return;for(const s2 of L){if(s2.done||Math.hypot(s2.x-P.pos.x,s2.z-P.pos.z)>(isPerformance()?128:170))continue;s2.done=true;
     try{const v0=detectVehicle(' '+s2.t+' ');if(!v0)continue;const st=vehStyle(v0,' '+s2.t+' ');const cs=curSpawn;let e=null;try{curSpawn=null;e=spawnVehicle(st,{x:s2.x,y:s2.y,z:s2.z,f:s2.f})}finally{curSpawn=cs}if(e)e.parked=true}catch(er){console.error(er)}}}
 // joggers lapping the park's running track while you're nearby
 
@@ -17185,18 +17186,18 @@ let liftEl=null;function liftMenu(L,st){dlgOpen=true;if(!liftEl){liftEl=document
   const c=document.createElement('button');c.textContent='Close';c.style.cssText="padding:6px;border:0;background:none;color:#aab;font:inherit;cursor:pointer";c.onclick=()=>{liftEl.style.display='none';dlgOpen=false;try{renderer.domElement.requestPointerLock()}catch(e){}};liftEl.appendChild(c);liftEl.style.display='grid'}
 addEventListener('keydown',e=>{if(e.code==='Escape'&&liftEl&&liftEl.style.display!=='none'){liftEl.style.display='none';dlgOpen=false;e.stopPropagation()}},true);
 function joggerTick(){const T=cityInfo&&cityInfo.track;LC.jog=(LC.jog||[]).filter(m=>mobs.includes(m)&&!m.dead);if(!T||!P||!P.pos)return;const d=Math.hypot(T.x-P.pos.x,T.z-P.pos.z);
-  if(d>(isSmooth120()?128:170)){for(const m of LC.jog){const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}LC.jog=[];return}
+  if(d>(isPerformance()?128:170)){for(const m of LC.jog){const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}LC.jog=[];return}
   for(let n=0;d<130&&LC.jog.length<4&&n<1;n++){const i=Math.floor(Math.random()*T.pts.length),q=T.pts[i],cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:Math.random()<.7?'athlete':'yoga',seed:Math.floor(Math.random()*999)},{x:q[0],z:q[1],f:0});if(m){m.ambient=true;m.routine=false;m.cmd={type:'jog',pts:T.pts,i:(i+1)%T.pts.length};LC.jog.push(m)}}catch(e){}finally{curSpawn=cs}}
   for(const m of LC.jog)if(!m.cmd||m.cmd.type!=='jog'){if(!(m.flee>0)&&!(m.angry>0)&&!m.talking)m.cmd={type:'jog',pts:T.pts,i:0}}}
 function livingTick(dt){if(cityInfo&&cityInfo.lazy){LC.lfT=(LC.lfT||0)-dt;if(LC.lfT<=0){LC.lfT=.08;try{lazyLiftTick()}catch(e){console.error(e)}}LC.lzT=(LC.lzT||0)-dt;
-  // Interiors near the player furnish while streaming runs: one floor per call, only when the frame still has headroom. The old gate waited for the whole stream queue to drain, which never happens after flying — so nearby buildings stayed empty. In Smooth 120 the queue condition is dropped (lazyFurnTick itself only picks buildings within 70 blocks, and skips any whose chunks are mid-build); other modes keep the old strict gate. The Smooth 120 headroom is 3ms instead of FRAME_BUDGET*0.5 (1.25ms): one floor is sub-ms, and 3ms still leaves room for the rest of step plus render in 8.3ms.
-  const lzClear=isSmooth120()||(!streamQueue.length&&!streamJob&&!SOFTQ.size),lzBudget=isSmooth120()?3:FRAME_BUDGET*.5;
+  // Interiors near the player furnish while streaming runs: one floor per call, only when the frame still has headroom. The old gate waited for the whole stream queue to drain, which never happens after flying — so nearby buildings stayed empty. In Performance the queue condition is dropped (lazyFurnTick itself only picks buildings within 70 blocks, and skips any whose chunks are mid-build); other modes keep the old strict gate. The Performance headroom is 3ms instead of FRAME_BUDGET*0.5 (1.25ms): one floor is sub-ms, and 3ms still leaves room for the rest of step plus render in 8.3ms.
+  const lzClear=isPerformance()||(!streamQueue.length&&!streamJob&&!SOFTQ.size),lzBudget=isPerformance()?3:FRAME_BUDGET*.5;
   if(LC.lzT<=0&&lzClear&&performance.now()-FRAME_T0<lzBudget){LC.lzT=.1;try{lazyFurnTick()}catch(e){console.error(e)}}}if(lcOn()){LC.vsT=(LC.vsT||0)-dt;if(LC.vsT<=0){LC.vsT=1;vspawnTick();try{joggerTick()}catch(e){console.error(e)}}}if(!lcOn()){if(LC.cars.length||LC.peds.length){for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m)}return}
   for(const c of LC.cars.slice())lcCarTick(c,dt);
   {const sc=P.seat&&P.seat.car;if(sc&&!sc.proxy&&LC.cars.includes(sc)&&!(P.dead||P.drive||P.mount||sleep)){const q=vehSeat(P.seat);if(q){P.seat.last.set(q.x,q.y,q.z);P.pos.copy(P.seat.last);P.vel.set(0,0,0);P.face=q.yaw}}} // the seat is placed before the cab moves, so put it back on the cab now or the rider shakes
   LC.t-=dt;if(LC.t>0)return;LC.t=.3;
-  for(const c of LC.cars.slice()){const p=c.e.b.position;if(c.special)continue;if(lcFar(p)>(isSmooth120()?128:160)&&!lcSeen(p.x,p.z))lcCarRemove(c)}
-  for(const m of LC.peds.slice()){if(!mobs.includes(m)){LC.peds.splice(LC.peds.indexOf(m),1);continue}if(lcFar(m.pos)>(isSmooth120()?128:135)&&!lcSeen(m.pos.x,m.pos.z))lcPedRemove(m)}
+  for(const c of LC.cars.slice()){const p=c.e.b.position;if(c.special)continue;if(lcFar(p)>(isPerformance()?128:160)&&!lcSeen(p.x,p.z))lcCarRemove(c)}
+  for(const m of LC.peds.slice()){if(!mobs.includes(m)){LC.peds.splice(LC.peds.indexOf(m),1);continue}if(lcFar(m.pos)>(isPerformance()?128:135)&&!lcSeen(m.pos.x,m.pos.z))lcPedRemove(m)}
   // one new car or person at a time: building both in the same frame was a visible stall while driving
   if(performance.now()-FRAME_T0>FRAME_BUDGET*.6){LC.t=.05;return}
   LC.turn=!LC.turn;const cc=lcCentre(LC.cars.map(c=>c.e.b.position),LC.carN),pc=lcCentre(LC.peds.map(m=>m.pos),LC.pedN);if(cc&&(LC.turn||!pc)){LC.at=cc;lcSpawnCar()}else if(pc){LC.at=pc;lcSpawnPed()}}
@@ -17523,7 +17524,7 @@ function instrRemote(d){const D=INS[d.k]||INS_PROP[d.k];if(!D)return;const dist=
 function instrTick(dt){PLAY.hit=Math.max(0,PLAY.hit-dt*5);if(PLAY.on){const it=inv[sel];const sk=P.seat&&P.seat.e&&seatKind(P.seat.e);if(PLAY.key&&(!it||it.type!=='instrument'||it.ins!==PLAY.key)||PLAY.prop&&(PLAY.propE?!dyn.includes(PLAY.propE)||PLAY.propE.b.position.distanceTo(P.pos)>4.5:sk!==PLAY.prop)||P.dead||P.drive)playStop()}}
 
 let kitBinoT=0;addEventListener('mouseup',()=>{kitBinoT=0},true);let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0,CAM_SNAP=true,CAM_LD=0;const CAM_LT=new THREE.Vector3(),CAM_OFF=new THREE.Vector3();
-let FRAME_T0=0,PROJ_DONE=false;let FRAME_BUDGET=isSmooth120()?2.5:10.5;
+let FRAME_T0=0,PROJ_DONE=false;let FRAME_BUDGET=isPerformance()?2.5:10.5;
 function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
   const _p1=PERF?performance.now():0;try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}if(composer&&!LOWFX)composer.render();else renderer.render(scene,camera)}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls;PERF.resources={loaded:loaded.size,queue:streamQueue.length,bat:BAT.tiles.reduce((n,t)=>n+(t&&t.built?1:0),0),geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures,mobs:mobs.length,dyn:dyn.length}}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(composer)composer.setSize(innerWidth,innerHeight)});

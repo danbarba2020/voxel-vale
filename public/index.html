@@ -853,7 +853,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.302. -->
-<div class="lver">v1.302</div>
+<div class="lver">v1.303</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1927,30 +1927,11 @@ function* genCityLayoutG(hm,reserved,T,S){
 const rdBoost=()=>RDK>=4?1.3:1; // Extreme sees a bit further
 function cityNearR(){return (72+55*Math.min(RDK,6.8))*rdBoost()}
 function cityAerial(){return !!(isCityMode()&&P&&P.pos.y-groundAt(P.pos.x,P.pos.z)>64)}
-function cityDetailR(){const nr=cityNearR();if(isPerformance())return Math.min(128,nr);return cityAerial()?Math.min(nr,Math.max(144,Math.min(192,nr*.5))):nr} // Performance parks far buildings: full detail only to 128 blocks (was 192), the rest is the LOD skyline. Fog is untouched (cityNearR), so far still looks far.
+function cityDetailR(){const nr=cityNearR();return isPerformance()?Math.min(128,nr):nr} // Performance parks far buildings: full detail only to 128 blocks (was 192), the rest is the LOD skyline. Fog is untouched (cityNearR), so far still looks far.
 function buildCityLOD(){
-  cityLoadArr=new Uint8Array(NCX*NCZ);cityLoadTex=new THREE.DataTexture(cityLoadArr,NCX,NCZ,THREE.LuminanceFormat,THREE.UnsignedByteType);cityLoadTex.magFilter=cityLoadTex.minFilter=THREE.NearestFilter;cityLoadTex.unpackAlignment=1;cityLoadTex.needsUpdate=true;
+  // v1.303: the skyline stand-in mesh and the per-chunk load mask are gone. Every building is drawn from its real chunk meshes only, like Minecraft: chunks inside the view radius are complete and visible, everything beyond is fog. (The stand-in boxes were the random boxes that appeared and vanished, the half-built look at chunk borders and the flickering window textures.)
   if(cityLOD){scene.remove(cityLOD);cityLOD.traverse(o=>{if(o.geometry)o.geometry.dispose()})}cityLOD=null;
-  FADEU.uFadeOn.value=0;CITY_FADE.clear();if(!isCityMode()||!cityInfo)return;FADEU.uLoad.value=cityLoadTex;FADEU.uWorld.value.set(W,D);FADEU.uFadeOn.value=1;
-  const pos=[],col=[],cc=new THREE.Color(),grp=new THREE.Group();
-  const quad=(p,c,sh)=>{for(const k of[0,1,2,0,2,3]){pos.push(...p[k]);col.push(c.r*sh,c.g*sh,c.b*sh)}};
-  for(const[x,y,z,w,hh,d,id]of cityInfo.boxes){const c=COL[id]||[.7,.7,.7];cc.setRGB(c[0],c[1],c[2]);const X1=x+w,Y1=y+hh,Z1=z+d;
-    quad([[x,Y1,z],[x,Y1,Z1],[X1,Y1,Z1],[X1,Y1,z]],cc,1.05);quad([[x,y,Z1],[X1,y,Z1],[X1,Y1,Z1],[x,Y1,Z1]],cc,.9);quad([[X1,y,z],[x,y,z],[x,Y1,z],[X1,Y1,z]],cc,.8);quad([[X1,y,Z1],[X1,y,z],[X1,Y1,z],[X1,Y1,Z1]],cc,.85);quad([[x,y,z],[x,y,Z1],[x,Y1,Z1],[x,Y1,z]],cc,.75)}
-  // ground: coarse terrain tiles coloured by what's on top
-  const S2=8,TW=Math.ceil(W/S2),TD=Math.ceil(D/S2),TH=new Float32Array(TW*TD).fill(-99);
-  for(let x=0;x<W;x+=S2)for(let z=0;z<D;z+=S2){let hh=999;for(let a=0;a<S2;a+=4)for(let b=0;b<S2;b+=4)hh=Math.min(hh,groundAt(Math.min(W-1,x+a),Math.min(D-1,z+b))-1);if(hh<WL-1)continue;TH[(x/S2)+TW*(z/S2)]=hh;const id=getRaw(x+(S2>>1),hh,z+(S2>>1))||1,c=COL[id]||[.4,.6,.3];cc.setRGB(c[0],c[1],c[2]);quad([[x,hh+.85,z],[x,hh+.85,z+S2],[x+S2,hh+.85,z+S2],[x+S2,hh+.85,z]],cc,1)
-    // skirts down to a lower neighbour, so steps in the ground don't leave cracks you can see the sea through
-    const ti=x/S2,tj=z/S2;for(const[di,dj]of[[1,0],[-1,0],[0,1],[0,-1]]){const ni=ti+di,nj=tj+dj;let nh=(ni<0||nj<0||ni>=TW||nj>=TD)?WL-2:null;
-      if(nh==null){const X=ni*S2,Z=nj*S2;let m=999;for(let a=0;a<S2;a+=4)for(let b=0;b<S2;b+=4)m=Math.min(m,groundAt(Math.min(W-1,X+a),Math.min(D-1,Z+b))-1);nh=m<WL-1?WL-2:m}
-      if(nh>=hh)continue;const y0=nh+.85,y1=hh+.85;
-      if(di===1)quad([[x+S2,y0,z+S2],[x+S2,y0,z],[x+S2,y1,z],[x+S2,y1,z+S2]],cc,.85);else if(di===-1)quad([[x,y0,z],[x,y0,z+S2],[x,y1,z+S2],[x,y1,z]],cc,.75);
-      else if(dj===1)quad([[x,y0,z+S2],[x+S2,y0,z+S2],[x+S2,y1,z+S2],[x,y1,z+S2]],cc,.9);else quad([[x+S2,y0,z],[x,y0,z],[x,y1,z],[x+S2,y1,z]],cc,.8)}}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
-  const mat=new THREE.MeshLambertMaterial({vertexColors:true});
-  // No crossfade: the LOD mesh and the real chunk swap in a single frame. The chunk shader draws fully once its load reaches 1 (see cityMask) and the LOD discards itself at the same value, so exactly one of them draws any pixel and nothing ever phases in. The LOD is the same silhouette, so the cut reads as the building gaining its detail, not appearing from nothing.
-  mat.onBeforeCompile=sh=>{sh.uniforms.uNear=cityLODNear;sh.uniforms.uNight=LOD_NIGHT;sh.uniforms.uLoad={value:cityLoadTex};sh.uniforms.uWorld={value:new THREE.Vector2(W,D)};sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vNY=normal.y;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying float vNY;uniform vec3 uNear;uniform sampler2D uLoad;uniform vec2 uWorld;uniform float uNight;').replace('void main() {','void main() {\n{float Lm=texture2D(uLoad,vWP.xz/uWorld).r;vec2 fwX=fract(vWP.xz/16.0);float fwT=length(fwX-vec2(.5))*1.41421356;float fwS=Lm*Lm*(3.0-2.0*Lm);if(Lm>.004&&(Lm>=.995||fwS>=fwT))discard;}\n').replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(abs(vNY)<.5&&mod(vWP.y,4.0)>1.6&&mod(vWP.y,4.0)<3.2&&mod(vWP.x+vWP.z,3.0)>1.0){float wl=fract(sin(dot(vec2(floor(vWP.y/4.0),floor((vWP.x+vWP.z)/3.0)),vec2(12.9898,78.233)))*43758.5453);gl_FragColor.rgb*=.55;if(wl>.42)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.86,.55)*(.8+.3*wl),uNight*.92);}')};
-  const m=new THREE.Mesh(g,mat);m.frustumCulled=false;grp.add(m);cityLOD=grp;scene.add(grp);
+  cityLoadArr=null;if(cityLoadTex){cityLoadTex.dispose();cityLoadTex=null}FADEU.uFadeOn.value=0;CITY_FADE.clear();
 }
 const LOD_NIGHT={value:0}; // distant windows light up after dark, like the real buildings
 let cityLoadArr=null,cityLoadTex=null;const CITY_FADE=new Set();const cityMask=(ci,v)=>{if(!cityLoadArr)return;if(v){if(cityLoadArr[ci]<255){cityLoadArr[ci]=255;cityLoadTex.needsUpdate=true}}else{CITY_FADE.delete(ci);if(cityLoadArr[ci]!==0){cityLoadArr[ci]=0;cityLoadTex.needsUpdate=true}}}; // Instant swap, no 1.4s ramp: cityMask is only called once a chunk is fully built, so load 255 shows it at full detail at once and the LOD hides at the same frame. cityFadeTick is now unused (nothing joins CITY_FADE).
@@ -3220,14 +3201,14 @@ function intTick(){if(!P||!P.pos)return;const at=Math.floor(P.pos.x/CS)+Math.flo
   if(at!==intAt){intAt=at;for(let ci=0;ci<chunkInt.length;ci++)if(chunkInt[ci]&&!intNear(ci))dropChunkInt(ci);
     const px=Math.floor(P.pos.x/CS),pz=Math.floor(P.pos.z/CS);intQ=[];for(let dx=-INT_R;dx<=INT_R;dx++)for(let dz=-INT_R;dz<=INT_R;dz++){const x=px+dx,z=pz+dz;if(x<0||z<0||x>=NCX||z>=NCZ)continue;const ci=x+z*NCX;if(!chunkInt[ci]&&loaded.has(ci))intQ.push(ci)}
     intQ.sort((a,b)=>(Math.abs(a%NCX-px)+Math.abs(Math.floor(a/NCX)-pz))-(Math.abs(b%NCX-px)+Math.abs(Math.floor(b/NCX)-pz)))}
-  if(intQ.length){const ci=intQ.shift();if(!chunkInt[ci]&&loaded.has(ci))buildChunkInt(ci)}}
+  if(intQ.length){const ci=intQ.shift();if(!chunkInt[ci]&&loaded.has(ci)&&!BUILDING.has(ci))buildChunkInt(ci)}}
 const getVis=(x,y,z)=>{const v=get(x,y,z);if(v&&SHP.size&&shGet(x,y,z))return 0;return FURN.has(v)||GLASS_IDS.has(v)?0:v};
 // glass gets its own see-through pass: the solid mesh treats it as air (so what's behind is drawn), the glass mesh draws only glass
 const GLASS_IDS=new Set([11]),glassMat=voxelMaterial({transparent:true,opacity:.38,depthWrite:false},{df:DFU.glass}),chunkGlass=[];
 const getGlass=(x,y,z)=>{const v=get(x,y,z);return GLASS_IDS.has(v)&&!(SHP.size&&shGet(x,y,z))?v:0};
 const disposeCM=m=>{if(m.isGroup){for(const k of m.children)k.geometry.dispose()}else m.geometry.dispose()};
 function buildChunk(ci){
-  batInvalidateChunk(ci);
+  BUILDING.delete(ci);batInvalidateChunk(ci);
   let fresh=!loaded.has(ci);if(streamJob&&streamJob.ci===ci){if(streamJob.old)for(const q of streamJob.old){worldGroup.remove(q);try{disposeCM(q)}catch(e){}}streamJob=null;fresh=true} // a sliced build in flight is replaced by this full one
   {const r=DIRTY_Y.get(ci);DIRTY_Y.delete(ci);if(!fresh&&r&&r!=='all'&&chunkMeshes[ci]){sectRebuild(ci,r);if(r.other){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H,chunkTop[ci]+2);
       if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
@@ -3247,6 +3228,17 @@ function buildChunk(ci){
   buildChunkFurn(ci);buildChunkShapes(ci);
   if(fresh){loaded.add(ci);buildChunkDecor(ci)}
   cityMask(ci,1);
+}
+// v1.303: a chunk is only ever drawn complete. While its slices are being built every piece (ground, glass, water, furniture, shapes, interiors, decor) is kept hidden, and all of them are switched on together in one step. A rebuild of a chunk that is already showing keeps the old meshes until the new ones are ready, then swaps them in the same step, so two copies of a building are never drawn on top of each other.
+const BUILDING=new Set();
+function* buildChunkAtomicGen(ci){
+  BUILDING.add(ci);
+  const oldD=chunkDecor[ci]; // a rebuild used to leave the previous grass/flower meshes in the scene forever (they drew on top of the new ones and never freed): they are removed at the same moment the new chunk is revealed
+  const inner=buildChunkStagedGen(ci);
+  const hide=v=>{for(const m of[chunkMeshes[ci],chunkGlass[ci],chunkWater[ci],chunkFurn[ci],chunkShp[ci],chunkInt[ci]])if(m)m.visible=v;const d=chunkDecor[ci];if(d&&d!==oldD)for(const im of d.meshes)im.visible=v};
+  try{let r;while(!(r=inner.next()).done){hide(false);yield r.value}}catch(e){BUILDING.delete(ci);hide(true);throw e}
+  BUILDING.delete(ci);hide(true);cullChunk(ci);
+  if(oldD&&chunkDecor[ci]!==oldD){for(const im of oldD.meshes){worldGroup.remove(im);im.dispose()}for(const c of oldD.cells){const l=decorMap.get(c);if(!l)continue;const nl=l.filter(e=>!oldD.meshes.includes(e[0]));if(nl.length)decorMap.set(c,nl);else decorMap.delete(c)}}
 }
 // Builds a brand-new chunk in small slices (a few ms each) so streaming in a tall city chunk never costs one big frame.
 // The ground goes up in eight strips as they finish; the furniture, shaped blocks and decor follow on later slices.
@@ -3274,7 +3266,7 @@ function* buildChunkStagedGen(ci){
     const mm=new THREE.Mesh(mg,chunkMat);mm.castShadow=mm.receiveShadow=true;batInvalidateChunk(ci);wg.remove(ter);for(const g of gs)g.dispose();wg.add(mm);chunkMeshes[ci]=mm}
   cityMask(ci,1)}
 function unloadChunk(ci){
-  batInvalidateChunk(ci);
+  BUILDING.delete(ci);batInvalidateChunk(ci);
   SOFTQ.delete(ci);if(streamJob&&streamJob.ci===ci){if(streamJob.old)for(const m of streamJob.old){worldGroup.remove(m);try{disposeCM(m)}catch(e){}}streamJob=null}cityMask(ci,0);
   const m=chunkMeshes[ci];if(m){worldGroup.remove(m);disposeCM(m);chunkMeshes[ci]=null}if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
   if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
@@ -3298,7 +3290,7 @@ function sectRebuild(ci,r){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H
   const have=new Set(grp.children.map(c=>c.userData.y0));for(let y=0;y<yTop;y+=SECT)if(!have.has(y))grp.add(sectMesh(cx,cz,y,Math.min(yTop,y+SECT)))}
 let streamKey=-1,streamQueue=[],streamJob=null;
 // how many chunks out to build, straight from the render distance setting (the fog isn't set until the first frame has run)
-const viewRadius=()=>isCityMode()&&cityLOD?(isPerformance()?8:Math.ceil(cityDetailR()/CS)+1):Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1)); // Performance: 8 chunks / 128 blocks, ~200 chunks loaded instead of ~500. Quality keeps the old radius.
+const viewRadius=()=>isCityMode()?Math.ceil(cityDetailR()/CS)+1:Math.max(9,Math.min(72,Math.ceil(Math.min(1100,worldMode==='space'?235*RDK:165*RDK*rdBoost())/CS)+1)); // Performance: 8 chunks / 128 blocks, ~200 chunks loaded instead of ~500. Quality keeps the old radius.
 function streamChunks(budget){
   if(streamJob&&(streamJob.wg!==worldGroup||!loaded.has(streamJob.ci)))streamJob=null;
   const pcx=Math.floor(P.pos.x/CS),pcz=Math.floor(P.pos.z/CS),key=pcx*1000+pcz+(cityAerial()?1000000:0);
@@ -3329,7 +3321,7 @@ function streamChunks(budget){
   streamTok=Math.max(-2*k,Math.min((vf?11:fast?8:6)*k,Math.min(streamTok+(vf?9:fast?6:4.5)*k,Math.max((boost?5:vf?4:fast?2.5:1.5)*k,left))));
   while(streamTok>0){
     // Start the nearest queued chunk, judged by where the player is now — not by the order the queue was sorted in when it was built, which goes stale while flying inside one chunk. Chunks already loaded are skipped; stale entries are cleared when the queue is rebuilt on the next chunk crossing.
-    if(!streamJob){let ci=-1,bestI=-1,bestD=Infinity;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<bestD){bestD=dd;bestI=i}}if(bestI>=0){ci=streamQueue[bestI][1];streamQueue.splice(bestI,1)}if(ci<0){for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkStagedGen(ci)}}}
+    if(!streamJob){let ci=-1,bestI=-1,bestD=Infinity;for(let i=0;i<streamQueue.length;i++){const c=streamQueue[i][1];if(loaded.has(c))continue;const cx=c%NCX,cz=Math.floor(c/NCX),dd=(cx-pcx)*(cx-pcx)+(cz-pcz)*(cz-pcz);if(dd<bestD){bestD=dd;bestI=i}}if(bestI>=0){ci=streamQueue[bestI][1];streamQueue.splice(bestI,1)}if(ci<0){for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkAtomicGen(ci)}}}
     const t0=performance.now();let r;try{r=streamJob.gen.next()}catch(er){console.error(er);streamJob=null;continue}
     streamTok-=performance.now()-t0;if(r.done)streamJob=null;
     // Boosted streaming stops once the frame is 6ms in, so render still fits in 8.3ms. budget===3 is the per-frame call from step(); prewarm calls use budget 1 and are not frame-bound, and a stale FRAME_T0 (over 100ms old) means no live frame is running, so the guard is skipped there too.
@@ -3338,7 +3330,7 @@ function streamChunks(budget){
 let streamTok=0,_stLast=0; // _stLast: when chunk streaming last ran. The allowance shrinks for fast frames but must never grow for slow ones, or a slow frame buys more work and the next is slower still
 const SOFTQ=new Set();function softDirty(x,z){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(loaded.has(ci))SOFTQ.add(ci)}}
 function* softRebuildGen(ci,job){const old=[chunkMeshes[ci],chunkGlass[ci],chunkWater[ci],chunkFurn[ci],chunkShp[ci]].filter(Boolean);job.old=old;chunkMeshes[ci]=chunkGlass[ci]=chunkWater[ci]=chunkFurn[ci]=chunkShp[ci]=null;
-  yield*buildChunkStagedGen(ci);for(const m of old){worldGroup.remove(m);try{disposeCM(m)}catch(e){try{m.geometry&&m.geometry.dispose()}catch(_){}}}job.old=null}
+  yield*buildChunkAtomicGen(ci);for(const m of old){worldGroup.remove(m);try{disposeCM(m)}catch(e){try{m.geometry&&m.geometry.dispose()}catch(_){}}}job.old=null}
 // the leaf glides as a loose mesh for a moment while the chunk skips it, then the chunk draws it in its new spot
 function slideStart(x,y,z,id){const k=I(x,y,z),mir=id===72||id===73,open=id===71||id===73,pr=furnMesh(mir?72:70);if(!pr||!camera||Math.abs(camera.position.x-x)>110||Math.abs(camera.position.z-z)>110)return;
   const full=(mir?1:-1)*1,old=slideAnim.get(k);let from=open?0:full;if(old){from=old.off;scene.remove(old.g)}
@@ -16055,8 +16047,8 @@ const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(
 
 // ================= PERFORMANCE: far furniture, trims and glass are hidden; the shadow map redraws every other frame =================
 // how far street furniture, trims and glass stay drawn, by render distance setting (Short, Normal, Far, Extreme)
-let _cullKey=-1,_cullRVal;const cullR=()=>{const k=RDK+(isPerformance()?100:0);if(_cullKey!==k){_cullKey=k;_cullRVal=isPerformance()?{furn:120,shp:180,glass:220}:RDK>=4?{furn:230,shp:340,glass:420}:RDK>=3?{furn:140,shp:220,glass:260}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110}}return _cullRVal};
-function cullChunk(ci){if(!camera)return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
+const _cullRVal={furn:1e6,shp:1e6,glass:1e6},cullR=()=>_cullRVal; // v1.303: nothing inside the loaded radius is hidden by distance any more
+function cullChunk(ci){if(!camera||BUILDING.has(ci))return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
   const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f){f.userData.distanceCulled=true;f.userData.distanceVisible=d<R.furn+CS;f.visible=!f.userData.batch&&f.userData.distanceVisible;batSyncMesh(f)}if(s2){s2.userData.distanceCulled=true;s2.userData.distanceVisible=d<R.shp+CS;s2.visible=!s2.userData.batch&&s2.userData.distanceVisible;batSyncMesh(s2)}if(g)g.visible=d<R.glass+CS}
 // vehicles used to be drawn as soon as they existed, so traffic and parked cars out beyond the loaded streets showed up floating over the distant skyline before any ground or buildings around them.
 // Now a vehicle stays hidden until the chunk under it has loaded and (in the city) mostly dissolved in, so it arrives together with its surroundings. The player's own vehicle is always shown.
@@ -16081,7 +16073,7 @@ let _shAt=0;function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.00
 // just before it comes into view) would show. A chunk is skipped only after several "no" answers in a row and comes back on the
 // first "yes". Anything near you, partly off screen or just rebuilt is always drawn, and hidden chunks still cast their shadows.
 // Add ?occ=0 to the address to turn this off and compare.
-const OCC={on:!/[?&]occ=0/.test(location.search)&&renderer.capabilities.isWebGL2,recs:new Map(),wg:null,n:0,hidden:0,at:new THREE.Vector3(),
+const OCC={on:false,recs:new Map(),wg:null,n:0,hidden:0,at:new THREE.Vector3(),
   group:new THREE.Group(),geo:new THREE.BoxGeometry(1,1,1),mat:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide,fog:false})};
 scene.add(OCC.group);
 const OCC_PAD=2,OCC_NEAR=24,_occF=new THREE.Frustum(),_occM=new THREE.Matrix4(),_occB=new THREE.Box3(),_occP=new THREE.Vector3(),_occL=[];
@@ -16123,7 +16115,7 @@ function occTick(){
 // One draw call per chunk was most of the CPU cost of a frame in the city. Each 3x3 block of finished chunks is copied into one
 // mesh and the originals are hidden. The moment any chunk in a block changes (edited, rebuilt, unloaded) the originals come back
 // in the same frame, and the batch is remade once the block has settled. Add ?batch=0 to the address to turn this off and compare.
-const BAT={on:!/[?&]batch=0\b/.test(location.search),size:3,tiles:[],wg:null,frame:0,pending:new Map(),wheel:Array.from({length:32},()=>new Set())};
+const BAT={on:false,size:3,tiles:[],wg:null,frame:0,pending:new Map(),wheel:Array.from({length:32},()=>new Set())};
 function batTileIndex(ci){const cx=ci%NCX,cz=Math.floor(ci/NCX),across=Math.ceil(NCX/BAT.size);return Math.floor(cz/BAT.size)*across+Math.floor(cx/BAT.size)}
 function batTile(k){return BAT.tiles[k]||(BAT.tiles[k]={sig:[],batches:[],built:false,age:0})}
 function batQueue(k,delay=20){const due=BAT.frame+delay;if(BAT.pending.get(k)===due)return;BAT.pending.set(k,due);BAT.wheel[due%BAT.wheel.length].add(k)}
@@ -16394,7 +16386,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   updateBowString(ce);updateFx(dt);updateFish(dt);updateMobs(dt);updateAppear(dt);vehicleFx(dt);
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
   const under=camera.position.y<WLS||getRaw(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z))===38;document.body.classList.toggle('underwater',under);
-  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityNearR();scene.fog.near=nr*(RDK>=4?.72:RDK>=3?.62:.45);scene.fog.far=nr*.98;cityLODNear.value.set(camera.position.x,camera.position.z,nr);if(cityLOD)cityLOD.visible=cityAerial()||isPerformance()}else{scene.fog.near=Math.min(560,80*RDK*rdBoost());scene.fog.far=Math.min(1100,165*RDK*rdBoost())}
+  if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityDetailR();scene.fog.near=nr*(RDK>=4?.72:RDK>=3?.62:.45);scene.fog.far=nr*.98}else{scene.fog.near=Math.min(560,80*RDK*rdBoost());scene.fog.far=Math.min(1100,165*RDK*rdBoost())}
   if(inWater&&depth<1.7&&hs>2){rippleT-=dt;if(rippleT<=0){rippleT=.5;ripple(P.pos.x,P.pos.z)}}
   // aim + held actions
   try{updateAim()}catch(e){console.error(e)}try{if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false}catch(e){}PROJ_DONE=true;try{updateArrows(dt)}catch(e){console.error(e)}try{updateOrbs(dt)}catch(e){console.error(e)}try{ammoTick(dt)}catch(e){}try{updateRope(dt)}catch(e){}

@@ -808,8 +808,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.326. -->
-<div class="lver">v1.326</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
+<div class="lver">v1.327</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3535,7 +3535,7 @@ function updateSky(dt){
 }
 let SHELL_MUL=1; // explosive shells (explosive rifle, launchers, cannons) hit vehicles twice as hard
 let VEH_BLAST=0; // set while a wrecked car's own blast runs: it shoves and scorches neighbours but doesn't chain-kill them
-function explode(px,py,pz,r){
+function explode(px,py,pz,r,quiet){
   const rm=[],R=Math.ceil(r);
   for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){const X=Math.floor(px)+a,Y=Math.floor(py)+b,Z=Math.floor(pz)+c;if(Y<1||!inB(X,Y,Z))continue;if((X+.5-px)**2+(Y+.5-py)**2+(Z+.5-pz)**2>r*r)continue;const id=vox[I(X,Y,Z)];if(id===62){setTimeout(()=>igniteTNT(X,Y,Z,.35+Math.random()*.5),0);continue}if(id)rm.push([X,Y,Z,id])}
   const blast={x:px,y:py,z:pz,r};
@@ -3551,11 +3551,13 @@ function explode(px,py,pz,r){
   for(const m of mobs.slice()){const d=Math.hypot(m.pos.x-px,m.pos.y+.8-py,m.pos.z-pz);if(d<r*2.2)hurtMob(m,70*(1-d/(r*2.2)),{x:px,z:pz})}
   const pl=Math.hypot(P.pos.x-px,P.pos.y+1-py,P.pos.z-pz);
   if(pl<r*2.2){const f=14*(1-pl/(r*2.2));hurt(Math.round(45*(1-pl/(r*2.2))),'Caught in an explosion',{x:px,z:pz});P.vel.x+=(P.pos.x-px)/(pl+.1)*f;P.vel.z+=(P.pos.z-pz)/(pl+.1)*f;P.vel.y+=f*.8}
-  explodeFx(px,py,pz,r);if(MP.role&&!MP.applying)sendUp({t:'fx',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r});
+  explodeFx(px,py,pz,r,quiet);if(MP.role&&!MP.applying)sendUp({t:'fx',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r,q:quiet?1:0});
 }
-function explodeFx(px,py,pz,r){
-  SFX.play('boom',Math.min(1,.4+r*.15)*Math.max(.15,distVol(px,py,pz)));
-  flash.position.set(px,py+1,pz);flash.intensity=4;shake=Math.min(1,.25+r*.1*(1-Math.min(1,Math.hypot(P.pos.x-px,P.pos.z-pz)/40)));
+function explodeFx(px,py,pz,r,quiet){
+  if(!quiet){SFX.play('boom',Math.min(1,.4+r*.15)*Math.max(.15,distVol(px,py,pz)));
+    const hd=Math.hypot(P.pos.x-px,P.pos.z-pz); // the shake dies away completely by 100 blocks
+    shake=Math.max(shake,Math.min(1,.25+r*.1*(1-Math.min(1,hd/40)))*Math.max(0,1-Math.max(0,hd-40)/60))}
+  flash.position.set(px,py+1,pz);flash.intensity=4;
   for(let i=0;i<10;i++)puff(px+(Math.random()-.5)*r,py+(Math.random()-.2)*r*.6,pz+(Math.random()-.5)*r,1.6+Math.random()*1.4,0x6d6f73);
   // fireball and flying sparks on top of the smoke
   for(let i=0;i<Math.round(4+r*2);i++)puff(px+(Math.random()-.5)*r*.8,py+Math.random()*r*.5,pz+(Math.random()-.5)*r*.8,1+Math.random()*r*.35,i%3?0xff8a2a:0xffd23f);
@@ -3567,7 +3569,7 @@ let vol=.7;try{const v=localStorage.getItem('vv-vol');if(v!=null)vol=+v}catch(e)
 const SFX=(()=>{
   let ctx=null,master=null,nb=null;
   function init(){if(ctx){if(ctx.state==='suspended')ctx.resume();return}try{ctx=new(window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.gain.value=vol;master.connect(ctx.destination);nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){ctx=null}}
-  function nz(dur,f0,f1,q,g,type='bandpass',dl=0){const t=ctx.currentTime+dl,s=ctx.createBufferSource();s.buffer=nb;const f=ctx.createBiquadFilter();f.type=type;f.Q.value=q;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);const a=ctx.createGain();a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(Math.max(.0002,g),t+.006);a.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f).connect(a).connect(out||master);s.start(t,Math.random()*.4);s.stop(t+dur+.05)}
+  function nz(dur,f0,f1,q,g,type='bandpass',dl=0,loop=false){const t=ctx.currentTime+dl,s=ctx.createBufferSource();s.buffer=nb;const f=ctx.createBiquadFilter();f.type=type;f.Q.value=q;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);const a=ctx.createGain();a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(Math.max(.0002,g),t+.006);a.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f).connect(a).connect(out||master);s.loop=loop;s.start(t,Math.random()*.4);s.stop(t+dur+.05)}
   function tn(dur,f0,f1,g,type='sine',dl=0){const t=ctx.currentTime+dl,o=ctx.createOscillator();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);const a=ctx.createGain();a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(Math.max(.0002,g),t+.008);a.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(a).connect(out||master);o.start(t);o.stop(t+dur+.05)}
   // impacts go through their own compressor, so they can be stacked loud and punchy without clipping
   let out=null,bus=null;
@@ -3637,6 +3639,8 @@ const SFX=(()=>{
     twang:(v=1)=>{tn(.3,240,190,.28*v,'triangle');nz(.06,3500,1500,1,.15*v);nz(.25,800,2500,.8,.12*v,'bandpass',.02)},
     toss:(v=1)=>{nz(.28,300,1400,.8,.22*v,'bandpass')},
     boom:(v=1)=>{nz(1.3,500,40,.6,.9*v,'lowpass');tn(.7,75,28,.7*v);nz(.2,3000,600,.7,.3*v,'lowpass')},
+    nukeFlash:(v=1)=>{nz(.09,7500,2800,.7,.8*v,'highpass');nz(.8,4200,900,.9,.3*v,'bandpass');tn(.45,1400,260,.14*v,'sawtooth')},
+    nukeWave:(v=1)=>heavy(()=>{nz(1.2,900,120,.6,.8*v,'lowpass');nz(4,240,35,.6,1.4*v,'lowpass',.03,true);nz(3,130,30,.8,.9*v,'lowpass',.6,true);tn(3,52,22,1.2*v,'sine');tn(2.2,38,20,.8*v,'sine',.7)}),
     crunch:(v=1)=>{nz(.1,1100,300,1,.28*v,'bandpass');nz(.06,300,120,1,.2*v,'lowpass')},
     place:(v=1)=>{tn(.06,260,170,.2*v,'square');nz(.05,900,300,1,.12*v)},
     splash:(v=1)=>{nz(.45,1500,250,.6,.3*v,'lowpass')},
@@ -5350,7 +5354,7 @@ function tryGenerate0(text){
   if(!vehicleFirst&&!creatureFirst&&/\b(fishing )?rod\b|fishing pole/.test(t)){addItem({name:'Fishing Rod',type:'rod',count:1,power:0,model:genRodItem(cols)});log('✦ Fishing Rod','ok');return true}
   if(!vehicleFirst&&!creatureFirst&&/\bnet\b/.test(t)&&!/internet/.test(t)){addItem({name:'Fishing Net',type:'net',count:1,power:0,model:genNetItem(cols)});log('✦ Fishing Net','ok');return true}
   const shoots=/crossbow|arbalest|ballista|chu.?ko.?nu|\bsling|javelin|boomerang|mortar|missile|gun|blaster|rifle|pistol|uzi|smg|minigun|gatling|laser|shotgun|sniper|launcher|bazooka|\brpg\b|revolver|flame ?thrower|wand|ray ?gun|(hand|arm|plasma|laser|ion|confetti|t-?shirt|water|snow|paint|cow|cat|dog|chicken|fish|banana|potato) ?cannon|cannon gun|magnum|carbine|\bak\b|shoots/.test(t)&&!/water ?gun/.test(t)&&!/confetti|party popper|party cannon/.test(t)||/water ?gun/.test(t);
-  if(!vehicleFirst&&!creatureFirst&&/\b(nukes?|nuclear (bomb|warhead|device)|atom(ic)? ?bombs?|a-?bomb|hydrogen bomb|h-?bomb)\b/.test(t)&&!/gun|launcher|cannon|rifle|pistol|shotgun|bazooka|\brpg\b|missile|rocket|shelter|plant|reactor|power/.test(t)){const n=Math.min(8,parseInt((t.match(/\b(\d+)\b/)||[])[1])||1);addItem({name:'Nuke',type:'bomb',count:n,power:3,nuke:true,model:genNuke()});log('✦ '+(n>1?n+'× ':'')+'Nuke','ok');return true}
+  if(!vehicleFirst&&!creatureFirst&&/\b(nukes?|nuclear (bomb|warhead|device)|atom(ic)? ?bombs?|a-?bomb|hydrogen bomb|h-?bomb)\b/.test(t)&&!/gun|launcher|cannon|rifle|pistol|shotgun|bazooka|\brpg\b|missile|rocket|shelter|plant|reactor|power/.test(t)){if(!nukeOk()){log('✦ Only an admin can spawn a Nuke','err');return true}const n=Math.min(8,parseInt((t.match(/\b(\d+)\b/)||[])[1])||1);addItem({name:'Nuke',type:'bomb',count:n,power:3,nuke:true,model:genNuke()});log('✦ '+(n>1?n+'× ':'')+'Nuke','ok');return true}
   if(!vehicleFirst&&!creatureFirst&&/grenade|hand bomb|frag\b|molotov|sticky bomb|cherry bomb|\bbombs?\b(?! ?(shelter|squad|suit|disposal|jacket|bay))/.test(t)){const n=Math.min(64,parseInt((t.match(/\b(\d+)\b/)||[])[1])||1);addItem({name:(/molotov/.test(t)?'Molotov':/sticky/.test(t)?'Sticky Bomb':/grenade|frag/.test(t)?'Grenade':'Bomb'),type:'bomb',count:n,power:/smoke/.test(t)?1.2:3,model:/grenade|frag|molotov|sticky/.test(t)?genRanged('grenade',[]):(()=>{const g=G();g.sph(0,4,0,4,4,4,gcol('#22252b'));g.box(-1,8,-1,3,2,3,gcol('#5a5e66'));g.set(0,10,0,gcol('#c8a878'));g.set(1,11,0,gcol('#c8a878'));g.set(1,12,0,gglow('#ffb040'));g.set(-2,6,2,gcol('#5a5e66'));return g.pack()})()});log('✦ '+n+'× Grenade','ok');return true}
   if(!vehicleFirst&&!creatureFirst&&/\bbows?\b|longbow|shortbow|greatbow|flatbow|horsebow|\byumi\b/.test(t)&&!/crossbow|bow ?tie|elbow|rainbow|bowl/.test(t)){const bk=(BOW_RE.find(b=>b[1].test(t))||['bow'])[0],B0=BOWS[bk];const nm=(parseColors(t)[0]?cap(Object.keys(COLOR_WORDS).find(k=>COLOR_WORDS[k]===parseColors(t)[0]))+' ':'')+B0.n;addItem({name:nm,type:'bow',bow:bk,count:1,power:0,model:genBowModel(bk,t)});log('✦ '+nm,'ok');return true}
   if(!vehicleFirst&&!creatureFirst&&shoots&&!/sword|axe|staff of|spear/.test(t)){
@@ -10849,7 +10853,7 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;PT_CUR=k;const p=n.p|
    case'ifvar':go(pvCompare(pvGet(p.name),p.cmp,p.val)?'yes':'no');return;
    case'varsw':{const v=String(pvGet(p.name)).trim().toLowerCase(),eq=x=>String(x??'').trim().toLowerCase()===v;go(eq(p.a)?'1':eq(p.b)?'2':eq(p.c)?'3':'other');return}
    case'spawnany':{if(!PROGS[k].admin)break;const tx=pvFill(String(p.text||'')).trim();if(!tx)break;const reps=Math.max(1,Math.min(10,Math.round(num(p.n,1))));const cs=P.pos.clone(),cy=yaw,gv=MGX.giving;
-      PT_GIVE={sup:!!PROGS[k].sup};try{MGX.giving=true;for(let i=0;i<reps;i++){if(p.where!=='player')ptSpawnAt({pos:new THREE.Vector3(T.pos.x+(i?(Math.random()-.5)*4:0),T.pos.y,T.pos.z+(i?(Math.random()-.5)*4:0))},tx,true);else tryGenerate(tx)}}catch(e){console.error(e)}finally{MGX.giving=gv;PT_GIVE=null;P.pos.copy(cs);yaw=cy}break}
+      PT_GIVE={sup:!!PROGS[k].sup,admin:!!PROGS[k].admin};try{MGX.giving=true;for(let i=0;i<reps;i++){if(p.where!=='player')ptSpawnAt({pos:new THREE.Vector3(T.pos.x+(i?(Math.random()-.5)*4:0),T.pos.y,T.pos.z+(i?(Math.random()-.5)*4:0))},tx,true);else tryGenerate(tx)}}catch(e){console.error(e)}finally{MGX.giving=gv;PT_GIVE=null;P.pos.copy(cs);yaw=cy}break}
    case'givespawn':{const me=mgMe();if(!me){genDone('Chat spawns from blocks only work inside a minigame',true);break}if(!PROGS[k].by||PROGS[k].by!==me.g.owner){genDone("This block isn't owned by the minigame's host",true);break}
       const n=Math.max(1,Math.min(5,Math.round(num(p.n,1))));MGX.spawnTok=Math.min(5,(MGX.spawnTok||0)+n);MGX.spawnTokT=Math.max(5,Math.min(600,num(p.t,60)));MGX.spawnTokG=me.g.id;genDone('You can spawn '+(MGX.spawnTok===1?'1 thing':MGX.spawnTok+' things')+' with chat. It lasts '+MGX.spawnTokT+'s',false);SFX.play('uiClick',.6);break}
    case'heal':setHP(Math.min(100,P.hp+num(p.n,25)));sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#7affb0',12,3);break;
@@ -10859,7 +10863,7 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;PT_CUR=k;const p=n.p|
    case'psize':ptPlayerSize(num(p.k,.5),num(p.sec,10));break;
    case'pcolour':ptPlayerTint(p.col||'#3ad1ff',num(p.sec,10));break;
    case'avatar':{let a;if(String(p.id).toLowerCase()==='random'){const pool=AVATARS.filter(v=>v.id!==avatarId);a=pool[Math.floor(Math.random()*pool.length)]}else{a=AVATARS.find(v=>v.id===p.id||v.label.toLowerCase()===String(p.id).toLowerCase());if(!a&&/^(custom|my) ?(mix)?$/i.test(String(p.id))&&CUSTOM_MIX)a=AV_CUSTOM}if(a)applyAvatar(a.id);break}
-   case'give':{PT_GIVE={sup:!!(PROGS[k]&&PROGS[k].sup)};try{tryGenerate(String(p.text||''))}catch(e){}PT_GIVE=null;break}
+   case'give':{PT_GIVE={sup:!!(PROGS[k]&&PROGS[k].sup),admin:!!(PROGS[k]&&PROGS[k].admin)};try{tryGenerate(String(p.text||''))}catch(e){}PT_GIVE=null;break}
    case'fly':P.fly=p.on!=='off';break;
    case'sound':SFX.play(p.name||'magic',.8);break;
    case'move':ptMoveTarget(k,T,num(p.x,0),num(p.y,3),num(p.z,0),num(p.sec,1),()=>go());return;
@@ -10870,7 +10874,7 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;PT_CUR=k;const p=n.p|
    case'recolour':ptRecolour(k,T,p.mode==='random'?'#'+new THREE.Color().setHSL(Math.random(),.75,.55).getHexString():p.col||'#ff3a5a',p.mode==='glow');break;
    case'explode':explode(T.pos.x,T.pos.y,T.pos.z,Math.min(8,num(p.r,3)));break;
    case'particles':sparkBurst(T.pos.x,T.pos.y+.5,T.pos.z,p.col||'#ffe27a',Math.min(80,num(p.n,20)),4);break;
-   case'spawnat':{const tx=pvFill(String(p.text||'')).trim();if(!tx)break;PT_GIVE={sup:!!PROGS[k].sup};try{ptSpawnAt(T,tx,false)}finally{PT_GIVE=null}break}
+   case'spawnat':{const tx=pvFill(String(p.text||'')).trim();if(!tx)break;PT_GIVE={sup:!!PROGS[k].sup,admin:!!PROGS[k].admin};try{ptSpawnAt(T,tx,false)}finally{PT_GIVE=null}break}
    case'holo':holoSet(k,{k:p.kind==='thing'?'thing':'text',t:String(p.text||'').slice(0,120),c:p.col,l:p.look,s:num(p.size,1.5),h:num(p.h,.6),spin:p.spin!==false,sec:Math.max(0,num(p.sec,0))});break;
    case'holohide':holoSet(k,null);break;
    case'npcmood':{const r=num(p.r,12);for(const m of mobs){if(m.dead||m.guide||m.pos.distanceTo(T.pos)>r)continue;if(p.mood==='asleep'){m.sleepT=12;continue}m.mood=p.mood;m.angry=p.mood==='aggressive'?20:0;if(m.cmd&&m.cmd.type==='fight'&&p.mood!=='aggressive')m.cmd={type:'stay'}}break}
@@ -12436,6 +12440,8 @@ function phoneJobsApp(b,mk){const city=isCityMode()&&cityInfo&&cityInfo.roads;co
 // ================= MONEY: cash in your pockets, money bags, safes and a bank account =================
 // Only the host, an admin, or a solo player can create money (chat, spawner, or programs written by an admin). Everything else just moves it around.
 let PT_GIVE=null;const MINT_NO='Only Super Admins can create money in this world';
+// Nukes are admin only (single player counts as admin); a programmed block can hand one out if an admin made it
+function nukeOk(){return !MP.role||(PT_GIVE?!!(PT_GIVE.sup||PT_GIVE.admin):mgAdmin(myId()))}
 function mintOk(){if(PT_GIVE)return !MP.role||PT_GIVE.sup;return !MP.role||mgRole(myId())==='super'}
 const fmtGBP=p=>'£'+(p/100).toFixed(p%100?2:0);
 const RATE={GBP:1,USD:.79,EUR:.86,GOLD:.5}; // what 1p/1c/1 gold-unit is worth in pence
@@ -15455,7 +15461,7 @@ function genNuke(){const g=G(),olive=gcol('#4a5a3a'),oliveL=gcol('#66795a'),band
   for(const[x,y]of[[0,-5],[0,5],[-5,0],[5,0]])g.set(x,y,-13,band);
   return g.pack()}
 function nukeBlast(x,y,z){
-  explode(x,y+1,z,NUKE_R);
+  explode(x,y+1,z,NUKE_R,true);
   // the crater is only the start: everything near the middle is vaporised, and you do not walk away from standing close
   for(const m of mobs.slice()){const d=Math.hypot(m.pos.x-x,m.pos.y-y,m.pos.z-z);if(d<NUKE_R*1.7)hurtMob(m,500,{x,z})}
   const pl=Math.hypot(P.pos.x-x,P.pos.y+1-y,P.pos.z-z);if(pl<NUKE_R*1.5)hurt(Math.round(300*(1-pl/(NUKE_R*1.5))),'Vaporised by a nuke',{x,z});
@@ -15464,7 +15470,12 @@ function nukeBlast(x,y,z){
 // the flash, rumble and mushroom cloud: every player runs this, the thrower directly and everyone else from the 'nuke' message
 function nukeFx(x,y,z){
   if(![x,y,z].every(isFinite))return;
-  flash.position.set(x,y+2,z);flash.intensity=40;shake=Math.max(shake,Math.max(.15,Math.min(1,1.4-Math.hypot(P.pos.x-x,P.pos.z-z)/120)));setTimeout(()=>{try{SFX.play('boom',Math.max(.2,distVol(x,y,z)))}catch(e){}},260);
+  // two beats with their own sounds: the flash (a sharp crack and sizzle), then the shockwave arriving (a deep rolling roar and the shake).
+  // The farther away you are, the later the shockwave reaches you and the weaker it hits
+  const d=Math.hypot(P.pos.x-x,P.pos.y-y,P.pos.z-z),loud=Math.max(.25,1-d/250),hit=Math.pow(Math.max(0,1-Math.max(0,d-NUKE_R)/(150-NUKE_R)),1.5);
+  flash.position.set(x,y+2,z);flash.intensity=40;try{SFX.play('nukeFlash',loud)}catch(e){}
+  setTimeout(()=>{try{SFX.play('nukeWave',loud)}catch(e){}
+    for(let i=0;i<4;i++)setTimeout(()=>{shake=Math.max(shake,hit*(1-i*.12))},i*220)},Math.min(2000,500+d*7));
   // mushroom cloud: a rising stem, then a fiery cap that rolls out and cools to grey smoke
   for(let i=0;i<26;i++)setTimeout(()=>{puff(x+(Math.random()-.5)*3,y+2+i*1.2,z+(Math.random()-.5)*3,3.5+Math.random()*2,i<10?0xffa030:0x8a8a8e)},i*55);
   for(let i=0;i<36;i++){const a=i/36*Math.PI*2,r=4+Math.random()*7;setTimeout(()=>{puff(x+Math.cos(a)*r,y+31+Math.random()*4,z+Math.sin(a)*r,4+Math.random()*3,i%3?0xff7a1a:0x6d6f73)},900+i*30)}}
@@ -15791,7 +15802,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='mobrm'){const m=mobById(d.nid);if(m)mobGone(m);bcast(d,conn)}
   else if(d.t==='prog'||d.t==='progmv'){if(!progBlockOk(conn.pid,String(d.k||''))||(d.t==='progmv'&&!progBlockOk(conn.pid,String(d.nk||'')))){try{conn.send({t:'prog',k:d.k,p:PROGS[d.k]||null})}catch(e){}return}if(d.t==='prog'&&d.p&&typeof d.p==='object'){if(mgRole(conn.pid)!=='super')d.p.sup=false;d.p.byk=tkey(conn.pid)}if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid)){d.p.admin=false;d.p.nodes=d.p.nodes.filter(nd=>!(nd&&PN[nd.type]&&PN[nd.type][1]==='admin'))}if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid))for(const nd of d.p.nodes)if(nd&&nd.type==='setvar'&&nd.p&&nd.p.scope==='server')nd.p.scope='player';applyProgMsg(d);bcast(d,conn)}
   else if(d.t==='veh'){try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve){ve.fromNet=true;ve.owner=conn.pid}}catch(e){}bcast(d,conn)}
-  else if(d.t==='fx'){MP.applying=true;explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1));MP.applying=false;bcast(d,conn)}
+  else if(d.t==='fx'){MP.applying=true;explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q);MP.applying=false;bcast(d,conn)}
   else if(d.t==='sos'){try{sosCall(String(d.k),id)}catch(e){}}
   else if(d.t==='trq'){try{trainNetReq(d)}catch(e){}}
   else if(d.t==='lift'){try{liftNet(d)}catch(e){}bcast(d,conn)}
@@ -15855,7 +15866,7 @@ function clientRecv(d){
     case'mob':remoteMob(d);break;
     case'prog':case'progmv':applyProgMsg(d);break;case'holo':applyHolo(d);break;case'sea':applyEnt(d);break;case'drop':applyDrop(d);break;case'hurt':applyHurt(d);break;case'take':applyTake(d);break;case'mobdie':applyDie(d);break;case'mobs':applyMobs(d);break;case'ents':if(Array.isArray(d.l))d.l.slice(0,80).forEach(applyEnt);break;
     case'veh':try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve)ve.fromNet=true}catch(e){}break;
-    case'fx':explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1));break;
+    case'fx':explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q);break;
     case'fires':fireSync(d.c);break;
     case'ridest':try{rideNet(d)}catch(e){}break;
     case'lift':try{liftNet(d)}catch(e){}break;

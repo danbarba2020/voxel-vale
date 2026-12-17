@@ -10325,7 +10325,7 @@ ITEM_RE.unshift(['walllight',/wall ?(light|lamp|sconce)|sconce/],['tablelamp',/(
 ITEM_RE.unshift(['weldtorch',/welding (torch|gun|kit|tool|rod|machine)|welder'?s? (torch|tool|gun|kit)|blow ?torch|oxy[ -]?acetylene|cutting torch|mig (gun|torch)|tig torch/],['pancake',/pancakes?|crepe|waffle/],['snowball',/snow ?balls?/],['horseshoe',/horse ?shoe/],['hose',/\bhose(pipe)?\b|fire hose/]);
 const HELD_WEAPON={hammer:8,warhammer:16,sword:14,cutlass:13,axe:16,cleaver:11,club:10,pickaxe:12,pitchfork:12,baton:9,shovel:10,wrench:8,gavel:6,mop:5,guitar:9,rod:4,pan:10,wand:6};
 function npcHand(m){return m.rig.armR&&m.rig.armR.children.find(c=>c.isGroup&&Math.abs(c.position.y+.6)<.01)}
-function npcEquip(m,phrase){const it=captureItem(phrase);if(!it||!it.model)return false;const hand=npcHand(m);if(!hand)return false;while(hand.children.length)hand.remove(hand.children[0]);
+function npcEquip(m,phrase,item){const it=item||captureItem(phrase);if(!it||!it.model)return false;const hand=npcHand(m);if(!hand)return false;while(hand.children.length)hand.remove(hand.children[0]);
   const md=it.model,mm=modelMesh(md),mx=Math.max(md.nx,md.ny,md.nz),s=(it.type==='bomb'||it.type==='food'?.5:it.hsize?it.hsize:it.mclass?HAND_SIZE[it.mclass]||1.05:it.gclass?GUN_SIZE[it.gclass]||1.05:1.05)/mx;mm.scale.setScalar(s);
   const g=new THREE.Group();g.rotation.x=Math.PI/2;mm.position.y=(it.type==='gun'&&md.nz>=md.ny)?0:md.ny*s/2-.12;if(handleTop(it)){mm.position.y=-md.ny*s/2+.34;g.rotation.x=MOP_TILT}g.add(mm);hand.add(g);m.held=it;return true}
 function npcWeapon(m){const h=m.held;if(h){if(h.type==='gun'&&h.proj)return{kind:'gun',q:h.proj,dmg:h.proj.dmg||10};if(h.type==='bow'){const B0=BOWS[h.bow||'bow']||BOWS.bow;h._q=h._q||mkProj({rate:1/(B0.ch+.5),speed:50*B0.sp,gravity:5,color:'#c9a87a',size:.16,knockback:6});h._q.dmg=32*B0.dmg;if(h.fx)h._q.fx=ELEM_OF(h.fx);return{kind:'gun',q:h._q,dmg:h._q.dmg}}if(h.type==='sword'||h.type==='dagger')return{kind:'melee',dmg:(h.mclass==='greatsword'||h.mclass==='axe'||h.mclass==='hammer'?18:h.mclass==='dagger'?9:14)*(h.fx?1.3:1),fx:h.fx};return{kind:'melee',dmg:8}}
@@ -10473,9 +10473,15 @@ let HIT_BY_PLAYER=false;const isCop=m=>!!(m&&m.look&&m.look.role==='police');
 // every officer, on foot or out of a patrol car, carries a pistol; 1 in 8 carry a shotgun instead. No batons and no assault rifles
 // (a weapon the player asked for in the spawn text, like a baton or a pistol, is left alone; only long guns and nothing-at-all are replaced)
 const POL_LONG=new Set(['rifle','sniper','smg','mg','minigun','launcher','missile','mortar','flamethrower']);
+// issue guns: the Police Pistol and Police Shotgun are their own items (not the generic spawner guns): darker steel, and a 40% slower fire rate
+// (it.proj.rate is shots per second for the player and for officers alike; one is made fresh per officer so nothing is shared)
+const POLICE_GUN_BODY='#15171c';
+function policeGun(cls){const it=captureItem(cls);if(!it||!it.proj||it.type!=='gun')return null;
+  it.proj.rate*=.6;it.name='Police '+(cls==='shotgun'?'Shotgun':'Pistol');it.police=true;
+  const c=[it.proj.color,POLICE_GUN_BODY];it.model=genRanged(cls,c)||genGun(cls,c);return it}
 function policeKit(m){const h=m.held;if(h&&!(h.type==='gun'&&POL_LONG.has(h.gclass||'rifle')))return;
   if(!h&&m.look&&m.look.held&&m.look.held!=='rifle'&&m.look.held!=='revolver')return;
-  if(!npcEquip(m,Math.random()<1/8?'shotgun':'pistol')){m.held=null;if(m.look&&m.look.held==='rifle')m.look.held='revolver'}}
+  const kind=Math.random()<1/8?'shotgun':'pistol';if(!npcEquip(m,kind,policeGun(kind))){m.held=null;if(m.look&&m.look.held==='rifle')m.look.held='revolver'}}
 // wanted: set whenever you commit a crime in view of the police (hurting someone, shooting a car, damaging a patrol car), and it lasts while officers stay close
 const WANT_MS=25000;let VEH_HIT_NPC=false;
 const copsWantPlayer=()=>!P.dead&&P.wantedT>0&&performance.now()-P.wantedT<WANT_MS;

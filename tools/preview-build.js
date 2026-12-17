@@ -56,7 +56,7 @@ S={
  'doubles':"BCAT='door';BSHAPE=0;BDBL=true;renderShapeBar();refreshCatalogIcons()",
  'hover':"(()=>{const d=document.querySelector('.bsec:not(#bRecent) .btile[data-key=granite]');d.dispatchEvent(new MouseEvent('mouseenter'));pushRecent('granite',0);pushRecent('c_red',0)})()",
  'search':"(()=>{const i=document.getElementById('bgSearch');if(!i)return;i.value='red';i.dispatchEvent(new Event('input'))})()",
- 'collapsed':"(()=>{for(const h of document.querySelectorAll('.bhead'))if(/^(Colours|Wood)/.test(h.textContent))h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'collapsed':"(()=>{for(const h of document.querySelectorAll('.bhead'))if(/^Recent/.test(h.textContent))h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
 }
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox']);pg=b.new_page(viewport={'width':1220,'height':680})

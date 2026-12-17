@@ -808,8 +808,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.323. -->
-<div class="lver">v1.323</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.324. -->
+<div class="lver">v1.324</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -15445,7 +15445,7 @@ function ballTick(dt){for(const e of BALLS){if(!dyn.includes(e)){BALLS.delete(e)
   if(dd<.85&&Math.abs(p.y-(P.pos.y+.4))<.9&&!P.drive){const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>.5){const k=(2.2+sp*1.25)/Math.max(.2,dd);v.x=dx*k*.45+P.vel.x;v.z=dz*k*.45+P.vel.z;v.y=Math.max(v.y,1.6+sp*.25);b.wakeUp();if(!B.kT||performance.now()-B.kT>250){B.kT=performance.now();try{SFX.play('toss',.35)}catch(er){}}B.sent=false}}
   if(Math.hypot(v.x,v.y,v.z)<.15){B.still+=dt;if(B.still>1&&!B.sent){B.sent=true;const msg={t:'pp',md:mdToNet(e.md),sc:e.sc||.62/Math.max(e.md.nx,e.md.ny,e.md.nz),x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:0,pid:e.pid,ball:String(B.it.name||'Ball').slice(0,40)};if(e.net&&MP.role)try{sendUp({t:'prm',k:e.pid})}catch(er){}e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}}else B.still=0}}
 // ---------- NUKE: a thrown bomb that is very fast and goes off the instant it touches anything ----------
-const NUKE_R=17,NUKE_SPEED=110;
+const NUKE_R=17,NUKE_SPEED=110,NUKE_TUMBLE=17,NUKE_ROLL=5; // tumble and roll in radians per second
 function genNuke(){const g=G(),olive=gcol('#4a5a3a'),oliveL=gcol('#66795a'),band=gcol('#f2c12e'),dark=gcol('#22252b'),red=gcol('#d8352a'),metal=gcol('#9aa3ad');
   // a fat-bodied bomb lying along z: olive casing, a yellow warning band, dark seam, red nose, and a boxy tail with four fins
   g.sph(0,0,0,5,5,8,(x,y,z)=>Math.abs(z-1)<=1?band:Math.abs(z+3)<=0?dark:y>2?oliveL:olive);
@@ -15464,6 +15464,8 @@ function nukeBlast(x,y,z){
   for(let i=0;i<26;i++)setTimeout(()=>{puff(x+(Math.random()-.5)*3,y+2+i*1.2,z+(Math.random()-.5)*3,3.5+Math.random()*2,i<10?0xffa030:0x8a8a8e)},i*55);
   for(let i=0;i<36;i++){const a=i/36*Math.PI*2,r=4+Math.random()*7;setTimeout(()=>{puff(x+Math.cos(a)*r,y+31+Math.random()*4,z+Math.sin(a)*r,4+Math.random()*3,i%3?0xff7a1a:0x6d6f73)},900+i*30)}}
 function nukeStep(e,dt){const b=e.b,p=b.position;e.age=(e.age||0)+dt;
+  // only the model spins (end over end, top going forward, plus a slow roll); the physics body and the hit test are untouched
+  const sp=e.m.children[0];sp.rotation.x+=NUKE_TUMBLE*dt;sp.rotation.z+=NUKE_ROLL*dt;
   const a=e.prev||{x:p.x,y:p.y,z:p.z};let hit=!!e.hit&&e.age>.04,hx=p.x,hy=p.y,hz=p.z;
   if(!hit){const dx=p.x-a.x,dy=p.y-a.y,dz=p.z-a.z,L=Math.hypot(dx,dy,dz),n=Math.max(1,Math.ceil(L/.4));
     // at this speed it covers over a block per frame, so walk the whole path and stop at the first block or creature in the way
@@ -15483,7 +15485,9 @@ function throwThing(it,speed,isBomb,at){
   else{b.velocity.set(d.x*speed+P.vel.x,d.y*speed+4+P.vel.y*.5,d.z*speed+P.vel.z);b.angularVelocity.set(Math.random()*6-3,Math.random()*6-3,Math.random()*6-3)}
   world.addBody(b);
   g.traverse(o=>{o.castShadow=true});const e={b,m:g,kind:isBomb?'bomb':'prop',t:0,still:0,settle:false,fuse:2.2,power:it.power!=null?it.power:3.5,local:md.list.map(([x,y,z,id])=>[(x+.5-md.nx/2)*s,(y+.5-md.ny/2)*s,(z+.5-md.nz/2)*s,id])};
-  if(it.nuke&&!at){e.nuke=true;e.fuse=1e9;b.angularVelocity.set(0,0,0);b.angularDamping=.9;b.addEventListener('collide',ev=>{if(ev&&ev.body&&ev.body.collisionFilterGroup===G_DEBRIS)return;e.hit=true})}
+  if(it.nuke&&!at){e.nuke=true;e.fuse=1e9;b.angularVelocity.set(0,0,0);b.angularDamping=.9;
+    // leaves the hand nose first along the throw, then nukeStep tumbles it
+    const v=b.velocity;m.rotation.order='YXZ';m.rotation.set(-Math.atan2(v.y,Math.hypot(v.x,v.z)),Math.atan2(v.x,v.z),0);b.addEventListener('collide',ev=>{if(ev&&ev.body&&ev.body.collisionFilterGroup===G_DEBRIS)return;e.hit=true})}
   g.traverse(o=>o.userData.e=e);dyn.push(e);return e;
 }
 

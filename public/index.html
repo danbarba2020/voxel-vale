@@ -975,7 +975,7 @@ const $=id=>document.getElementById(id);
 // ================= KEY BINDINGS: every key rebindable, saved for all worlds =================
 const KB_DEF=[['fwd','Move forward','KeyW',['ArrowUp']],['back','Move back','KeyS',['ArrowDown']],['left','Move left','KeyA',['ArrowLeft']],['right','Move right','KeyD',['ArrowRight']],
   ['jump','Jump / swim up / fly up','Space'],['run','Run (fly faster, swim down)','ShiftLeft',['ShiftRight']],['down','Fly down','AltLeft',['AltRight']],['roll','Front roll / dive down','KeyC'],['dash','Dash','KeyX'],
-  ['view','First / third person','Tab'],['spawn','Spawn chat','Enter'],['chat','Server chat','KeyT'],['plist','Player list','F2'],['use','Interact / get out','KeyE'],['inv','Inventory and equipment','KeyI'],
+  ['view','First / third person','Tab'],['spawn','Spawn chat','Enter'],['chat','Server chat','KeyT'],['lchat','Local chat (nearby players and NPCs)','KeyY'],['plist','Player list','F2'],['use','Interact / get out','KeyE'],['inv','Inventory and equipment','KeyI'],
   ['holster','Put away item (hold to drop)','KeyQ'],['pick','Pick up a placed object','KeyG'],['sheathe','Sheathe / draw blade','KeyF'],['emote','Emote wheel (hold)','KeyH'],['reel','Reload / let go of grapple','KeyR'],
   ['respawn','Respawn (with Ctrl)','KeyK'],['undo','Undo (with Ctrl)','KeyZ'],['redo','Redo (with Ctrl)','KeyY'],
   ...[1,2,3,4,5,6,7,8,9].map(i=>['slot'+i,'Hotbar slot '+i,'Digit'+i])];
@@ -13555,26 +13555,51 @@ function repairVehicle(e){const v=e&&e.veh;if(!v)return;
 const GCHAT={el:null,list:null,inp:null,open:false,lines:[]};
 function gchatEl(){if(GCHAT.el)return GCHAT.el;const st=document.createElement('style');st.textContent=`#gchat{position:fixed;left:14px;top:14px;width:min(640px,58vw);z-index:7;font:600 16.5px 'Pixelify Sans',sans-serif;color:#fff;pointer-events:none}
 #gchat .gl{background:rgba(10,14,26,.55);padding:3px 8px;margin-bottom:2px;border-radius:5px;text-shadow:0 1px 0 #000;transition:opacity 1.2s;word-wrap:break-word;line-height:1.35}body.menu-open #gchat,body.menu-open #name{visibility:hidden}#gchat .gl.old{opacity:0}#gchat.on .gl.old{opacity:1}
-#gchat .gl b{margin-right:6px;font-weight:500}#gchat .gl b.staff{font-weight:800;letter-spacing:.02em}#gchat .gl.sys{color:#3ee08a;font-style:italic;background:rgba(10,14,26,.4)}#gchat .gl.prog{color:#7affb0}#gchat .lst{max-height:56vh;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}#gchat.on .lst{overflow:auto;pointer-events:auto;background:rgba(10,14,26,.35);border-radius:8px;padding:4px}
+#gchat .gl b{margin-right:6px;font-weight:500}#gchat .gl b.staff{font-weight:800;letter-spacing:.02em}#gchat .gl.loc{border-left:3px solid #8fd16a}#gchat .gl.sys{color:#3ee08a;font-style:italic;background:rgba(10,14,26,.4)}#gchat .gl.prog{color:#7affb0}#gchat .lst{max-height:56vh;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}#gchat.on .lst{overflow:auto;pointer-events:auto;background:rgba(10,14,26,.35);border-radius:8px;padding:4px}
 #gchat .row{display:none;margin-top:4px;gap:6px;align-items:center}#gchat.on .row{display:flex;pointer-events:auto}#gchat input{flex:1;background:rgba(10,14,26,.85);border:1px solid #3ee08a88;border-radius:6px;color:#fff;font:inherit;font-size:16px;padding:10px 12px}#gchat .mode{font-size:11px;color:#9fb0d6}
 #plist{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:45;min-width:min(720px,94vw);background:rgba(12,16,30,.92);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:14px 18px;color:#e8ecf6;font:600 14px 'Pixelify Sans',sans-serif;display:none;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 #plist.on{display:block}#plist h3{margin:0 0 8px;font-size:18px;color:#3ee08a;display:flex;justify-content:space-between}#plist h3 small{color:#9fb0d6;font-size:12px}#plist table{width:100%;border-collapse:collapse}#plist th{text-align:left;color:#9fb0d6;font-size:12px;padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.1)}#plist td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.05)}#plist .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}#plist .you{color:#7affb0}`;document.head.appendChild(st);
   const el=document.createElement('div');el.id='gchat';el.innerHTML='<div class="lst"></div><div class="row"><input maxlength="200" placeholder="Say something…"><span class="mode"></span></div>';document.body.appendChild(el);
   GCHAT.el=el;GCHAT.list=el.querySelector('.lst');GCHAT.inp=el.querySelector('input');
-  GCHAT.inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){const v=GCHAT.inp.value.trim();GCHAT.inp.value='';if(v)gchatSend(v);gchatClose()}else if(e.key==='Escape'){e.preventDefault();gchatClose()}});
+  GCHAT.inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){const v=GCHAT.inp.value.trim();GCHAT.inp.value='';if(v)gchatSend(v,GCHAT.local);gchatClose()}else if(e.key==='Escape'){e.preventDefault();gchatClose()}});
   return el}
 function chatModeName(){return(typeof MG!=='undefined'&&MG.chatMode==='proximity')?'Nearby chat (40 blocks)':'Global chat'}
-function gchatOpen(){const el=gchatEl();GCHAT.open=true;chatOpen=true;el.classList.add('on');el.querySelector('.mode').textContent=MP.role?chatModeName():'Single player';for(const k in keys)keys[k]=false;setTimeout(()=>GCHAT.inp.focus(),0);GCHAT.list.scrollTop=1e6}
-function gchatClose(){if(!GCHAT.open)return;GCHAT.open=false;GCHAT.el.classList.remove('on');GCHAT.inp.blur();setTimeout(()=>{chatOpen=false},60);try{cnv.focus()}catch(e){}relockAfterUI();}
+function gchatOpen(local){const el=gchatEl();GCHAT.open=true;GCHAT.local=!!local;chatOpen=true;el.classList.add('on');GCHAT.inp.placeholder=local?'Say something nearby…':'Say something…';el.querySelector('.mode').textContent=local?'Local chat ('+LOCAL_CHAT_R+' blocks)':MP.role?chatModeName():'Single player';for(const k in keys)keys[k]=false;setTimeout(()=>GCHAT.inp.focus(),0);GCHAT.list.scrollTop=1e6}
+function gchatClose(){if(!GCHAT.open)return;GCHAT.open=false;GCHAT.local=false;GCHAT.el.classList.remove('on');GCHAT.inp.blur();setTimeout(()=>{chatOpen=false},60);try{cnv.focus()}catch(e){}relockAfterUI();}
 function gchatAdd(name,text,cls,col,pid){const el=gchatEl();const d=document.createElement('div');d.className='gl'+(cls?' '+cls:'');if(!name&&col)d.style.color=col;if(name){const b=document.createElement('b');b.textContent=name;let st=null;if(pid!=null){try{st=chatStyle(pid)}catch(e){}}if(st){b.style.color=st.col;b.style.fontWeight=st.bold?'800':'500';b.className=st.bold?'staff':''}else if(col)b.style.color=col;d.appendChild(b)}d.appendChild(document.createTextNode(noEmoji(text)));GCHAT.list.appendChild(d);
   while(GCHAT.list.children.length>60)GCHAT.list.removeChild(GCHAT.list.firstChild);setTimeout(()=>d.classList.add('old'),12000);if(!GCHAT.open)GCHAT.list.scrollTop=1e6}
 // name colour: team colour inside a minigame; otherwise yellow players, orange admins, red super admins, white host (staff in bold)
 function chatStyle(pid){const g=pid&&gameOf(pid);if(g&&g.teams&&g.teams[g.pl[pid]]){const t=g.teams[g.pl[pid]];return{col:(MG_COLS[t.c]||{}).hex||MG_COLS[t.c]||'#ffffff',bold:mgRole(pid)!=='player'}}
   if(!MP.role)return{col:'#ffffff',bold:true};const r=pid==='h'?'host':mgRole(pid);return{col:{host:'#ffffff',super:'#ff4a4a',admin:'#ff9a3a',player:'#ffd84a'}[r]||'#ffd84a',bold:r!=='player'}}
-function gchatSend(v){v=String(v).slice(0,200);const me={x:+P.pos.x.toFixed(1),z:+P.pos.z.toFixed(1)};gchatAdd(MP.name||'You',v,'',null,myId());if(MP.role)sendUp({t:'gc',i:MP.id,n:MP.name,c:MP.color,x:v,p:me})}
-function gchatRecv(d){const v=String(d.x||'').slice(0,200);if(!v)return;if(MG.chatMode==='proximity'&&d.p&&Math.hypot((+d.p.x||0)-P.pos.x,(+d.p.z||0)-P.pos.z)>40)return;gchatAdd(cleanName(d.n)||'Player',v,'',null,d.i||null)}
+// ---- LOCAL CHAT (Y): like T, but only people and NPCs in the local area hear it. It shows above your head, and NPCs who find it relevant start formulating a reply ----
+const LOCAL_CHAT_R=30,LC_HEAR=16,PB={bubble:null};
+function chatBubble(g,h,holder,text){holder.g=g;holder.rig={height:h};mobSay(holder,String(text).slice(0,120));const sp=holder.bubble,ms=(holder.bubbleT+1.5)*1000;setTimeout(()=>{if(holder.bubble===sp&&sp){g.remove(sp);sp.material.map.dispose();holder.bubble=null}},ms)}
+const LC_GREET=/\b(hi|hello|hey|hiya|howdy|yo|greetings|sup|good (morning|afternoon|evening|day)|what'?s up)\b/i,LC_ALL=/\b(everyone|everybody|anyone|anybody|someone|somebody|guys|folks|people|y'?all|you all)\b/i,LC_HELP=/\b(help|please|need|emergency|hurt|stuck|lost|fire|thief|stop|careful|watch out|look out|follow|come|stay|wait)\b/i;
+const lcRx=n=>new RegExp('(^|[\\s,.!?@])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([\\s,.!?]|$)','i');
+// who hears it and finds it relevant: named, addressed by job, asked of the room, a greeting, a question or a plea, and close enough
+function localChatNPCs(text){const now=performance.now(),greet=LC_GREET.test(text),all=LC_ALL.test(text),q=/\?/.test(text),help=LC_HELP.test(text),cand=[],plain=[];
+  for(const m of mobs){if(m.dead||!m.spec||m.spec.k!=='person'||m.sleepT>0)continue;const d=m.pos.distanceTo(P.pos);if(d>LOCAL_CHAT_R)continue;if(now-(m._lcT||0)<4000)continue;
+    if(!(m.alive||m.guide)){if(greet&&d<9)plain.push([d,m]);continue}
+    if(m.cmd&&m.cmd.type==='fight')continue;
+    const full=m.name.toLowerCase().replace(/^✦ /,'').replace(/^(angry |sir |sensei |doctor |dr |captain )/,''),first=full.split(' ').pop();let sc=0;
+    if([m.name.toLowerCase().replace(/^✦ /,''),full,first].some(n=>n&&n.length>2&&lcRx(n).test(text)))sc+=10;
+    const rl=m.look&&m.look.role;if(rl){const t=(String(ROLE_TITLE(rl)||'')+' '+rl).toLowerCase().split(/\s+/).filter(w=>w.length>3);if(t.some(w=>lcRx(w).test(text)))sc+=6}
+    if(all)sc+=3;if(greet)sc+=3;if(q)sc+=2;if(help)sc+=3;
+    if(sc<10)sc+=d<8?2:d<LC_HEAR?1:-9;   // unless they were called by name, they only react to what is said near them
+    if(sc>=4)cand.push([sc,m,d])}
+  cand.sort((a,b)=>b[0]-a[0]||a[2]-b[2]);
+  cand.slice(0,2).forEach(([sc,m],i)=>{m._lcT=now;m.talking=false;m.yaw=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);mobSay(m,'…');   // the dots: they heard you and are thinking of an answer
+    setTimeout(async()=>{if(m.dead)return;try{const say=await talkToNPC(m,text,{dialog:true,local:true});if(say)gchatAdd(m.name.replace(/^✦ /,''),say,'loc','#8fd16a')}catch(e){console.error(e)}},500+i*900+Math.random()*700)});
+  if(!cand.length&&plain.length){plain.sort((a,b)=>a[0]-b[0]);const m=plain[0][1];m._lcT=now;m.yaw=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);setTimeout(()=>{if(!m.dead)mobSay(m,['Hello!','Hi there.','Alright?','Hey!','Morning!'][Math.floor(Math.random()*5)])},700+Math.random()*600)}}
+function gchatSend(v,loc){v=String(v).slice(0,200);const me={x:+P.pos.x.toFixed(1),z:+P.pos.z.toFixed(1)};gchatAdd(MP.name||'You',v,loc?'loc':'',null,myId());
+  if(loc){try{chatBubble(player,1.85,PB,v)}catch(e){console.error(e)}try{localChatNPCs(v)}catch(e){console.error(e)}}
+  if(MP.role)sendUp({t:'gc',i:MP.id,n:MP.name,c:MP.color,x:v,p:me,loc:loc?1:undefined})}
+function gchatRecv(d){const v=String(d.x||'').slice(0,200);if(!v)return;const dist=d.p?Math.hypot((+d.p.x||0)-P.pos.x,(+d.p.z||0)-P.pos.z):1e9;
+  if(d.loc){if(dist>LOCAL_CHAT_R)return}else if(MG.chatMode==='proximity'&&d.p&&dist>40)return;
+  gchatAdd(cleanName(d.n)||'Player',v,d.loc?'loc':'',null,d.i||null);
+  if(d.loc)try{const r=MP.players&&MP.players.get(d.i);if(r&&r.g)chatBubble(r.g,2,r._pb||(r._pb={}),v)}catch(e){}}
 function sysChat(x,send){gchatAdd('',x,'sys');if(send&&MP.role==='host')bcast({t:'sys',x:String(x).slice(0,120)})}
-addEventListener('keydown',e=>{if(e.code==='KeyT'&&!e.repeat&&!chatOpen&&!(typeof PLAY!=='undefined'&&PLAY.on)&&!menuOpen&&!invOpen&&started&&!(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))){e.preventDefault();gchatOpen()}
+addEventListener('keydown',e=>{if((e.code==='KeyT'||e.code==='KeyY'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)&&!e.repeat&&!chatOpen&&!(typeof PLAY!=='undefined'&&PLAY.on)&&!menuOpen&&!invOpen&&started&&!(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))){e.preventDefault();gchatOpen(e.code==='KeyY')}
   if(e.code==='F2'){e.preventDefault();if(e.repeat)return;const el=document.getElementById('plist'),was=!!(el&&el.classList.contains('on'));if(was){togglePlist(false);PL_HOLD=null}else{togglePlist(true);PL_HOLD=performance.now()}}},true);
 // tap F2 to pin the list open (tap again to close); hold F2 to peek and it closes when you let go
 let PL_HOLD=null;addEventListener('keyup',e=>{if(e.code!=='F2')return;e.preventDefault();if(PL_HOLD!=null&&performance.now()-PL_HOLD>350)togglePlist(false);PL_HOLD=null},true);

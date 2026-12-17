@@ -808,8 +808,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.313. -->
-<div class="lver">v1.313</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.314. -->
+<div class="lver">v1.314</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1042,8 +1042,17 @@ const BED=new Set([36,37]);const BASE_PAL=COL.length;
 const GLOW=new Set([23,33,34,52]);const BOARD=new Set([8,12,22,32]),BRICK=new Set([13,14]);const kindOf=id=>id===1?1:GLOW.has(id)?2:BOARD.has(id)?5:BRICK.has(id)?6:0;
 const BLOCKNAME={1:'Grass',2:'Dirt',3:'Stone',5:'Sand',6:'Log',8:'Planks',11:'Glass',13:'Cobblestone',14:'Brick',29:'Plaster'};
 function hexToRgb(h){h=String(h||'').trim().replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);if(h.length!==6||isNaN(n))return[.8,.8,.8];return[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]}
+// ===== TRANSPARENT-BLOCKS RULE (this keeps coming back, read before touching colours) =====
+// A block turns see-through when its colour id is in GLASS_IDS (getVis() hides it, getGlass() draws it at 38% opacity).
+// The palette is capped (~236 colours). Once it is full, colorId() does NOT make a new colour, it snaps to the NEAREST existing one.
+// That bites in two directions, and both make solid blocks (townhouse bases, walls, pavement) transparent:
+//   1. a SOLID colour snapping onto a glass id            -> colorId() must skip every id in GLASS_IDS.
+//   2. a GLASS colour snapping onto a solid id in use      -> the solid id then gets added to GLASS_IDS and every block that uses it goes clear.
+// So: NEVER register a glass colour with gcol(). Always use glassCol() (defined next to gcol), which only returns a freshly
+// made id or an id that is already glass, and falls back to plain glass (11) otherwise. And never add a solid id to GLASS_IDS.
+const GLASS_IDS=new Set([11]);
 function colorIdGlow(hex){const c=hexToRgb(hex);let best=23,bd=1e9;for(const i of GLOW){const q=COL[i];const d=(q[0]-c[0])**2+(q[1]-c[1])**2+(q[2]-c[2])**2;if(d<bd){bd=d;best=i}}if(bd<.0012||COL.length>=255)return best;COL.push(c);GLOW.add(COL.length-1);return COL.length-1}
-function colorId(hex){const c=hexToRgb(hex);let best=1,bd=1e9;for(let i=1;i<COL.length;i++){if(GLOW.has(i)||FURN.has(i)||i===38)continue;const d=(COL[i][0]-c[0])**2+(COL[i][1]-c[1])**2+(COL[i][2]-c[2])**2;if(d<bd){bd=d;best=i}}if(bd<.0011||COL.length>=236)return best;COL.push(c);return COL.length-1}
+function colorId(hex){const c=hexToRgb(hex);let best=1,bd=1e9;for(let i=1;i<COL.length;i++){if(GLOW.has(i)||FURN.has(i)||i===38||GLASS_IDS.has(i))continue;const d=(COL[i][0]-c[0])**2+(COL[i][1]-c[1])**2+(COL[i][2]-c[2])**2;if(d<bd){bd=d;best=i}}if(bd<.0011||COL.length>=236)return best;COL.push(c);return COL.length-1}
 
 // ---------- world generation ----------
 let decorSpots=[],decorByChunk=[];
@@ -1109,13 +1118,13 @@ function* genCityLayoutG(hm,reserved,T,S){
   const pick=a=>a[Math.floor(r()*a.length)];
   // ---------- palette ----------
   const C={asphalt:53,asphalt2:gcol('#45484e'),yellow:gcol('#f2c94a'),white:gcol('#eeeeea'),curb:gcol('#c4c1b8'),pave:gcol('#b2afa6'),pave2:gcol('#a3a097'),plaza:54,plaza2:gcol('#cfc9bc'),
-    metal:gcol('#8a96a4'),dark:gcol('#2a2d33'),grass:1,dirt:2,water:38,stone:13,marble:54,glass:11,glassD:gcol('#4f7fa6'),glassT:gcol('#6fb2bc'),glassG:gcol('#7a8e9c'),lit:gglow('#ffe2a0'),
+    metal:gcol('#8a96a4'),dark:gcol('#2a2d33'),grass:1,dirt:2,water:38,stone:13,marble:54,glass:11,glassD:glassCol('#4f7fa6'),glassT:glassCol('#6fb2bc'),glassG:glassCol('#7a8e9c'),lit:gglow('#ffe2a0'),
     planks:8,darkwood:12,hedge:7,sand:5,awn:['#b8322a','#2a6b4a','#2a4f9a','#d8a33a','#6b3a7a','#1f6f7a'].map(gcol),red:gglow('#ff3a2a')};
   const FACADES=[ // wall, trim, base
     {w:14,t:54,b:13,n:'red brick'},{w:gcol('#7b4a36'),t:gcol('#d9cfbb'),b:gcol('#5a3a2c'),n:'brownstone'},{w:gcol('#e6dac0'),t:gcol('#a59272'),b:13,n:'cream'},
     {w:gcol('#5c6672'),t:54,b:gcol('#3e464f'),n:'slate'},{w:gcol('#c5754c'),t:gcol('#f1e6d2'),b:gcol('#8a4d33'),n:'terracotta'},{w:49,t:54,b:gcol('#a8946a'),n:'sandstone'},
     {w:gcol('#33425e'),t:gcol('#c9ced6'),b:gcol('#232c3d'),n:'navy'},{w:gcol('#8e2f2a'),t:gcol('#e8dcc8'),b:gcol('#5e1f1c'),n:'oxblood'},{w:gcol('#d7d2c6'),t:gcol('#8f8a80'),b:gcol('#9a958b'),n:'limestone'}];
-  const TOWER_GLASS=[C.glassD,C.glassT,C.glassG,11,gcol('#2d4a66'),gcol('#8fb4c9')],TOWER_FRAME=[C.metal,54,gcol('#2c3138'),gcol('#c9b48a'),13];
+  const TOWER_GLASS=[C.glassD,C.glassT,C.glassG,11,glassCol('#2d4a66'),glassCol('#8fb4c9')],TOWER_FRAME=[C.metal,54,gcol('#2c3138'),gcol('#c9b48a'),13];
   // ---------- grid ----------
   const Pt=56,AV=14,ST=10,lineW=i=>i%4===0?AV:ST;
   const x0=M,z0=M,NI=Math.floor((W-2*M)/Pt),NJ=Math.floor((D-2*M)/Pt);
@@ -3128,7 +3137,7 @@ function intTick(){if(!P||!P.pos)return;const at=Math.floor(P.pos.x/CS)+Math.flo
   if(intQ.length){const ci=intQ.shift();if(!chunkInt[ci]&&loaded.has(ci))buildChunkInt(ci)}}
 const getVis=(x,y,z)=>{const v=get(x,y,z);if(v&&SHP.size&&shGet(x,y,z))return 0;return FURN.has(v)||GLASS_IDS.has(v)?0:v};
 // glass gets its own see-through pass: the solid mesh treats it as air (so what's behind is drawn), the glass mesh draws only glass
-const GLASS_IDS=new Set([11]),glassMat=voxelMaterial({transparent:true,opacity:.38,depthWrite:false},{df:DFU.glass}),chunkGlass=[];
+const glassMat=voxelMaterial({transparent:true,opacity:.38,depthWrite:false},{df:DFU.glass}),chunkGlass=[];
 const getGlass=(x,y,z)=>{const v=get(x,y,z);return GLASS_IDS.has(v)&&!(SHP.size&&shGet(x,y,z))?v:0};
 const disposeCM=m=>{if(m.isGroup){for(const k of m.children)k.geometry.dispose()}else m.geometry.dispose()};
 function buildChunk(ci){
@@ -4440,6 +4449,9 @@ function toggleSub(it){
 // ---------- procedural generators: hand-built detail, the AI only chooses archetype + style ----------
 const CARVE=255;
 const gcol=(()=>{const c=new Map();return h=>{h=String(h||'#cccccc').toLowerCase();if(!c.has(h))c.set(h,colorId(h));return c.get(h)}})();
+// glass colours go through here, NEVER plain gcol (see the TRANSPARENT-BLOCKS RULE at colorId): if the palette is full and the colour would
+// snap onto an existing solid id, that solid id would become glass everywhere, so fall back to plain glass (11) instead.
+const glassCol=h=>{const n=COL.length,id=gcol(h);return id>=n||GLASS_IDS.has(id)?id:11};
 const gglow=(()=>{const c=new Map();return h=>{h=String(h||'#fff4c2').toLowerCase();if(!c.has(h))c.set(h,colorIdGlow(h));return c.get(h)}})();
 function tone(h,f){const c=new THREE.Color(h);if(f>1)c.lerp(new THREE.Color(1,1,1),Math.min(1,f-1));else c.multiplyScalar(f);return'#'+c.getHexString()}
 function G(){const m=new Map();const o={m,

@@ -808,8 +808,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.317. -->
-<div class="lver">v1.318</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.319. -->
+<div class="lver">v1.319</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4473,7 +4473,8 @@ function packMapC(m){ // like packMap but keeps CARVE cells for structures
 }
 const lerpProf=(pr,t)=>{for(let i=1;i<pr.length;i++)if(t<=pr[i][0]){const a=pr[i-1],b=pr[i],u=(t-a[0])/Math.max(1e-6,b[0]-a[0]);return a[1]+(b[1]-a[1])*u}return pr[pr.length-1][1]};
 function carveWheels(md,ws){const{nx,ny,nz}=md,grid=md.grid.slice();let cut=0;
-  for(const w of ws){const R=Math.ceil(w.r+.8);for(let k=0;k<w.ww;k++){const gx=w.side*(w.xOuter-k)-md.min[0];if(gx<0||gx>=nx)continue;
+  for(const w of ws){if(w.o&&w.o.k)continue; // shrunk wheels sit clear of the body: nothing to cut
+    const R=Math.ceil(w.r+.8);for(let k=0;k<w.ww;k++){const gx=w.side*(w.xOuter-k)-md.min[0];if(gx<0||gx>=nx)continue;
     for(let dy=-R;dy<=R;dy++)for(let dz=-R;dz<=R;dz++){if(Math.hypot(dy,dz)>w.r+.8)continue;const gy=Math.round(w.cy+dy)-md.min[1],gz=Math.round(w.cz+dz)-md.min[2];if(gy<0||gz<0||gy>=ny||gz>=nz)continue;const i=gx+nx*(gz+nz*gy);if(grid[i]){grid[i]=0;cut++}}}}
   if(!cut)return md;const list=md.list.filter(q=>grid[q[0]+nx*(q[2]+nz*q[1])]);return Object.assign({},md,{grid,list})}
 function wheelAt(g,st,side,xOuter,ww,cy,cz,r,o){if(st&&st._wheels){st._wheels.push({side,xOuter,ww,cy,cz,r,o:o||{}});return}gWheel(g,side,xOuter,ww,cy,cz,r,o)}
@@ -4656,7 +4657,9 @@ function genPlane(st){
   else{g.sph(0,R,L,1.2,1.2,1.2,dark);if(st._prop)st._prop.hub=[0,R,L+1]; /* blades are a separate spinning mesh, see spawnVehicle */ else{for(let y=-6;y<=6;y++)g.set(0,R+y,L+1,gcol('#3a3e46'));for(let x=-6;x<=6;x++)g.set(x,R,L+1,gcol('#3a3e46'))}}
   // landing gear: struts run all the way up into the wing / fuselage so the wheels never float
   const rAt=z=>{const t=z/(L-1);return t<.12?R*(.35+t/.12*.65):t>.85?R*Math.max(.3,1-(t-.85)/.15*.7):R};
-  for(const[x,z]of[[-4,wz+2],[4,wz+2],[0,L-6]]){const top=x===0?Math.ceil(R-rAt(z))+1:Math.round(R*.2+Math.abs(x)*.06);for(let y=-3;y<=top;y++)g.set(x,y,z,dark);g.set(x,-3,z-1,dark);wheelAt(g,st,1,x+1,3,-4,z,1.6,{}) /* a real wheel mesh (turns on land), not baked voxels */}
+  for(const[x,z]of[[-4,wz+2],[4,wz+2],[0,L-6]]){const top=x===0?Math.ceil(R-rAt(z))+1:Math.round(R*.2+Math.abs(x)*.06);for(let y=-4;y<=top;y++)g.set(x,y,z,dark); // the strut ends at the axle
+    // car-sized wheels sit beside the strut, never over it, so carveWheels can't cut the leg away: one outboard per main leg, a pair on the nose
+    if(x)wheelAt(g,st,Math.sign(x),Math.abs(x)+1.5,2,-4,z,3,{k:.5});else for(const sd of[-1,1])wheelAt(g,st,sd,1.5,2,-4,z,3,{k:.5})} // k: drawn at half size, so they stay round
   {const tz=wz-(jet?Math.round(span*.35):0)+Math.floor(Math.round(chord*.55)/2),ty=Math.round(R*.2+span*.06);g.set(-span,ty,tz,gglow('#ff2a3a'));g.set(span,ty,tz,gglow('#3aff6a'))}
   return g.pack();
 }
@@ -5033,8 +5036,8 @@ function spawnVehicle(st,at){srvGate('veh');
   const face=at?at.f:Math.atan2(P.pos.x-x,P.pos.z-z)+Math.PI/2;
   const e=spawnProp(md,sc,x,y,z,face);e.b.mass=Math.max(e.b.mass,60);e.b.updateMassProperties();e.b.angularDamping=.6;if(!info.air&&!info.water){e.b.sleepSpeedLimit=.7;e.b.sleepTimeLimit=.35}if(e.b.angularFactor)e.b.angularFactor.set(0,1,0);
   const s=seatFor(st);
-  const wheels=[];if(wst._wheels)for(const w of wst._wheels){const wg=G();gWheel(wg,1,w.ww-1,w.ww,0,0,w.r,w.o);const wmd=wg.pack(),wm=modelMesh(wmd);wm.scale.setScalar(sc);wm.traverse(o=>{o.castShadow=true});if(w.side<0)wm.rotation.y=Math.PI;
-    const spin=new THREE.Group(),steer=new THREE.Group();spin.add(wm);steer.add(spin);const gx=w.side*(w.xOuter-(w.ww-1)/2);steer.position.set((gx-md.min[0]+.5-md.nx/2)*sc,(w.cy-md.min[1]+.5-md.ny/2)*sc,(w.cz-md.min[2]+.5-md.nz/2)*sc);e.m.add(steer);wheels.push({spin,steer,r:w.r*sc,front:w.cz-md.min[2]>md.nz*.5})}
+  const wheels=[];if(wst._wheels)for(const w of wst._wheels){const wg=G();gWheel(wg,1,w.ww-1,w.ww,0,0,w.r,w.o);const wmd=wg.pack(),wm=modelMesh(wmd),k=w.o.k||1;wm.scale.setScalar(sc*k);wm.traverse(o=>{o.castShadow=true});if(w.side<0)wm.rotation.y=Math.PI;
+    const spin=new THREE.Group(),steer=new THREE.Group();spin.add(wm);steer.add(spin);const gx=w.side*(w.xOuter-(w.ww-1)/2);steer.position.set((gx-md.min[0]+.5-md.nx/2)*sc,(w.cy-md.min[1]+.5-md.ny/2)*sc,(w.cz-md.min[2]+.5-md.nz/2)*sc);e.m.add(steer);wheels.push({spin,steer,r:w.r*sc*k,front:w.cz-md.min[2]>md.nz*.5})}
   if(wst._rotor&&wst._rotor.hub){const P2=(v)=>new THREE.Vector3((v[0]-md.min[0]+.5-md.nx/2)*sc,(v[1]-md.min[1]+.5-md.ny/2)*sc,(v[2]-md.min[2]+.5-md.nz/2)*sc);
     const rg=G(),dk=gcol('#22252b'),gy2=gcol('#55585c');for(let k=-26;k<=26;k++){if(k)rg.set(k,0,0,Math.abs(k)>23?gy2:dk);if(k)rg.set(0,0,k,Math.abs(k)>23?gy2:dk)}rg.set(0,0,0,gy2);const rm=modelMesh(rg.pack());rm.scale.setScalar(sc);const rot=new THREE.Group();rot.add(rm);rot.position.copy(P2(wst._rotor.hub));e.m.add(rot);
     const tg=G();for(let k=-3;k<=3;k++){tg.set(0,k,0,dk);tg.set(0,0,k,dk)}const tm=modelMesh(tg.pack());tm.scale.setScalar(sc);const tr=new THREE.Group();tr.add(tm);tr.position.copy(P2(wst._rotor.tail));e.m.add(tr);e._rotor={main:rot,tail:tr,w:0}}
@@ -5052,8 +5055,8 @@ function spawnVehicle(st,at){srvGate('veh');
   const hcl=hc==='tank'?2:(['mech','fireengine','crane','train','tram'].includes(hc)||st.type==='lorry'||st.variant==='monster'||st.variant==='bus')?1:0;
   if(hcl&&!e.veh.info.air&&!e.veh.info.water){e.veh.heavy=hcl;e.b.mass=Math.max(e.b.mass,hcl===2?30000:8000);e.b.updateMassProperties()}
   // wheels are separate meshes that hang below the body: ride on the lowest tyre, not the body's box
-  let low=-md.ny*sc/2;if(wst._wheels)for(const w of wst._wheels){const cy=(w.cy-md.min[1]+.5-md.ny/2)*sc;low=Math.min(low,cy-(w.r+.5)*sc)}e.veh.bottom=-low;
-  if(wst._wheels){for(const w of wst._wheels){const gx=w.side*(w.xOuter-(w.ww-1)/2),o=new CANNON.Vec3((gx-md.min[0]+.5-md.nx/2)*sc,(w.cy-md.min[1]+.5-md.ny/2)*sc,(w.cz-md.min[2]+.5-md.nz/2)*sc);e.b.addShape(new CANNON.Box(new CANNON.Vec3(Math.max(.05,w.ww*sc/2),(w.r+.5)*sc,(w.r+.3)*sc*.75)),o)}e.b.updateMassProperties();e.b.aabbNeedsUpdate=true}
+  let low=-md.ny*sc/2;if(wst._wheels)for(const w of wst._wheels){const cy=(w.cy-md.min[1]+.5-md.ny/2)*sc;low=Math.min(low,cy-(w.r+.5)*sc*(w.o.k||1))}e.veh.bottom=-low;
+  if(wst._wheels){for(const w of wst._wheels){const gx=w.side*(w.xOuter-(w.ww-1)/2),o=new CANNON.Vec3((gx-md.min[0]+.5-md.nx/2)*sc,(w.cy-md.min[1]+.5-md.ny/2)*sc,(w.cz-md.min[2]+.5-md.nz/2)*sc),k=w.o.k||1;e.b.addShape(new CANNON.Box(new CANNON.Vec3(Math.max(.05,w.ww*sc*k/2),(w.r+.5)*sc*k,(w.r+.3)*sc*k*.75)),o)}e.b.updateMassProperties();e.b.aabbNeedsUpdate=true}
   if(e.veh.legs){const L=e.veh.legs;e.veh.bottom=Math.max(e.veh.bottom,-(L.hy-L.len));e.b.addShape(new CANNON.Box(new CANNON.Vec3(7*sc,L.len/2,5*sc)),new CANNON.Vec3(0,L.hy-L.len/2,L.hz));e.b.updateMassProperties();e.b.aabbNeedsUpdate=true}
   if(!at&&e.veh.bottom>e.veh.half.y)e.b.position.y+=e.veh.bottom-e.veh.half.y;
   return e;
@@ -5092,7 +5095,8 @@ function damageVehicle(e,n,from){
 // flying into something solid is far harsher than a car crash: any real hit takes at least half the craft's health, a fast one blows it up
 function airCrashFrac(v,spd){const heli=v.info.air==='heli',lo=heli?5:7,boom=heli?12:22;return spd<lo?0:spd>=boom?1:.5+.4*(spd-lo)/(boom-lo)}
 // an aircraft (plane, helicopter or rocket) hitting something takes a bite out of it: blocks around the nose break and grow back later (same regrowth as shot blocks)
-function planeCrashBlast(e,f){const v=e.veh,p=e.b.position,rk=v.info.air==='rocket',pt=rk?(v.ap||0):0,cp=Math.cos(pt),a=(rk?Math.max(v.half.z||2,v.half.y||2):(v.half.z||2))+1.2,x=Math.floor(p.x+Math.sin(v.hd)*a*cp),y=Math.floor(p.y+(rk?Math.sin(pt)*a:(v.half.y||1)*.5)),z=Math.floor(p.z+Math.cos(v.hd)*a*cp),r=2.6+f*3.2;
+function planeCrashBlast(e,f,dir){const v=e.veh,p=e.b.position,rk=v.info.air==='rocket',pt=rk?(v.ap||0):0,cp=Math.cos(pt),a=(rk?Math.max(v.half.z||2,v.half.y||2):(v.half.z||2))+1.2;let x=Math.floor(p.x+Math.sin(v.hd)*a*cp),y=Math.floor(p.y+(rk?Math.sin(pt)*a:(v.half.y||1)*.5)),z=Math.floor(p.z+Math.cos(v.hd)*a*cp),r=2.6+f*3.2;
+  if(dir){const l=Math.hypot(dir.x,dir.y,dir.z)||1,h=(v.half.z||2)+1.2;x=Math.floor(p.x+dir.x/l*h);y=Math.floor(p.y+dir.y/l*((v.bottom||v.half.y||1)+.8));z=Math.floor(p.z+dir.z/l*h)} // nobody flying: bite where it was heading
   shotBreak(x,y,z,r);for(let k=0;k<6;k++)puff(x+(Math.random()-.5)*r,y+(Math.random()-.5)*r*.6,z+(Math.random()-.5)*r,1+Math.random(),k%2?'#8a8a8a':'#5a4a3a');sparkBurst(x,y,z,'#ffd08a',14,7)}
 function airCrash(e,spd){const v=e.veh,f=airCrashFrac(v,spd),now=performance.now();if(!f||now-(v.hitT||0)<700)return;v.hitT=now;
   if(v.info&&v.info.air){try{planeCrashBlast(e,f)}catch(er){console.error(er)}} // every aircraft: plane, heli, rocket
@@ -5230,7 +5234,7 @@ function driveStep(dt,ghost){
       if(!wall&&(vy>0||!get(Math.floor(nx),Math.floor(ny-v.half.y),Math.floor(nz))))b.position.set(nx,Math.max(ny,groundAt(Math.floor(nx),Math.floor(nz))+v.half.y),nz);else{const imp=Math.abs(v.v),side=wall||get(Math.floor(nx),Math.floor(b.position.y-v.half.y+.05),Math.floor(nz));v.v=0;if(side){airCrash(e,imp);if(v.dead)return}}
       _q.setFromEuler(new THREE.Euler(v.v/I.max*.25,v.hd,-st*.15,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w)}
     else{v.v+=thr*I.acc*dt;v.v=Math.max(0,Math.min(I.max,v.v));if(!thr)v.v*=Math.pow(.8,dt);
-      const fly=I.air==='rocket'?v.v>2:v.v>13,gy=groundAt(Math.floor(b.position.x),Math.floor(b.position.z))+v.half.y;
+      const fly=I.air==='rocket'?v.v>2:v.v>13,gy=groundAt(Math.floor(b.position.x),Math.floor(b.position.z))+(v.bottom||v.half.y);
       const want=Math.atan2(-dir.x,-dir.z)+Math.PI;let dh=Math.atan2(Math.sin(want-v.hd),Math.cos(want-v.hd));v.hd+=Math.max(-I.turn*dt,Math.min(I.turn*dt,dh))+st*I.turn*dt*(fly?.2:.6);
       let tp=fly?Math.max(-1.3,Math.min(1.35,dir.y*1.6+(up-down)*.6)):0;
       if(I.air==='rocket'){tp=fly?Math.max(-.6,Math.min(1.5,dir.y*1.5+(up?.7:0)-(down?.7:0)+(v.v<14?1.2:0))):1.5}
@@ -13511,9 +13515,12 @@ function vehTick(dt){
     // plane propeller: idles when someone is flying it, revs with speed, winds down when parked or wrecked
     if(e._prop){const on=P.drive===e&&!v.dead;e._prop.w+=((on?30+Math.min(1,Math.abs(v.v||0)/((v.info&&v.info.max)||36))*45:0)-e._prop.w)*Math.min(1,dt*(on?1.5:.5));e._prop.m.rotation.z+=e._prop.w*dt}
     // plane wheels turn with the ground speed while it is on land, and spin down after take-off
-    if(v.wheels&&v.wheels.length&&v.info&&v.info.air==='plane'){const gyv=groundAt(Math.floor(e.b.position.x),Math.floor(e.b.position.z))+v.half.y,onLand=e===P.drive&&!v.dead&&e.b.position.y<=gyv+.35;v.wsp=onLand?(v.v||0):(v.wsp||0)*Math.pow(.25,dt);if(Math.abs(v.wsp)<.01)v.wsp=0;if(v.wsp)for(const w of v.wheels)w.spin.rotation.x+=v.wsp*dt/Math.max(.05,w.r)}
+    if(v.wheels&&v.wheels.length&&v.info&&v.info.air==='plane'){const gyv=groundAt(Math.floor(e.b.position.x),Math.floor(e.b.position.z))+(v.bottom||v.half.y),onLand=e===P.drive&&!v.dead&&e.b.position.y<=gyv+.35;v.wsp=onLand?(v.v||0):(v.wsp||0)*Math.pow(.25,dt);if(Math.abs(v.wsp)<.01)v.wsp=0;if(v.wsp)for(const w of v.wheels)w.spin.rotation.x+=v.wsp*dt/Math.max(.05,w.r)}
     if(e._rotor){const on=P.drive===e;e._rotor.w+=((on?34:0)-e._rotor.w)*Math.min(1,dt*(on?1.2:.35));e._rotor.main.rotation.y+=e._rotor.w*dt;e._rotor.tail.rotation.x+=e._rotor.w*1.6*dt}
-    if(v.dead||e===P.drive||e.b.type!==CANNON.Body.DYNAMIC){v.pv=null;continue}const c=e.b.velocity;
+    if((v.dead&&!(v.info&&v.info.air))||e===P.drive||e.b.type!==CANNON.Body.DYNAMIC){v.pv=null;continue}const c=e.b.velocity;
+    // an aircraft with nobody at the controls (or already a wreck) still smashes blocks when it hits something
+    if(v.pv&&v.info&&v.info.air&&!(e.fromNet&&MP.role&&MP.role!=='host')){const sp=Math.hypot(v.pv.x,v.pv.y,v.pv.z),dv=Math.hypot(c.x-v.pv.x,c.y-v.pv.y,c.z-v.pv.z),now=performance.now();if(sp>7&&dv>6&&now-(v.hitT||0)>700&&now-(v.shoveT||-1e9)>3000){v.hitT=now;try{planeCrashBlast(e,Math.max(.5,airCrashFrac(v,dv)),v.pv)}catch(er){console.error(er)}SFX.play('crash',.8,.8)}}
+    if(v.dead){v.pv=c.lengthSquared()>1?{x:c.x,y:c.y,z:c.z}:null;continue}
     // a parked car rests on a grid of terrain blocks and used to creep and bob on the seams between them: bleed off tiny motion so it settles and goes to sleep
     if(!e.ai&&!v.info.air&&!v.info.water&&dt>0){const hs=Math.hypot(c.x,c.z);if(hs<1.6&&c.y<2){const k=Math.pow(.002,dt);c.x*=k;c.z*=k;if(c.y>0)c.y*=k;if(hs<.1&&Math.abs(c.y)<.5){c.x=0;c.z=0}}}
     if(v.pv&&!(v.info&&v.info.water&&e.b.position.y-(v.bottom||v.half.y)<WLS+1)){const air=v.info&&v.info.air,sp=Math.hypot(v.pv.x,v.pv.y,v.pv.z),dv=Math.hypot(c.x-v.pv.x,c.y-v.pv.y,c.z-v.pv.z),now=performance.now();if(sp>(air?12:15)&&dv>(air?10:22)&&now-(v.exitT||0)>(air?300:1500)&&now-(v.shoveT||-1e9)>3000)damageVehicle(e,v.hpMax*Math.min(1,air?.5+(dv-10)/20:.2+(dv-22)/35))}

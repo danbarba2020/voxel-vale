@@ -821,7 +821,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <div id="oob" hidden>The open sea is pulling you under. Turn back!</div>
 <div id="hud">
   <div id="log"></div>
-  <div id="chatWrap"><input id="chat" maxlength="200" autocomplete="off" placeholder="Type a name to spawn it: a stone tower, 5 bombs, a red sports car…"></div>
+  <div id="chatWrap"><input id="chat" maxlength="200" autocomplete="off" placeholder="Think it, type it, spawn it"></div>
   <div id="name"></div>
   <div id="ammo" hidden><div class="am-top"><b id="ammoN"></b><span id="ammoR"></span></div><em id="ammoT"></em><i id="ammoBar"><u></u></i></div>
   <div id="bar"></div>
@@ -14026,7 +14026,11 @@ function edThumb(L,crop){const key=crop+'|'+JSON.stringify(L);if(edThumbs.has(ke
 let edQ=[],edBusy=false;
 function edLoad(img,L,crop){edQ.push([img,L,crop]);if(!edBusy){edBusy=true;requestAnimationFrame(edPump)}}
 function edPump(){const t0=performance.now();while(edQ.length&&performance.now()-t0<12){const[img,L,crop]=edQ.shift();if(!img.isConnected)continue;try{img.src=edThumb(L,crop)}catch(e){console.error(e)}}if(edQ.length)requestAnimationFrame(edPump);else edBusy=false}
-const edVal=(L,k0)=>{const k=k0==='hair'?'hairStyle':k0;return k==='face'?(ED_OPTS.eyes.find(q=>q[0]===(L.eyes||'normal'))||['','Normal'])[1]+', '+(ED_OPTS.mouth.find(q=>q[0]===(L.mouth||'neutral'))||['','Neutral'])[1].toLowerCase():k==='shoes'?'Shoes':((ED_OPTS[k]||[]).find(q=>q[0]===L[k]||(q[0]===null&&L[k]==null))||[null,ED_LABEL(String(L[k]))])[1]};
+const edVal=(L,k0)=>{const k=k0==='hair'?'hairStyle':k0;return k==='face'?(ED_NATFACE[L.body]&&!edHasFace(L))?'Natural':(ED_OPTS.eyes.find(q=>q[0]===(L.eyes||'normal'))||['','Normal'])[1]+', '+(ED_OPTS.mouth.find(q=>q[0]===(L.mouth||'neutral'))||['','Neutral'])[1].toLowerCase():k==='shoes'?'Shoes':((ED_OPTS[k]||[]).find(q=>q[0]===L[k]||(q[0]===null&&L[k]==null))||[null,ED_LABEL(String(L[k]))])[1]};
+// bodies that paint their own face when no eyes / mouth / brows / details are chosen: picking any face piece replaces it, so offer it back as a tile
+const ED_NATFACE={skeleton:'Skeleton',robot:'Robot',alien:'Alien',mummy:'Mummy',ghost:'Ghost'};
+const edHasFace=L=>!!(L.eyes||L.mouth||L.brows||L.freckles||L.scar||L.blush===false);
+const ED_NOFACE={eyes:undefined,mouth:undefined,brows:undefined,freckles:undefined,scar:undefined,blush:undefined};
 const edPatchFor=(slot,v)=>{if(slot==='shoes')return{shoes:v,barefoot:false};if(slot==='cape'||slot==='belt'){const L=edLook();return{[slot]:v?(L[slot]||v):null}}return{[slot==='hair'?'hairStyle':slot]:v}};
 function edEquip(slot,v){SFX.play('uiClick');edSet(edPatchFor(slot,v))}
 function edDragData(e){try{const d=JSON.parse(e.dataTransfer.getData('text/x-avpart')||'null');return d&&typeof d.s==='string'?d:null}catch(_){return null}}
@@ -14050,7 +14054,9 @@ function edRender(keep){wdDock();const W=WD,body=W.body,L=edLook(),old=body.quer
     const sp=document.createElement('span');sp.textContent=label;b.appendChild(sp);edLoad(im,LL,crop);b.onclick=()=>edEquip(slot,v);
     b.ondragstart=e=>{e.dataTransfer.setData('text/x-avpart',JSON.stringify({s:slot,v}));e.dataTransfer.effectAllowed='copy';try{e.dataTransfer.setDragImage(im,44,44)}catch(_){}W.el.classList.add('dragging')};b.ondragend=()=>W.el.classList.remove('dragging');return b};
   const section=t=>{const h=document.createElement('div');h.className='edSec';h.textContent=t;grid.appendChild(h)};
-  if(cat==='face'){for(const[k,t]of[['eyes','Eyes'],['mouth','Mouth'],['brows','Brows']]){section(t);for(const[v,l]of ED_OPTS[k])grid.appendChild(tile(k,v,l,Object.assign({},L,{[k]:v,hat:'none',glasses:false,mask:null}),'head',(L[k]||ED_OPTS[k][0][0])===v))}
+  if(cat==='face'){const nat=ED_NATFACE[L.body]&&!edHasFace(L);
+    if(ED_NATFACE[L.body]){section('Natural');const b=tile('face',null,ED_NATFACE[L.body]+' face',Object.assign({},L,ED_NOFACE,{hat:'none',glasses:false,mask:null}),'head',nat);b.onclick=()=>{SFX.play('uiClick');edSet(ED_NOFACE)};b.draggable=false;grid.appendChild(b)}
+    for(const[k,t]of[['eyes','Eyes'],['mouth','Mouth'],['brows','Brows']]){section(t);for(const[v,l]of ED_OPTS[k])grid.appendChild(tile(k,v,l,Object.assign({},L,{[k]:v,hat:'none',glasses:false,mask:null}),'head',!nat&&(L[k]||ED_OPTS[k][0][0])===v))}
     section('Details');for(const[k,l]of[['freckles','Freckles'],['scar','Scar'],['blush','Rosy cheeks']]){const on=k==='blush'?L.blush!==false:!!L[k];const LL=Object.assign({},L,{hat:'none',glasses:false,mask:null,[k]:k==='blush'?!on?undefined:false:!on});const b=tile(k,!on,l,Object.assign({},L,{hat:'none',glasses:false,mask:null},k==='blush'?{blush:on?false:undefined}:{[k]:true}),'head',on);b.onclick=()=>{SFX.play('uiClick');edSet(k==='blush'?{blush:on?false:undefined}:{[k]:!on})};b.draggable=false;grid.appendChild(b)}
     section('Ears');for(const[v,l]of ED_OPTS.ears)grid.appendChild(tile('ears',v,l,Object.assign({},L,{ears:v,hat:'none'}),'head',(L.ears||'')===v))}
   else if(cat==='shoes'){for(const h of ED_SWATCH.slice(0,16))grid.appendChild(tile('shoes',h,'',Object.assign({},L,{shoes:h,barefoot:false}),'feet',L.shoes===h&&!L.barefoot))}

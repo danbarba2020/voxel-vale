@@ -808,8 +808,8 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <span class="loading-percent" id="loadPct">0%</span>
     </div>
   </div>
-  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.325. -->
-<div class="lver">v1.325</div>
+  <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.326. -->
+<div class="lver">v1.326</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3673,7 +3673,7 @@ function updateFx(dt){
 
 // ---------- smoke ----------
 const smokeGeo=new THREE.BoxGeometry(.5,.5,.5),smoke=[];
-for(let i=0;i<80;i++){const m=new THREE.Mesh(smokeGeo,new THREE.MeshLambertMaterial({color:0xe9eef2,transparent:true,opacity:0,depthWrite:false}));m.visible=false;m.userData={life:0,max:3.2,s:1};scene.add(m);smoke.push(m)}
+for(let i=0;i<128;i++){const m=new THREE.Mesh(smokeGeo,new THREE.MeshLambertMaterial({color:0xe9eef2,transparent:true,opacity:0,depthWrite:false}));m.visible=false;m.userData={life:0,max:3.2,s:1};scene.add(m);smoke.push(m)}
 function puff(x,y,z,s=1,col=0xe9eef2){if(typeof col==='string')col=new THREE.Color(col).getHex();const m=smoke.find(o=>!o.visible);if(!m)return;m.visible=true;Object.assign(m.userData,{life:0,max:s>1.2?2:3.2,s});m.material.color.setHex(col);m.position.set(x,y,z)}
 let smokeT=0;
 
@@ -15459,7 +15459,12 @@ function nukeBlast(x,y,z){
   // the crater is only the start: everything near the middle is vaporised, and you do not walk away from standing close
   for(const m of mobs.slice()){const d=Math.hypot(m.pos.x-x,m.pos.y-y,m.pos.z-z);if(d<NUKE_R*1.7)hurtMob(m,500,{x,z})}
   const pl=Math.hypot(P.pos.x-x,P.pos.y+1-y,P.pos.z-z);if(pl<NUKE_R*1.5)hurt(Math.round(300*(1-pl/(NUKE_R*1.5))),'Vaporised by a nuke',{x,z});
-  flash.intensity=40;shake=1;setTimeout(()=>{try{SFX.play('boom',Math.max(.2,distVol(x,y,z)))}catch(e){}},260);
+  nukeFx(x,y,z);if(MP.role)sendUp({t:'nuke',x:+x.toFixed(2),y:+y.toFixed(2),z:+z.toFixed(2)});
+}
+// the flash, rumble and mushroom cloud: every player runs this, the thrower directly and everyone else from the 'nuke' message
+function nukeFx(x,y,z){
+  if(![x,y,z].every(isFinite))return;
+  flash.position.set(x,y+2,z);flash.intensity=40;shake=Math.max(shake,Math.max(.15,Math.min(1,1.4-Math.hypot(P.pos.x-x,P.pos.z-z)/120)));setTimeout(()=>{try{SFX.play('boom',Math.max(.2,distVol(x,y,z)))}catch(e){}},260);
   // mushroom cloud: a rising stem, then a fiery cap that rolls out and cools to grey smoke
   for(let i=0;i<26;i++)setTimeout(()=>{puff(x+(Math.random()-.5)*3,y+2+i*1.2,z+(Math.random()-.5)*3,3.5+Math.random()*2,i<10?0xffa030:0x8a8a8e)},i*55);
   for(let i=0;i<36;i++){const a=i/36*Math.PI*2,r=4+Math.random()*7;setTimeout(()=>{puff(x+Math.cos(a)*r,y+31+Math.random()*4,z+Math.sin(a)*r,4+Math.random()*3,i%3?0xff7a1a:0x6d6f73)},900+i*30)}}
@@ -15767,6 +15772,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='prm'){applyPropRemove(d);bcast(d,conn)}
   else if(d.t==='pvp'){d.by=conn.pid;mgPvpRecv(d)}
   else if(d.t==='shot'){d.i=conn.pid;applyShot(d);bcast(d,conn)}
+  else if(d.t==='nuke'){nukeFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='sms'){d.i=conn.pid;applySms(d)}
   else if(d.t==='bank'){bankHost(conn,d)}
   else if(d.t==='trq'||d.t==='tra'||d.t==='tset'){trustHost(id,d)}
@@ -15837,6 +15843,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
+    case'nuke':nukeFx(+d.x,+d.y,+d.z);break;
     case'bots':botsRecv(d);break;
     case'sms':applySms(d);break;
     case'bankr':bankRecv(d);break;

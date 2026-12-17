@@ -809,7 +809,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.328</div>
+<div class="lver">v1.329</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -2737,6 +2737,17 @@ function settle(e){
 }
 function wakeNear(x,y,z,r){for(const e of dyn){const p=e.b.position;if((p.x-x)**2+(p.y-y)**2+(p.z-z)**2<r*r)e.b.wakeUp()}}
 
+// sleeping bodies and parked vehicles don't notice their ground vanishing: setV boxes up removed blocks, and this drops whatever stood there
+var GONE=null;
+function wakeUnsupported(){if(!GONE)return;const[x0,y0,z0,x1,y1,z1]=GONE;GONE=null;
+  for(const e of dyn){const b=e.b,v=e.veh,parked=v&&b.type===CANNON.Body.KINEMATIC&&e!==P.drive&&!e.traffic&&!e.fromNet&&!(v.info&&(v.info.air||v.info.water));
+    if(!parked&&b.sleepState!==CANNON.Body.SLEEPING)continue;
+    b.computeAABB();const L=b.aabb.lowerBound,U=b.aabb.upperBound;
+    if(U.x<x0-.5||L.x>x1+1.5||U.z<z0-.5||L.z>z1+1.5||U.y<y0-.5||L.y>y1+2.5)continue;
+    if(parked){let held=false;for(let x=Math.floor(L.x);x<=Math.floor(U.x)&&!held;x++)for(let z=Math.floor(L.z);z<=Math.floor(U.z)&&!held;z++)for(let y=Math.floor(L.y-.6);y<=Math.floor(L.y+.3);y++)if(inB(x,y,z)&&vox[I(x,y,z)]&&vox[I(x,y,z)]!==38){held=true;break}
+      if(held)continue;b.type=CANNON.Body.DYNAMIC;b.updateMassProperties()}
+    b.wakeUp()}}
+
 // ---------- voxel edits, chunks ----------
 let chunkMeshes=new Array(NCX*NCZ).fill(null),chunkDecor=new Array(NCX*NCZ).fill(null);const dirty=new Set(),loaded=new Set();
 let worldGroup=new THREE.Group();scene.add(worldGroup);
@@ -3248,7 +3259,7 @@ function setV(x,y,z,id){
   if(id){const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);if(y+1>chunkTop[ci])chunkTop[ci]=Math.min(H-1,y+1)}
   if(MP.role&&!MP.applying){const v=encEdit(k,id);MP.out.push([k,v]);if(MP.role==='host')MP.log.set(k,v)}
   if(editsOn){EDITS.set(k,encEdit(k,id));if(!MP.applying){if(id)MINE.add(k);else MINE.delete(k)}else MINE.delete(k)}
-  if(!id){const c=colliders.get(k);if(c){world.removeBody(c.b);colliders.delete(k)}hideDecor(x,y+1,z)}
+  if(!id){if(!GONE)GONE=[x,y,z,x,y,z];else{GONE[0]=Math.min(GONE[0],x);GONE[1]=Math.min(GONE[1],y);GONE[2]=Math.min(GONE[2],z);GONE[3]=Math.max(GONE[3],x);GONE[4]=Math.max(GONE[4],y);GONE[5]=Math.max(GONE[5],z)}const c=colliders.get(k);if(c){world.removeBody(c.b);colliders.delete(k)}hideDecor(x,y+1,z)}
   else hideDecor(x,y,z);
 }
 // ================= SHAPED BLOCKS: slabs, stairs, walls, fences, gates, panes, bars, ladders, trapdoors, carpets =================
@@ -16397,6 +16408,7 @@ function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cul
   if(holdBtn>=0&&locked){holdT-=dt;if(holdT<=0){const it=inv[sel];holdT=(it&&it.type==='gun')||(holdBtn===0&&P.drive&&isMech(P.drive))?0:.25;holdBtn===0?primary():secondary()}}
   // physics
   tick++;
+  wakeUnsupported();
   for(const e of dyn)if(e.b.sleepState!==CANNON.Body.SLEEPING)ensureColliders(e.b);
   if(P.drive||P.dead||P.mount||P.seat){playerBody.position.set(0,-200,0);playerBody.velocity.set(0,0,0)}else{playerBody.position.set(P.pos.x,P.pos.y+.9,P.pos.z);playerBody.velocity.set(P.vel.x,P.vel.y,P.vel.z)}
   for(const e of dyn){const b=e.b;if(b.position.y<WLS+.3&&e.kind!=='debris'){if(!e.wet&&b.velocity.length()>3)splash(b.position.x,b.position.z,.8);e.wet=true}else e.wet=false}

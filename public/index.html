@@ -846,7 +846,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.358</div>
+<div class="lver">v1.359</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -12036,7 +12036,7 @@ function moneyItems(text){const t=' '+String(text||'').toLowerCase().replace(/,/
   const den=note?S.notes:S.coins;if(den.includes(v))return[{cur,v,note,count}];
   // not a real denomination: make change
   const all=[...S.notes.map(d=>[d,true]),...S.coins.map(d=>[d,false])].sort((a,b)=>b[0]-a[0]);let left=v*count;const out=[];for(const[d,isN]of all){const k=Math.floor(left/d);if(k>0){out.push({cur,v:d,note:isN&&!(cur==='USD'&&d===100&&!isN),count:k});left-=k*d}}return out.length?out:null}
-function giveMoney(list){const names=[];let mg=null;try{const me=mgMe();mg=me?me.g.id:null}catch(e){}for(const q of list){const md=moneyModel(q.cur,q.v,q.note).pack();const nm=moneyName(q.cur,q.v,q.note);let left=q.count;while(left>0){const n=Math.min(64,left);addItem(Object.assign({name:nm,type:'currency',count:n,power:0,model:md,sc:q.note?1/16:1/28,cur:q.cur,value:q.v},mg?{mg}:{}));left-=n}names.push((q.count>1?q.count+'× ':'')+nm)}return names.join(', ')}
+function giveMoney(list){const names=[];let mg=null;try{const me=mgMe();mg=me&&mgEcon(me.g)?me.g.id:null}catch(e){}for(const q of list){const md=moneyModel(q.cur,q.v,q.note).pack();const nm=moneyName(q.cur,q.v,q.note);let left=q.count;while(left>0){const n=Math.min(64,left);addItem(Object.assign({name:nm,type:'currency',count:n,power:0,model:md,sc:q.note?1/16:1/28,cur:q.cur,value:q.v},mg?{mg}:{}));left-=n}names.push((q.count>1?q.count+'× ':'')+nm)}return names.join(', ')}
 function moneyTotals(){const tot={};for(const it of[...inv,...bag])if(it&&it.type==='currency'){tot[it.cur]=(tot[it.cur]||0)+it.value*it.count}return Object.entries(tot).map(([c,v])=>c==='GOLD'?[(v>=100?Math.floor(v/100)+'g':''),(v%100>=10?Math.floor(v%100/10)+'s':''),(v%10?(v%10)+'c':'')].filter(Boolean).join(' '):(MONEY[c].sym+(v/100).toFixed(2))).join(' · ')}
 // ================= EMOTE WHEEL (hold H) and ABILITIES you ask for in chat =================
 const EMOTES=[['sit','Sit',''],['lie','Lie down',''],['wave','Wave',''],['dance','Dance',''],['cheer','Cheer',''],['bow','Bow',''],['clap','Clap',''],['salute','Salute',''],['shrug','Shrug',''],['meditate','Meditate',''],['pushups','Push-ups',''],['flex','Flex','']];
@@ -13043,11 +13043,17 @@ function bankApply(who,op,amt,note,to,pin){const L=bankLoad(),A=L[who]||(L[who]=
   localStorage.setItem('vv-bank',JSON.stringify(L));return out(true)}
 // earning in multiplayer is capped so a modified client can't print money through it
 const BANK_EARN={};
-function bankHost(conn,d){const r=MP.players.get(conn.pid);if(String(d.op||'')!=='bal'&&gameOf(conn.pid)){try{conn.send({t:'bankr',q:d.q,ok:false,msg:'The bank is closed during minigames'})}catch(e){}return}const who=d.acct&&/^safe:\d+,\d+,\d+$/.test(d.acct)?d.acct:(r?cleanName(r.name)||'Player':'Player');let op=String(d.op||'');if(!['bal','dep','wd','pay','xfer','earn','setpin'].includes(op))return;
+function bankHost(conn,d){const r=MP.players.get(conn.pid),ec=mgEcon(gameOf(conn.pid)),sx=ec?'@'+ec:'';const who=(d.acct&&/^safe:\d+,\d+,\d+$/.test(d.acct)?d.acct:(r?cleanName(r.name)||'Player':'Player'))+sx;let op=String(d.op||'');if(!['bal','dep','wd','pay','xfer','earn','setpin'].includes(op))return;
+  // a joiner's pockets live on their own computer, so the host can't see the cash being paid in. Cash that came out of the bank can always go back;
+  // on top of that, anyone but a Super Admin (who can make money anyway) can pay in up to £20,000 of cash they earned out in the world every 10 minutes
+  const pk=(r?cleanName(r.name)||'Player':'Player')+sx,DA=BANK_DEP[pk]||(BANK_DEP[pk]={out:0,t:Date.now(),n:0});
+  if(op==='dep'&&mgRole(conn.pid)!=='super'){const amt=Math.max(0,Math.round(+d.amt||0)),now=Date.now();if(now-DA.t>600000){DA.t=now;DA.n=0}const back=Math.min(amt,DA.out),fresh=amt-back;
+    if(DA.n+fresh>2000000){try{conn.send({t:'bankr',q:d.q,ok:false,msg:'The bank won\'t take that much cash right now. Try again in a few minutes'})}catch(e){}return}DA.out-=back;DA.n+=fresh}
   if(op==='earn'){const now=Date.now(),e=BANK_EARN[who]||(BANK_EARN[who]={t:now,n:0});if(now-e.t>600000){e.t=now;e.n=0}if(!d.adm||mgRole(conn.pid)!=='super'){if(e.n+(+d.amt||0)>40000)return;e.n+=+d.amt||0}}
-  const res=bankApply(who,op,d.amt,d.note,d.to&&(String(d.to).startsWith('safe:')?d.to:cleanName(d.to)),d.pin);try{conn.send(Object.assign({t:'bankr',q:d.q},res))}catch(e){}}
+  const res=bankApply(who,op,d.amt,d.note,d.to&&(String(d.to).startsWith('safe:')?d.to:cleanName(d.to))+sx,d.pin);if(op==='wd'&&res.ok)DA.out+=Math.max(0,Math.round(+d.amt||0));try{conn.send(Object.assign({t:'bankr',q:d.q},res))}catch(e){}}
+const BANK_DEP={};
 let BANK_Q=0;
-function bankReq(op,amt,note,to,adm,acct,pin){const who=acct||bankWho();if(op!=='bal'){let inG=false;try{inG=!!mgMe()}catch(e){}if(inG)return Promise.resolve({ok:false,msg:'The bank is closed during minigames'})}if(!MP.role||MP.role==='host'){const r=bankApply(who,op,amt,note,to,pin);if(!acct)BANK.me=r;return Promise.resolve(r)}
+function bankReq(op,amt,note,to,adm,acct,pin){const who=acct||bankWho();if(!MP.role||MP.role==='host'){const ec=myEcon(),sx=ec?'@'+ec:'',r=bankApply(who+sx,op,amt,note,to&&to+sx,pin);if(op==='wd'&&r.ok)r.acct=who;if(!acct)BANK.me=r;return Promise.resolve(r)}
   return new Promise(res=>{const q=++BANK_Q;BANK.pend.push({q,res,acct});sendUp({t:'bank',q,op,amt,note,to,adm:!!adm,acct,pin});setTimeout(()=>{const i=BANK.pend.findIndex(x=>x.q===q);if(i>=0){BANK.pend.splice(i,1);res({ok:false,msg:'The bank didn\'t answer'})}},6000)})}
 function bankRecv(d){const i=BANK.pend.findIndex(x=>x.q===d.q);const pe=i>=0?BANK.pend.splice(i,1)[0]:null;if(!pe||!pe.acct)BANK.me=d;if(pe)pe.res(d)}
 // pay all your cash into an account
@@ -13055,13 +13061,15 @@ async function depositCash(acct,pin){let tot=0;for(const A of[inv,bag])A.forEach
   if(!tot){genDone('You have no cash on you',true);return null}const r=await bankReq('dep',tot,'Cash paid in',null,false,acct,pin);if(!r.ok){giveMoney(gbpBreak(tot));try{afterInv()}catch(e){}genDone(r.msg||'Could not pay in',true)}else{SFX.play('coin',.6);genDone('Paid in '+fmtGBP(tot),false)}return r}
 async function withdrawCash(amt,asBag,acct,pin){const r=await bankReq('wd',amt,asBag?'Money bag':'Cash taken out',null,false,acct,pin);if(!r.ok){genDone(r.msg||'Not enough money',true);return r}if(asBag)addItem(moneyBagItem(amt));else giveMoney(gbpBreak(amt));try{afterInv()}catch(e){}SFX.play('coin',.6);genDone('Took out '+fmtGBP(amt),false);return r}
 // ---- BANK app ----
-function phoneBankApp(b,mk){const me=BANK.me;if(!PHONE.bankAsked){PHONE.bankAsked=true;bankReq('bal').then(()=>{if(PHONE.app==='bank')phoneGo('bank','keep')})}
-  const card=mk('div');card.style.cssText='background:linear-gradient(135deg,#1f5a42,#123a2c);border-radius:14px;padding:14px;margin-bottom:10px';const l1=mk('div',null,'Balance',card);l1.style.cssText='font-size:12px;color:#a8d8c0';const l2=mk('div',null,me?fmtGBP(me.bal):'…',card);l2.style.cssText='font-size:28px;font-weight:800;color:#fff';const l3=mk('div',null,'Cash on you: '+fmtGBP(cashPence()),card);l3.style.cssText='font-size:12px;color:#cfe;margin-top:4px';
+function phoneBankApp(b,mk){const me=BANK.me;if(!PHONE.bankAsked||BANK.ec!==myEcon()){PHONE.bankAsked=true;BANK.ec=myEcon();bankReq('bal').then(()=>{if(PHONE.app==='bank')phoneGo('bank','keep')})}
+  const ec=myEcon(),eg=ec?mgMe().g:null;const card=mk('div');card.style.cssText='background:linear-gradient(135deg,'+(ec?'#4a2a6a,#2a1640':'#1f5a42,#123a2c')+');border-radius:14px;padding:14px;margin-bottom:10px';const l1=mk('div',null,ec?(MG_TPL[ec]?MG_TPL[ec].n:'Minigame')+' account':'Balance',card);l1.style.cssText='font-size:12px;color:#a8d8c0';const l2=mk('div',null,me?fmtGBP(me.bal):'…',card);l2.style.cssText='font-size:28px;font-weight:800;color:#fff';const l3=mk('div',null,'Cash on you: '+fmtGBP(cashPence()),card);l3.style.cssText='font-size:12px;color:#cfe;margin-top:4px';
   const row=mk('div');row.style.cssText='display:flex;gap:6px;margin-bottom:8px';const B=(t,fn,par=row)=>{const x=mk('button','btn2',t,par);x.type='button';x.style.cssText='flex:1;height:32px';x.onclick=fn;return x};
   B('Deposit',async()=>{await depositCash();phoneGo('bank','keep')});B(PHONE.bankWd?'Close':'Withdraw',()=>{PHONE.bankWd=!PHONE.bankWd;phoneGo('bank','keep')});
   if(PHONE.bankWd){const w=mk('div');w.style.cssText='display:flex;gap:4px;margin-bottom:8px';for(const[v,bag]of[[500],[1000],[2000],[5000],[10000],[100000,true]]){const ch=mk('button','btn2',v>=100000?'£1k':fmtGBP(v),w);ch.type='button';ch.title=bag?'£1,000 as a money bag':'Withdraw '+fmtGBP(v);ch.style.cssText='flex:1;min-width:0;height:30px;padding:0;font-size:12px';ch.onclick=async()=>{await withdrawCash(v,!!bag);phoneGo('bank','keep')}}}
-  if(MP.role&&MP.players&&MP.players.size){const h=mk('div',null,'Send money');h.style.cssText='color:#9fb0d6;font-size:12px;margin:8px 0 4px';const r2=mk('div');r2.style.cssText='display:flex;gap:6px';const sel2=mk('select',null,null,r2);sel2.style.cssText='flex:1;background:#151b2c;color:#fff;border:1px solid #2a3350;border-radius:8px';
-    for(const pl of MP.players.values()){const o=document.createElement('option');o.value=pl.name;o.textContent=pl.name;sel2.appendChild(o)}const am=mk('input',null,null,r2);am.type='number';am.min=1;am.placeholder='£';am.style.width='64px';
+  if(ec){const n=mk('div',null,'Money in '+(MG_TPL[ec]?MG_TPL[ec].n:'this minigame')+' stays here. Your server account is untouched and back when you leave.');n.style.cssText='color:#b8a8d8;font-size:11px;margin:-2px 0 8px'}
+  const sendTo=MP.players?[...MP.players.values()].filter(pl=>!eg||eg.pl[pl.id]!=null):[];
+  if(MP.role&&sendTo.length){const h=mk('div',null,'Send money');h.style.cssText='color:#9fb0d6;font-size:12px;margin:8px 0 4px';const r2=mk('div');r2.style.cssText='display:flex;gap:6px';const sel2=mk('select',null,null,r2);sel2.style.cssText='flex:1;background:#151b2c;color:#fff;border:1px solid #2a3350;border-radius:8px';
+    for(const pl of sendTo){const o=document.createElement('option');o.value=pl.name;o.textContent=pl.name;sel2.appendChild(o)}const am=mk('input',null,null,r2);am.type='number';am.min=1;am.placeholder='£';am.style.width='64px';
     B('Send',async()=>{const v=Math.round(+am.value*100);if(!(v>0))return;const r=await bankReq('xfer',v,null,sel2.value);genDone(r.ok?'Sent '+fmtGBP(v)+' to '+sel2.value:(r.msg||'Could not send'),!r.ok);phoneGo('bank','keep')},r2)}
   const h=mk('div',null,'Recent');h.style.cssText='color:#9fb0d6;font-size:12px;margin:10px 0 4px';if(!me||!me.hist.length){mk('div',null,'Nothing yet. Jobs pay into here.').style.cssText='color:#7f8aa6;font-size:12px';return}
   for(const q of me.hist){const r=mk('div','row');r.style.padding='6px 10px';const tx=mk('div',null,null,r);mk('b',null,q.t,tx);const sm=mk('small',null,new Date(q.at).toLocaleDateString(),tx);const amt=mk('div',null,(q.d>0?'+':'−')+fmtGBP(Math.abs(q.d)),r);amt.style.cssText='margin-left:auto;padding-left:8px;font-weight:700;white-space:nowrap;flex-shrink:0;color:'+(q.d>0?'#5ad19a':'#ff8a8a')}}
@@ -13717,7 +13725,7 @@ function mgMe(){const g=gameOf(myId());return g?{g,t:g.teams[g.pl[myId()]]||g.te
 function mgApplySelf(){timeLock=!!MG.freeze;if(MG.blood===false)bloodClear();if(MG.limit&&!MP.applying)SPAWN_LIMIT=MG.limit;const me=mgMe(),key=me?me.g.id+':'+me.ti+':'+JSON.stringify(me.t)+':'+(me.g.round||0):'';if(key===MGX.key){mgHud();return}const was=MGX.key;MGX.key=key;
   if(me&&!was){MGX.stash={inv:inv.slice(),bag:bag.slice(),equip:Object.assign({},equip),species:P.species,abil:[...ABIL],pos:P.pos.clone(),av:avatarId}}
   if(me){const want=me.t.av||(MGX.stash&&MGX.stash.av)||avatarId;if(want!==avatarId)try{applyAvatar(want,true)}catch(e){}mgGear(me);mgTeleport(me);{const rk=me.g.id+':'+(me.g.round||0);if(rk!==MGX.rk){MGX.rk=rk;MGX.countT=me.g.tpl==='hide'&&me.ti===1?10:0;MGX.countPos=P.pos.clone()}}genDone(me.g.n+' · '+me.t.n,false)}
-  else if(MGX.stash){if(MGX.wTpl){walletSave();MGX.wTpl=null}const s=MGX.stash;MGX.stash=null;MGX.spawnTok=0;for(let i=0;i<inv.length;i++)inv[i]=s.inv[i]||null;for(let i=0;i<bag.length;i++)bag[i]=s.bag[i]||null;Object.assign(equip,s.equip);if(s.av&&s.av!==avatarId)try{applyAvatar(s.av)}catch(e){}P.mgSpd=1;setPlayerSize(1);P.mgArmor=1;P.mgFly=false;setSpecies(s.species||null,true);try{renderBar();updateHand();updateEquip();if(invOpen)renderInv()}catch(e){}genDone('Left the minigame',false)}
+  else if(MGX.stash){let carry=0;if(MGX.wTpl){walletSave();MGX.wTpl=null}else for(const A of[inv,bag])for(const it of A)if(it&&it.type==='currency'&&!it.mg)carry+=Math.round(it.value*it.count*(RATE[it.cur]||0));else if(it&&it.type==='moneybag'&&!it.mg)carry+=it.value*(it.count||1);setTimeout(()=>{if(carry>0){giveMoney(gbpBreak(carry));try{afterInv()}catch(e){}}},0);const s=MGX.stash;MGX.stash=null;MGX.spawnTok=0;for(let i=0;i<inv.length;i++)inv[i]=s.inv[i]||null;for(let i=0;i<bag.length;i++)bag[i]=s.bag[i]||null;Object.assign(equip,s.equip);if(s.av&&s.av!==avatarId)try{applyAvatar(s.av)}catch(e){}P.mgSpd=1;setPlayerSize(1);P.mgArmor=1;P.mgFly=false;setSpecies(s.species||null,true);try{renderBar();updateHand();updateEquip();if(invOpen)renderInv()}catch(e){}genDone('Left the minigame',false)}
   mgHud()}
 function mgGear(me){if(MGX.wTpl)walletSave();const t=me.t;for(let i=0;i<inv.length;i++)inv[i]=null;for(let i=0;i<bag.length;i++)bag[i]=null;MGX.giving=true;try{const list=t.load.slice();if(t.rand){const pool=RAND_WEAPONS.slice().sort(()=>Math.random()-.5);list.push(pool[0],pool[1])}for(const x of list)try{tryGenerate(x)}catch(e){}}finally{MGX.giving=false}
   P.mgSpd=t.spd;setPlayerSize(t.size);P.mgArmor=100/t.hp;P.mgFly=t.fly;setHP(100);setSpecies(t.sp?{a:(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0],t:t.sp}:null,true);try{renderBar();updateHand();if(invOpen)renderInv()}catch(e){}try{cartelGear(me)}catch(e){}}
@@ -13777,10 +13785,12 @@ function opItem(k,pk,n){const r=IT[k](' '+k+' '),it=Object.assign({name:opLbl(k,
 // minigame wallet: the cash you have in a money minigame is kept (per world, per kind of minigame) when you leave, die or a round restarts,
 // and handed back next time, so closing a minigame never loses it. It still can't leave the minigame (no bank, worthless outside).
 // Starting cash is only for your first time in that kind of minigame.
+function mgEcon(g){return g&&(+g.cash>0||g.tpl==='cartel')?g.tpl:null}
+function myEcon(){try{const me=mgMe();return me?mgEcon(me.g):null}catch(e){return null}}
 const walletKey=tpl=>'vv-mgw-'+seed+'-'+tpl;
 function walletSave(){if(!MGX.wTpl)return;try{localStorage.setItem(walletKey(MGX.wTpl),String(cashPence()))}catch(e){}}
 function walletLoad(tpl){try{const v=localStorage.getItem(walletKey(tpl));return v==null?null:Math.max(0,Math.min(1e9,+v||0))}catch(e){return null}}
-function cartelGear(me){const tpl=me.g.tpl,c=+me.g.cash||0,w=walletLoad(tpl);if(!(c>0||w!=null||tpl==='cartel')){MGX.wTpl=null;return}const first=w==null;let amt=first?c:w;
+function cartelGear(me){const tpl=me.g.tpl,c=+me.g.cash||0,w=walletLoad(tpl);if(!mgEcon(me.g)){MGX.wTpl=null;return}const first=w==null;let amt=first?c:w;
   if(tpl==='cartel'&&amt<30000&&!first)amt=30000;if(amt>0)giveMoney(gbpBreak(amt));MGX.wTpl=tpl;walletSave();
   const k=me.g.id;if(OPX.startKey!==k){OPX.startKey=k;genDone(first?(tpl==='cartel'?'Drug Empire: '+fmtGBP(amt)+' to start. Buy from dealers, grow and cook your own, press O for your operation':'Starting cash: '+fmtGBP(amt)):'Your '+(MG_TPL[tpl]?MG_TPL[tpl].n:'minigame')+' cash is back: '+fmtGBP(amt),false)}}
 function opDeposit(){const O=opState();if(!opAtBase())return'Go to your stash first';let n=0,fake=0;

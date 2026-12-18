@@ -836,7 +836,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.343</div>
+<div class="lver">v1.344</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -16398,10 +16398,51 @@ let vcT=0;function vehChunkTick(dt){vcT-=dt;if(vcT>0)return;vcT=.1;const city=ty
 let cullT=0;function cullTick(dt){cullT-=dt;if(cullT>0)return;cullT=.25;{const R=cullR();DFU.furn.value.set(R.furn,Math.max(16,R.furn*.22));DFU.shp.value.set(R.shp,Math.max(24,R.shp*.22));DFU.glass.value.set(R.glass,Math.max(30,R.glass*.22))}for(const ci of loaded)cullChunk(ci)}
 renderer.shadowMap.autoUpdate=false;let shFrame=0;
 // first person hides your body, which also took your shadow with it. The body stays hidden from the camera but is switched on for the shadow pass only
-let fpShadowOn=false;{const sm=renderer.shadowMap,orig=sm.render;sm.render=function(l,sc,c){if(fpShadowOn&&!player.visible){player.visible=true;try{return orig.call(this,l,sc,c)}finally{player.visible=false}}return orig.call(this,l,sc,c)}}
+let fpShadowOn=false;{const sm=renderer.shadowMap,orig=sm.render;sm.render=function(l,sc,c){const off=shCasterCull();try{if(fpShadowOn&&!player.visible){player.visible=true;try{return orig.call(this,l,sc,c)}finally{player.visible=false}}return orig.call(this,l,sc,c)}finally{for(let i=0;i<off.length;i++)off[i].castShadow=true;off.length=0}}}
+// ---- SHADOW CASTER CULLING (no visual change) ----
+// The sun's shadow box is ~156 blocks square round you, and every chunk mesh inside it used to be drawn into the shadow map, including the half
+// of the city behind the camera. Seen from the sun the shadow map is a flat picture: a caster can only darken a surface that sits at the same
+// spot in that picture. So a caster whose footprint (in sun space) misses the footprint of everything the camera can see casts no shadow you could
+// ever see this frame, and is left out of the shadow pass. The camera's footprint is taken from its whole view pyramid out past the shadow box,
+// widened by a margin, and the map is redrawn as soon as the camera turns, so nothing that should cast is ever missing. ?shcull=0 turns it off.
+const SHC={on:!/[?&]shcull=0/.test(location.search),off:[],dir:new THREE.Vector3(),n:0,cut:0},_shcV=new THREE.Vector3(),_shcB=new THREE.Box3();
+// the region the camera can see that could hold a shadow: the view pyramid clipped to the ground-to-roof slab of the world inside the shadow box
+function shViewHull(){const cam=camera,R=_shR,U=_shU,d=_shQ,S=SHHALF+6,ca=_shT.dot(R),cb=_shT.dot(U);
+  // world box covering the sun-space square at every height a block can be
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const sa of[-S,S])for(const sb of[-S,S])for(const y of[0,H]){const k=(y-(ca*0+0))/1;const px=_shT.x+R.x*sa+U.x*sb,py=_shT.y+R.y*sa+U.y*sb,pz=_shT.z+R.z*sa+U.z*sb,t=d.y?(y-py)/d.y:0;const X=px+d.x*t,Z=pz+d.z*t;if(X<x0)x0=X;if(X>x1)x1=X;if(Z<z0)z0=Z;if(Z>z1)z1=Z}
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z),c=[V(x0,0,z0),V(x1,0,z0),V(x1,0,z1),V(x0,0,z1),V(x0,H,z0),V(x1,H,z0),V(x1,H,z1),V(x0,H,z1)];
+  let faces=[[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]].map(f=>f.map(i=>c[i].clone()));
+  // the four sides of the view pyramid (and a near plane just in front of the eye)
+  const e=cam.position,m=cam.matrixWorld,fov=Math.tan(cam.fov*Math.PI/360)/(cam.zoom||1),pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy])=>V(sx*fov*cam.aspect,sy*fov,-1).applyMatrix4(m));
+  const planes=[];for(let i=0;i<4;i++){const a=pts[i],b=pts[(i+1)%4],n=new THREE.Vector3().subVectors(a,e).cross(new THREE.Vector3().subVectors(b,e)).normalize();planes.push([n,n.dot(e)])}
+  const fw=new THREE.Vector3(0,0,-1).applyQuaternion(cam.quaternion);planes.push([fw,fw.dot(e)+cam.near]);
+  for(const[n0,c0]of planes){ // keep the side where n.p >= c (flip if the box centre test says otherwise)
+    const inside=p=>n0.dot(p)-c0;let tst=pts[0].clone().add(pts[2]).multiplyScalar(.5).sub(e).normalize().multiplyScalar(5).add(e);const sg=inside(tst)>=0?1:-1;
+    const out=[],cap=[];for(const f of faces){const r=[];for(let i=0;i<f.length;i++){const A=f[i],B=f[(i+1)%f.length],da=inside(A)*sg,db=inside(B)*sg;if(da>=0)r.push(A);if((da>=0)!==(db>=0)){const t=da/(da-db),P2=A.clone().lerp(B,t);r.push(P2);cap.push(P2)}}if(r.length>=3)out.push(r)}
+    if(cap.length>=3){const cc=cap.reduce((a,b)=>a.add(b),new THREE.Vector3()).multiplyScalar(1/cap.length),ax=new THREE.Vector3().subVectors(cap[0],cc).normalize(),ay=new THREE.Vector3().crossVectors(n0,ax);cap.sort((p,q)=>Math.atan2(_shcV.subVectors(p,cc).dot(ay),_shcV.dot(ax))-Math.atan2(_shcV.subVectors(q,cc).dot(ay),_shcV.dot(ax)));out.push(cap)}
+    faces=out;if(!faces.length)return null}
+  // to sun space, then the 2D convex hull
+  const P2=[];for(const f of faces)for(const p of f)P2.push([p.dot(R),p.dot(U)]);if(P2.length<3)return null;P2.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];for(const p of P2){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}for(let i=P2.length-1;i>=0;i--){const p=P2[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  lo.pop();up.pop();return lo.concat(up)}
+function shCasterCull(){const off=SHC.off;off.length=0;if(!SHC.on||!worldGroup||!_shInit)return off;
+  const R=_shR,U=_shU;camera.updateMatrixWorld();let hull=null;try{hull=shViewHull()}catch(e){hull=null}if(!hull||hull.length<3)return off;
+  const M=6;let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const p of hull){if(p[0]<a0)a0=p[0];if(p[0]>a1)a1=p[0];if(p[1]<b0)b0=p[1];if(p[1]>b1)b1=p[1]}a0-=M;a1+=M;b0-=M;b1+=M;
+  // separating axes of the hull's edges (outward normals), each widened by the margin
+  const ax2=[];for(let i=0;i<hull.length;i++){const p=hull[i],q=hull[(i+1)%hull.length];let nx=q[1]-p[1],ny=p[0]-q[0];const L=Math.hypot(nx,ny);if(L<1e-6)continue;nx/=L;ny/=L;ax2.push([nx,ny,nx*p[0]+ny*p[1]+M])}
+  const ax=Math.abs(R.x),ay=Math.abs(R.y),az=Math.abs(R.z),ux=Math.abs(U.x),uy=Math.abs(U.y),uz=Math.abs(U.z);let cut=0;
+  const test=o=>{if(!o.castShadow||!o.visible)return;const g=o.geometry;if(!g)return;if(!g.boundingBox)g.computeBoundingBox();_shcB.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+    const cx=(_shcB.min.x+_shcB.max.x)/2,cy=(_shcB.min.y+_shcB.max.y)/2,cz=(_shcB.min.z+_shcB.max.z)/2,hx=(_shcB.max.x-_shcB.min.x)/2,hy=(_shcB.max.y-_shcB.min.y)/2,hz=(_shcB.max.z-_shcB.min.z)/2;
+    const pa=cx*R.x+cy*R.y+cz*R.z,ra=ax*hx+ay*hy+az*hz,pb=cx*U.x+cy*U.y+cz*U.z,rb=ux*hx+uy*hy+uz*hz;
+    let sep=pa+ra<a0||pa-ra>a1||pb+rb<b0||pb-rb>b1;
+    if(!sep)for(const[nx,ny,dd]of ax2){if(nx*pa+ny*pb-(Math.abs(nx)*ra+Math.abs(ny)*rb)>dd){sep=true;break}}
+    if(sep){o.castShadow=false;off.push(o);cut++}};
+  for(const o of worldGroup.children){if(o.isMesh)test(o);else if(o.isGroup&&o.visible)for(const q of o.children)if(q.isMesh)test(q)}
+  SHC.n++;SHC.cut=cut;return off}
 const _shP=new THREE.Vector3();
 // the shadow map is redrawn every other frame to save GPU time, but when the player is moving it has to be every frame or shadows step along in jolts
-function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.001,dt||.016);_shP.copy(P.pos);if(sp>1.5||(++shFrame&1)===0||shFrame<4)renderer.shadowMap.needsUpdate=true}
+const _shDir=new THREE.Vector3();
+function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.001,dt||.016);_shP.copy(P.pos);_shcV.set(0,0,-1).applyQuaternion(camera.quaternion);const turned=SHC.on&&_shcV.dot(_shDir)<.9995;if(sp>1.5||turned||(++shFrame&1)===0||shFrame<4){renderer.shadowMap.needsUpdate=true;_shDir.copy(_shcV)}}
 // ================= HIDDEN CHUNKS: in a city most chunks are completely behind other buildings, so they aren't drawn =================
 // After the solid world is drawn, the graphics chip is asked whether any pixel of a chunk's bounding box (padded, so it is noticed
 // just before it comes into view) would show. A chunk is skipped only after several "no" answers in a row and comes back on the

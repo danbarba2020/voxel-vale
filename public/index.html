@@ -850,7 +850,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.387</div>
+<div class="lver">v1.388</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -14651,7 +14651,7 @@ function mgPvpRecv(d){if(isBot(d.to)){if(mgAuth()){const b=BOTS.get(d.to),g=b&&M
   P.vel.x+=Math.max(-20,Math.min(20,+d.kx||0))*.6;P.vel.z+=Math.max(-20,Math.min(20,+d.kz||0))*.6;if(!P.fly)P.vel.y=Math.max(P.vel.y,2);P.kbT=.5; // a shot shoves you sideways, but never pushes a flying/floating player higher
   if(Array.isArray(d.hp)&&Array.isArray(d.hd)&&d.hp.length>=3&&d.hd.length>=2){const hp=d.hp.slice(0,3).map(Number),hd=d.hd.slice(0,2).map(Number);if(hp.concat(hd).every(isFinite))P.flOut={p:hp,d:hd,n:Math.max(8,+d.d||10),f:+d.fid||Math.floor(Math.random()*1e9)}}
   else{const fx=+d.kx||0,fz=+d.kz||0,fl=Math.hypot(fx,fz);if(fl>.01)P.flOut={p:[P.pos.x,P.pos.y+1.2*(P.sizeK||1),P.pos.z],d:[fx/fl,fz/fl],n:Math.max(8,+d.d||10),f:Math.floor(Math.random()*1e9)}} // hits with no impact point (melee, bots) still make the body flinch for everyone // tell everyone where the shot landed so they see the body react
-  if(react){sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#ff6b5b',6,4);return}hurt(+d.d||0,'Taken out by '+cleanName(d.bn||'someone'));if(P.dead)mgSend({op:'kill',by:d.by})}
+  if(react){sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#ff6b5b',6,4);return}HURT_Y=Array.isArray(d.hp)&&isFinite(+d.hp[1])?+d.hp[1]:null;hurt(+d.d||0,'Taken out by '+cleanName(d.bn||'someone'));if(P.dead)mgSend({op:'kill',by:d.by})}
 function mgProjHit(o,p0){if((!MP.role&&!BOTS.size)||o.owner)return false;for(const r of mgVictims()){const hitOk=mgCanHit(r.id);if(!hitOk&&(r.bot||isBot(r.id)||r.flags&8))continue;const q=r.g.position,dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((q.x-p0.x)*dx+(q.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t;
     if(Math.hypot(q.x-cx,q.z-cz)<.5+o.q.size*.5&&cy>q.y-.15&&cy<q.y+1.95*(r.g.scale.y||1)){const L=Math.sqrt(L2);const _dmg=(o.q.dmg??(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*zoneMul(cy,q.y,1.95*(r.g.scale.y||1)),_hit={p:[cx,cy,cz],d:[dx/L,dz/L],fid:Math.floor(Math.random()*1e9)};mgPvpSend(r.id,_dmg,dx/L*o.q.knockback*.5*(o.kb||1),dz/L*o.q.knockback*.5*(o.kb||1),null,null,!hitOk,_hit);try{r.lastFid=_hit.fid;puppetFlinch(r,Math.max(8,_dmg),_hit)}catch(e){}hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);return true}}return false}
 // ================= MINIGAME BOTS: fill empty slots, play the mode =================
@@ -15742,12 +15742,17 @@ const player=new THREE.Group();player.rotation.order='YXZ';scene.add(player);
 const P={pos:new THREE.Vector3(),vel:new THREE.Vector3(),ground:false,face:0,phase:0,fly:false,stepOff:0,hp:100,dead:false,deadT:0,hurtT:9};
 let rag=null;
 function setHP(v){P.hp=Math.max(0,Math.min(100,v));$('hpf').style.transform='scaleX('+P.hp/100+')';$('hpl').style.transform='scaleX('+P.hp/100+')';$('hpw').classList.toggle('full',P.hp>=100)}
-// worn armour takes the edge off hits: each piece covers part of the body and better materials stop more. A full diamond set takes about 60% off, iron about 48%, leather about 30%
+// worn armour protects the part of the body it covers: a shot to the head is cut by the helmet, one to the legs by the leggings, and so on.
+// A diamond piece takes about 60% off hits to its part, iron about 48%, leather about 30%. Blasts and other hits with no single spot are cut by the average over the body
+let HURT_Y=null;
 const ARMOR_SLOT_W={head:.15,chest:.4,legs:.3,feet:.15};
+function armorPart(y){const h=(y-P.pos.y)/(P.sizeK||1);return h>1.42?'head':h>.8?'chest':h>.25?'legs':'feet'}
+function armorPieceCut(k){const it=equip[k];return it&&it.armor&&!it.cloth?Math.min(.7,armorMatK(it)*.6):0}
+function armorRandPart(){let r=Math.random();for(const k in ARMOR_SLOT_W){r-=ARMOR_SLOT_W[k];if(r<=0)return k}return'chest'}
 function armorMatK(it){const t=String(it.name||'').toLowerCase();return /netherite|obsidian|dragon/.test(t)?1.1:/diamond|emerald|ruby|crystal/.test(t)?1:/iron|steel|knight/.test(t)?.8:/chain|bronze/.test(t)?.7:/gold/.test(t)?.6:/leather/.test(t)?.5:.8}
-function armorCut(){let c=0;for(const k in ARMOR_SLOT_W){const it=equip[k];if(it&&it.armor&&!it.cloth)c+=ARMOR_SLOT_W[k]*armorMatK(it)}return Math.min(.7,c*.6)}
+function armorCut(part){if(part)return armorPieceCut(part);let c=0;for(const k in ARMOR_SLOT_W){const it=equip[k];if(it&&it.armor&&!it.cloth)c+=ARMOR_SLOT_W[k]*armorMatK(it)}return Math.min(.7,c*.6)}
 function hurt(n,why,from){
-  if(P.dead||n<=0)return;n*=(P.armorK||1)*(P.mgArmor||1)*(P.disTaken||1)*(P.drugTaken||1);if(!/Starved|downers|drown|suffocat/i.test(why||''))n*=1-armorCut();P.hurtT=0;setHP(P.hp-n);
+  if(P.dead||n<=0)return;n*=(P.armorK||1)*(P.mgArmor||1)*(P.disTaken||1)*(P.drugTaken||1);{const hy=HURT_Y;HURT_Y=null;if(!/Starved|downers|drown|suffocat|Overdosed|Crashed hard|Burned|open sea/i.test(why||''))n*=1-armorCut(hy!=null?armorPart(hy):/^(Beaten|Slashed|Chopped|Roundhouse|Thrown|Shot by|Taken out by)/.test(why||'')?armorRandPart():null)}P.hurtT=0;setHP(P.hp-n);
   const h=$('hurt');h.style.opacity=Math.min(1,.35+n/30);clearTimeout(hurt.t);hurt.t=setTimeout(()=>h.style.opacity=0,220);
   if(n>4){shake=Math.max(shake,.12);SFX.play('hit',.5)}
   if(P.hp<=0)die(why||'You were defeated',from);
@@ -16860,7 +16865,7 @@ function updateOrbs(dt){
     else if(!done)o.pos.addScaledVector(dir,stepLen);
     if(!done&&o.m.userData.style==='flame'&&!o.q.lighter&&!o.q.fx){const nw=performance.now();if(nw-(FIRE.lastFl||0)>90){FIRE.lastFl=nw;try{fireIgnite(o.pos.x,o.pos.y,o.pos.z,1.9,2,0)}catch(e){}}} // flames catch anything flammable along their path
     if(o.owner&&!o.q.douse&&!P.dead){const dx=o.pos.x-p0.x,dy=o.pos.y-p0.y,dz=o.pos.z-p0.z,L2=dx*dx+dy*dy+dz*dz||1e-6,c=new THREE.Vector3(P.pos.x,P.pos.y+.9,P.pos.z),t=Math.max(0,Math.min(1,((c.x-p0.x)*dx+(c.y-p0.y)*dy+(c.z-p0.z)*dz)/L2)),q2=new THREE.Vector3(p0.x+dx*t,p0.y+dy*t,p0.z+dz*t);
-      if(Math.hypot(q2.x-c.x,q2.z-c.z)<.5+o.q.size*.5&&Math.abs(q2.y-c.y)<1){hurt((o.q.dmg??10)*(o.q.dmgMul||1),'Shot by '+o.owner.name,p0);if(o.q.fx)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,ELEM_COL[o.q.fx]||'#fff');scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
+      if(Math.hypot(q2.x-c.x,q2.z-c.z)<.5+o.q.size*.5&&Math.abs(q2.y-c.y)<1){HURT_Y=q2.y;hurt((o.q.dmg??10)*(o.q.dmgMul||1),'Shot by '+o.owner.name,p0);if(o.q.fx)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,ELEM_COL[o.q.fx]||'#fff');scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}
     if(!o.q.douse&&mgProjHit(o,p0)){if(o.q.explode)ammoLand(o);scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}
     if(!o.q.douse&&(!o.owner||o.owner===P)){const sx=o.pos.x-p0.x,sy=o.pos.y-p0.y,sz=o.pos.z-p0.z,sl=Math.hypot(sx,sy,sz);if(sl>1e-4){const ch=corpseHit(p0.x,p0.y,p0.z,sx,sy,sz,sl,.34+o.q.size*.4);if(ch){corpsePush(ch,(3+Math.min(9,(o.q.dmg||12)*.12))*(o.kb||1),o.kb);hitMarker();if(o.q.explode){o.pos.set(ch.p[0],ch.p[1],ch.p[2]);ammoLand(o)}scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}}
     if(!o.owner||o.owner===P){let kp=null;try{kp=knockShot(o,p0)}catch(er){console.error(er)}if(kp){if(o.q.explode){o.pos.set(kp[0],kp[1],kp[2]);ammoLand(o)}scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);continue}}

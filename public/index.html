@@ -846,7 +846,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.351</div>
+<div class="lver">v1.352</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6630,7 +6630,7 @@ function knockMob(m,imp,spd){
     const r=makeRagdoll(R,{vel:()=>[imp.x,imp.y,imp.z]});ragLaunch(r,imp,spd);riseEnd(m);
     scene.remove(m.g);mobs.splice(mobs.indexOf(m),1);const li=LC.peds.indexOf(m);if(li>=0)LC.peds.splice(li,1);
     m.knock=r;m.walk=false;const sev=Math.max(0,Math.min(1,(spd-3)/11));KNOCK.push({m,r,t:0,sev,dur:1+4*sev,lc:li>=0});
-    r.nid=m.nid;if(MP.role&&m.nid&&!MP.applying){try{sendUp({t:'knk',nid:m.nid,i:[imp.x,imp.y,imp.z].map(v=>+(+v).toFixed(2)),s:+(+spd).toFixed(2)})}catch(e){}ragStream(r)}return true}
+    r.nid=m.nid;if(MP.role&&m.nid&&!MP.applying){try{sendUp({t:'knk',nid:m.nid,i:[imp.x,imp.y,imp.z].map(v=>+(+v).toFixed(2)),s:+(+spd).toFixed(2)})}catch(e){}ragStream(r,true)}return true}
   catch(er){console.error(er);return false}}
 // getting up is animated: stir, push up (sit up off your back, or onto hands and knees off your front), crouch, stand.
 // keys: [time, body tilt, hip height, hip forward, legs, arms] with heights and distances in hip-heights
@@ -6707,15 +6707,17 @@ const now0=()=>performance.now();
 function bikeUnmanned(q){return!!(q&&q.veh&&q.veh.st.type==='bike'&&!q.veh.info.air&&!q.veh.info.water&&!q.veh.dead&&q!==P.drive&&!q.ai&&!q.netDrv&&!remoteDriven(q)&&!(RIDE.c&&RIDE.c.e===q)&&q.b.type===CANNON.Body.DYNAMIC)}
 function bikeTopple(q,ux,uz,spd,fromNet){const now=performance.now(),b=q.b;if(q.toppled&&now-q.toppled<500)return;
   // whoever knocks it over runs the fall and streams it (about 10 times a second) until it has settled; everyone else just follows
-  if(!fromNet&&MP.role&&q.vid){try{sendUp({t:'bkt',vid:q.vid})}catch(e){}const t0=performance.now(),r=n=>+n.toFixed(3),tick=()=>{try{if(!dyn.includes(q)||!q.toppled)return;const b=q.b,p=b.position,o=b.quaternion,v=b.velocity,w=b.angularVelocity,still=v.length()<.06&&w.length()<.06,done=still||performance.now()-t0>60000;if(done){v.set(0,0,0);w.set(0,0,0);b.sleep()}
-      sendUp({t:'bkp',v:[q.vid,...[p.x,p.y,p.z,o.x,o.y,o.z,o.w].map(r)],w:done?[0,0,0,0,0,0]:[v.x,v.y,v.z,w.x,w.y,w.z].map(r)});if(!done)setTimeout(tick,100)}catch(e){}};setTimeout(tick,100)}if(!q.toppled)q._m0=b.mass;q.toppled=now;
+  if(!fromNet&&MP.role&&q.vid){try{sendUp({t:'bkt',vid:q.vid})}catch(e){}q.toppled=now;bikeStream(q);ownClaim('k'+q.vid)}if(!q.toppled)q._m0=b.mass;q.toppled=now;
   b.mass=12;b.updateMassProperties();if(b.angularFactor)b.angularFactor.set(1,1,1);b.angularDamping=.35;b.sleepSpeedLimit=.25;b.wakeUp();
   if(fromNet)return;const L=Math.hypot(ux,uz)||1;ux/=L;uz/=L;const k=Math.min(9,2+spd*.45),w=3+Math.min(6,spd*.25);
   b.velocity.x+=ux*k;b.velocity.z+=uz*k;b.velocity.y+=1.2+Math.min(3,spd*.08);b.angularVelocity.x+=uz*w;b.angularVelocity.z-=ux*w; // the top goes over the way it was pushed
   try{SFX.play('thud',Math.min(.8,.3+spd*.03))}catch(e){}}
 
-function bikeNet(d){const q=dyn.find(e=>e.vid===d.vid||(d.v&&e.vid===d.v[0]));if(!q||!q.veh||q.veh.st.type!=='bike'||q===P.drive)return;
-  if(!q.toppled)bikeTopple(q,0,0,0,true);
+function bikeStream(q){if(!MP.role||!q||!q.vid)return;q.bOwn=true;q.bT0=performance.now();if(q.bStreaming)return;q.bStreaming=true;const r=n=>+n.toFixed(3);
+  const tick=()=>{try{if(!dyn.includes(q)||!q.toppled||!q.bOwn){q.bStreaming=false;return}const b=q.b,p=b.position,o=b.quaternion,v=b.velocity,w=b.angularVelocity,still=v.length()<.06&&w.length()<.06,done=still||performance.now()-q.bT0>60000;if(done){v.set(0,0,0);w.set(0,0,0);b.sleep()}
+    sendUp({t:'bkp',v:[q.vid,...[p.x,p.y,p.z,o.x,o.y,o.z,o.w].map(r)],w:done?[0,0,0,0,0,0]:[v.x,v.y,v.z,w.x,w.y,w.z].map(r)});if(done){q.bStreaming=false;return}setTimeout(tick,100)}catch(e){q.bStreaming=false}};setTimeout(tick,100)}
+function bikeNet(d){if(ownMine('k'+(d.vid||(d.v&&d.v[0]))))return;const q=dyn.find(e=>e.vid===d.vid||(d.v&&e.vid===d.v[0]));if(!q||!q.veh||q.veh.st.type!=='bike'||q===P.drive)return;
+  if(!q.toppled)bikeTopple(q,0,0,0,true);q.bOwn=false;
   if(d.t==='bkp'&&Array.isArray(d.v)&&d.v.length===8&&d.v.slice(1).every(Number.isFinite)){const b=q.b;b.position.set(d.v[1],d.v[2],d.v[3]);b.quaternion.set(d.v[4],d.v[5],d.v[6],d.v[7]);const w=Array.isArray(d.w)&&d.w.length===6&&d.w.every(Number.isFinite)?d.w:[0,0,0,0,0,0];b.velocity.set(w[0],w[1],w[2]);b.angularVelocity.set(w[3],w[4],w[5]);if(w.every(x=>x===0))b.sleep();else b.wakeUp()}} // the last update is the resting pose: it stays exactly there
 function bikeRight(q){if(!q||!q.toppled)return;const b=q.b,h=vehHeading(b);b.quaternion.setFromEuler(0,h,0);b.angularVelocity.set(0,0,0);b.velocity.set(0,0,0);b.position.y+=.25;if(b.angularFactor)b.angularFactor.set(0,1,0);b.mass=q._m0||60;b.updateMassProperties();b.angularDamping=.6;q.toppled=0}
 // traffic (and any other moving vehicle that isn't yours) knocks them over too
@@ -13176,18 +13178,49 @@ const SAY_NET={last:new Map()};
   _say.apply(this,arguments);const t=String(text||'').slice(0,240),k=m.nid+'|'+t;if(now-(SAY_NET.last.get(k)||0)<700)return;SAY_NET.last.set(k,now);if(SAY_NET.last.size>300)SAY_NET.last.clear();
   try{sendUp({t:'msay',nid:m.nid,s:t})}catch(e){}}}
 
+
+// ---- WHO RUNS LOOSE THINGS (like Roblox's network ownership) ----
+// A ball, a falling bike or a body is run by one player's game, which streams it to everyone else. Whoever touches it takes it at once, so their own
+// kick, push or hit feels instant, and keeps it for a second; after that the host hands it to whichever player is nearest, so it's already running
+// on the game of the next person it reaches. If its runner leaves or goes quiet, the next-nearest player picks it up.
+const NOWN={m:new Map(),t:0,GRACE:1000,MARGIN:2};
+function ownKeyObj(k){const id=k.slice(1);if(k[0]==='b'){const e=dyn.find(q=>q.pid===id&&q.ball);return e?{pos:e.b.position,live:e.ball.live,moving:e.b.velocity.length()>.06}:null}
+  if(k[0]==='k'){const q=dyn.find(e=>e.vid===id&&e.veh);return q&&q.toppled?{pos:q.b.position,live:true,moving:q.b.velocity.length()>.06||q.b.angularVelocity.length()>.06}:null}
+  if(k[0]==='r'){for(const r of RAGS)if(r.nid===id&&r.torso){let mv=false;for(const e of r.bodies)if(e.b.velocity.length()>.06){mv=true;break}return{pos:r.torso.position,live:true,moving:mv}}return null}return null}
+// this game now runs it (or stops running it)
+const OWNR=new Map();const ownMine=k=>OWNR.get(k)===(MP.role==='host'?'h':myId()); // who each game believes runs what: a late update from the previous runner is ignored
+function ownApply(k,o){const mine=o===myId()||(MP.role==='host'&&o==='h'),id=k.slice(1);OWNR.set(k,o);if(OWNR.size>500)OWNR.delete(OWNR.keys().next().value);
+  if(k[0]==='b'){const e=dyn.find(q=>q.pid===id&&q.ball);if(!e)return;e.ball.own=mine;if(mine){e.ball.live=true;e.b.wakeUp();ballSend(e,true)}}
+  else if(k[0]==='k'){const q=dyn.find(e=>e.vid===id&&e.veh);if(!q)return;if(mine){if(!q.toppled)bikeTopple(q,0,0,0,true);bikeStream(q)}else q.bOwn=false}
+  else if(k[0]==='r'){for(const r of RAGS)if(r.nid===id){if(mine)ragStream(r);else r.own=false}}}
+// you touched it: yours straight away, and the host is told
+function ownClaim(k){if(!MP.role)return;const me=MP.role==='host'?'h':myId();OWNR.set(k,me);if(MP.role==='host'){NOWN.m.set(k,{o:me,until:performance.now()+NOWN.GRACE});try{bcast({t:'own',k,o:me})}catch(e){}}else try{sendUp({t:'clm',k})}catch(e){}}
+// the host drops updates from a game that no longer runs the thing, so nobody sees two runners fighting over it
+function ownStale(k,id){const c=NOWN.m.get(k);return!!(c&&c.o!==id)}
+function ownClaimRecv(k,id){if(typeof k!=='string'||k.length>40||!/^[bkr]/.test(k))return;NOWN.m.set(k,{o:id,until:performance.now()+NOWN.GRACE});try{bcast({t:'own',k,o:id})}catch(e){}ownApply(k,id)}
+// the host, four times a second: anything still moving goes to the nearest player once its grace is over
+function ownTick(){if(MP.role!=='host')return;const now=performance.now();if(now-NOWN.t<250)return;NOWN.t=now;
+  const who=[['h',P.pos]];for(const r of MP.players.values())if(r.target)who.push([r.id,r.target]);
+  const keys=new Set(NOWN.m.keys());for(const e of BALLS)if(e.pid&&e.ball.live)keys.add('b'+e.pid);for(const q of dyn)if(q.vid&&q.toppled&&now-q.toppled<60000)keys.add('k'+q.vid);for(const r of RAGS)if(r.nid&&now-(r.born||0)<60000)keys.add('r'+r.nid);
+  for(const k of keys){const ob=ownKeyObj(k),cur=NOWN.m.get(k);if(!ob){NOWN.m.delete(k);continue}if(!ob.moving&&cur){if(now>cur.until)NOWN.m.delete(k);continue}if(!ob.moving)continue;
+    let best=null,bd=1e9;for(const[id,q]of who){const d=Math.hypot(q.x-ob.pos.x,q.y-ob.pos.y,q.z-ob.pos.z);if(d<bd){bd=d;best=id}}if(!best)continue;
+    if(cur&&now<cur.until&&who.some(w=>w[0]===cur.o))continue; // just touched: the toucher keeps it
+    let curD=1e9;if(cur)for(const[id,q]of who)if(id===cur.o)curD=Math.hypot(q.x-ob.pos.x,q.y-ob.pos.y,q.z-ob.pos.z);
+    if(cur&&cur.o===best)continue;if(cur&&curD<1e9&&curD-bd<NOWN.MARGIN)continue; // not clearly nearer: no swap (no flicker between two players side by side)
+    NOWN.m.set(k,{o:best,until:0});try{bcast({t:'own',k,o:best})}catch(e){}ownApply(k,best)}}
+setInterval(()=>{try{ownTick()}catch(e){}},250);
 // ---- RAGDOLLS on every screen: whoever knocks someone down, kills them or shoves a body runs its physics and streams every limb
 // (about 10 times a second) until it lies still; everyone else's copy of that body follows the stream, and ends in exactly the same pose ----
 let RG_RECV=false;
-function ragStream(r){if(!MP.role||!r||!r.nid)return;r.own=true;r.sendT0=performance.now();if(r.streaming)return;r.streaming=true;const q3=n=>+n.toFixed(3);
+function ragStream(r,claim){if(!MP.role||!r||!r.nid)return;if(claim)ownClaim('r'+r.nid);r.own=true;r.sendT0=performance.now();if(r.streaming)return;r.streaming=true;const q3=n=>+n.toFixed(3);
   const tick=()=>{if(!RAGS.has(r)||!r.own){r.streaming=false;return}let moving=false;const p=[],v=[];for(const e of r.bodies){const b=e.b;p.push(...[b.position.x,b.position.y,b.position.z,b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(q3));v.push(...[b.velocity.x,b.velocity.y,b.velocity.z,b.angularVelocity.x,b.angularVelocity.y,b.angularVelocity.z].map(q3));if(b.velocity.length()>.06||b.angularVelocity.length()>.1)moving=true}
     const done=!moving||performance.now()-r.sendT0>30000;try{sendUp({t:'rgp',k:r.nid,n:r.bodies.length,p,v:done?null:v})}catch(er){}if(done){for(const e of r.bodies){e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0);e.b.sleep()}r.streaming=false;return}setTimeout(tick,100)};setTimeout(tick,100)}
-function ragRecv(d){let r=null;for(const q of RAGS)if(q.nid===d.k){r=q}if(!r||!Array.isArray(d.p)||(d.n|0)!==r.bodies.length||d.p.length!==r.bodies.length*7)return;if(!d.p.every(Number.isFinite))return;
+function ragRecv(d){if(ownMine('r'+d.k))return;let r=null;for(const q of RAGS)if(q.nid===d.k){r=q}if(!r||!Array.isArray(d.p)||(d.n|0)!==r.bodies.length||d.p.length!==r.bodies.length*7)return;if(!d.p.every(Number.isFinite))return;
   const v=Array.isArray(d.v)&&d.v.length===r.bodies.length*6&&d.v.every(Number.isFinite)?d.v:null;r.own=false;if(r.frozen){RG_RECV=true;try{ragWake(r)}finally{RG_RECV=false}}
   r.bodies.forEach((e,i)=>{const b=e.b,o=i*7;b.position.set(d.p[o],d.p[o+1],d.p[o+2]);b.quaternion.set(d.p[o+3],d.p[o+4],d.p[o+5],d.p[o+6]);if(v){const w=i*6;b.velocity.set(v[w],v[w+1],v[w+2]);b.angularVelocity.set(v[w+3],v[w+4],v[w+5]);b.wakeUp()}else{b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.sleep()}})}
 function knockRecv(d){const m=mobById(d.nid);if(!m||m.knock||m.dead||!Array.isArray(d.i))return;const i=d.i.map(Number);if(!i.every(Number.isFinite))return;const was=MP.applying;MP.applying=true;try{knockMob(m,{x:i[0],y:i[1],z:i[2]},Math.max(0,Math.min(40,+d.s||0)))}finally{MP.applying=was}}
-{const _rw=ragWake;ragWake=function(r){const out=_rw.apply(this,arguments);if(r&&r.nid&&MP.role&&!MP.applying&&!RG_RECV)ragStream(r);return out}}
-{const _km2=killMob;killMob=function(m){const nid=m&&!m.dead&&m.nid,local=!MP.applying,out=_km2.apply(this,arguments);if(nid&&local&&MP.role)for(const r of RAGS)if(r.nid===nid)ragStream(r);return out}}
+{const _rw=ragWake;ragWake=function(r){const out=_rw.apply(this,arguments);if(r&&r.nid&&MP.role&&!MP.applying&&!RG_RECV)ragStream(r,true);return out}}
+{const _km2=killMob;killMob=function(m){const nid=m&&!m.dead&&m.nid,local=!MP.applying,out=_km2.apply(this,arguments);if(nid&&local&&MP.role)for(const r of RAGS)if(r.nid===nid)ragStream(r,true);return out}}
 function sayRecv(d){const m=mobById(d.nid);if(!m||typeof d.s!=='string')return;const was=MP.applying;MP.applying=true;try{mobSay(m,d.s.slice(0,240))}finally{MP.applying=was}}
 const DEAD_NET=[],mobWant=new Map();let mobSendT=0;
 const netMob=m=>m.nid&&m.spec&&!m.guide&&!m.dead&&m.g.parent;
@@ -15894,16 +15927,16 @@ function ballThrow(it,speed){const md=it.model,mx=Math.max(md.nx,md.ny,md.nz),sc
   try{while(e.b.shapes.length)e.b.removeShape(e.b.shapes[0]);e.b.addShape(new CANNON.Sphere(.31));e.b.mass=.5;e.b.updateMassProperties()}catch(er){}e.b.linearDamping=.08;e.b.angularDamping=.15;
   if(/bowling/i.test(it.name)){e.b.mass=3;e.b.updateMassProperties();speed*=.65}
   e.b.velocity.set(d.x*speed*.8+P.vel.x,d.y*speed*.8+3.5+P.vel.y*.4,d.z*speed*.8+P.vel.z);e.b.angularVelocity.set(Math.random()*6-3,Math.random()*4-2,Math.random()*6-3);e.ball={pv:0,still:0,sent:false,it:Object.assign({},it,{count:1})};e.md=md;BALLS.add(e);
-  if(MP.role){try{e.pid=newPid();e.ball.own=true;e.ball.live=true;const msg={t:'pp',md:mdToNet(md),sc,x:+x.toFixed(2),y:+y.toFixed(2),z:+z.toFixed(2),f:0,pid:e.pid,ball:String(it.name||'Ball').slice(0,40)};e.net=Object.assign({},msg);sendUp(msg);ballSend(e,true)}catch(er){}}return e}
+  if(MP.role){try{e.pid=newPid();e.ball.own=true;e.ball.live=true;const msg={t:'pp',md:mdToNet(md),sc,x:+x.toFixed(2),y:+y.toFixed(2),z:+z.toFixed(2),f:0,pid:e.pid,ball:String(it.name||'Ball').slice(0,40)};e.net=Object.assign({},msg);sendUp(msg);ballSend(e,true);ownClaim('b'+e.pid)}catch(er){}}return e}
 // a ball in play streams where it is from whoever last threw or kicked it; everyone else's copy keeps rolling between updates and is pulled back in line
 function ballSend(e,now){const B=e.ball,b=e.b,p=b.position,q=b.quaternion,v=b.velocity,r=n=>+n.toFixed(3);if(!now){B.st=(B.st||0)-1;if(B.st>0)return}B.st=5;try{sendUp({t:'bp',k:e.pid,p:[r(p.x),r(p.y),r(p.z)],q:[r(q.x),r(q.y),r(q.z),r(q.w)],v:[r(v.x),r(v.y),r(v.z)]})}catch(er){}}
-function ballRecv(d){const e=dyn.find(q=>q.pid===d.k&&q.ball);if(!e||!Array.isArray(d.p)||!Array.isArray(d.v))return;const p=d.p.map(Number),v=d.v.map(Number),q=Array.isArray(d.q)?d.q.map(Number):null;if(![...p,...v].every(Number.isFinite))return;
+function ballRecv(d){if(ownMine('b'+d.k))return;const e=dyn.find(q=>q.pid===d.k&&q.ball);if(!e||!Array.isArray(d.p)||!Array.isArray(d.v))return;const p=d.p.map(Number),v=d.v.map(Number),q=Array.isArray(d.q)?d.q.map(Number):null;if(![...p,...v].every(Number.isFinite))return;
   const b=e.b,far=Math.hypot(b.position.x-p[0],b.position.y-p[1],b.position.z-p[2]);if(far>2.5)b.position.set(p[0],p[1],p[2]);else{b.position.x+=(p[0]-b.position.x)*.5;b.position.y+=(p[1]-b.position.y)*.5;b.position.z+=(p[2]-b.position.z)*.5}
   if(q&&q.length===4&&q.every(Number.isFinite))b.quaternion.set(q[0],q[1],q[2],q[3]);b.velocity.set(v[0],v[1],v[2]);b.wakeUp();e.ball.own=false;e.ball.live=true;e.ball.sent=true;if(e.net){e.net.x=p[0];e.net.y=p[1];e.net.z=p[2]}}
 function ballTick(dt){for(const e of BALLS){if(!dyn.includes(e)){BALLS.delete(e);continue}const b=e.b,B=e.ball,v=b.velocity;
   if(B.pv<-2.5&&v.y>-.4&&v.y<1.2){const bb=/basket/i.test(B.it.name)?1.3:1;v.y=Math.min(9*bb,-B.pv*(/bowling/i.test(B.it.name)?.15:.62*bb));if(/rugby/i.test(B.it.name)){v.x+=(Math.random()-.5)*3;v.z+=(Math.random()-.5)*3}} // bounce
   B.pv=v.y;const p=b.position,dx=p.x-P.pos.x,dz=p.z-P.pos.z,dd=Math.hypot(dx,dz);
-  if(dd<.85&&Math.abs(p.y-(P.pos.y+.4))<.9&&!P.drive){const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>.5){const k=(2.2+sp*1.25)/Math.max(.2,dd);v.x=dx*k*.45+P.vel.x;v.z=dz*k*.45+P.vel.z;v.y=Math.max(v.y,1.6+sp*.25);b.wakeUp();if(!B.kT||performance.now()-B.kT>250){B.kT=performance.now();try{SFX.play('toss',.35)}catch(er){}}B.sent=false;if(MP.role&&B.live&&e.pid){B.own=true;ballSend(e,true)}}}
+  if(dd<.85&&Math.abs(p.y-(P.pos.y+.4))<.9&&!P.drive){const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>.5){const k=(2.2+sp*1.25)/Math.max(.2,dd);v.x=dx*k*.45+P.vel.x;v.z=dz*k*.45+P.vel.z;v.y=Math.max(v.y,1.6+sp*.25);b.wakeUp();if(!B.kT||performance.now()-B.kT>250){B.kT=performance.now();try{SFX.play('toss',.35)}catch(er){}}B.sent=false;if(MP.role&&B.live&&e.pid){B.own=true;ownClaim('b'+e.pid);ballSend(e,true)}}}
   if(MP.role&&B.own&&B.live&&e.pid&&Math.hypot(v.x,v.y,v.z)>=.15)ballSend(e,false);
   if(Math.hypot(v.x,v.y,v.z)<.15){B.still+=dt;if(B.still>1&&!B.sent&&B.live&&e.pid&&MP.role){B.sent=true;if(B.own){ballSend(e,true);if(e.net){e.net.x=+p.x.toFixed(2);e.net.y=+p.y.toFixed(2);e.net.z=+p.z.toFixed(2)}}}else if(B.still>1&&!B.sent){B.sent=true;const msg={t:'pp',md:mdToNet(e.md),sc:e.sc||.62/Math.max(e.md.nx,e.md.ny,e.md.nz),x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:0,pid:e.pid,ball:String(B.it.name||'Ball').slice(0,40)};if(e.net&&MP.role)try{sendUp({t:'prm',k:e.pid})}catch(er){}e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}}else B.still=0}}
 // ---------- NUKE: a thrown bomb that is very fast and goes off the instant it touches anything ----------
@@ -16267,10 +16300,11 @@ function hostRecv2(conn,d,id){
   else if(d.t==='sos'){try{sosCall(String(d.k),id)}catch(e){}}
   else if(d.t==='wanted'){try{wantedRemote(id,d)}catch(e){}}
   else if(d.t==='msay'){try{sayRecv(d)}catch(e){}bcast(d,conn)}
-  else if(d.t==='bp'){try{ballRecv(d)}catch(e){}bcast(d,conn)}
-  else if(d.t==='rgp'){try{ragRecv(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='bp'){if(ownStale('b'+d.k,id))return;try{ballRecv(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='rgp'){if(ownStale('r'+d.k,id))return;try{ragRecv(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='clm'){try{ownClaimRecv(d.k,id)}catch(e){}}
   else if(d.t==='knk'){try{knockRecv(d)}catch(e){}bcast(d,conn)}
-  else if(d.t==='bkt'||d.t==='bkp'){try{bikeNet(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='bkt'||d.t==='bkp'){if(d.t==='bkp'&&ownStale('k'+(d.v&&d.v[0]),id))return;try{bikeNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='trq'){try{trainNetReq(d)}catch(e){}}
   else if(d.t==='lift'){try{liftNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='ride'){try{rideHost(d,id)}catch(e){console.error(e)}}
@@ -16325,6 +16359,7 @@ function clientRecv(d){
     case'msay':try{sayRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;
     case'rgp':try{ragRecv(d)}catch(e){}break;
+    case'own':try{if(typeof d.k==='string'&&typeof d.o==='string')ownApply(d.k,d.o)}catch(e){}break;
     case'knk':try{knockRecv(d)}catch(e){}break;
     case'nukethrow':nukeThrowFx(+d.x,+d.y,+d.z);break;
     case'nuke':nukeFx(+d.x,+d.y,+d.z);break;

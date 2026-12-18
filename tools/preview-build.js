@@ -2,11 +2,11 @@
 // Previews the Build tab (shape rail + block grid) without loading the game.
 // It lifts the game's own pieces straight out of public/index.html: the palette, the shape box geometry (shBoxes / shapeItemModel),
 // the voxel builder G(), BLOCK_CAT, and the real menu code and CSS. Only the icon renderer is swapped for a tiny isometric 2D one.
-// usage: node tools/preview-build.js [out-prefix] [scene,scene,...]      scenes: block slab stairs doors doubles special search collapsed hover
+// usage: node tools/preview-build.js [out-prefix] [scene,scene,...]      scenes: top picked stairs doors special search searchboth hover
 // Writes <prefix>_<scene>.png (needs python3 playwright with chromium) and <prefix>.html (the harness page).
 const fs=require('fs'),path=require('path'),cp=require('child_process');
 const html=fs.readFileSync(path.join(__dirname,'..','public','index.html'),'utf8');
-const prefix=process.argv[2]||'/tmp/build',scenes=(process.argv[3]||'block,slab,doors,special,search,collapsed').split(',');
+const prefix=process.argv[2]||'/tmp/build',scenes=(process.argv[3]||'top,picked,stairs,doors,special,search,searchboth,hover').split(',');
 const cut=(a,b,keepEnd)=>{const i=html.indexOf(a);if(i<0)throw new Error('missing start: '+a);const j=html.indexOf(b,i+a.length);if(j<0)throw new Error('missing end: '+b);return html.slice(i,keepEnd?html.indexOf('\n',j):j)};
 const fn=name=>{const s=html.indexOf('function '+name+'(');if(s<0)throw new Error('no function '+name);let i=html.indexOf('{',s),d=0;for(;i<html.length;i++){if(html[i]==='{')d++;else if(html[i]==='}'){d--;if(!d)break}}return html.slice(s,i+1)};
 const css=[...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
@@ -48,15 +48,14 @@ import sys,json
 from playwright.sync_api import sync_playwright
 prefix=${JSON.stringify(prefix)};scenes=${JSON.stringify(scenes)}
 S={
- 'block':"BCAT=null;BSHAPE=0;renderShapeBar();refreshCatalogIcons()",
- 'slab':"BCAT=null;BSHAPE=1;renderShapeBar();refreshCatalogIcons()",
- 'stairs':"BCAT=null;BSHAPE=2;renderShapeBar();refreshCatalogIcons()",
- 'doors':"BCAT='door';BSHAPE=0;renderShapeBar();refreshCatalogIcons()",
- 'special':"BCAT='special';BSHAPE=0;renderShapeBar();refreshCatalogIcons()",
- 'doubles':"BCAT='door';BSHAPE=0;BDBL=true;renderShapeBar();refreshCatalogIcons()",
- 'hover':"(()=>{const d=document.querySelector('.bsec:not(#bRecent) .btile[data-key=granite]');d.dispatchEvent(new MouseEvent('mouseenter'));pushRecent('granite',0);pushRecent('c_red',0)})()",
+ 'top':"0",
+ 'picked':"(()=>{const t=[...document.querySelectorAll('.btile.shp')];t[1].pick.sel.value='c_red';t[1].pick.sel.dispatchEvent(new Event('change'));t[2].querySelectorAll('.barr')[1].dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));t[3].pick.sel.value='goldb';t[3].pick.sel.dispatchEvent(new Event('change'))})()",
+ 'stairs':"(()=>{const g=document.getElementById('buildGrid'),s=[...g.querySelectorAll('.bsec.lab')][1];g.scrollTop=s.offsetTop-g.offsetTop})()",
+ 'doors':"(()=>{const g=document.getElementById('buildGrid'),s=[...g.querySelectorAll('.bsec.lab')].find(s=>s.dataset.t==='Doors');g.scrollTop=s.offsetTop-g.offsetTop})()",
+ 'special':"(()=>{const g=document.getElementById('buildGrid'),s=[...g.querySelectorAll('.bsec.lab')].find(s=>s.dataset.t==='Special');g.scrollTop=s.offsetTop-g.offsetTop})()",
+ 'hover':"(()=>{const d=document.querySelector('.btile.shp');d.dispatchEvent(new MouseEvent('mouseenter'));pushRecent('granite',0);pushRecent('c_red',1)})()",
  'search':"(()=>{const i=document.getElementById('bgSearch');if(!i)return;i.value='red';i.dispatchEvent(new Event('input'))})()",
- 'collapsed':"(()=>{for(const h of document.querySelectorAll('.bhead'))if(/^Recent/.test(h.textContent))h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'searchboth':"(()=>{const i=document.getElementById('bgSearch');if(!i)return;i.value='teal stairs';i.dispatchEvent(new Event('input'))})()",
 }
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox']);pg=b.new_page(viewport={'width':1220,'height':680})

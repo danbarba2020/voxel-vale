@@ -846,7 +846,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.349</div>
+<div class="lver">v1.350</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6586,10 +6586,10 @@ function killMob(m,from,imp){
   const src={spec:m.spec,x:m.pos.x,y:m.pos.y,z:m.pos.z,f:m.g.rotation.y,name:m.name,mem:m.mem,life:lifeSnap(m),fall:noteFallen(m)};m.dead=true;
   try{npcDropHeld(m)}catch(e){console.error(e)}
   const R=m.g.userData.rag;
-  if(m.knock){const r=m.knock;m.knock=null;const ki=KNOCK.findIndex(q=>q.r===r);if(ki>=0)KNOCK.splice(ki,1);r.born=performance.now();r.src=src;
+  if(m.knock){const r=m.knock;m.knock=null;const ki=KNOCK.findIndex(q=>q.r===r);if(ki>=0)KNOCK.splice(ki,1);r.born=performance.now();r.src=src;r.nid=m.nid;
     if(m.g.userData.skel)setTimeout(()=>{if(RAGS.has(r))ragShatter(r,0,0)},140);{const cr=corpseRags().filter(q=>!isKept(q));if(cr.length>24)removeRagdoll(cr[0])}scene.remove(m.g)}
   else if(R){m.g.updateMatrixWorld(true);const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;
-    const r=makeRagdoll(R,{vel:()=>imp?[imp.x,imp.y,imp.z]:[dx/dl*2,1,dz/dl*2]});r.born=performance.now();r.src=src;
+    const r=makeRagdoll(R,{vel:()=>imp?[imp.x,imp.y,imp.z]:[dx/dl*2,1,dz/dl*2]});r.born=performance.now();r.src=src;r.nid=m.nid;
     // skeletons clatter apart: the joints let go a moment after death and the bones scatter
     if(m.g.userData.skel||/skelet|bones/.test(((m.spec&&(m.spec.t||''))+' '+(m.role||'')).toLowerCase()))setTimeout(()=>{if(RAGS.has(r))ragShatter(r,dx/dl,dz/dl)},140);{const cr=corpseRags().filter(q=>!isKept(q));if(cr.length>24)removeRagdoll(cr[0]);const kb=corpseRags().filter(isKept);if(kb.length>30)removeRagdoll(kb[0])}
     scene.remove(m.g);
@@ -6626,7 +6626,8 @@ function knockMob(m,imp,spd){
     mobUnflinch(m);m.thr=null;m.throwT=0;if(!m.rise)m.g.rotation.x=0;m.g.updateMatrixWorld(true);
     const r=makeRagdoll(R,{vel:()=>[imp.x,imp.y,imp.z]});ragLaunch(r,imp,spd);riseEnd(m);
     scene.remove(m.g);mobs.splice(mobs.indexOf(m),1);const li=LC.peds.indexOf(m);if(li>=0)LC.peds.splice(li,1);
-    m.knock=r;m.walk=false;const sev=Math.max(0,Math.min(1,(spd-3)/11));KNOCK.push({m,r,t:0,sev,dur:1+4*sev,lc:li>=0});return true}
+    m.knock=r;m.walk=false;const sev=Math.max(0,Math.min(1,(spd-3)/11));KNOCK.push({m,r,t:0,sev,dur:1+4*sev,lc:li>=0});
+    r.nid=m.nid;if(MP.role&&m.nid&&!MP.applying){try{sendUp({t:'knk',nid:m.nid,i:[imp.x,imp.y,imp.z].map(v=>+(+v).toFixed(2)),s:+(+spd).toFixed(2)})}catch(e){}ragStream(r)}return true}
   catch(er){console.error(er);return false}}
 // getting up is animated: stir, push up (sit up off your back, or onto hands and knees off your front), crouch, stand.
 // keys: [time, body tilt, hip height, hip forward, legs, arms] with heights and distances in hip-heights
@@ -13171,6 +13172,19 @@ const SAY_NET={last:new Map()};
   if(!runs&&!direct)return; // another game is speaking for them
   _say.apply(this,arguments);const t=String(text||'').slice(0,240),k=m.nid+'|'+t;if(now-(SAY_NET.last.get(k)||0)<700)return;SAY_NET.last.set(k,now);if(SAY_NET.last.size>300)SAY_NET.last.clear();
   try{sendUp({t:'msay',nid:m.nid,s:t})}catch(e){}}}
+
+// ---- RAGDOLLS on every screen: whoever knocks someone down, kills them or shoves a body runs its physics and streams every limb
+// (about 10 times a second) until it lies still; everyone else's copy of that body follows the stream, and ends in exactly the same pose ----
+let RG_RECV=false;
+function ragStream(r){if(!MP.role||!r||!r.nid)return;r.own=true;r.sendT0=performance.now();if(r.streaming)return;r.streaming=true;const q3=n=>+n.toFixed(3);
+  const tick=()=>{if(!RAGS.has(r)||!r.own){r.streaming=false;return}let moving=false;const p=[],v=[];for(const e of r.bodies){const b=e.b;p.push(...[b.position.x,b.position.y,b.position.z,b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(q3));v.push(...[b.velocity.x,b.velocity.y,b.velocity.z,b.angularVelocity.x,b.angularVelocity.y,b.angularVelocity.z].map(q3));if(b.velocity.length()>.06||b.angularVelocity.length()>.1)moving=true}
+    const done=!moving||performance.now()-r.sendT0>30000;try{sendUp({t:'rgp',k:r.nid,n:r.bodies.length,p,v:done?null:v})}catch(er){}if(done){for(const e of r.bodies){e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0);e.b.sleep()}r.streaming=false;return}setTimeout(tick,100)};setTimeout(tick,100)}
+function ragRecv(d){let r=null;for(const q of RAGS)if(q.nid===d.k){r=q}if(!r||!Array.isArray(d.p)||(d.n|0)!==r.bodies.length||d.p.length!==r.bodies.length*7)return;if(!d.p.every(Number.isFinite))return;
+  const v=Array.isArray(d.v)&&d.v.length===r.bodies.length*6&&d.v.every(Number.isFinite)?d.v:null;r.own=false;if(r.frozen){RG_RECV=true;try{ragWake(r)}finally{RG_RECV=false}}
+  r.bodies.forEach((e,i)=>{const b=e.b,o=i*7;b.position.set(d.p[o],d.p[o+1],d.p[o+2]);b.quaternion.set(d.p[o+3],d.p[o+4],d.p[o+5],d.p[o+6]);if(v){const w=i*6;b.velocity.set(v[w],v[w+1],v[w+2]);b.angularVelocity.set(v[w+3],v[w+4],v[w+5]);b.wakeUp()}else{b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.sleep()}})}
+function knockRecv(d){const m=mobById(d.nid);if(!m||m.knock||m.dead||!Array.isArray(d.i))return;const i=d.i.map(Number);if(!i.every(Number.isFinite))return;const was=MP.applying;MP.applying=true;try{knockMob(m,{x:i[0],y:i[1],z:i[2]},Math.max(0,Math.min(40,+d.s||0)))}finally{MP.applying=was}}
+{const _rw=ragWake;ragWake=function(r){const out=_rw.apply(this,arguments);if(r&&r.nid&&MP.role&&!MP.applying&&!RG_RECV)ragStream(r);return out}}
+{const _km2=killMob;killMob=function(m){const nid=m&&!m.dead&&m.nid,local=!MP.applying,out=_km2.apply(this,arguments);if(nid&&local&&MP.role)for(const r of RAGS)if(r.nid===nid)ragStream(r);return out}}
 function sayRecv(d){const m=mobById(d.nid);if(!m||typeof d.s!=='string')return;const was=MP.applying;MP.applying=true;try{mobSay(m,d.s.slice(0,240))}finally{MP.applying=was}}
 const DEAD_NET=[],mobWant=new Map();let mobSendT=0;
 const netMob=m=>m.nid&&m.spec&&!m.guide&&!m.dead&&m.g.parent;
@@ -16248,6 +16262,8 @@ function hostRecv2(conn,d,id){
   else if(d.t==='wanted'){try{wantedRemote(id,d)}catch(e){}}
   else if(d.t==='msay'){try{sayRecv(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='bp'){try{ballRecv(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='rgp'){try{ragRecv(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='knk'){try{knockRecv(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='bkt'||d.t==='bkp'){try{bikeNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='trq'){try{trainNetReq(d)}catch(e){}}
   else if(d.t==='lift'){try{liftNet(d)}catch(e){}bcast(d,conn)}
@@ -16302,6 +16318,8 @@ function clientRecv(d){
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'msay':try{sayRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;
+    case'rgp':try{ragRecv(d)}catch(e){}break;
+    case'knk':try{knockRecv(d)}catch(e){}break;
     case'nukethrow':nukeThrowFx(+d.x,+d.y,+d.z);break;
     case'nuke':nukeFx(+d.x,+d.y,+d.z);break;
     case'rgf':rgRecv(d);break;

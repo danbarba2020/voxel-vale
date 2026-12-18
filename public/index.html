@@ -850,7 +850,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.386</div>
+<div class="lver">v1.387</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11050,7 +11050,7 @@ function policeKit(m){const h=m.held;if(h&&!(h.type==='gun'&&POL_LONG.has(h.gcla
 // wanted: set whenever you commit a crime in view of the police (hurting someone, shooting a car, damaging a patrol car), and it lasts while officers stay close
 const WANT_MS=25000;let VEH_HIT_NPC=false;
 const copsWantPlayer=()=>!P.dead&&(WANT.stars>0||P.wantedT>0&&performance.now()-P.wantedT<WANT_MS);
-function setCrime(x,z,w){const n=performance.now();const fresh=!P.crime||n-P.crime.t>1500;P.crime={x,z,t:n};P.wantedT=n;if(fresh)try{wantedAdd(w||1)}catch(e){}}
+function setCrime(x,z,w){if(MG.wanted===false||P.dead)return;const n=performance.now();const fresh=n-(WANT.addT||0)>1200;P.crime={x,z,t:n};P.wantedT=n;if(fresh){WANT.addT=n;try{wantedAdd(w||1)}catch(e){}}} // each separate offence counts (a second apart), even while the police are already watching you
 // someone damaged a patrol car: the officers inside get out and come for you, nearby officers join in, and you're wanted
 function policeCarHit(e,n){const v=e&&e.veh;if(!v||!v.st||v.st.livery!=='police'||VEH_HIT_NPC||VEH_BLAST||P.dead||P.drive===e)return;
   const p=e.b.position,now=performance.now();if(Math.hypot(P.pos.x-p.x,P.pos.z-p.z)>120||now-(v.copT||0)<1500)return;v.copT=now;
@@ -11061,6 +11061,7 @@ function policeNote(v,from){const byP=HIT_BY_PLAYER||(from&&Math.hypot(from.x-P.
     setCrime(P.pos.x,P.pos.z)}}
 let POL_T=0;
 // once you're dead the police drop it: no more chasing, and the crime is forgotten so they don't pick it back up when you respawn
+function copsForget(){policeStandDown();for(const m of mobs){if(!isCop(m))continue;if(m.dead){WANT.kills.add(m);continue}m.angry=0;if(m.mood==='aggressive')m.mood='neutral';m.flee=0;m.grudge=null;m.jack=null;m.chase=null;m.lastAttacker=null;m.hitByPlayer=false;if(m.cmd&&(m.cmd.type==='fight'||m.cmd.type==='goto'))m.cmd={type:'wander'};m.path=null}WANT.addT=0}
 function policeStandDown(){P.crime=null;P.wantedT=0;if(WANT.stars)wantedClear();for(const m of mobs){if(!isCop(m)||m.dead)continue;if(m.angry>0||m.mood==='aggressive'){m.angry=0;if(m.mood==='aggressive')m.mood='neutral';m.flee=0;m.grudge=null}if(m.cmd&&m.cmd.type==='fight'&&(!m.cmd.target||!m.cmd.target.spec))m.cmd={type:'wander'}}}
 
 // ---- PING: shown next to the frame rate in multiplayer. A joiner pings the host every 2 s; the host pings every joiner and shows the slowest ----
@@ -11079,9 +11080,9 @@ setInterval(()=>{try{pingTick()}catch(e){}},500);
 // police after whoever is wanted: officers sent for another player are made aggressive in their spec (so every copy of them is) and are handed
 // to that player's game to run once they're close, the chase cars route to that player, and the helicopters circle them. Everyone sees all of it.
 const WANT={heat:0,stars:0,unseen:0,units:new Set(),helis:[],el:null,kills:new WeakSet(),remote:new Map(),tg:new Map(),sendT:0,sent:-1};
-const WANT_HEAT=[0,1,3,6,10,15],WANT_FOOT=[0,3,4,6,8,10],WANT_CARS=[0,0,1,2,3,4],WANT_HELI=[0,0,0,0,1,2],WANT_VANS=[0,0,0,0,0,2];
+const WANT_HEAT=[0,1,2,4,7,11],WANT_FOOT=[0,3,4,6,8,10],WANT_CARS=[0,0,1,2,3,4],WANT_HELI=[0,0,0,0,1,2],WANT_VANS=[0,0,0,0,0,2];
 const starsOf=h=>{let s=0;for(let i=1;i<=5;i++)if(h>=WANT_HEAT[i])s=i;return s};
-function wantedAdd(w){if(P.dead)return;WANT.heat=Math.min(24,WANT.heat+w);WANT.unseen=0;const s=starsOf(WANT.heat);if(s>WANT.stars){WANT.stars=s;try{SFX.play('click',.5)}catch(e){}wantedHud(true);wantedSend(true)}}
+function wantedAdd(w){if(P.dead||MG.wanted===false)return;WANT.heat=Math.min(24,WANT.heat+w);WANT.unseen=0;const s=starsOf(WANT.heat);if(s>WANT.stars){WANT.stars=s;try{SFX.play('click',.5)}catch(e){}wantedHud(true);wantedSend(true)}}
 function wantedClear(){WANT.heat=0;WANT.stars=0;WANT.unseen=0; // helicopters peel off and fly away on their own
   for(const S of SOS.calls)if(S.chase&&S.pid==='h')S.chase=false;
   for(const m of WANT.units){if(m.dead||!mobs.includes(m)||m.wantFor!=='h')continue;m.angry=0;m.mood='neutral';m.cmd={type:'wander'};m.wantedGo=true}wantedHud();wantedSend(true)}
@@ -11134,7 +11135,7 @@ function copHeliLocal(dt){if(!dyn.length)return;for(const e of dyn){if(!isCopHel
     let mesh;try{mesh=projMesh('bullet',HELI_GUN.q)}catch(er){mesh=new THREE.Mesh(orbGeo,orbMat('#ffd23f'))}mesh.position.copy(g0.pos);scene.add(mesh);orbs.push({m:mesh,q:HELI_GUN.q,pos:mesh.position,vel:to.multiplyScalar(80),life:3,t:0,owner:g0,kb:1});try{SFX.play('gunRifle',Math.max(.1,.5-d/180))}catch(er){}}
   for(const e of dyn)if(e._spotT&&!isCopHeli(e)){}}
 function wantedTick(dt){try{if(!MP.role||MP.role==='host')wantedHeliTick(dt)}catch(e){console.error(e)}try{copHeliLocal(dt)}catch(e){console.error(e)}
-  if(P.dead){if(WANT.stars||WANT.heat)wantedClear();return}
+  if(P.dead||MG.wanted===false){for(const m of mobs)if(m.dead&&isCop(m))WANT.kills.add(m);if(WANT.stars||WANT.heat)wantedClear();if(MG.wanted===false&&P.crime)policeStandDown();return} // officers who went down around your death don't count against you after you respawn
   WANT.chk=(WANT.chk||0)-dt;if(WANT.chk>0)return;WANT.chk=.5;const now=performance.now();
   // ---- your own stars (every player) ----
   for(const m of mobs)if(m.dead&&isCop(m)&&m.hitByPlayer&&!WANT.kills.has(m)){WANT.kills.add(m);wantedAdd(WANT.stars?3:1)} // officers you take down make it worse
@@ -11319,7 +11320,7 @@ TVS AND SCREENS: spawn "a flat screen TV", "a jumbotron", "a tablet", "a project
 FOOD: spawn any food ("a pizza", "a coffee", "a burger") and hold left click to eat or drink it. Some minigames turn on hunger.
 EMOTE WHEEL: hold H; each emote shows a little preview of you doing it.
 MINIGAMES (Esc > Minigames): Team Deathmatch, Free For All, Prison Break, Zombie Infection, Hide and Seek, Animal Arena or Custom. Settings let you set max players, Fill with bots (they play the mode properly: fight, hide, seek, run from zombies, guard or escape) and Bot skill (easy, normal, hard). Place coloured spawn points ("a red spawn point") for team spawns; green spawn points are the Prison Break exit. Hide and Seek seekers count to 10 first and one tag finds a hider. Zombie Infection has a round timer and survivors win if they last.
-SERVER SETTINGS (Esc > Host a game > Server, admins only): spawn limit, time between spawns, which things can be spawned (creatures, vehicles, weapons, explosives), screens per player, Spark Tool lives, chat global or nearby, PvP outside minigames, how long bodies stay, whether destroyed blocks grow back (shots only or everything) and how fast, paint can colours, and player roles (kick, ban).
+SERVER SETTINGS (Esc > Host a game > Server, admins only): spawn limit, time between spawns, which things can be spawned (creatures, vehicles, weapons, explosives), screens per player, Spark Tool lives, chat global or nearby, PvP outside minigames, blood, wanted level and police chases on or off, how long bodies stay, how fast destroyed blocks grow back, paint can colours, and player roles (kick, ban).
 COMBAT: people and creatures react where you hit them. Bodies stay on the ground for a while (server setting) and you can shoot, kick or click them around.
 SAVING: Esc > Options > Saved worlds. Refreshing the page without saving starts fresh; only loading a save brings back your builds, programs and creatures. If you host, refreshing closes your server.
 OPTIONS: render distance (Short, Normal, Far, Extreme; drop it a step if the frame rate dips), mouse sensitivity, volume, music, time of day and freeze time (in-game only), and a Controls tab to rebind keys.
@@ -13786,7 +13787,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'var':{const g2=gameOf(pid);if(!g2||typeof op.n!=='string')return;const n=vName(op.n);if(!n)return;g2.vars=g2.vars||{};if(Object.keys(g2.vars).length>60&&!(n in g2.vars))return;g2.vars[n]=varOp(g2.vars[n],op.o,op.v);break}
     case'gang':{if(gangApply(op,pid)!==true)return;break}
     case'pal':{if(op.id){if(!mgCanEdit(g,pid))return;g.pal=cleanPal(op.pal)}else{if(!mgAdmin(pid))return;MG.pal=cleanPal(op.pal)}break}
-    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='cash0')MG.cash0=Math.max(0,Math.min(5000000,Math.round(+v||0)));else if(op.k==='blood')MG.blood=!!v;else if(op.k==='freeze')MG.freeze=!!v;else if(op.k==='time'){dayT=Math.max(0,Math.min(.999,+v||0));if(MP.role==='host')bcast({t:'time',d:dayT,s:false})}else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='regenAll')MG.regenAll=!!v;else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='dinv')MG.deathItems=['keep','reset','drop'].includes(v)?v:'keep';else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
+    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='cash0')MG.cash0=Math.max(0,Math.min(5000000,Math.round(+v||0)));else if(op.k==='blood')MG.blood=!!v;else if(op.k==='wanted')MG.wanted=!!v;else if(op.k==='freeze')MG.freeze=!!v;else if(op.k==='time'){dayT=Math.max(0,Math.min(.999,+v||0));if(MP.role==='host')bcast({t:'time',d:dayT,s:false})}else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='regenAll')MG.regenAll=!!v;else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='dinv')MG.deathItems=['keep','reset','drop'].includes(v)?v:'keep';else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
     case'dis':{if(!mgAdmin(pid))return;const c=disCfg(),v=op.v;if(op.k==='dur')c.dur=Math.max(.5,Math.min(4,+v||1));else if(op.k==='brk')c.brk=Math.max(0,Math.min(4,+v||0));else if(op.k==='chance')c.chance=Math.max(5,Math.min(100,+v||100));
       else if(op.k==='toggle'&&DIS_KINDS.some(q=>q[0]===v)){c.off=Object.assign({},c.off);c.off[v]=!c.off[v];if(!c.off[v])delete c.off[v]}
       else if(op.k==='now'&&DIS_KINDS.some(q=>q[0]===v)){if(DIS.ph!=='calm'){DIS.ph='calm';disStop()}const g0=gameNow();Object.assign(DIS,{k:v,ph:'active',start:g0,end:g0+c.dur,sub:g0+c.dur+Math.min(.35,c.dur*.35),seed:Math.floor(Math.random()*1e9),inf:[]});if(v==='plague'){const ids=disPeople().map(p=>p.id);DIS.inf=[ids[Math.floor(Math.random()*ids.length)]]}sysChat(DIS_NAME(v)+'! '+DIS_KINDS.find(q=>q[0]===v)[2],true);disSendT=0}
@@ -14920,6 +14921,7 @@ function admPage(){const root=$('admBody');if(!root)return;const sc=root.closest
   seg(g,'Chat',[['global','Global'],['proximity','Nearby only']],MG.chatMode||'global',v=>mgSend({op:'chatmode',v}));
   seg(g,'PvP outside minigames',[[false,'Off'],[true,'On']],!!MG.wpvp,v=>mgSend({op:'srv',k:'wpvp',v}));
   seg(g,'Blood',[[true,'On'],[false,'Off']],MG.blood!==false,v=>mgSend({op:'srv',k:'blood',v}));
+  seg(g,'Wanted level and police chases',[[true,'On'],[false,'Off']],MG.wanted!==false,v=>mgSend({op:'srv',k:'wanted',v}));
   seg(g,'Starting money (paid into the bank)',[[0,'None'],[10000,'£100'],[50000,'£500'],[100000,'£1k'],[500000,'£5k'],[1000000,'£10k'],[5000000,'£50k']],MG.cash0||0,v=>mgSend({op:'srv',k:'cash0',v}));
   slider(g,'Destroyed blocks grow back after',5,600,MG.regenT||30,n=>n<60?n+'s':Math.floor(n/60)+'m'+(n%60?' '+n%60+'s':''),v=>mgSend({op:'srv',k:'regen',v}),'Blocks knocked out by bullets, blown up by bombs or burnt away by fire rebuild themselves after this long. Blocks you mine or build with tools stay as you leave them.');
   {mgEl('label',null,'Time of day',g);const r=mgEl('div','row2',null,g),i=mgEl('input',null,null,r),b=mgEl('b',null,null,r),clk=n=>{const t=Math.round(n*1.44);return String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
@@ -15740,8 +15742,12 @@ const player=new THREE.Group();player.rotation.order='YXZ';scene.add(player);
 const P={pos:new THREE.Vector3(),vel:new THREE.Vector3(),ground:false,face:0,phase:0,fly:false,stepOff:0,hp:100,dead:false,deadT:0,hurtT:9};
 let rag=null;
 function setHP(v){P.hp=Math.max(0,Math.min(100,v));$('hpf').style.transform='scaleX('+P.hp/100+')';$('hpl').style.transform='scaleX('+P.hp/100+')';$('hpw').classList.toggle('full',P.hp>=100)}
+// worn armour takes the edge off hits: each piece covers part of the body and better materials stop more. A full diamond set takes about 60% off, iron about 48%, leather about 30%
+const ARMOR_SLOT_W={head:.15,chest:.4,legs:.3,feet:.15};
+function armorMatK(it){const t=String(it.name||'').toLowerCase();return /netherite|obsidian|dragon/.test(t)?1.1:/diamond|emerald|ruby|crystal/.test(t)?1:/iron|steel|knight/.test(t)?.8:/chain|bronze/.test(t)?.7:/gold/.test(t)?.6:/leather/.test(t)?.5:.8}
+function armorCut(){let c=0;for(const k in ARMOR_SLOT_W){const it=equip[k];if(it&&it.armor&&!it.cloth)c+=ARMOR_SLOT_W[k]*armorMatK(it)}return Math.min(.7,c*.6)}
 function hurt(n,why,from){
-  if(P.dead||n<=0)return;n*=(P.armorK||1)*(P.mgArmor||1)*(P.disTaken||1)*(P.drugTaken||1);P.hurtT=0;setHP(P.hp-n);
+  if(P.dead||n<=0)return;n*=(P.armorK||1)*(P.mgArmor||1)*(P.disTaken||1)*(P.drugTaken||1);if(!/Starved|downers|drown|suffocat/i.test(why||''))n*=1-armorCut();P.hurtT=0;setHP(P.hp-n);
   const h=$('hurt');h.style.opacity=Math.min(1,.35+n/30);clearTimeout(hurt.t);hurt.t=setTimeout(()=>h.style.opacity=0,220);
   if(n>4){shake=Math.max(shake,.12);SFX.play('hit',.5)}
   if(P.hp<=0)die(why||'You were defeated',from);
@@ -15763,7 +15769,7 @@ function die(why,from){
   const r=P.species?null:makeRagdoll(player.userData.rag,{vel:()=>v0});if(r&&player.userData.skel)setTimeout(()=>{if(rag===r)ragShatter(r,push.x*.25,push.z*.25)},140);
   rag=r;player.visible=false;
 }
-function respawn(){
+function respawn(){try{copsForget()}catch(e){}
   if(rag){removeRagdoll(rag);rag=null}
   if(P.deathInv==='reset'&&!(typeof MGX!=='undefined'&&MGX.stash)){try{makeStarter()}catch(e){}}P.deathInv=null;
   P.dead=false;SPX.corpse=null;$('death').hidden=true;if(SPX.g)SPX.g.visible=true;setHP(100);HUNGER=100;EAT=null;spawn();player.rotation.set(0,P.face,0);try{setPlayerSize(1)}catch(e){}

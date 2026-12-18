@@ -846,7 +846,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.346</div>
+<div class="lver">v1.347</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6407,7 +6407,7 @@ function spawnMob(spec,at){srvGate('mob');
   if(y<gTop-1.5)m.indoor=true;
   const mob=Object.assign(m,{g,rig,spec,pos:new THREE.Vector3(x,y,z),home:new THREE.Vector3(x,y,z),yaw:at?at.f||0:Math.atan2(P.pos.x-x,P.pos.z-z),walk:false,t:1+Math.random()*2,phase:0,hp:spec.k==='person'?60:Math.round(30+(rig.A&&rig.A.L||10)*2),flee:0,said:-99,vy:0,hop:0,tag});mob.hpMax=mob.hp;
   if(spec.k==='person'){const hm=(' '+String(spec.t||'').toLowerCase()+' ').match(/\b(?:with|holding|carrying|wielding|armed with)\s+(?:a |an |the |his |her |some |two )?([a-z0-9' -]{2,60})/);if(hm){const cs=curSpawn;curSpawn=null;try{npcEquip(mob,hm[1].trim())}catch(e){}curSpawn=cs}}
-  if(spec.k==='person'&&mob.look&&mob.look.role==='police'){const cs=curSpawn;curSpawn=null;try{policeKit(mob)}catch(e){console.error(e)}curSpawn=cs}
+  if(spec.k==='person'&&mob.look&&mob.look.role==='police'){const cs=curSpawn;curSpawn=null;try{policeKit(mob);if(spec.prifle)npcEquip(mob,'rifle',policeGun('rifle'))}catch(e){console.error(e)}curSpawn=cs}
   mob.mine=!MP.applying;mob.spawnYaw=mob.yaw;
   g.position.copy(mob.pos);mobs.push(mob);if(!at||curSpawn){phaseIn(g,.7);spawnBeam(mob.pos.x,mob.pos.y,mob.pos.z,Math.max(.7,mob.r*1.6),(rig.height||2)*msc+2.5)}registerSpawn('mob',mob);return mob;
 }
@@ -6468,7 +6468,7 @@ function bloodTick(dt){bleedTick(dt);for(const o of BLOOD.d){if(!o.m.visible)con
   BLOOD.chk=(BLOOD.chk||0)-dt;const chk=BLOOD.chk<=0;if(chk)BLOOD.chk=.4;
   for(const o of BLOOD.s){if(!o.m.visible)continue;if(chk){const q=o.m.position;if(!bloodSolid(Math.floor(q.x),Math.floor(q.y-.05),Math.floor(q.z))){o.m.visible=false;continue}}o.t+=dt;let k=Math.min(1,o.t/o.grow)*Math.max(0,Math.min(1,(45-o.t)/5));o.m.scale.set(o.size*k*(o.sx||1),1,o.size*k*(o.sz||.8));if(o.t>45)o.m.visible=false}}
 function bloodClear(){for(const o of BLOOD.d.concat(BLOOD.s))o.m.visible=false}
-{const _h=hurtMob;hurtMob=function(m,n,from,...a){if(m&&!m.dead&&!m.guide&&n>=3&&!bloodless(m)){let dx=from?m.pos.x-from.x:0,dz=from?m.pos.z-from.z:0;const L=Math.hypot(dx,dz)||1;bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,Math.min(24,4+Math.round(n/4)),dx/L,dz/L)}return _h.call(this,m,n,from,...a)};
+{const _h=hurtMob;hurtMob=function(m,n,from,...a){if(m&&!m.dead&&!m.guide&&!m.vend&&n>=3&&!bloodless(m)){let dx=from?m.pos.x-from.x:0,dz=from?m.pos.z-from.z:0;const L=Math.hypot(dx,dz)||1;bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,Math.min(24,4+Math.round(n/4)),dx/L,dz/L)}return _h.call(this,m,n,from,...a)};
 const _k=killMob;killMob=function(m,...a){const live=m&&!m.dead&&!bloodless(m),down=m&&m.knock,res=_k.call(this,m,...a);if(live&&bloodOn()){const r=down||[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec){bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,18);
   r.bleed={rest:0,n:0};BLEED.add(r)}}return res}}
 const KNOCK=[]; // people knocked flat by a vehicle: a live ragdoll for a moment (out of `mobs` meanwhile), then they get back up. Not corpses: no `born` stamp
@@ -6537,6 +6537,7 @@ function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConst
 // hurtMob has a parameter called `hit` (the weapon's knockback info) that hides the global hit() solid-block check, so use this alias inside it
 const hitSolid=(x,y,z)=>hit(x,y,z);
 function hurtMob(m,n,from,hit){
+  if(m&&m.vend){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Oi! Not at my stall!','Security!','Hands off!'][Math.floor(Math.random()*3)]);return} // bazaar vendors are each player's own copy, so they can't be hurt (it could never show the same on every screen)
   if(m.dead)return;try{policeNote(m,from)}catch(e){}try{if(from&&m.spec&&m.spec.k==='person')npcAlarm(m.pos.x,m.pos.z,16,6,m)}catch(e){}if(m.guide){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Hey! I\'m here to help!','Careful there!','Ow, that\'s no way to treat a guide!'][Math.floor(Math.random()*3)]);return}m.hp-=n;m.walk=false;m.t=1.2;if(m.spec&&m.spec.k==='person'&&from&&!P.dead&&Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<2.5&&!(m.grudge&&performance.now()-m.grudge.t<20000)&&m.mood!=='aggressive')npcGrudge(m,'attacked me for no reason');if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=Math.max(m.angry||0,npcWeapon(m).kind==='gun'?25:15)}
   else if(m.spec&&m.spec.k==='person'&&m.hp>0&&!m.alive&&(!isCop(m)||m.hitByPlayer)&&(npcWeapon(m).kind==='gun'||FEAR_BRAVE.test((m.look&&m.look.role)||''))){const was=m.angry>0;m.flee=0;m.angry=Math.max(m.angry||0,25);if(m.fear)m.fear.t=0;if(!was){const L=npcWeapon(m).kind==='gun'?['Big mistake.','You just made this personal.','Nobody does that to me.','Now you\'re gonna get it!']:['Right, that\'s it!','You asked for it!','Bad idea, pal.'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
   const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;const kk=(hit&&hit.kb)||1;{const nx=m.pos.x+dx/dl*.2*kk,nz=m.pos.z+dz/dl*.2*kk;if(!hitSolid(nx,m.pos.y+.1,nz)&&!hitSolid(nx,m.pos.y+1.1,nz)&&!hitSolid(nx,m.pos.y+1.7,nz)){m.pos.x=nx;m.pos.z=nz}}if(n>=30)m.vy=Math.max(m.vy||0,2*kk);if(m.hp>0){const away=Math.atan2(dx,dz);m.turnTo=away+Math.PI;m.turnT=.5;try{mobFlinch(m,n,from,hit)}catch(e){}}
@@ -6698,15 +6699,21 @@ const PUNCH={t:9,k:0,dx:0,dz:1};
 // the thump you see, hear and feel when a vehicle hits something: a camera punch, shake, sparks and a crunch, all scaled by speed
 const now0=()=>performance.now();
 // ---- unmanned bikes: a car that drives into a parked or dropped bike knocks it over and carries on, instead of stopping dead against it ----
-function bikeUnmanned(q){return!!(q&&q.veh&&q.veh.st.type==='bike'&&!q.veh.info.air&&!q.veh.info.water&&!q.veh.dead&&q!==P.drive&&!q.ai&&!q.fromNet&&!q.netDrv&&!remoteDriven(q)&&!(RIDE.c&&RIDE.c.e===q)&&q.b.type===CANNON.Body.DYNAMIC)}
-function bikeTopple(q,ux,uz,spd){const now=performance.now(),b=q.b;if(q.toppled&&now-q.toppled<500)return;if(!q.toppled)q._m0=b.mass;q.toppled=now;
+function bikeUnmanned(q){return!!(q&&q.veh&&q.veh.st.type==='bike'&&!q.veh.info.air&&!q.veh.info.water&&!q.veh.dead&&q!==P.drive&&!q.ai&&!q.netDrv&&!remoteDriven(q)&&!(RIDE.c&&RIDE.c.e===q)&&q.b.type===CANNON.Body.DYNAMIC)}
+function bikeTopple(q,ux,uz,spd,fromNet){const now=performance.now(),b=q.b;if(q.toppled&&now-q.toppled<500)return;
+  if(!fromNet&&MP.role&&q.vid){try{sendUp({t:'bkt',vid:q.vid,u:[+ux.toFixed(3),+uz.toFixed(3)],s:+(+spd).toFixed(2)})}catch(e){}setTimeout(()=>{try{if(dyn.includes(q)&&q.toppled){const p=q.b.position,o=q.b.quaternion;sendUp({t:'bkp',v:[q.vid,...[p.x,p.y,p.z,o.x,o.y,o.z,o.w].map(v=>+v.toFixed(3))]})}}catch(e){}},2600)}if(!q.toppled)q._m0=b.mass;q.toppled=now;
   b.mass=12;b.updateMassProperties();if(b.angularFactor)b.angularFactor.set(1,1,1);b.angularDamping=.35;b.sleepSpeedLimit=.25;b.wakeUp();
   const L=Math.hypot(ux,uz)||1;ux/=L;uz/=L;const k=Math.min(9,2+spd*.45),w=3+Math.min(6,spd*.25);
   b.velocity.x+=ux*k;b.velocity.z+=uz*k;b.velocity.y+=1.2+Math.min(3,spd*.08);b.angularVelocity.x+=uz*w;b.angularVelocity.z-=ux*w; // the top goes over the way it was pushed
   try{SFX.play('thud',Math.min(.8,.3+spd*.03))}catch(e){}}
+
+function bikeNet(d){const q=dyn.find(e=>e.vid===d.vid||(d.v&&e.vid===d.v[0]));if(!q||!q.veh||q.veh.st.type!=='bike'||q===P.drive)return;
+  if(d.t==='bkt'){const u=Array.isArray(d.u)?d.u.map(Number):[0,0];if(u.every(Number.isFinite))bikeTopple(q,u[0],u[1],Math.max(0,Math.min(40,+d.s||0)),true)}
+  else if(Array.isArray(d.v)&&d.v.length===8&&d.v.slice(1).every(Number.isFinite)){if(!q.toppled)bikeTopple(q,0,0,0,true);const b=q.b;b.position.set(d.v[1],d.v[2],d.v[3]);b.quaternion.set(d.v[4],d.v[5],d.v[6],d.v[7]);b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0)}}
 function bikeRight(q){if(!q||!q.toppled)return;const b=q.b,h=vehHeading(b);b.quaternion.setFromEuler(0,h,0);b.angularVelocity.set(0,0,0);b.velocity.set(0,0,0);b.position.y+=.25;if(b.angularFactor)b.angularFactor.set(0,1,0);b.mass=q._m0||60;b.updateMassProperties();b.angularDamping=.6;q.toppled=0}
 // traffic (and any other moving vehicle that isn't yours) knocks them over too
 function bikeKnockTick(){const bikes=dyn.filter(bikeUnmanned);if(!bikes.length)return;const movers=[];for(const c of LC.cars)if(c.e&&c.e.veh&&Math.abs(c.v||0)>1.2)movers.push([c.e,Math.sin(c.e.veh.hd),Math.cos(c.e.veh.hd),Math.abs(c.v)*Math.sign(c.v||1)]);
+  if(P.drive&&P.drive.veh&&P.drive.veh.st.type!=='bike'&&Math.abs(P.drive.veh.v||0)>1.2)movers.push([P.drive,Math.sin(P.drive.veh.hd),Math.cos(P.drive.veh.hd),P.drive.veh.v]); // your own car too, for bikes someone else spawned
   for(const q of dyn)if(q.veh&&q.veh.st.type!=='bike'&&q!==P.drive&&!q.ai&&q.b.type===CANNON.Body.DYNAMIC){const v=q.b.velocity,sp=Math.hypot(v.x,v.z);if(sp>2)movers.push([q,v.x/sp,v.z/sp,sp])}
   for(const bk of bikes){const bp=bk.b.position,br=Math.max(bk.veh.half.x,bk.veh.half.z)*.8;for(const[e,fx,fz,sp]of movers){const p=e.b.position,w=e.veh;if(Math.abs(p.y-bp.y)>2.5)continue;const dx=bp.x-p.x,dz=bp.z-p.z,d=Math.sign(sp)||1,along=(dx*fx+dz*fz)*d,side=Math.abs(dx*fz-dz*fx);
       if(along>-w.half.z&&along<w.half.z+br+.3&&side<w.half.x+br){bikeTopple(bk,fx*d+(dx*fz-dz*fx>0?fz:-fz)*.4,fz*d-(dx*fz-dz*fx>0?fx:-fx)*.4,Math.abs(sp));break}}}}
@@ -6854,7 +6861,7 @@ function updateMobs(dt){
     if(m.sleepT>0){m.sleepT-=dt;m.walk=false;m.t=1;m.flee=0;m.g.rotation.z+=(1.45-m.g.rotation.z)*Math.min(1,dt*4);if(Math.random()<dt*.3)mobSay(m,'Zzz...');if(m.sleepT<=0)m.g.rotation.z=0}
     if(m.jack)jackStep(m,dt);
     const copCh=!!P.drive&&m.angry>0&&dpl<70&&isCop(m)&&copsWantPlayer()&&npcWeapon(m).kind==='gun';
-    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.sleepT>0)&&!(m.stunT>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun');
+    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.wantFor&&m.wantFor!=='h')&&!(m.sleepT>0)&&!(m.stunT>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun');
     if(!hostile&&m.march&&disMarch(m,dt)){}
     else if(!hostile&&disNpc(m,dt)){}
     else if(!hostile&&npcReboard(m,dt)){}
@@ -10621,8 +10628,10 @@ function npcWeapon(m){const h=m.held;if(h){if(h.type==='gun'&&h.proj)return{kind
   if(L&&HELD_WEAPON[L])return{kind:'melee',dmg:HELD_WEAPON[L]};return{kind:'fists',dmg:m.dmg||6}}
 function npcShoot(m,tx,ty,tz,q){try{npcAlarm(m.pos.x,m.pos.z,30,6,m)}catch(e){}const from=new THREE.Vector3(m.pos.x+Math.sin(m.yaw)*.6,m.pos.y+1.35*(m.g.scale.x||1),m.pos.z+Math.cos(m.yaw)*.6),d=new THREE.Vector3(tx-from.x,ty-from.y,tz-from.z).normalize();
   const npel=m.held&&m.held.gclass==='shotgun'?6:1,d0=d.clone();
-  const gun=m.held&&m.held.type==='gun'&&m.held.proj===q&&!q.thrown&&!q.shot&&!q.ammo?m.held:null,ps=gun&&projStyle(gun,q),st=ps==='bullet'||ps==='pellet'||ps==='sniper'?ps:null;for(let pi=0;pi<npel;pi++){d.copy(d0);const sj=npel>1?.2:.06;d.x+=(Math.random()-.5)*sj;d.y+=(Math.random()-.5)*(npel>1?.12:.04);d.z+=(Math.random()-.5)*sj;d.normalize();let mesh;if(q.ammo)mesh=ammoMesh(q);else if(st)mesh=projMesh(st,q);else mesh=new THREE.Mesh(orbGeo,orbMat(q.color||'#ffd23f'));mesh.position.copy(from);scene.add(mesh);
-  orbs.push({m:mesh,q,pos:mesh.position,vel:d.multiplyScalar(Math.min(q.speed||60,70)),life:3,t:0,owner:m,kb:m.held&&m.held.gclass==='shotgun'?SHOTGUN_KB_MUL:1});}m.punchT=.15;const gc=gun&&gun.gclass;SFX.play(!st?'laser':gc==='shotgun'?'gunShotgun':gc==='sniper'?'gunSniper':gc==='pistol'||gc==='revolver'?'gunPistol':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':'gunRifle',st?.45:.25)}
+  const gun=m.held&&m.held.type==='gun'&&m.held.proj===q&&!q.thrown&&!q.shot&&!q.ammo?m.held:null,ps=gun&&projStyle(gun,q),st=ps==='bullet'||ps==='pellet'||ps==='sniper'?ps:null;const sent=[];for(let pi=0;pi<npel;pi++){d.copy(d0);const sj=npel>1?.2:.06;d.x+=(Math.random()-.5)*sj;d.y+=(Math.random()-.5)*(npel>1?.12:.04);d.z+=(Math.random()-.5)*sj;d.normalize();sent.push(d.clone());let mesh;if(q.ammo)mesh=ammoMesh(q);else if(st)mesh=projMesh(st,q);else mesh=new THREE.Mesh(orbGeo,orbMat(q.color||'#ffd23f'));mesh.position.copy(from);scene.add(mesh);
+  orbs.push({m:mesh,q,pos:mesh.position,vel:d.multiplyScalar(Math.min(q.speed||60,70)),life:3,t:0,owner:m,kb:m.held&&m.held.gclass==='shotgun'?SHOTGUN_KB_MUL:1});}m.punchT=.15;const gc=gun&&gun.gclass;
+  // whoever runs this person's AI shows everyone else the shot (just the tracer: the hit was decided here)
+  if(MP.role&&(m.netOwner===MP.myNet||MP.role==='host'&&!m.netOwner))try{shotSend({gclass:gc||''},Object.assign({},q,{speed:Math.min(q.speed||60,70)}),st||'bullet',from,sent)}catch(e){}SFX.play(!st?'laser':gc==='shotgun'?'gunShotgun':gc==='sniper'?'gunSniper':gc==='pistol'||gc==='revolver'?'gunPistol':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':'gunRifle',st?.45:.25)}
 // ---------- routines ----------
 const WORK={chef:['pizza','diner','noodles','sushi','cafe','restaurant','pub','bakery'],baker:['bakery','cafe'],barista:['cafe'],waiter:['diner','pizza','cafe','pub'],butcher:['butcher','grocer'],doctor:['hospital','pharmacy'],nurse:['hospital'],surgeon:['hospital'],paramedic:['hospital'],
   police:['police station','plaza','town square'],detective:['police station'],security:['bank','shop'],guard:['town hall','castle','bank','town square'],knight:['castle','town square'],firefighter:['fire station'],librarian:['library','books'],student:['library','school'],teacher:['school','library'],
@@ -10787,67 +10796,103 @@ function policeNote(v,from){const byP=HIT_BY_PLAYER||(from&&Math.hypot(from.x-P.
 let POL_T=0;
 // once you're dead the police drop it: no more chasing, and the crime is forgotten so they don't pick it back up when you respawn
 function policeStandDown(){P.crime=null;P.wantedT=0;if(WANT.stars)wantedClear();for(const m of mobs){if(!isCop(m)||m.dead)continue;if(m.angry>0||m.mood==='aggressive'){m.angry=0;if(m.mood==='aggressive')m.mood='neutral';m.flee=0;m.grudge=null}if(m.cmd&&m.cmd.type==='fight'&&(!m.cmd.target||!m.cmd.target.spec))m.cmd={type:'wander'}}}
+
+// ---- PING: shown next to the frame rate in multiplayer. A joiner pings the host every 2 s; the host pings every joiner and shows the slowest ----
+const PING={rtt:null,t:0,last:0};
+function pingGot(k){const r=performance.now()-(+k||0);if(r>=0&&r<60000){PING.rtt=PING.rtt==null?r:PING.rtt*.7+r*.3;PING.last=performance.now()}}
+function pingTick(){if(!MP.role)return;const now=performance.now();if(now-PING.t<2000)return;PING.t=now;
+  if(MP.role==='client'){if(MP.hostConn&&MP.hostConn.open)try{MP.hostConn.send({t:'pg',k:now})}catch(e){}if(PING.last&&now-PING.last>8000)PING.rtt=now-PING.last} // no answer for a while: show how long it has been
+  else for(const c of MP.conns.values())if(c.open)try{c.send({t:'pg',k:now})}catch(e){}}
+function pingText(){if(!MP.role)return'';if(MP.role==='client')return PING.rtt==null?'  ping …':'  ping '+Math.round(PING.rtt)+' ms';
+  let worst=null,n=0;for(const c of MP.conns.values())if(c.open&&c.rtt!=null){n++;if(worst==null||c.rtt>worst)worst=c.rtt}return n?'  ping '+Math.round(worst)+' ms'+(n>1?' (slowest of '+n+')':''):'  host'}
+setInterval(()=>{try{pingTick()}catch(e){}},500);
 // ================= WANTED LEVEL: five stars, top right. Crimes in view of the police raise it; each star sends more =================
 // 1 more officers on foot · 2 patrol cars chasing you · 3 more of both · 4 police helicopters · 5 raid vans, and officers carry Police Rifles.
 // Patrol cars drive a little faster with every star. Lose them for long enough (no officer, car or helicopter close) and the stars go.
-// The police here are part of the living city, which the host (or a solo player) runs, so this follows that player.
-const WANT={heat:0,stars:0,unseen:0,spawnT:0,carT:0,heliT:0,units:new Set(),helis:[],el:null,kills:new WeakSet(),shown:-1};
+// Every player keeps their own stars (crimes are seen where they happen) and tells the host. The host runs the living city, so it sends the
+// police after whoever is wanted: officers sent for another player are made aggressive in their spec (so every copy of them is) and are handed
+// to that player's game to run once they're close, the chase cars route to that player, and the helicopters circle them. Everyone sees all of it.
+const WANT={heat:0,stars:0,unseen:0,units:new Set(),helis:[],el:null,kills:new WeakSet(),remote:new Map(),tg:new Map(),sendT:0,sent:-1};
 const WANT_HEAT=[0,1,3,6,10,15],WANT_FOOT=[0,3,4,6,8,10],WANT_CARS=[0,0,1,2,3,4],WANT_HELI=[0,0,0,0,1,2],WANT_VANS=[0,0,0,0,0,2];
-function wantedAdd(w){if(P.dead)return;WANT.heat=Math.min(24,WANT.heat+w);WANT.unseen=0;let s=0;for(let i=1;i<=5;i++)if(WANT.heat>=WANT_HEAT[i])s=i;if(s>WANT.stars){WANT.stars=s;try{SFX.play('click',.5)}catch(e){}wantedHud(true)}}
+const starsOf=h=>{let s=0;for(let i=1;i<=5;i++)if(h>=WANT_HEAT[i])s=i;return s};
+function wantedAdd(w){if(P.dead)return;WANT.heat=Math.min(24,WANT.heat+w);WANT.unseen=0;const s=starsOf(WANT.heat);if(s>WANT.stars){WANT.stars=s;try{SFX.play('click',.5)}catch(e){}wantedHud(true);wantedSend(true)}}
 function wantedClear(){WANT.heat=0;WANT.stars=0;WANT.unseen=0; // helicopters peel off and fly away on their own
-  for(const S of SOS.calls)if(S.chase)S.chase=false;
-  for(const m of WANT.units){if(m.dead||!mobs.includes(m))continue;m.angry=0;m.mood='neutral';m.cmd={type:'wander'};m.wantedGo=true}wantedHud()}
+  for(const S of SOS.calls)if(S.chase&&S.pid==='h')S.chase=false;
+  for(const m of WANT.units){if(m.dead||!mobs.includes(m)||m.wantFor!=='h')continue;m.angry=0;m.mood='neutral';m.cmd={type:'wander'};m.wantedGo=true}wantedHud();wantedSend(true)}
+// a joiner tells the host its stars whenever they change, and every second while it has any
+function wantedSend(now){if(MP.role!=='client')return;WANT.sendT-=1;if(!now&&(WANT.sendT>0||!WANT.stars&&WANT.sent===0))return;WANT.sendT=2;WANT.sent=WANT.stars;sendUp({t:'wanted',s:WANT.stars})}
+function wantedRemote(id,d){const s=Math.max(0,Math.min(5,d.s|0)),was=WANT.remote.get(id);WANT.remote.set(id,{s,at:performance.now()});if(!s&&was&&was.s)wantedRetire(id)}
+// the police sent after a player who has got away (or left) give up: anyone close by walks off, the rest go
+function wantedRetire(pid){const p=pidPos(pid);for(const m of[...WANT.units]){if(m.wantFor!==pid)continue;WANT.units.delete(m);if(m.dead||!mobs.includes(m))continue;if(!p||Math.hypot(m.pos.x-p.x,m.pos.z-p.z)>25)mobGone(m);else{m.wantedGo=true;m.mood='neutral';m.angry=0;m.cmd={type:'wander'}}}
+  for(const S of SOS.calls)if(S.chase&&S.pid===pid)S.chase=false;for(const H of WANT.helis)if(H.pid===pid)H.leave=true}
 function wantedHud(pop){if(!WANT.el){const st=document.createElement('style');st.textContent=`#wanted{position:fixed;top:28px;right:14px;z-index:6;display:flex;gap:3px;pointer-events:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.6));transition:opacity .3s}
 #wanted span{font:900 26px/1 'Pixelify Sans',sans-serif;color:rgba(255,255,255,.16);-webkit-text-stroke:1px rgba(0,0,0,.5)}#wanted span.on{color:#ffd23f;-webkit-text-stroke:1px #6a4a00}#wanted.flash span.on{animation:wfl .5s steps(2) infinite}
 #wanted.pop{animation:wpop .35s ease-out}@keyframes wfl{50%{color:#4a8aff}}@keyframes wpop{0%{transform:scale(1.35)}100%{transform:none}}body.wanted #gen{top:64px}`;document.head.appendChild(st);
     WANT.el=document.createElement('div');WANT.el.id='wanted';WANT.el.innerHTML='<span>★</span>'.repeat(5);document.body.appendChild(WANT.el)}
   const s=WANT.stars;WANT.el.style.opacity=s?1:0;document.body.classList.toggle('wanted',!!s);[...WANT.el.children].forEach((c,i)=>c.classList.toggle('on',i<s));WANT.el.classList.toggle('flash',s>0&&WANT.unseen>2);
   if(pop){WANT.el.classList.remove('pop');void WANT.el.offsetWidth;WANT.el.classList.add('pop')}}
-// an officer on foot, out of sight on the pavement a block or so away, sent straight for you
-function wantedFootCop(){const R=cityInfo&&cityInfo.roads;for(let k=0;k<24;k++){const a=Math.random()*6.283,r=26+Math.random()*20,x=P.pos.x+Math.cos(a)*r,z=P.pos.z+Math.sin(a)*r;if(x<3||z<3||x>W-3||z>D-3)continue;
-    const gy=R&&R.h?Math.round(R.h(x,z)):groundAt(Math.floor(x),Math.floor(z)),fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-P.pos.y)>8)continue;if(k<16&&lcSeen(x,z))continue;
-    const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob({k:'person',t:'police',seed:Math.floor(Math.random()*999)},{x,z,y:fy,f:Math.atan2(P.pos.x-x,P.pos.z-z)})}catch(e){m=null}finally{curSpawn=cs}if(!m)return null;
-    m.ambient=true;m.wanted=true;m.smart=true;m.angry=60;m.mood='aggressive';m.noWarp=true;if(WANT.stars>=5&&Math.random()<.6){try{npcEquip(m,'rifle',policeGun('rifle'))}catch(e){}}WANT.units.add(m);return m}return null}
-function wantedChaseCar(kind){const c=lcCallVehicle(kind,'police',P.pos);if(!c)return null;c.max=Math.max(c.max,10)*(1+.08*WANT.stars);c.wantBase=c.max/(1+.08*WANT.stars);
-  const S={k:'police',c,role:'police',pid:'h',patrol:true,chase:true,state:'coming',t:0,crew:[],sc:{x:P.pos.x,y:P.pos.y,z:P.pos.z}};SOS.calls.push(S);return S}
-// helicopters fly themselves: circle above you, keep you in the spotlight and open fire from the door
-function wantedHeli(){let e=null;const a=Math.random()*6.283,x=P.pos.x+Math.cos(a)*70,z=P.pos.z+Math.sin(a)*70,y=Math.max(groundAt(Math.floor(Math.max(2,Math.min(W-3,x))),Math.floor(Math.max(2,Math.min(D-3,z)))),P.pos.y)+30;
+const isCopHeli=e=>!!(e&&e.veh&&e.vst&&e.vst.type==='heli'&&e.vst.livery==='police');
+// an officer on foot, out of sight on the pavement a block or so away, sent straight for the wanted player
+function wantedFootCop(pid,S){const R=cityInfo&&cityInfo.roads,T=pidPos(pid);if(!T)return null;for(let k=0;k<24;k++){const a=Math.random()*6.283,r=26+Math.random()*20,x=T.x+Math.cos(a)*r,z=T.z+Math.sin(a)*r;if(x<3||z<3||x>W-3||z>D-3)continue;
+    const gy=R&&R.h?Math.round(R.h(x,z)):groundAt(Math.floor(x),Math.floor(z)),fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-T.y)>8)continue;if(pid==='h'&&k<16&&lcSeen(x,z))continue;
+    const mine=pid==='h',spec={k:'person',t:mine?'police':'aggressive police',seed:Math.floor(Math.random()*999)};if(S>=5&&Math.random()<.6)spec.prifle=true;
+    const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob(spec,{x,z,y:fy,f:Math.atan2(T.x-x,T.z-z)})}catch(e){m=null}finally{curSpawn=cs}if(!m)return null;
+    if(!mine)try{renameMob(m,m.name.replace(/^Angry /,''))}catch(e){}
+    m.ambient=true;m.wanted=true;m.wantFor=pid;m.smart=true;m.noWarp=true;if(mine){m.angry=60;m.mood='aggressive'}WANT.units.add(m);return m}return null}
+function wantedChaseCar(kind,pid,S){const T=pidPos(pid);if(!T)return null;const c=lcCallVehicle(kind,'police',T);if(!c)return null;c.max=Math.max(c.max,10)*(1+.08*S);c.wantBase=c.max/(1+.08*S);
+  const C={k:'police',c,role:'police',pid,patrol:true,chase:true,wantFor:pid,crewT:pid==='h'?null:'aggressive police',state:'coming',t:0,crew:[],sc:{x:T.x,y:T.y,z:T.z}};SOS.calls.push(C);return C}
+// helicopters fly themselves on the host (and are streamed to everyone like traffic): circle above the wanted player, spotlight at night.
+// The door gunner fires from the game of the player being chased, so the shots line up with where they really are
+function wantedHeli(pid){const T=pidPos(pid);if(!T)return null;let e=null;const a=Math.random()*6.283,x=T.x+Math.cos(a)*70,z=T.z+Math.sin(a)*70,y=Math.max(groundAt(Math.floor(Math.max(2,Math.min(W-3,x))),Math.floor(Math.max(2,Math.min(D-3,z)))),T.y)+30;
   const cs=curSpawn;try{curSpawn=null;const st=vehStyle({type:'heli',col:'#1c2433',acc:'#f4f4f4'},' helicopter ');st.livery='police';e=spawnVehicle(st,{x,y,z,f:0})}catch(er){e=null}finally{curSpawn=cs}if(!e)return null;
-  e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0);e.ai=null;e.copHeli=true;
-  const sp=new THREE.SpotLight(0xeaf2ff,0,60,.32,.5,1);sp.position.set(0,-1,0);const tg=new THREE.Object3D();scene.add(tg);sp.target=tg;e.m.add(sp);
-  const H={e,a,t:0,fire:2+Math.random()*2,sp,tg,gun:{name:'Police Helicopter',pos:new THREE.Vector3(),rig:{height:2},spec:{k:'heli'},r:1,dead:false,g:e.m},q:mkProj({rate:6,speed:80,color:'#ffd23f',size:.16,dmg:7})};WANT.helis.push(H);return H}
-function wantedHeliGone(H){try{scene.remove(H.tg);removeDyn(H.e)}catch(e){}}
-function wantedHeliTick(dt){for(const H of WANT.helis.slice()){const e=H.e;if(!dyn.includes(e)||e.veh.dead){WANT.helis.splice(WANT.helis.indexOf(H),1);try{scene.remove(H.tg)}catch(er){}continue}H.t+=dt;H.a+=dt*.22;
-    const b=e.b,p=b.position,leave=!WANT.stars,R=leave?200:20,gx=P.pos.x+Math.cos(H.a)*R,gz=P.pos.z+Math.sin(H.a)*R,gy=Math.max(P.pos.y,groundAt(Math.floor(Math.max(1,Math.min(W-2,gx))),Math.floor(Math.max(1,Math.min(D-2,gz)))))+(leave?40:22);
+  e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0);e.ai=null;e.copHeli=true;e.traffic=true;
+  const H={e,pid,a,t:0};WANT.helis.push(H);return H}
+function wantedHeliGone(H){try{removeDyn(H.e)}catch(e){}}
+function wantedHeliTick(dt){for(const H of WANT.helis.slice()){const e=H.e;if(!dyn.includes(e)||e.veh.dead){WANT.helis.splice(WANT.helis.indexOf(H),1);continue}H.t+=dt;H.a+=dt*.22;
+    const T=pidPos(H.pid)||P.pos,ts=H.pid==='h'?WANT.stars:((WANT.remote.get(H.pid)||{}).s|0),leave=H.leave||!ts||!pidPos(H.pid);
+    const b=e.b,p=b.position,R=leave?200:20,gx=T.x+Math.cos(H.a)*R,gz=T.z+Math.sin(H.a)*R,gy=Math.max(T.y,groundAt(Math.floor(Math.max(1,Math.min(W-2,gx))),Math.floor(Math.max(1,Math.min(D-2,gz)))))+(leave?40:22);
     const dx=gx-p.x,dy=gy-p.y,dz=gz-p.z,L=Math.hypot(dx,dy,dz),v=Math.min(L,(leave?20:16)*dt);if(L>.01){p.x+=dx/L*v;p.y+=dy/L*v;p.z+=dz/L*v}
-    if(leave&&Math.hypot(p.x-P.pos.x,p.z-P.pos.z)>180){wantedHeliGone(H);WANT.helis.splice(WANT.helis.indexOf(H),1);continue}
-    const yw=Math.atan2(P.pos.x-p.x,P.pos.z-p.z),tilt=Math.min(.25,v/dt*.012);b.quaternion.setFromEuler(tilt,yw,0,'YXZ');
-    if(e._rotor){e._rotor.main.rotation.y+=dt*28;e._rotor.tail.rotation.x+=dt*40}
-    H.tg.position.set(P.pos.x,P.pos.y,P.pos.z);H.sp.intensity=leave?0:(SUNDIR.y<.15?3:0);
-    // the door gunner: bursts at you while you're in range and in the open
-    H.fire-=dt;if(!leave&&!P.dead&&H.fire<=0){const d=Math.hypot(P.pos.x-p.x,P.pos.y-p.y,P.pos.z-p.z);H.fire=d<75?(H.burst=(H.burst||0)+1)%4?.16:2.2+Math.random()*1.5:1;
-      if(d<75){const g0=H.gun;g0.pos.set(p.x,p.y-1.4,p.z);const T=P.drive?P.drive.b.position:P.pos,to=new THREE.Vector3(T.x-g0.pos.x+(Math.random()-.5)*2.2,T.y+1-g0.pos.y+(Math.random()-.5)*1.2,T.z-g0.pos.z+(Math.random()-.5)*2.2).normalize();
-        let mesh;try{mesh=projMesh('bullet',H.q)}catch(er){mesh=new THREE.Mesh(orbGeo,orbMat('#ffd23f'))}mesh.position.copy(g0.pos);scene.add(mesh);orbs.push({m:mesh,q:H.q,pos:mesh.position,vel:to.multiplyScalar(80),life:3,t:0,owner:g0,kb:1});try{SFX.play('gunRifle',Math.max(.1,.5-d/180))}catch(er){}}}}}
-function wantedTick(dt){try{wantedHeliTick(dt)}catch(e){console.error(e)}if(P.dead){if(WANT.stars||WANT.heat)wantedClear();return}
-  for(const m of WANT.units){if(m.dead||!mobs.includes(m)){WANT.units.delete(m);if(m.dead&&!WANT.kills.has(m)&&m.hitByPlayer){WANT.kills.add(m);wantedAdd(3)}continue}
-    if(m.wantedGo&&m.pos.distanceTo(P.pos)>70){mobGone(m);WANT.units.delete(m)}}
-  // officers you take down (any officer, not just ones sent after you) make it worse
+    if(leave&&Math.hypot(p.x-T.x,p.z-T.z)>180){wantedHeliGone(H);WANT.helis.splice(WANT.helis.indexOf(H),1);continue}
+    b.quaternion.setFromEuler(Math.min(.25,v/Math.max(dt,1e-3)*.012),Math.atan2(T.x-p.x,T.z-p.z),0,'YXZ')}}
+// every player's game: spin the rotors of any police helicopter, light the spotlight, and the door gunner fires at you if you're the one wanted
+const HELI_GUN={q:null,obj:null};
+function copHeliLocal(dt){if(!dyn.length)return;for(const e of dyn){if(!isCopHeli(e))continue;if(e._rotor){e._rotor.main.rotation.y+=dt*28;e._rotor.tail.rotation.x+=dt*40}
+    if(!e._spot){const sp=new THREE.SpotLight(0xeaf2ff,0,60,.32,.5,1),tg=new THREE.Object3D();sp.position.set(0,-1,0);scene.add(tg);sp.target=tg;e.m.add(sp);e._spot=sp;e._spotT=tg;e._fire=2+Math.random()*2}
+    const p=e.b.position,d=Math.hypot(P.pos.x-p.x,P.pos.y-p.y,P.pos.z-p.z),me=WANT.stars>=4&&!P.dead&&d<75;
+    e._spotT.position.copy(me?P.pos:new THREE.Vector3(p.x,p.y-30,p.z));e._spot.intensity=me&&SUNDIR.y<.15?3:0;
+    if(!me)continue;e._fire-=dt;if(e._fire>0)continue;e._burst=(e._burst||0)+1;e._fire=e._burst%4?.16:2.2+Math.random()*1.5;
+    if(!HELI_GUN.q){HELI_GUN.q=mkProj({rate:6,speed:80,color:'#ffd23f',size:.16,dmg:7});HELI_GUN.obj={name:'Police Helicopter',pos:new THREE.Vector3(),rig:{height:2},spec:{k:'heli'},r:1,dead:false}}
+    const g0=HELI_GUN.obj;g0.pos.set(p.x,p.y-1.4,p.z);const Tq=P.drive?P.drive.b.position:P.pos,to=new THREE.Vector3(Tq.x-g0.pos.x+(Math.random()-.5)*2.2,Tq.y+1-g0.pos.y+(Math.random()-.5)*1.2,Tq.z-g0.pos.z+(Math.random()-.5)*2.2).normalize();try{shotSend({gclass:'rifle'},HELI_GUN.q,'bullet',g0.pos,[to.clone()])}catch(er){}
+    let mesh;try{mesh=projMesh('bullet',HELI_GUN.q)}catch(er){mesh=new THREE.Mesh(orbGeo,orbMat('#ffd23f'))}mesh.position.copy(g0.pos);scene.add(mesh);orbs.push({m:mesh,q:HELI_GUN.q,pos:mesh.position,vel:to.multiplyScalar(80),life:3,t:0,owner:g0,kb:1});try{SFX.play('gunRifle',Math.max(.1,.5-d/180))}catch(er){}}
+  for(const e of dyn)if(e._spotT&&!isCopHeli(e)){}}
+function wantedTick(dt){try{if(!MP.role||MP.role==='host')wantedHeliTick(dt)}catch(e){console.error(e)}try{copHeliLocal(dt)}catch(e){console.error(e)}
+  if(P.dead){if(WANT.stars||WANT.heat)wantedClear();return}
   WANT.chk=(WANT.chk||0)-dt;if(WANT.chk>0)return;WANT.chk=.5;const now=performance.now();
-  for(const m of mobs)if(m.dead&&isCop(m)&&m.hitByPlayer&&!WANT.kills.has(m)){WANT.kills.add(m);wantedAdd(WANT.stars?3:1)}
-  if(!WANT.stars){wantedHud();return}
-  // seen: an officer, a chasing car or a helicopter close by. While seen the police know where you are; unseen long enough and they give up
-  const seen=mobs.some(m=>isCop(m)&&!m.dead&&m.pos.distanceTo(P.pos)<42)||SOS.calls.some(S=>S.chase&&LC.cars.includes(S.c)&&S.c.e.b.position.distanceTo(P.pos)<55)||WANT.helis.some(H=>H.e.b.position.distanceTo(P.pos)<90);
-  if(seen){WANT.unseen=0;P.wantedT=now;P.crime={x:P.pos.x,z:P.pos.z,t:now};WANT.heat=Math.min(24,WANT.heat+.5/45)}else WANT.unseen+=.5;   // a long chase slowly turns up the heat too
-  {let s=0;for(let i=1;i<=5;i++)if(WANT.heat>=WANT_HEAT[i])s=i;if(s>WANT.stars){WANT.stars=s;wantedHud(true)}}
-  if(WANT.unseen>8+WANT.stars*4){genDone('You lost the police',false);wantedClear();policeStandDown();return}
-  wantedHud();if(!lcOn())return;const S=WANT.stars;
-  // top up what this star level sends
-  WANT.spawnT-=.5;if(WANT.spawnT<=0){WANT.spawnT=3;const foot=mobs.filter(m=>isCop(m)&&!m.dead&&m.pos.distanceTo(P.pos)<70).length;if(foot<WANT_FOOT[S])wantedFootCop()}
-  for(const m of WANT.units)if(!m.dead&&!m.wantedGo){if(S>=5&&!m._rifleChk){m._rifleChk=1;if(Math.random()<.6)try{npcEquip(m,'rifle',policeGun('rifle'))}catch(e){}}m.angry=Math.max(m.angry||0,20);m.mood='aggressive';if(m.pos.distanceTo(P.pos)>30)sosGoto(m,P.pos.x,P.pos.z,P.pos.y)}
-  const chasing=SOS.calls.filter(c=>c.chase&&LC.cars.includes(c.c));
-  for(const c of chasing){const cc=c.c;cc.max=(cc.wantBase||10)*(1+.08*S);if(c.state==='coming'&&now-(c.rt||0)>1500){c.rt=now;c.t=Math.min(c.t,60);if(Math.hypot(cc.e.b.position.x-P.pos.x,cc.e.b.position.z-P.pos.z)>10)lcRoute(cc,P.pos.x,P.pos.z)}}
-  WANT.carT-=.5;if(WANT.carT<=0){WANT.carT=6;const cars=chasing.filter(c=>!/raid/.test(c.c.e.veh.st._ck||'')).length,vans=chasing.length-cars;if(cars<WANT_CARS[S])wantedChaseCar('police car');else if(vans<WANT_VANS[S])wantedChaseCar('police raid van')}
-  WANT.heliT-=.5;if(WANT.heliT<=0){WANT.heliT=10;if(WANT.helis.length<WANT_HELI[S])wantedHeli()}}
+  // ---- your own stars (every player) ----
+  for(const m of mobs)if(m.dead&&isCop(m)&&m.hitByPlayer&&!WANT.kills.has(m)){WANT.kills.add(m);wantedAdd(WANT.stars?3:1)} // officers you take down make it worse
+  if(WANT.stars){
+    // seen: an officer, a police car or a police helicopter close by. While seen the police know where you are; unseen long enough and they give up
+    const seen=mobs.some(m=>isCop(m)&&!m.dead&&m.pos.distanceTo(P.pos)<42)||dyn.some(e=>e.veh&&e.vst&&e.vst.livery==='police'&&!e.veh.dead&&e.b.position.distanceTo(P.pos)<(isCopHeli(e)?90:55));
+    if(seen){WANT.unseen=0;P.wantedT=now;P.crime={x:P.pos.x,z:P.pos.z,t:now};WANT.heat=Math.min(24,WANT.heat+.5/45)}else WANT.unseen+=.5;   // a long chase slowly turns up the heat too
+    {const s=starsOf(WANT.heat);if(s>WANT.stars){WANT.stars=s;wantedHud(true);wantedSend(true)}}
+    if(WANT.unseen>8+WANT.stars*4){genDone('You lost the police',false);wantedClear();policeStandDown()}}
+  wantedHud();wantedSend(false);
+  // ---- the host (or a solo player) sends the police after everyone who is wanted ----
+  if(!lcOn())return;
+  const targets=[];if(WANT.stars)targets.push(['h',WANT.stars]);
+  for(const[id,r]of WANT.remote){if(now-r.at>6000||!MP.players.has(id)){if(r.s)wantedRetire(id);WANT.remote.delete(id);continue}if(r.s&&pidPos(id))targets.push([id,r.s])}
+  for(const m of WANT.units){if(m.dead||!mobs.includes(m)){WANT.units.delete(m);if(m.dead&&!WANT.kills.has(m)&&m.hitByPlayer){WANT.kills.add(m);wantedAdd(3)}continue}
+    const T=pidPos(m.wantFor);if(m.wantedGo||!T){if(!T||Math.hypot(m.pos.x-(T?T.x:m.pos.x),m.pos.z-(T?T.z:m.pos.z))>70||!T){mobGone(m);WANT.units.delete(m)}}}
+  for(const[pid,S]of targets){const T=pidPos(pid),G=WANT.tg.get(pid)||WANT.tg.set(pid,{foot:0,car:0,heli:0}).get(pid);
+    G.foot-=.5;if(G.foot<=0){G.foot=3;const near=mobs.filter(m=>isCop(m)&&!m.dead&&Math.hypot(m.pos.x-T.x,m.pos.z-T.z)<70).length;if(near<WANT_FOOT[S])wantedFootCop(pid,S)}
+    for(const m of WANT.units)if(m.wantFor===pid&&!m.dead&&!m.wantedGo){
+      if(S>=5&&!m._rifleChk){m._rifleChk=1;if(pid==='h'&&Math.random()<.6)try{npcEquip(m,'rifle',policeGun('rifle'))}catch(e){}}
+      if(pid==='h'){m.angry=Math.max(m.angry||0,20);m.mood='aggressive'}
+      if(Math.hypot(m.pos.x-T.x,m.pos.z-T.z)>(pid==='h'?30:24))sosGoto(m,T.x,T.z,T.y)}
+    const chasing=SOS.calls.filter(c=>c.chase&&c.pid===pid&&LC.cars.includes(c.c));
+    for(const c of chasing){const cc=c.c;cc.max=(cc.wantBase||10)*(1+.08*S);if(c.state==='coming'&&now-(c.rt||0)>1500){c.rt=now;c.t=Math.min(c.t,60);if(Math.hypot(cc.e.b.position.x-T.x,cc.e.b.position.z-T.z)>10)lcRoute(cc,T.x,T.z)}}
+    G.car-=.5;if(G.car<=0){G.car=6;const cars=chasing.filter(c=>!/raid/.test(c.c.e.veh.st._ck||'')).length,vans=chasing.length-cars;if(cars<WANT_CARS[S])wantedChaseCar('police car',pid,S);else if(vans<WANT_VANS[S])wantedChaseCar('police raid van',pid,S)}
+    G.heli-=.5;if(G.heli<=0){G.heli=10;if(WANT.helis.filter(H=>H.pid===pid&&!H.leave).length<WANT_HELI[S])wantedHeli(pid)}}}
 function policeTick(dt){POL_T-=dt;if(POL_T>0)return;POL_T=.4;if(P.dead){policeStandDown();return}const now=performance.now(),cops=mobs.filter(m=>isCop(m)&&!m.dead&&m.pos.distanceTo(P.pos)<90);if(!cops.length)return;
   const wanted=copsWantPlayer();if(wanted&&cops.some(c=>c.pos.distanceTo(P.pos)<45))P.wantedT=Math.max(P.wantedT,now-WANT_MS+10000);
   const hostile=mobs.filter(m=>!m.dead&&!isCop(m)&&m.spec.k==='person'&&(m.mood==='aggressive'||m.angry>0)&&!m.fbk&&!P.dead&&m.pos.distanceTo(P.pos)<22); // m.fbk: a driver whose car you shot is hitting back at you, so the player is the instigator, not them
@@ -11568,7 +11613,7 @@ function martialPose(a,armL,armR,legL,legR){const k=Math.min(1,a.t/a.d),s=Math.s
   if(a.k==='throw'){armL.rotation.set(-1.3-1.5*k,0,.2);armR.rotation.set(-1.3-1.5*k,0,-.2);legL.rotation.x=-.3*s;return Math.PI*.9*k}
   return 0}
 // ---------- throws, for players and NPCs ----------
-function judoThrow(m,from,fx,fz,byMob,dmg){if(m.throwT>0||m.dead||m.guide)return;const a=m.pos.clone(),b=new THREE.Vector3(from.x-fx*2.4,0,from.z-fz*2.4);const gy=groundAt(Math.floor(b.x),Math.floor(b.z));b.y=gy;if(gy-a.y>2.5||isNaN(gy)){b.copy(a)}
+function judoThrow(m,from,fx,fz,byMob,dmg){if(m.throwT>0||m.dead||m.guide||m.vend)return;const a=m.pos.clone(),b=new THREE.Vector3(from.x-fx*2.4,0,from.z-fz*2.4);const gy=groundAt(Math.floor(b.x),Math.floor(b.z));b.y=gy;if(gy-a.y>2.5||isNaN(gy)){b.copy(a)}
   m.throwT=.62;m.thr={a,b,t:0,by:byMob,from:new THREE.Vector3(from.x,from.y,from.z),dmg:dmg||18};m.walk=false;SFX.play('toss',.6)}
 function throwStep(m,dt){const T=m.thr;T.t+=dt;const k=Math.min(1,T.t/(T.dur||.62));m.pos.lerpVectors(T.a,T.b,k);m.pos.y+=Math.sin(k*Math.PI)*(T.h||2.3);m.g.position.copy(m.pos);m.g.rotation.x=-k*(T.spin||Math.PI);
   if(k>=1){m.throwT=0;m.thr=null;m.g.rotation.x=0;m.pos.y=T.b.y;m.g.position.copy(m.pos);if(T.dmg===0){for(let i=0;i<3;i++)puff(m.pos.x+(Math.random()-.5),m.pos.y+.2,m.pos.z+(Math.random()-.5),.6,'#d8cbb0');m.stunT=1.1;m.vy=0;return}shake=Math.max(shake,.25);for(let i=0;i<6;i++)puff(m.pos.x+(Math.random()-.5)*1.4,m.pos.y+.2,m.pos.z+(Math.random()-.5)*1.4,.7,'#d8cbb0');SFX.play('hit',.8);
@@ -12387,7 +12432,7 @@ function sosUnmark(S){if(WPT.sos===S)clearWaypoint()}
 function sosTick(dt){for(const S of SOS.calls.slice()){S.t+=dt;const c=S.c;if(!LC.cars.includes(c)){sosUnmark(S);SOS.calls.splice(SOS.calls.indexOf(S),1);continue}const p=c.e.b.position;
   if(WPT.sos===S){if(S.state==='coming'){WPT.at.x=p.x;WPT.at.z=p.z}else clearWaypoint()}
   const who=pidPos(S.pid)||S.sc;
-  if(S.state==='coming'){if(c.arrived||Math.hypot(p.x-who.x,p.z-who.z)<9&&c.v<1){S.state='onscene';S.t=0;const cs=curSpawn;try{curSpawn=null;for(let n=0;n<(S.patrol&&!c.mate?1:2);n++){const m=spawnMob({k:'person',t:S.role,seed:Math.floor(Math.random()*999)},{x:p.x+(n?2:-2)*Math.cos(c.e.veh.hd),z:p.z-(n?2:-2)*Math.sin(c.e.veh.hd),f:0});if(m){m.ambient=true;m.noWarp=true;m.cmd={type:'follow'};S.crew.push(m)}}}finally{curSpawn=cs}
+  if(S.state==='coming'){if(c.arrived||Math.hypot(p.x-who.x,p.z-who.z)<9&&c.v<1){S.state='onscene';S.t=0;const cs=curSpawn;try{curSpawn=null;for(let n=0;n<(S.patrol&&!c.mate?1:2);n++){const m=spawnMob({k:'person',t:S.crewT||S.role,seed:Math.floor(Math.random()*999)},{x:p.x+(n?2:-2)*Math.cos(c.e.veh.hd),z:p.z-(n?2:-2)*Math.sin(c.e.veh.hd),f:0});if(m){m.ambient=true;m.noWarp=true;m.cmd={type:'follow'};S.crew.push(m);if(S.wantFor){m.wantFor=S.wantFor;m.wanted=true;WANT.units.add(m);if(S.crewT)try{renameMob(m,m.name.replace(/^Angry /,''))}catch(e){}}}}}finally{curSpawn=cs}
       if(S.crew[0])mobSay(S.crew[0],S.k==='police'?(S.patrol?'Police! Everybody stay calm!':'Police! What seems to be the trouble?'):S.k==='ambulance'?'Paramedics, let\'s have a look at you.':'Fire brigade, stand back!')}
     else if(S.t>120){sosUnmark(S);lcRelease(c);SOS.calls.splice(SOS.calls.indexOf(S),1)}}
   else if(S.state==='onscene')sosScene(S,dt,p)}}
@@ -13142,6 +13187,7 @@ function mobFollow(m,h,dt){const k=Math.hypot(h.x-m.pos.x,h.z-m.pos.z)>6?1:Math.
 function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;const now=performance.now(),r=v=>+v.toFixed(2);mobSendT-=dt;const send=mobSendT<=0;if(send)mobSendT=.12;
   if(MP.role==='host'){const at=[['h',P.pos],...[...MP.players.values()].map(p=>[p.id,p.target])];
     for(const m of mobs){if(!netMob(m))continue;const c=m.claim&&now-m.claim.at<1000?m.claim:null;let own=c?c.id:null;
+      if(!own&&m.wantFor&&m.wantFor!=='h'&&!m.wantedGo){const q=MP.players.get(m.wantFor);own=q&&q.target&&Math.hypot(q.target.x-m.pos.x,q.target.z-m.pos.z)<26?m.wantFor:'h'} // never handed to a bystander
       if(!own&&(m.angry>0||m.flee>0))own='h';
       else if(!own&&m.mood==='aggressive'){let best=30;for(const[id,q]of at){const dist=Math.hypot(q.x-m.pos.x,q.z-m.pos.z);if(dist<best){best=dist;own=id}}}
       m.netOwner=own;if(c&&c.id!=='h'&&!m.ride)mobFollow(m,c,dt)}
@@ -15888,6 +15934,8 @@ function* buildWorldG(){
   try{for(const s of STATIONS){scene.remove(s);s.traverse(o=>{if(o.geometry)o.geometry.dispose()})}STATIONS.clear()}catch(e){}
   for(const[,c]of colliders)world.removeBody(c.b);colliders.clear();
   scene.remove(worldGroup);worldGroup.traverse(o=>{if(o.geometry)o.geometry.dispose()});
+  // let go of everything that still points at the old world's meshes, so its memory can be freed before the new world is built on top of it (a join used to need the old and new worlds in memory at once)
+  try{chunkGlass.length=0;for(const r of OCC.recs.values())occDrop(r);OCC.recs.clear();OCC.wg=null}catch(e){}
   for(const L of LIFTS){if(L.panels)scene.remove(L.panels);if(L.cab)scene.remove(L.cab)}LIFTS.length=0;LIFT_ANIM.clear();SPR.ch.clear();SPR.jets=[];SPR.a.fill(0);SPR.life.fill(0);if(SPR.pts)SPR.pts.geometry.attributes.aA.needsUpdate=true;FIRE.m.clear();FIRE.burn.clear();try{for(const b of BALLS)BALLS.delete(b)}catch(e){} // nothing from the old world's fountains, fires or balls carries over
   worldGroup=new THREE.Group();scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;chunkInt.length=0;intAt=-1;intQ=[];tlReset();for(const L of LIFTS)if(L.panels){scene.remove(L.panels);L.panels.traverse(o=>{if(o.geometry)o.geometry.dispose()})}LIFTS.length=0;P.liftRide=null;DEB.n=0;if(DEB.mesh)DEB.mesh.count=0;furnRot.clear();furnVar.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
   editsOn=false;EDITS.clear();MINE.clear();try{UNDO.length=0;REDO.length=0;undoRec=null}catch(e){}
@@ -16113,7 +16161,7 @@ function rebuildFor(seedV,after,mode,sz){
   // anything the host sends while the world is rebuilding is held back and replayed afterwards instead of landing in the old world and being lost
   seed=seedV;MP.building=true;const tk=MP.btk=(MP.btk||0)+1;loadingOn();
   setTimeout(async()=>{if(tk!==MP.btk)return;
-    try{forcedModeOnce=WT_SET.has(mode)?mode:null;forcedSize=[512,768,1024].includes(sz)?sz:null;buildWorld();forcedModeOnce=null;forcedSize=null;if(after)after();LOAD_P=0;await prewarmAsync()}catch(e){forcedModeOnce=null;forcedSize=null;console.error(e)}
+    try{forcedModeOnce=WT_SET.has(mode)?mode:null;forcedSize=[512,768,1024].includes(sz)?sz:null;await buildWorldAsync();forcedModeOnce=null;forcedSize=null;if(after)after();LOAD_P=0;await prewarmAsync()}catch(e){forcedModeOnce=null;forcedSize=null;console.error(e)}
     if(tk!==MP.btk)return;MP.building=false;loadingOff();const q=MP.bq||[];MP.bq=[];if(MP.role==='client')for(const m of q)try{clientRecv(m)}catch(e){console.error(e)}},40)}
 function hostRecv(conn,d){
   if(!d||typeof d!=='object')return;if(d.t==='ins'){try{instrRemote(d)}catch(e){}bcast(d,conn);return}
@@ -16130,6 +16178,7 @@ function acceptJoin(conn,d,ident){{
     log(name+' joined');mpUI();hostUI();try{conn.send({t:'you',n:name,aid:ident.id||null})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=true;try{trustSync()}catch(e){}return;
   }}
 function hostRecv2(conn,d,id){
+  if(d.t==='pg'){try{conn.send({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){const r=performance.now()-(+d.k||0);if(r>=0&&r<60000){conn.rtt=conn.rtt==null?r:conn.rtt*.7+r*.3}return}
   if(d.t==='bye'){dropConn(conn);try{conn.close()}catch(e){}return}
   if(d.t==='e'&&Array.isArray(d.e)){const f=trustFilter(id,d.e);if(f.bad.length){try{conn.send({t:'e',e:f.bad.map(k=>[k,encEdit(k,vox[k])])})}catch(e){}trustDenied(id,f.why)}if(f.ok.length){ownTrack(id,f.ok);d.e=f.ok;applyEdits(d.e);for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}}
   else if(d.t==='s'){d.i=id;updRemote(d);bcast(d,conn)}
@@ -16171,6 +16220,8 @@ function hostRecv2(conn,d,id){
   else if(d.t==='veh'){try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve){ve.fromNet=true;ve.owner=conn.pid}}catch(e){}bcast(d,conn)}
   else if(d.t==='fx'){MP.applying=true;explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q);MP.applying=false;bcast(d,conn)}
   else if(d.t==='sos'){try{sosCall(String(d.k),id)}catch(e){}}
+  else if(d.t==='wanted'){try{wantedRemote(id,d)}catch(e){}}
+  else if(d.t==='bkt'||d.t==='bkp'){try{bikeNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='trq'){try{trainNetReq(d)}catch(e){}}
   else if(d.t==='lift'){try{liftNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='ride'){try{rideHost(d,id)}catch(e){console.error(e)}}
@@ -16191,7 +16242,7 @@ function dropConn(conn){
 setInterval(()=>{if(MP.role!=='host')return;for(const[id,c]of[...MP.conns]){let dead=c.open===false;if(!dead){try{const st=c.peerConnection&&c.peerConnection.iceConnectionState;if(st==='closed'||st==='failed'||(st==='disconnected'&&performance.now()-((MP.players.get(id)||{}).seen||0)>15000))dead=true}catch(e){}}if(dead){dropConn(c);try{c.close()}catch(e){}}}
   for(const id of[...MP.players.keys()])if(!MP.conns.has(id)){removeRemote(id);bcast({t:'l',i:id});try{mgOnLeave(id)}catch(e){}mpUI()}},2000);
 function clientRecv(d){
-  if(!d||typeof d!=='object')return;if(d.t==='ins'){try{instrRemote(d)}catch(e){}return}
+  if(!d||typeof d!=='object')return;if(d.t==='pg'){try{sendUp({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){pingGot(d.k);return}if(d.t==='ins'){try{instrRemote(d)}catch(e){}return}
   if(MP.building&&!['w','world','full','needpw','deny','kick','you','code'].includes(d.t)){(MP.bq||(MP.bq=[])).push(d);return}
   switch(d.t){
     case'w':useSid(d.sid);try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
@@ -16221,6 +16272,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
+    case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'nukethrow':nukeThrowFx(+d.x,+d.y,+d.z);break;
     case'nuke':nukeFx(+d.x,+d.y,+d.z);break;
     case'rgf':rgRecv(d);break;
@@ -16569,7 +16621,7 @@ const FPSM={el:null,n:0,t:0,worst:0,last:0};
 // If the frame time is far bigger than update + render, the GPU is the bottleneck (dyn is the dynamic-resolution step: above 0 means it has had to lower the render scale to keep up)
 const PERF=/[?&]perf=1\b/.test(location.search)?{step:0,render:0,n:0}:null;
 function fpsTick(){const now=performance.now();if(!FPSM.el){FPSM.el=document.createElement('div');FPSM.el.id='fpsMeter';document.body.appendChild(FPSM.el);FPSM.t=now;FPSM.last=now}
-  const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms  worst '+Math.round(FPSM.worst)+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
+  const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms  worst '+Math.round(FPSM.worst)+pingText()+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
 function step(dt){try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4))}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick(dt);

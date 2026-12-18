@@ -846,7 +846,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.364</div>
+<div class="lver">v1.365</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -13065,17 +13065,19 @@ function bankApply(who,op,amt,note,to,pin){const L=bankLoad(),A=L[who]||(L[who]=
   localStorage.setItem('vv-bank',JSON.stringify(L));return out(true)}
 // earning in multiplayer is capped so a modified client can't print money through it
 const BANK_EARN={};
-function bankHost(conn,d){const r=MP.players.get(conn.pid),ec=mgEcon(gameOf(conn.pid)),sx=ec?'@'+ec:'';const who=(d.acct&&/^safe:\d+,\d+,\d+$/.test(d.acct)?d.acct:(r?cleanName(r.name)||'Player':'Player'))+sx;let op=String(d.op||'');if(!['bal','dep','wd','pay','xfer','earn','setpin'].includes(op))return;
+function bankHost(conn,d){const r=MP.players.get(conn.pid),ec=d.acct&&/^gang:/.test(d.acct)?'cartel':mgEcon(gameOf(conn.pid)),sx=ec?'@'+ec:'';const who=(d.acct&&(/^safe:\d+,\d+,\d+$/.test(d.acct)||/^gang:[a-z0-9]+$/.test(d.acct))?d.acct:(r?cleanName(r.name)||'Player':'Player'))+sx;let op=String(d.op||'');if(!['bal','dep','wd','pay','xfer','earn','setpin'].includes(op))return;
+  if(d.acct&&/^gang:/.test(d.acct)){const G=(MG.gangs||{})[d.acct.slice(5)],me=r?cleanName(r.name)||'Player':'Player',no=m=>{try{conn.send({t:'bankr',q:d.q,ok:false,msg:m})}catch(e){}};if(!G||!G.mem.includes(me))return no('You\'re not in that gang');
+    if(op==='xfer'){if(!(G.wd==='all'||G.leader===me))return no('Only the leader can take money out');if(cleanName(d.to)!==me)return no('Gang money can only go to your own account')}else if(op!=='bal'&&op!=='dep')return no('Not allowed')}
   // a joiner's pockets live on their own computer, so the host can't see the cash being paid in. Cash that came out of the bank can always go back;
   // on top of that, anyone but a Super Admin (who can make money anyway) can pay in up to £5,000 of cash they earned out in the world every 10 minutes
   const pk=(r?cleanName(r.name)||'Player':'Player')+sx,DA=BANK_DEP[pk]||(BANK_DEP[pk]={out:0,t:Date.now(),n:0});
   if(op==='dep'&&mgRole(conn.pid)!=='super'){const amt=Math.max(0,Math.round(+d.amt||0)),now=Date.now();if(now-DA.t>600000){DA.t=now;DA.n=0}const back=Math.min(amt,DA.out),fresh=amt-back;
     if(DA.n+fresh>(sx?5000000:500000)){try{conn.send({t:'bankr',q:d.q,ok:false,msg:'The bank won\'t take that much cash right now. Try again in a few minutes'})}catch(e){}return}DA.out-=back;DA.n+=fresh}
   if(op==='earn'){const now=Date.now(),e=BANK_EARN[who]||(BANK_EARN[who]={t:now,n:0});if(now-e.t>600000){e.t=now;e.n=0}if(!d.adm||mgRole(conn.pid)!=='super'){if(e.n+(+d.amt||0)>40000)return;e.n+=+d.amt||0}}
-  const res=bankApply(who,op,d.amt,d.note,d.to&&(String(d.to).startsWith('safe:')?d.to:cleanName(d.to))+sx,d.pin);if(op==='wd'&&res.ok)DA.out+=Math.max(0,Math.round(+d.amt||0));try{conn.send(Object.assign({t:'bankr',q:d.q},res))}catch(e){}}
+  const res=bankApply(who,op,d.amt,d.note,d.to&&(/^(safe|gang):/.test(String(d.to))?d.to:cleanName(d.to))+sx,d.pin);if(op==='wd'&&res.ok)DA.out+=Math.max(0,Math.round(+d.amt||0));try{conn.send(Object.assign({t:'bankr',q:d.q},res))}catch(e){}}
 const BANK_DEP={};
 let BANK_Q=0;
-function bankReq(op,amt,note,to,adm,acct,pin){const who=acct||bankWho();if(!MP.role||MP.role==='host'){const ec=myEcon(),sx=ec?'@'+ec:'',r=bankApply(who+sx,op,amt,note,to&&to+sx,pin);if(op==='wd'&&r.ok)r.acct=who;if(!acct)BANK.me=r;return Promise.resolve(r)}
+function bankReq(op,amt,note,to,adm,acct,pin){const who=acct||bankWho();if(!MP.role||MP.role==='host'){const ec=acct&&/^gang:/.test(acct)?'cartel':myEcon(),sx=ec?'@'+ec:'',r=bankApply(who+sx,op,amt,note,to&&to+sx,pin);if(op==='wd'&&r.ok)r.acct=who;if(!acct)BANK.me=r;return Promise.resolve(r)}
   return new Promise(res=>{const q=++BANK_Q;BANK.pend.push({q,res,acct});sendUp({t:'bank',q,op,amt,note,to,adm:!!adm,acct,pin});setTimeout(()=>{const i=BANK.pend.findIndex(x=>x.q===q);if(i>=0){BANK.pend.splice(i,1);res({ok:false,msg:'The bank didn\'t answer'})}},6000)})}
 function bankRecv(d){const i=BANK.pend.findIndex(x=>x.q===d.q);const pe=i>=0?BANK.pend.splice(i,1)[0]:null;if(!pe||!pe.acct)BANK.me=d;if(pe)pe.res(d)}
 // pay all your cash into an account
@@ -13711,6 +13713,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'limit':{if(!mgAdmin(pid))return;MG.limit=Math.max(1,Math.min(100,+op.n||3));break}
     case'cap':{if(!mgAdmin(pid))return;MG.cap=Math.max(0,Math.min(20,isFinite(+op.n)?Math.round(+op.n):3));break}
     case'var':{const g2=gameOf(pid);if(!g2||typeof op.n!=='string')return;const n=vName(op.n);if(!n)return;g2.vars=g2.vars||{};if(Object.keys(g2.vars).length>60&&!(n in g2.vars))return;g2.vars[n]=varOp(g2.vars[n],op.o,op.v);break}
+    case'gang':{if(gangApply(op,pid)!==true)return;break}
     case'pal':{if(op.id){if(!mgCanEdit(g,pid))return;g.pal=cleanPal(op.pal)}else{if(!mgAdmin(pid))return;MG.pal=cleanPal(op.pal)}break}
     case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='cash0')MG.cash0=Math.max(0,Math.min(5000000,Math.round(+v||0)));else if(op.k==='blood')MG.blood=!!v;else if(op.k==='freeze')MG.freeze=!!v;else if(op.k==='time'){dayT=Math.max(0,Math.min(.999,+v||0));if(MP.role==='host')bcast({t:'time',d:dayT,s:false})}else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='regenAll')MG.regenAll=!!v;else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='dinv')MG.deathItems=['keep','reset','drop'].includes(v)?v:'keep';else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
     case'dis':{if(!mgAdmin(pid))return;const c=disCfg(),v=op.v;if(op.k==='dur')c.dur=Math.max(.5,Math.min(4,+v||1));else if(op.k==='brk')c.brk=Math.max(0,Math.min(4,+v||0));else if(op.k==='chance')c.chance=Math.max(5,Math.min(100,+v||100));
@@ -13922,7 +13925,7 @@ function deCustomers(){if(_deCk===seed+'')return _deC;_deCk=seed+'';_deC=[];cons
     const di=DE_DIST.findIndex((_,i)=>i===d);const pref=['weed','weed','meth','coke','shrooms','weed','meth'][Math.floor(r()*7)],std=Math.max(0,Math.min(3,Math.floor(DE_DIST[d][1]/3.2+r()*1.2)));
     _deC.push({id:'c'+d+'_'+k,name,role:DE_CROLES[Math.floor(r()*DE_CROLES.length)],dist:d,pref,std,fav:[FX[Math.floor(r()*FX.length)],FX[Math.floor(r()*FX.length)]],seed:Math.floor(r()*999)})}return _deC}
 const deCust=id=>deCustomers().find(c=>c.id===id);
-const deCS=id=>{const O=opState();return O.cust[id]||(O.cust[id]={u:0,a:0,r:1})};
+const deCS=id=>{const O=opState(),S=O.cust[id]||(O.cust[id]={u:0,a:0,r:1});if(!S.u&&gangCust(id)){S.u=1;S.r=Math.max(S.r||0,1)}return S};
 function deHome(c){return dePt('cust:'+c.id,c.dist)}
 function deCustNpcs(){const on=cartelOn();
   for(const[id,m]of OPX.cm){const c=deCust(id),h=c&&deHome(c);if(!on||!h||m.dead||!mobs.includes(m)||Math.hypot(h.x-P.pos.x,h.z-P.pos.z)>110){if(!m.dead&&mobs.includes(m))try{mobGone(m)}catch(e){}OPX.cm.delete(id)}}
@@ -13934,13 +13937,13 @@ function dePrice(c,d,o){const O=opState(),inf=(O.cartel.inf[c.dist]||0);return M
 function deCustUse(m,it){const c=deCust(m._cust),S=deCS(c.id),now=performance.now()/1000;m.yaw=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);
   if(!real(it)){dealSay(m,'That\u2019s fake. Don\u2019t insult me.');return true}if(it.raw){dealSay(m,'I\u2019m not buying a whole brick.');return true}
   if(!S.u){if(S.t&&now-S.t<60){dealSay(m,'I already tried yours. Come back later.');return true}S.t=now;useHeld(1);
-    let ch=.3+(it.drug===c.pref?.3:0)+(deQOk(it,c)?.2:-.3)+(it.mix||[]).filter(e=>c.fav.includes(e)).length*.15;if(Math.random()<ch){S.u=1;S.r=1;try{renameMob(m,c.name+' · Customer')}catch(e){}dealSay(m,'Okay... that\u2019s good. Text me.');deXP(30);genDone(c.name+' is now your customer. They\u2019ll text you orders',false)}
+    let ch=.3+(it.drug===c.pref?.3:0)+(deQOk(it,c)?.2:-.3)+(it.mix||[]).filter(e=>c.fav.includes(e)).length*.15;if(Math.random()<ch){S.u=1;S.r=1;if(myGang())gangSend({a:'cust',c:c.id});try{renameMob(m,c.name+' · Customer')}catch(e){}dealSay(m,'Okay... that\u2019s good. Text me.');deXP(30);genDone(c.name+' is now your customer. They\u2019ll text you orders',false)}
     else dealSay(m,['Not for me.','Meh. Not good enough.','I\u2019ll pass.'][Math.floor(Math.random()*3)]);opSave();return true}
   const ord=OPX.orders.find(o=>o.cid===c.id&&o.st==='acc');
   if(ord){if(it.drug!==ord.d){dealSay(m,'That\u2019s not what I ordered.');return true}if(!deQOk(it,c)){dealSay(m,'This is garbage. I want better.');S.r=Math.max(0,S.r-.5);return true}if(it.count<ord.qty){dealSay(m,'I need '+ord.qty+'.');return true}
-    useHeld(ord.qty);giveMoney(gbpBreak(ord.price));try{afterInv()}catch(e){}SFX.play('coin',.8);OPX.orders.splice(OPX.orders.indexOf(ord),1);deDealDone(c,ord.d,ord.price,ord.qty);dealSay(m,['Pleasure.','Perfect.','Same time next week.'][Math.floor(Math.random()*3)]);genDone(c.name+' paid '+fmtGBP(ord.price),false);return true}
+    useHeld(ord.qty);giveMoney(gbpBreak(ord.price));try{afterInv()}catch(e){}SFX.play('coin',.8);gangCut(ord.price,true);OPX.orders.splice(OPX.orders.indexOf(ord),1);deDealDone(c,ord.d,ord.price,ord.qty);dealSay(m,['Pleasure.','Perfect.','Same time next week.'][Math.floor(Math.random()*3)]);genDone(c.name+' paid '+fmtGBP(ord.price),false);return true}
   // no order: a quick sale if it's what they like
-  if(it.drug!==c.pref&&Math.random()<.6){dealSay(m,'Not what I\u2019m into.');return true}if(!deQOk(it,c)){dealSay(m,'Quality\u2019s too low for me.');return true}const pr=dePrice(c,it.drug,it);useHeld(1);giveMoney(gbpBreak(pr));try{afterInv()}catch(e){}SFX.play('coin',.6);deDealDone(c,it.drug,pr,1);genDone('Sold to '+c.name+' for '+fmtGBP(pr),false);return true}
+  if(it.drug!==c.pref&&Math.random()<.6){dealSay(m,'Not what I\u2019m into.');return true}if(!deQOk(it,c)){dealSay(m,'Quality\u2019s too low for me.');return true}const pr=dePrice(c,it.drug,it);useHeld(1);giveMoney(gbpBreak(pr));try{afterInv()}catch(e){}SFX.play('coin',.6);gangCut(pr,true);deDealDone(c,it.drug,pr,1);genDone('Sold to '+c.name+' for '+fmtGBP(pr),false);return true}
 function deDealDone(c,d,pr,n){const O=opState(),S=deCS(c.id);S.r=Math.min(5,S.r+.3);S.a=Math.min(1,S.a+(DE_ADDICT[d]||.05)*n);O.earned+=pr;O.sold+=n;const inf=O.cartel.inf;inf[c.dist]=Math.max(0,(inf[c.dist]||0)-.01*n);deXP(5+pr/500);opSave()}
 // orders arrive by text. Accept, haggle or turn them down in the Empire app
 function deOrderTick(dt){OPX.ordT-=dt;const now=performance.now()/1000;
@@ -13948,7 +13951,7 @@ function deOrderTick(dt){OPX.ordT-=dt;const now=performance.now()/1000;
   // your dealers handle their district's customers from the stash
   const O=opState();for(const o of OPX.orders){if(o.st!=='offer'&&o.st!=='acc'||o.by)continue;const c=deCust(o.cid),dl=O.staff.find(s=>s.k==='runner'&&s.dist===c.dist);if(!dl)continue;
     const i=O.items.findIndex(e=>e.d===o.d&&e.o.src&&(e.o.q==null?1:e.o.q)>=c.std&&e.n>=o.qty);if(i<0)continue;const e=O.items[i];e.n-=o.qty;if(e.n<=0)O.items.splice(i,1);o.by=dl.name;o.st='dealer';o.done=now+30;o.price=dePrice(c,o.d,e.o)*o.qty;opSave()}
-  for(let i=OPX.orders.length-1;i>=0;i--){const o=OPX.orders[i];if(o.st==='dealer'&&now>=o.done){OPX.orders.splice(i,1);const c=deCust(o.cid),cut=Math.round(o.price*.8);O.cash+=cut;deDealDone(c,o.d,cut,o.qty);const dl=O.staff.find(s=>s.name===o.by&&s.k==='runner');
+  for(let i=OPX.orders.length-1;i>=0;i--){const o=OPX.orders[i];if(o.st==='dealer'&&now>=o.done){OPX.orders.splice(i,1);const c=deCust(o.cid),cut=Math.round(o.price*.8);O.cash+=cut;gangCut(cut,false);deDealDone(c,o.d,cut,o.qty);const dl=O.staff.find(s=>s.name===o.by&&s.k==='runner');
     if(dl&&Math.random()<.03+(copNear(dl.x,dl.z,35)?.12:0)+WANT.stars*.02){genDone('Your dealer '+dl.name+' got busted!',true);opFire(dl.id,'It\u2019s the feds!')}}}
   if(OPX.ordT>0)return;OPX.ordT=45+Math.random()*50;const L=deCustomers().filter(c=>deCS(c.id).u&&deDistOpen(c.dist)&&!OPX.orders.some(o=>o.cid===c.id));if(!L.length)return;
   let tot=0;for(const c of L)tot+=.3+deCS(c.id).a;let x=Math.random()*tot,c=L[0];for(const q of L){x-=.3+deCS(q.id).a;if(x<=0){c=q;break}}
@@ -14061,9 +14064,48 @@ function casShow(v){const S=CAS_ST;CAS.innerHTML='';const H=(t,st)=>{const d=doc
     if(R.st)row.appendChild(casBtn('Cash out',()=>{casPay(cur);S.msg='Cashed out '+fmtGBP(cur);S.bus=null;casShow(v)}));return}}
 function bjEnd(nat){const S=CAS_ST,B=S.bj;B.done=true;if(nat){const w=Math.round(B.bet*2.5);casPay(w);S.msg='Blackjack! You win '+fmtGBP(w);return}while(bjTotal(B.d)<17)B.d.push(deck());const p=bjTotal(B.p),d=bjTotal(B.d);
   if(d>21||p>d){casPay(B.bet*2);S.msg='You win '+fmtGBP(B.bet*2)}else if(p===d){casPay(B.bet);S.msg='Push: bet returned'}else S.msg='Dealer wins'}
+// ---- gangs: team up with other players. A gang shares its customers, has a joint bank account, and can take a cut of every member's deals ----
+// The host keeps the gang list (in the server's minigame state, so it's saved with the world); members are known by the name their bank account uses.
+const gangOf=name=>{for(const G of Object.values((typeof MG!=='undefined'&&MG.gangs)||{}))if(G.mem.includes(name))return G;return null};
+const myGang=()=>gangOf(bankWho());
+const gangCust=id=>{const G=myGang();return!!(G&&G.cust&&G.cust.includes(id))};
+function gangPidName(pid){if(pid===myId())return bankWho();const r=MP.players&&MP.players.get(pid);return r?cleanName(r.name)||'Player':'Player'}
+function gangPidOf(name){if(name===bankWho())return myId();if(MP.players)for(const r of MP.players.values())if((cleanName(r.name)||'Player')===name)return r.id;return null}
+function gangApply(op,pid){MG.gangs=MG.gangs||{};const me=gangPidName(pid),mine=gangOf(me),G=op.id&&MG.gangs[op.id];
+  switch(op.a){
+    case'create':{if(mine)return mgTell(pid,'Leave '+mine.n+' first');const n=String(op.n||'').replace(/[<>]/g,'').trim().slice(0,20);if(n.length<2)return mgTell(pid,'Give your gang a name');if(Object.values(MG.gangs).some(g=>g.n.toLowerCase()===n.toLowerCase()))return mgTell(pid,'That name is taken');
+      const id='g'+Date.now().toString(36);MG.gangs[id]={id,n,leader:me,mem:[me],inv:[],cust:[],cut:10,wd:'leader'};mgTell(pid,'You started '+n);return true}
+    case'invite':{if(!mine||mine.leader!==me)return mgTell(pid,'Only the gang leader can invite');const w=String(op.who||'');if(!w||gangOf(w))return mgTell(pid,w+' is already in a gang');if(mine.mem.length>=8)return mgTell(pid,'A gang can have up to 8 members');if(!mine.inv.includes(w))mine.inv.push(w);const tp=gangPidOf(w);if(tp)mgTell(tp,me+' invited you to join '+mine.n+' (phone, Empire, Gang)');mgTell(pid,'Invited '+w);return true}
+    case'accept':{if(!G||!G.inv.includes(me))return;if(mine)return mgTell(pid,'Leave '+mine.n+' first');G.inv=G.inv.filter(x=>x!==me);if(G.mem.length>=8)return mgTell(pid,G.n+' is full');G.mem.push(me);for(const m of G.mem){const tp=gangPidOf(m);if(tp)mgTell(tp,me+' joined '+G.n)}return true}
+    case'decline':{if(!G)return;G.inv=G.inv.filter(x=>x!==me);return true}
+    case'leave':{if(!mine)return;mine.mem=mine.mem.filter(x=>x!==me);if(!mine.mem.length){delete MG.gangs[mine.id];return true}if(mine.leader===me)mine.leader=mine.mem[0];for(const m of mine.mem){const tp=gangPidOf(m);if(tp)mgTell(tp,me+' left '+mine.n)}mgTell(pid,'You left '+mine.n);return true}
+    case'kick':{if(!mine||mine.leader!==me||op.who===me)return;mine.mem=mine.mem.filter(x=>x!==op.who);const tp=gangPidOf(op.who);if(tp)mgTell(tp,'You were kicked from '+mine.n);return true}
+    case'lead':{if(!mine||mine.leader!==me||!mine.mem.includes(op.who))return;mine.leader=op.who;return true}
+    case'set':{if(!mine||mine.leader!==me)return;if(op.cut!=null)mine.cut=Math.max(0,Math.min(50,Math.round(+op.cut||0)));if(op.wd)mine.wd=op.wd==='all'?'all':'leader';return true}
+    case'cust':{if(!mine||typeof op.c!=='string'||!/^c\d_\d$/.test(op.c))return;mine.cust=mine.cust||[];if(!mine.cust.includes(op.c)){mine.cust.push(op.c);if(mine.cust.length>60)mine.cust.shift()}return true}}}
+const gangSend=o=>mgSend(Object.assign({op:'gang'},o));
+// the gang's cut of a deal goes straight into the gang account
+function gangCut(pr,fromPocket){const G=myGang();if(!G||!(G.cut>0)||!(pr>0))return 0;const amt=Math.round(pr*G.cut/100);if(amt<1)return 0;
+  if(fromPocket){if(!takeCash(amt))return 0}else{const O=opState();if(O.cash<amt)return 0;O.cash-=amt}
+  bankReq('dep',amt,'Cut from '+bankWho(),null,false,'gang:'+G.id).then(r=>{if(!r.ok){if(fromPocket)giveMoney(gbpBreak(amt));else opState().cash+=amt}});return amt}
+function phoneGangTab(mk,row,note,say){const G=myGang(),me=bankWho();
+  if(!G){const inv=Object.values(MG.gangs||{}).filter(g=>g.inv.includes(me));for(const g of inv)row('Invite: '+g.n,g.mem.length+' members, led by '+g.leader,[['Join',()=>{gangSend({a:'accept',id:g.id});return''}],['No',()=>{gangSend({a:'decline',id:g.id});return''}]]);
+    note('Start a gang to share customers and a bank account with other players. Invite them from here.');const r=mk('div');r.style.cssText='display:flex;gap:6px';const inp=mk('input',null,null,r);inp.placeholder='Gang name';inp.maxLength=20;inp.style.cssText='flex:1;background:#151b2c;color:#fff;border:1px solid #2a3350;border-radius:8px;padding:4px 8px';inp.addEventListener('keydown',e=>e.stopPropagation());
+    const b=mk('button','btn2','Start',r);b.type='button';b.onclick=()=>{gangSend({a:'create',n:inp.value});setTimeout(()=>phoneGo('empire','keep'),300)};return}
+  const lead=G.leader===me;if(PHONE.gangBalT!==G.id+':'+(PHONE.gangBalN||0)){PHONE.gangBalT=G.id+':'+(PHONE.gangBalN||0);bankReq('bal',0,null,null,false,'gang:'+G.id).then(r=>{PHONE.gangBal=r.ok!==false?r.bal:null;if(PHONE.app==='empire'&&PHONE.emTab==='gang')phoneGo('empire','keep')})}
+  row(G.n,(lead?'You lead it':'Led by '+G.leader)+' · '+G.mem.length+' members · '+(G.cust||[]).length+' shared customers');
+  row('Gang account '+(PHONE.gangBal!=null?fmtGBP(PHONE.gangBal):'…'),'Takes '+G.cut+'% of every member\u2019s deals · '+(G.wd==='all'?'any member':'the leader')+' can take money out');
+  const pay=(amt)=>async()=>{const r=await bankReq('xfer',amt,null,'gang:'+G.id);PHONE.gangBalN=(PHONE.gangBalN||0)+1;return r.ok?'Put '+fmtGBP(amt)+' in the gang account':(r.msg||'Not enough in your bank')};
+  const take=(amt)=>async()=>{const r=await bankReq('xfer',amt,null,me,false,'gang:'+G.id);PHONE.gangBalN=(PHONE.gangBalN||0)+1;return r.ok?'Took '+fmtGBP(amt)+' into your bank':(r.msg||'Not allowed')};
+  row('From your bank','',[['£100',pay(10000)],['£1k',pay(100000)],['£10k',pay(1000000)]]);if(lead||G.wd==='all')row('Into your bank','',[['£100',take(10000)],['£1k',take(100000)],['£10k',take(1000000)]]);
+  note('Members');for(const m of G.mem)row(m+(m===G.leader?' (leader)':''),'',lead&&m!==me?[['Make leader',()=>{gangSend({a:'lead',who:m});return''}],['Kick',()=>{gangSend({a:'kick',who:m});return''}]]:[]);
+  if(lead){const free=MP.players?[...MP.players.values()].map(r=>cleanName(r.name)||'Player').filter(n=>!gangOf(n)&&!G.inv.includes(n)):[];if(free.length){note('Invite');for(const n of free)row(n,'',[['Invite',()=>{gangSend({a:'invite',who:n});return'Invited '+n}]])}if(G.inv.length)note('Invited: '+G.inv.join(', '));
+    row('Cut of deals',G.cut+'%',[['0',()=>{gangSend({a:'set',cut:0});return''}],['10%',()=>{gangSend({a:'set',cut:10});return''}],['25%',()=>{gangSend({a:'set',cut:25});return''}],['50%',()=>{gangSend({a:'set',cut:50});return''}]]);
+    row('Who can take money out',G.wd==='all'?'Any member':'Only you',[[G.wd==='all'?'Only me':'Anyone',()=>{gangSend({a:'set',wd:G.wd==='all'?'leader':'all'});return''}]])}
+  row('Leave the gang','',[['Leave',()=>{gangSend({a:'leave'});return''}]])}
 // ---- the Empire phone app ----
 function phoneEmpireApp(b,mk){const O=opState(),tab=PHONE.emTab||'deals',r=deRank(O.xp),now=performance.now()/1000;
-  const tabs=mk('div');tabs.style.cssText='display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px';for(const[k,n]of[['deals','Deals'],['cust','Customers'],['supp','Suppliers'],['prop','Property'],['biz','Business'],['prod','Products'],['cartel','Cartel'],['van','Vehicles']]){const x=mk('button','btn2',n,tabs);x.type='button';x.style.cssText='flex:1 0 22%;height:28px;font-size:11px;padding:0'+(tab===k?';background:#7a52b8':'');x.onclick=()=>{PHONE.emTab=k;phoneGo('empire','keep')}}
+  const tabs=mk('div');tabs.style.cssText='display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px';for(const[k,n]of[['deals','Deals'],['cust','Customers'],['supp','Suppliers'],['prop','Property'],['biz','Business'],['prod','Products'],['cartel','Cartel'],['van','Vehicles'],['gang','Gang']]){const x=mk('button','btn2',n,tabs);x.type='button';x.style.cssText='flex:1 0 18%;height:28px;font-size:11px;padding:0'+(tab===k?';background:#7a52b8':'');x.onclick=()=>{PHONE.emTab=k;phoneGo('empire','keep')}}
   const nx=DE_RANKS[r+1];const hd=mk('div',null,DE_RANKS[r][0]+' · '+O.xp+' XP'+(nx?' (next '+nx[1]+')':''));hd.style.cssText='color:#d8a8ff;font-weight:700;margin-bottom:6px';
   const msg=mk('div');msg.style.cssText='color:#ffd27a;font-size:12px;min-height:14px;margin-bottom:4px';const say=t=>{if(t)PHONE.emMsg=t;phoneGo('empire','keep')};if(PHONE.emMsg){msg.textContent=PHONE.emMsg;PHONE.emMsg=''}
   const row=(t,sub,btns)=>{const r2=mk('div','row');r2.style.cssText='padding:6px 8px;display:flex;gap:4px;align-items:center';const tx=mk('div',null,null,r2);tx.style.cssText='flex:1;min-width:0';mk('b',null,t,tx);if(sub)mk('small',null,sub,tx);for(const[l,fn,dis]of btns||[]){const x=mk('button','btn2',l,r2);x.type='button';x.disabled=!!dis;x.style.cssText='height:26px;font-size:11px;padding:0 6px;flex:none';x.onclick=async()=>say(await fn())}};
@@ -14087,12 +14129,13 @@ function phoneEmpireApp(b,mk){const O=opState(),tab=PHONE.emTab||'deals',r=deRan
     for(const k of keys.slice(-30).reverse()){const d=O.disc[k];row((O.names[k]||d.n),'Worth about '+fmtGBP(Math.round((DRUG_PRICE[d.d]||1500)*1.3*prodMul(d.o)))+' each'+(d.o.mix&&d.o.mix.length?' · '+d.o.mix.join(', '):''),[['Name',()=>{const v=prompt('Name this product',O.names[k]||'');if(v!=null){if(v.trim())O.names[k]=v.trim().slice(0,24);else delete O.names[k];opSave()}return''}]])}return}
   if(tab==='cartel'){note('The Vipers run the richer districts. They pay less there, and send goons. Beat their goons and sell there to push them out.');
     for(const[i,d]of DE_DIST.entries())row(d[0],'Viper control '+Math.round((O.cartel.inf[i]||0)*100)+'%');row('Buy a truce',O.cartel.truce>=O.day?'Truce until tomorrow night':'Cash, one day without goons',[['Pay',()=>deTruce(),O.cartel.truce>=O.day]]);return}
+  if(tab==='gang'){phoneGangTab(mk,row,note,say);return}
   if(tab==='van'){note('Paid from your bank. Call what you own to where you are (one out at a time). The van\u2019s back doors open its storage.');O.cars=O.cars||{};
     for(const v of DE_VEH){const own=O.cars[v[0]],lock=r<v[3];row(v[1],own?'Yours · '+own.col:(lock?'Needs '+DE_RANKS[v[3]][0]+' · ':'')+fmtGBP(v[2]),own?[['Call',()=>{const m2=deCarCall(v[0]);if(/is here/.test(m2))phoneClose();return m2}],['Paint',()=>deCarPaint(v[0])]]:[['Buy',()=>deCarBuy(v[0]),lock]])}return}}
 // ---- HUD ----
 function opHudDraw(on,marks){if(!OPX.hud){const d=document.createElement('div');d.id='ophud';d.style.cssText='position:fixed;left:12px;bottom:112px;z-index:20;font:700 13px "Pixelify Sans",sans-serif;color:#fff;text-shadow:0 2px 0 #000;background:rgba(40,10,60,.6);border-left:3px solid #b57bff;padding:5px 9px;border-radius:3px;cursor:pointer;max-width:62vw';d.onclick=()=>opPanel(!OPX.open);document.body.appendChild(d);OPX.hud=d}
   if(!on){if(!OPX.hud.hidden)OPX.hud.hidden=true;return}OPX.hud.hidden=false;const O=opState(),site=deSiteNear(10);let nx=null,nd=1e9;for(const m of marks||[])if(!m.site){const d=Math.hypot(m.x-P.pos.x,m.z-P.pos.z);if(d<nd){nd=d;nx=m}}
-  const di=deDistAt(P.pos.x,P.pos.z);const h=DE_RANKS[deRank(O.xp)][0]+' · '+DE_DIST[di][0]+(deDistOpen(di)?'':' (locked)')+' · '+(site?'at your '+site.n.toLowerCase():O.base?'':'no hideout yet')+' · business '+fmtGBP(Math.floor(O.cash))+(nx?' · '+nx.t+' '+Math.round(nd)+'m':'')+' <span style="opacity:.7">[O]</span>';
+  const di=deDistAt(P.pos.x,P.pos.z);const gg=myGang(),h=(gg?'['+gg.n+'] ':'')+DE_RANKS[deRank(O.xp)][0]+' · '+DE_DIST[di][0]+(deDistOpen(di)?'':' (locked)')+' · '+(site?'at your '+site.n.toLowerCase():O.base?'':'no hideout yet')+' · business '+fmtGBP(Math.floor(O.cash))+(nx?' · '+nx.t+' '+Math.round(nd)+'m':'')+' <span style="opacity:.7">[O]</span>';
   if(OPX.hud._h!==h){OPX.hud._h=h;OPX.hud.innerHTML=h}}
 // ---- the stash panel (O): at your hideout or a property, or your van's back doors ----
 function opPanel(show){if(show&&!cartelOn()){genDone('Join a Drug Empire minigame to run an operation',true);return}

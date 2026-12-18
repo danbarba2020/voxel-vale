@@ -121,7 +121,7 @@ FIRE: "a lighter" sets things on fire (left click); fire spreads to wood, furnit
 JOBS (phone > Jobs): Delivery (drop a parcel off in time), Taxi fares and Train run (city only), and Emergency calls. The Emergency calls (incident) job sends you to a major incident like a building on fire or a road crash: get there, deal with it (put out the fire with the extinguisher, help the injured), and bystanders gather and react. You get paid when it is cleared.
 TRAINS: the city railway runs on a timetable; open the Trains app to see departures, wait at a station and press E on the train to board.
 LIFTS: tall city buildings have lifts in the lobby. Press E (or right click) at the doors to call it, then pick a floor on the panel inside.
-SPORTS BALLS: spawn "a football", "a basketball", "a tennis ball" etc. Left click throws it (it bounces and rolls), E picks it back up. Walk into it to kick it.
+SPORTS BALLS: spawn "a football", "a basketball", "a tennis ball", "a baseball", "a golf ball", "a volleyball", "a ping pong ball", "an 8 ball", "a rugby ball", "a bowling ball" etc. Left click throws it (it bounces and rolls), E picks it back up. Walk into it to kick it.
 MECH: spawn "a mech" and press E to pilot the walking robot.
 SLEEPING: right click a bed to lie down and sleep through to morning.
 DISASTERS: zombie outbreaks come in from the edges of the city; get inside or up high.

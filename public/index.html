@@ -846,7 +846,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.350</div>
+<div class="lver">v1.351</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3658,16 +3658,16 @@ function explode(px,py,pz,r,quiet,nuke){
   for(const m of mobs.slice()){const d=Math.hypot(m.pos.x-px,m.pos.y+.8-py,m.pos.z-pz);if(d<r*2.2)hurtMob(m,70*(1-d/(r*2.2)),{x:px,z:pz})}
   const pl=Math.hypot(P.pos.x-px,P.pos.y+1-py,P.pos.z-pz);
   if(pl<r*2.2){const f=14*(1-pl/(r*2.2));hurt(Math.round(45*(1-pl/(r*2.2))),'Caught in an explosion',{x:px,z:pz});P.vel.x+=(P.pos.x-px)/(pl+.1)*f;P.vel.z+=(P.pos.z-pz)/(pl+.1)*f;P.vel.y+=f*.8}
-  explodeFx(px,py,pz,r,quiet);if(MP.role&&!MP.applying)sendUp({t:'fx',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r,q:quiet?1:0});
+  {const sd=FXR?null:fxSeed();withFx(sd==null?undefined:sd,()=>explodeFx(px,py,pz,r,quiet));if(MP.role&&!MP.applying)sendUp({t:'fx',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r,q:quiet?1:0,sd})}
 }
 function explodeFx(px,py,pz,r,quiet){
   if(!quiet){SFX.play('boom',Math.min(1,.4+r*.15)*Math.max(.15,distVol(px,py,pz)));
     const hd=Math.hypot(P.pos.x-px,P.pos.z-pz); // the shake dies away completely by 100 blocks
     shake=Math.max(shake,Math.min(1,.25+r*.1*(1-Math.min(1,hd/40)))*Math.max(0,1-Math.max(0,hd-40)/60))}
   flash.position.set(px,py+1,pz);flash.intensity=4;
-  for(let i=0;i<10;i++)puff(px+(Math.random()-.5)*r,py+(Math.random()-.2)*r*.6,pz+(Math.random()-.5)*r,1.6+Math.random()*1.4,0x6d6f73);
+  for(let i=0;i<10;i++)puff(px+(fxr()-.5)*r,py+(fxr()-.2)*r*.6,pz+(fxr()-.5)*r,1.6+fxr()*1.4,0x6d6f73);
   // fireball and flying sparks on top of the smoke
-  for(let i=0;i<Math.round(4+r*2);i++)puff(px+(Math.random()-.5)*r*.8,py+Math.random()*r*.5,pz+(Math.random()-.5)*r*.8,1+Math.random()*r*.35,i%3?0xff8a2a:0xffd23f);
+  for(let i=0;i<Math.round(4+r*2);i++)puff(px+(fxr()-.5)*r*.8,py+fxr()*r*.5,pz+(fxr()-.5)*r*.8,1+fxr()*r*.35,i%3?0xff8a2a:0xffd23f);
   try{sparkBurst(px,py+.5,pz,'#ffb040',Math.round(14+r*6),6+r*2)}catch(e){}flash.intensity=Math.max(flash.intensity,3+r*.6);
 }
 
@@ -3765,7 +3765,10 @@ const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64
 const muzzle=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));muzzle.visible=false;scene.add(muzzle);let muzzleT=0;
 const sparkGeo=new THREE.BoxGeometry(.07,.07,.07),sparks=[];
 for(let i=0;i<70;i++){const m=new THREE.Mesh(sparkGeo,new THREE.MeshBasicMaterial({color:0xffffff}));m.visible=false;m.userData={v:new THREE.Vector3(),life:0};scene.add(m);sparks.push(m)}
-function sparkBurst(x,y,z,col,n=7,sp=6){const c=new THREE.Color(col).multiplyScalar(1.6);for(const m of sparks){if(n<=0)break;if(m.visible)continue;n--;m.visible=true;m.position.set(x,y,z);m.material.color.copy(c);m.userData.v.set((Math.random()-.5)*sp,Math.random()*sp*.8,(Math.random()-.5)*sp);m.userData.life=.25+Math.random()*.2}}
+// effects draw their randomness from FXR when one is set: an event sent with a seed looks identical on every screen
+let FXR=null;const fxr=()=>FXR?FXR():Math.random();function withFx(seed,fn){const was=FXR;FXR=Number.isFinite(seed)?mulberry(seed|0):null;try{return fn()}finally{FXR=was}}
+const fxSeed=()=>Math.floor(Math.random()*2147483646)+1;
+function sparkBurst(x,y,z,col,n=7,sp=6){const c=new THREE.Color(col).multiplyScalar(1.6);for(const m of sparks){if(n<=0)break;if(m.visible)continue;n--;m.visible=true;m.position.set(x,y,z);m.material.color.copy(c);m.userData.v.set((fxr()-.5)*sp,fxr()*sp*.8,(fxr()-.5)*sp);m.userData.life=.25+fxr()*.2}}
 const shellGeo=new THREE.BoxGeometry(.05,.05,.12),shellMat=new THREE.MeshLambertMaterial({color:0xd9a73a,emissive:0x3a2a00}),shells=[];
 for(let i=0;i<40;i++){const m=new THREE.Mesh(shellGeo,shellMat);m.visible=false;m.userData={v:new THREE.Vector3(),life:0,bounced:0};scene.add(m);shells.push(m)}
 function ejectShell(x,y,z){const m=shells.find(o=>!o.visible);if(!m)return;const rx=Math.cos(yaw),rz=-Math.sin(yaw);m.visible=true;m.position.set(x,y,z);m.userData.v.set(rx*(2+Math.random())+P.vel.x*.5,2.5+Math.random()*1.5,rz*(2+Math.random())+P.vel.z*.5);m.userData.life=1.6;m.userData.bounced=0;m.scale.setScalar(1)}
@@ -6443,7 +6446,7 @@ BLOOD.shapes=(()=>{
   return{blob:[blob(0,1.3,2.1,.03,.02,.012),blob(2.2,.4,4,.02,.03,.01),blob(4.1,3.3,.7,.035,.015,.02),blob(1.1,5.2,3.3,.025,.025,.015),blob(3.3,2.2,1.4,.015,.03,.02)]}})();
 function bloodShape(){return BLOOD.pick(BLOOD.shapes.blob)}
 function bloodBurst(x,y,z,n,dx=0,dz=0){if(!bloodOn())return;for(let i=0;i<n;i++){let o=BLOOD.d[BLOOD.di];if(!o){o=BLOOD.d[BLOOD.di]={m:new THREE.Mesh(BLOOD.geo,BLOOD.mat),v:new THREE.Vector3()};scene.add(o.m)}BLOOD.di=(BLOOD.di+1)%200;
-  o.m.position.set(x,y,z);o.m.visible=true;o.m.scale.setScalar(.6+Math.random());o.t=0;o.v.set(dx*(1+Math.random()*4)+(Math.random()-.5)*4,1+Math.random()*4,dz*(1+Math.random()*4)+(Math.random()-.5)*4)}}
+  o.m.position.set(x,y,z);o.m.visible=true;o.m.scale.setScalar(.6+fxr());o.t=0;o.v.set(dx*(1+fxr()*4)+(fxr()-.5)*4,1+fxr()*4,dz*(1+fxr()*4)+(fxr()-.5)*4)}}
 // only a full, solid block top holds a splat (not furniture, fences, shaped blocks, glass panes or water), so nothing hangs in the air
 function bloodSolid(X,Y,Z){const id=get(X,Y,Z);return!!id&&id!==38&&!FURN.has(id)&&!NONSOLID.has(id)&&!(SHP.size&&shGet(X,Y,Z))}
 function bloodSlot(){let o=BLOOD.s[BLOOD.si];if(!o){o=BLOOD.s[BLOOD.si]={m:new THREE.Mesh(BLOOD.shapes.blob[0],BLOOD.pool)};scene.add(o.m)}BLOOD.si=(BLOOD.si+1)%220;o.pool=false;return o}
@@ -13194,11 +13197,14 @@ function netClaim(m){if(!m||!m.nid||MP.applying)return m;if(MP.role==='client'){
 function netMobRm(m){if(m&&m.nid&&MP.role&&!MP.applying)sendUp({t:'mobrm',nid:m.nid})}
 function mobEnt(m){const r=v=>+v.toFixed(2);return{t:'mob',hp:m.hp,nid:m.nid,spec:m.spec,x:r(m.pos.x),z:r(m.pos.z),f:r(m.yaw),paint:m.paint,name:m.name}}
 function mobGone(m){const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);scene.remove(m.g)}
-{const _km=killMob;killMob=function(m){if(m&&!m.dead&&netMob(m)){DEAD_NET.push(Object.assign(mobEnt(m),{dead:true}));if(DEAD_NET.length>24)DEAD_NET.shift();if(MP.role&&!MP.applying)sendUp({t:'mobdie',nid:m.nid})}return _km.apply(this,arguments)}}
-{const _hm=hurtMob;hurtMob=function(m){const was=m&&m.hp,out=_hm.apply(this,arguments);if(m&&MP.role&&!MP.applying&&!m.dead&&netMob(m)&&m.hp<was)sendUp({t:'hurt',nid:m.nid,n:was-m.hp});return out}}
+{const _km=killMob;killMob=function(m){if(m&&!m.dead&&netMob(m)){DEAD_NET.push(Object.assign(mobEnt(m),{dead:true}));if(DEAD_NET.length>24)DEAD_NET.shift();if(MP.role&&!MP.applying){const sd=fxSeed();sendUp({t:'mobdie',nid:m.nid,sd});return withFx(sd,()=>_km.apply(this,arguments))}}return _km.apply(this,arguments)}}
+{const _hm=hurtMob;hurtMob=function(m,n,from){const was=m&&m.hp,net=m&&MP.role&&!MP.applying&&netMob(m),sd=net?fxSeed():null,out=net?withFx(sd,()=>_hm.apply(this,arguments)):_hm.apply(this,arguments);if(net&&!m.dead&&m.hp<was)sendUp({t:'hurt',nid:m.nid,n:was-m.hp,sd,f:from&&Number.isFinite(from.x)?[+from.x.toFixed(2),+from.z.toFixed(2)]:null});return out}}
 // damage from every player adds up; the host decides when the total is fatal
-function applyHurt(d){const m=mobById(d.nid),n=+d.n;if(!m||m.dead||!(n>0))return;m.hp-=n;if(m.hp<=0){if(MP.role==='host')killMob(m,m.pos);else m.hp=.01}}
-function applyDie(d){const m=mobById(d.nid);if(!m)return;const was=MP.applying;MP.applying=true;try{const e=mobEnt(m);killMob(m,m.pos);DEAD_NET.push(Object.assign(e,{dead:true}))}catch(x){console.error(x)}finally{MP.applying=was}}
+function applyHurt(d){const m=mobById(d.nid),n=+d.n;if(!m||m.dead||!(n>0))return;
+  // the same hit, seen here: blood, sparks and the flinch, drawn from the hitter's seed
+  try{const f=Array.isArray(d.f)&&d.f.every(Number.isFinite)?{x:d.f[0],z:d.f[1]}:null;withFx(+d.sd||undefined,()=>{if(n>=3&&!m.guide&&!m.vend&&!bloodless(m)){let dx=f?m.pos.x-f.x:0,dz=f?m.pos.z-f.z:0;const L=Math.hypot(dx,dz)||1;bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,Math.min(24,4+Math.round(n/4)),dx/L,dz/L)}sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.hp-n>0&&f)try{mobFlinch(m,n,f)}catch(e){}})}catch(e){}
+  m.hp-=n;if(m.hp<=0){if(MP.role==='host')killMob(m,m.pos);else m.hp=.01}}
+function applyDie(d){const m=mobById(d.nid);if(!m)return;const was=MP.applying;MP.applying=true;try{const e=mobEnt(m);withFx(+d.sd||undefined,()=>killMob(m,m.pos));DEAD_NET.push(Object.assign(e,{dead:true}))}catch(x){console.error(x)}finally{MP.applying=was}}
 const lcCentres=()=>[P.pos,...(MP.role==='host'?[...MP.players.values()].map(q=>q.target):[])];
 const lcFar=p=>Math.min(...lcCentres().map(q=>Math.hypot(p.x-q.x,p.z-q.z)));
 // the player with the least going on around them gets the next car or walker; null once everyone has their share
@@ -16257,7 +16263,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='mobrm'){const m=mobById(d.nid);if(m)mobGone(m);bcast(d,conn)}
   else if(d.t==='prog'||d.t==='progmv'){if(!progBlockOk(conn.pid,String(d.k||''))||(d.t==='progmv'&&!progBlockOk(conn.pid,String(d.nk||'')))){try{conn.send({t:'prog',k:d.k,p:PROGS[d.k]||null})}catch(e){}return}if(d.t==='prog'&&d.p&&typeof d.p==='object'){if(mgRole(conn.pid)!=='super')d.p.sup=false;d.p.byk=tkey(conn.pid)}if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid)){d.p.admin=false;d.p.nodes=d.p.nodes.filter(nd=>!(nd&&PN[nd.type]&&PN[nd.type][1]==='admin'))}if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid))for(const nd of d.p.nodes)if(nd&&nd.type==='setvar'&&nd.p&&nd.p.scope==='server')nd.p.scope='player';applyProgMsg(d);bcast(d,conn)}
   else if(d.t==='veh'){try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve){ve.fromNet=true;ve.owner=conn.pid}}catch(e){}bcast(d,conn)}
-  else if(d.t==='fx'){MP.applying=true;explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q);MP.applying=false;bcast(d,conn)}
+  else if(d.t==='fx'){MP.applying=true;withFx(+d.sd||undefined,()=>explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q));MP.applying=false;bcast(d,conn)}
   else if(d.t==='sos'){try{sosCall(String(d.k),id)}catch(e){}}
   else if(d.t==='wanted'){try{wantedRemote(id,d)}catch(e){}}
   else if(d.t==='msay'){try{sayRecv(d)}catch(e){}bcast(d,conn)}
@@ -16334,7 +16340,7 @@ function clientRecv(d){
     case'mob':remoteMob(d);break;
     case'prog':case'progmv':applyProgMsg(d);break;case'holo':applyHolo(d);break;case'sea':applyEnt(d);break;case'drop':applyDrop(d);break;case'hurt':applyHurt(d);break;case'take':applyTake(d);break;case'mobdie':applyDie(d);break;case'mobs':applyMobs(d);break;case'ents':if(Array.isArray(d.l))d.l.slice(0,80).forEach(applyEnt);break;
     case'veh':try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve)ve.fromNet=true}catch(e){}break;
-    case'fx':explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q);break;
+    case'fx':withFx(+d.sd||undefined,()=>explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q));break;
     case'fires':fireSync(d.c);break;
     case'ridest':try{rideNet(d)}catch(e){}break;
     case'lift':try{liftNet(d)}catch(e){}break;

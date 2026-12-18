@@ -2,11 +2,12 @@
 // Previews the Build tab (shape rail + block grid) without loading the game.
 // It lifts the game's own pieces straight out of public/index.html: the palette, the shape box geometry (shBoxes / shapeItemModel),
 // the voxel builder G(), BLOCK_CAT, and the real menu code and CSS. Only the icon renderer is swapped for a tiny isometric 2D one.
-// usage: node tools/preview-build.js [out-prefix] [scene,scene,...]      scenes: top picked stairs doors special search searchboth hover
+// usage: node tools/preview-build.js [out-prefix] [scene,scene,...]      scenes: top stairs doors street search searchboth hover
+// The page is drawn at the inventory window's real width (560px), so what you see is what fits in the game.
 // Writes <prefix>_<scene>.png (needs python3 playwright with chromium) and <prefix>.html (the harness page).
 const fs=require('fs'),path=require('path'),cp=require('child_process');
 const html=fs.readFileSync(path.join(__dirname,'..','public','index.html'),'utf8');
-const prefix=process.argv[2]||'/tmp/build',scenes=(process.argv[3]||'top,picked,stairs,doors,special,search,searchboth,hover').split(',');
+const prefix=process.argv[2]||'/tmp/build',scenes=(process.argv[3]||'top,stairs,doors,street,search,searchboth,hover').split(',');
 const cut=(a,b,keepEnd)=>{const i=html.indexOf(a);if(i<0)throw new Error('missing start: '+a);const j=html.indexOf(b,i+a.length);if(j<0)throw new Error('missing end: '+b);return html.slice(i,keepEnd?html.indexOf('\n',j):j)};
 const fn=name=>{const s=html.indexOf('function '+name+'(');if(s<0)throw new Error('no function '+name);let i=html.indexOf('{',s),d=0;for(;i<html.length;i++){if(html[i]==='{')d++;else if(html[i]==='}'){d--;if(!d)break}}return html.slice(s,i+1)};
 const css=[...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
@@ -39,7 +40,7 @@ function makeIcon(md){ // tiny isometric painter standing in for the game's WebG
 }
 `;
 const page=`<!doctype html><meta charset="utf-8"><title>Build tab preview</title><style>${css}
-html,body{background:#0b0f18;margin:0}#invUI{position:static!important;display:block!important;background:none!important;padding:16px;width:1180px}#invUI .invwrap{width:1148px;margin:0}</style>
+html,body{background:#0b0f18;margin:0}#invUI{position:static!important;display:block!important;background:none!important;padding:16px;width:592px}#invUI .invwrap{width:560px;margin:0}#tabBuild{padding:16px 18px!important}</style>
 <div id="invUI" style="--invH:600px"><div class="invwrap">${tab.replace(' hidden>','>')}</div></div>
 <script>${stubs}\n${game}\nbuildCatalog();window.__ok=true;</script>`;
 fs.writeFileSync(prefix+'.html',page);
@@ -49,22 +50,21 @@ from playwright.sync_api import sync_playwright
 prefix=${JSON.stringify(prefix)};scenes=${JSON.stringify(scenes)}
 S={
  'top':"0",
- 'picked':"(()=>{const t=[...document.querySelectorAll('.btile.shp')];t[1].pick.sel.value='c_red';t[1].pick.sel.dispatchEvent(new Event('change'));t[2].querySelectorAll('.barr')[1].dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));t[3].pick.sel.value='goldb';t[3].pick.sel.dispatchEvent(new Event('change'))})()",
- 'stairs':"(()=>{const g=document.getElementById('buildGrid'),s=[...g.querySelectorAll('.bsec.lab')][1];g.scrollTop=s.offsetTop-g.offsetTop})()",
- 'doors':"(()=>{const g=document.getElementById('buildGrid'),s=[...g.querySelectorAll('.bsec.lab')].find(s=>s.dataset.t==='Doors');g.scrollTop=s.offsetTop-g.offsetTop})()",
- 'special':"(()=>{const g=document.getElementById('buildGrid'),s=[...g.querySelectorAll('.bsec.lab')].find(s=>s.dataset.t==='Special');g.scrollTop=s.offsetTop-g.offsetTop})()",
- 'hover':"(()=>{const d=document.querySelector('.btile.shp');d.dispatchEvent(new MouseEvent('mouseenter'));pushRecent('granite',0);pushRecent('c_red',1)})()",
- 'search':"(()=>{const i=document.getElementById('bgSearch');if(!i)return;i.value='red';i.dispatchEvent(new Event('input'))})()",
- 'searchboth':"(()=>{const i=document.getElementById('bgSearch');if(!i)return;i.value='teal stairs';i.dispatchEvent(new Event('input'))})()",
+ 'stairs':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>/Stairs/.test(b.textContent)).dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));document.querySelector('#bwBar .bwa:not(.prev)').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'doors':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>b.textContent==='Doors').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'street':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>b.textContent==='Street').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'hover':"(()=>{const d=document.querySelector('.bwt');d.dispatchEvent(new MouseEvent('mouseenter'))})()",
+ 'search':"(()=>{const i=document.getElementById('bgSearch');i.value='red';i.dispatchEvent(new Event('input'))})()",
+ 'searchboth':"(()=>{const i=document.getElementById('bgSearch');i.value='teal stairs';i.dispatchEvent(new Event('input'))})()",
 }
 with sync_playwright() as p:
-    b=p.chromium.launch(args=['--no-sandbox']);pg=b.new_page(viewport={'width':1220,'height':680})
+    b=p.chromium.launch(args=['--no-sandbox']);pg=b.new_page(viewport={'width':640,'height':720})
     pg.on('pageerror',lambda e:print('PAGEERROR',str(e)[:300]));pg.on('console',lambda m:m.type=='error' and print('CONSOLE',m.text[:200]))
     for sc in scenes:
         pg.goto('file://'+prefix+'.html');pg.wait_for_function('window.__ok===true',timeout=15000);pg.wait_for_timeout(250)
         pg.evaluate("document.getElementById('tabBuild').hidden=false")
         if sc in S:pg.evaluate(S[sc])
-        pg.wait_for_timeout(500);pg.screenshot(path=prefix+'_'+sc+'.png',clip={'x':0,'y':0,'width':1220,'height':680});print('wrote',prefix+'_'+sc+'.png')
+        pg.wait_for_timeout(500);pg.screenshot(path=prefix+'_'+sc+'.png',clip={'x':0,'y':0,'width':640,'height':720});print('wrote',prefix+'_'+sc+'.png')
     b.close()
 `;
 cp.execFileSync('python3',['-c',py],{stdio:'inherit'});

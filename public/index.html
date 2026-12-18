@@ -846,7 +846,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.347</div>
+<div class="lver">v1.348</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6408,6 +6408,7 @@ function spawnMob(spec,at){srvGate('mob');
   const mob=Object.assign(m,{g,rig,spec,pos:new THREE.Vector3(x,y,z),home:new THREE.Vector3(x,y,z),yaw:at?at.f||0:Math.atan2(P.pos.x-x,P.pos.z-z),walk:false,t:1+Math.random()*2,phase:0,hp:spec.k==='person'?60:Math.round(30+(rig.A&&rig.A.L||10)*2),flee:0,said:-99,vy:0,hop:0,tag});mob.hpMax=mob.hp;
   if(spec.k==='person'){const hm=(' '+String(spec.t||'').toLowerCase()+' ').match(/\b(?:with|holding|carrying|wielding|armed with)\s+(?:a |an |the |his |her |some |two )?([a-z0-9' -]{2,60})/);if(hm){const cs=curSpawn;curSpawn=null;try{npcEquip(mob,hm[1].trim())}catch(e){}curSpawn=cs}}
   if(spec.k==='person'&&mob.look&&mob.look.role==='police'){const cs=curSpawn;curSpawn=null;try{policeKit(mob);if(spec.prifle)npcEquip(mob,'rifle',policeGun('rifle'))}catch(e){console.error(e)}curSpawn=cs}
+  if(spec.vend&&typeof spec.vend==='object'&&[spec.vend.x,spec.vend.z,spec.vend.y].every(Number.isFinite))try{vendAttach(mob,spec.vend)}catch(e){console.error(e)}
   mob.mine=!MP.applying;mob.spawnYaw=mob.yaw;
   g.position.copy(mob.pos);mobs.push(mob);if(!at||curSpawn){phaseIn(g,.7);spawnBeam(mob.pos.x,mob.pos.y,mob.pos.z,Math.max(.7,mob.r*1.6),(rig.height||2)*msc+2.5)}registerSpawn('mob',mob);return mob;
 }
@@ -6701,7 +6702,7 @@ const now0=()=>performance.now();
 // ---- unmanned bikes: a car that drives into a parked or dropped bike knocks it over and carries on, instead of stopping dead against it ----
 function bikeUnmanned(q){return!!(q&&q.veh&&q.veh.st.type==='bike'&&!q.veh.info.air&&!q.veh.info.water&&!q.veh.dead&&q!==P.drive&&!q.ai&&!q.netDrv&&!remoteDriven(q)&&!(RIDE.c&&RIDE.c.e===q)&&q.b.type===CANNON.Body.DYNAMIC)}
 function bikeTopple(q,ux,uz,spd,fromNet){const now=performance.now(),b=q.b;if(q.toppled&&now-q.toppled<500)return;
-  if(!fromNet&&MP.role&&q.vid){try{sendUp({t:'bkt',vid:q.vid,u:[+ux.toFixed(3),+uz.toFixed(3)],s:+(+spd).toFixed(2)})}catch(e){}setTimeout(()=>{try{if(dyn.includes(q)&&q.toppled){const p=q.b.position,o=q.b.quaternion;sendUp({t:'bkp',v:[q.vid,...[p.x,p.y,p.z,o.x,o.y,o.z,o.w].map(v=>+v.toFixed(3))]})}}catch(e){}},2600)}if(!q.toppled)q._m0=b.mass;q.toppled=now;
+  if(!fromNet&&MP.role&&q.vid){try{sendUp({t:'bkt',vid:q.vid,u:[+ux.toFixed(3),+uz.toFixed(3)],s:+(+spd).toFixed(2)})}catch(e){}const t0=performance.now(),rest=()=>{try{if(!dyn.includes(q)||!q.toppled)return;const b=q.b,still=b.velocity.length()<.15&&b.angularVelocity.length()<.15;if(!still&&performance.now()-t0<9000){setTimeout(rest,400);return}const p=b.position,o=b.quaternion;sendUp({t:'bkp',v:[q.vid,...[p.x,p.y,p.z,o.x,o.y,o.z,o.w].map(v=>+v.toFixed(3))]})}catch(e){}};setTimeout(rest,800)} // the pose it comes to rest in goes to everyone, so every screen ends the sameif(!q.toppled)q._m0=b.mass;q.toppled=now;
   b.mass=12;b.updateMassProperties();if(b.angularFactor)b.angularFactor.set(1,1,1);b.angularDamping=.35;b.sleepSpeedLimit=.25;b.wakeUp();
   const L=Math.hypot(ux,uz)||1;ux/=L;uz/=L;const k=Math.min(9,2+spd*.45),w=3+Math.min(6,spd*.25);
   b.velocity.x+=ux*k;b.velocity.z+=uz*k;b.velocity.y+=1.2+Math.min(3,spd*.08);b.angularVelocity.x+=uz*w;b.angularVelocity.z-=ux*w; // the top goes over the way it was pushed
@@ -6881,7 +6882,8 @@ function updateMobs(dt){
       if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/car/.test(m.grudge.what)?['You! Where\'s my car?!','Car thief!','Don\'t you dare come near me.']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45){m.said=clock.elapsedTime;
         if(m.guide||m.vend||m.mood==='aggressive'||(m.look&&CREATURE_BODY.has(m.look.body))||m.spec.k!=='person')mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)]);
         else if(!m.conv&&!m.talking&&clock.elapsedTime>talkNext&&Math.random()<.6){talkNext=clock.elapsedTime+9;mobSay(m,smallTalk(m))}}}
-    else if(m.vend&&!(m.flee>0)){const vx=m.vend.x-p.x,vz=m.vend.z-p.z,dv=Math.hypot(vx,vz);if(dv>.4){m.yaw=Math.atan2(vx,vz);m.walk=true;m.t=.3}else{m.walk=false;m.t=.5;m.yaw+=Math.atan2(Math.sin(m.vend.f-m.yaw),Math.cos(m.vend.f-m.yaw))*.25}}
+    else if(m.vend&&!(m.flee>0)){const vx=m.vend.x-p.x,vz=m.vend.z-p.z,dv=Math.hypot(vx,vz);let cust=null,cd=3.6;if(MP.role==='host')for(const r of MP.players.values()){const q=r.target;if(!q)continue;const d2=Math.hypot(q.x-p.x,q.z-p.z);if(d2<cd&&Math.abs(q.y-p.y)<3){cd=d2;cust=q}}
+      if(dv>.4){m.yaw=Math.atan2(vx,vz);m.walk=true;m.t=.3}else{m.walk=false;m.t=.5;const want=cust?Math.atan2(cust.x-p.x,cust.z-p.z):m.vend.f;m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*.25}}
     else if(m.t<=0){m.walk=m.flee>0||!m.walk||Math.random()<.25;m.t=m.walk?2+Math.random()*3:1.5+Math.random()*3;if(m.walk){m.yaw+=(Math.random()-.5)*2.4;const hd=Math.hypot(p.x-m.home.x,p.z-m.home.z);if(hd>18)m.yaw=Math.atan2(m.home.x-p.x,m.home.z-p.z)}}
     if(m.smart&&!hostile&&m!==P.mount&&!m.disNav)lifeTick(m,dt,dpl);
     if(m.chase){const ch=m.chase;ch.t+=dt;const ce=ch.e,cq=ce&&ce.b&&ce.b.position;
@@ -10820,7 +10822,9 @@ function wantedClear(){WANT.heat=0;WANT.stars=0;WANT.unseen=0; // helicopters pe
   for(const S of SOS.calls)if(S.chase&&S.pid==='h')S.chase=false;
   for(const m of WANT.units){if(m.dead||!mobs.includes(m)||m.wantFor!=='h')continue;m.angry=0;m.mood='neutral';m.cmd={type:'wander'};m.wantedGo=true}wantedHud();wantedSend(true)}
 // a joiner tells the host its stars whenever they change, and every second while it has any
-function wantedSend(now){if(MP.role!=='client')return;WANT.sendT-=1;if(!now&&(WANT.sendT>0||!WANT.stars&&WANT.sent===0))return;WANT.sendT=2;WANT.sent=WANT.stars;sendUp({t:'wanted',s:WANT.stars})}
+// on a real-time clock, not the frame loop, so a slow frame rate or a tab in the background never lets it lapse
+function wantedSend(now){if(MP.role!=='client')return;if(!now&&!WANT.stars&&WANT.sent===0)return;WANT.sent=WANT.stars;try{sendUp({t:'wanted',s:WANT.stars})}catch(e){}}
+setInterval(()=>{try{wantedSend(false)}catch(e){}},1500);
 function wantedRemote(id,d){const s=Math.max(0,Math.min(5,d.s|0)),was=WANT.remote.get(id);WANT.remote.set(id,{s,at:performance.now()});if(!s&&was&&was.s)wantedRetire(id)}
 // the police sent after a player who has got away (or left) give up: anyone close by walks off, the rest go
 function wantedRetire(pid){const p=pidPos(pid);for(const m of[...WANT.units]){if(m.wantFor!==pid)continue;WANT.units.delete(m);if(m.dead||!mobs.includes(m))continue;if(!p||Math.hypot(m.pos.x-p.x,m.pos.z-p.z)>25)mobGone(m);else{m.wantedGo=true;m.mood='neutral';m.angry=0;m.cmd={type:'wander'}}}
@@ -10876,11 +10880,11 @@ function wantedTick(dt){try{if(!MP.role||MP.role==='host')wantedHeliTick(dt)}cat
     if(seen){WANT.unseen=0;P.wantedT=now;P.crime={x:P.pos.x,z:P.pos.z,t:now};WANT.heat=Math.min(24,WANT.heat+.5/45)}else WANT.unseen+=.5;   // a long chase slowly turns up the heat too
     {const s=starsOf(WANT.heat);if(s>WANT.stars){WANT.stars=s;wantedHud(true);wantedSend(true)}}
     if(WANT.unseen>8+WANT.stars*4){genDone('You lost the police',false);wantedClear();policeStandDown()}}
-  wantedHud();wantedSend(false);
+  wantedHud();
   // ---- the host (or a solo player) sends the police after everyone who is wanted ----
   if(!lcOn())return;
   const targets=[];if(WANT.stars)targets.push(['h',WANT.stars]);
-  for(const[id,r]of WANT.remote){if(now-r.at>6000||!MP.players.has(id)){if(r.s)wantedRetire(id);WANT.remote.delete(id);continue}if(r.s&&pidPos(id))targets.push([id,r.s])}
+  for(const[id,r]of WANT.remote){if(now-r.at>15000||!MP.players.has(id)){if(r.s)wantedRetire(id);WANT.remote.delete(id);continue}if(r.s&&pidPos(id))targets.push([id,r.s])}
   for(const m of WANT.units){if(m.dead||!mobs.includes(m)){WANT.units.delete(m);if(m.dead&&!WANT.kills.has(m)&&m.hitByPlayer){WANT.kills.add(m);wantedAdd(3)}continue}
     const T=pidPos(m.wantFor);if(m.wantedGo||!T){if(!T||Math.hypot(m.pos.x-(T?T.x:m.pos.x),m.pos.z-(T?T.z:m.pos.z))>70||!T){mobGone(m);WANT.units.delete(m)}}}
   for(const[pid,S]of targets){const T=pidPos(pid),G=WANT.tg.get(pid)||WANT.tg.set(pid,{foot:0,car:0,heli:0}).get(pid);
@@ -11429,7 +11433,7 @@ function mdToNet(md){const pal=[],pm=new Map(),v=[];for(const[x,y,z,id]of md.lis
 function mdFromNet(n){if(!n||!Array.isArray(n.v)||n.v.length>160000)return null;const pal=(Array.isArray(n.pal)?n.pal:[]).slice(0,200).map(p=>p&&p[1]?colorIdGlow(String(p[0])):colorId(String(p&&p[0])));const m=new Map();
   for(let i=0;i+3<n.v.length;i+=4){const c=n.v[i+3]|0,id=c<39?c:pal[c-39];if(!id||id<0)continue;m.set((n.v[i]|0)+','+(n.v[i+1]|0)+','+(n.v[i+2]|0),id)}return packMap(m)}
 function netTag(e,d){if(!e)return e;if(MP.applying)e.fromNet=true;e.net=Object.assign({},d);delete e.net.q;if(d&&typeof d.pid==='string'&&PID_RE.test(d.pid))e.pid=d.pid;return e}
-function remotePlaced(d){try{const md=mdFromNet(d.md);if(!md)return null;const sc=Math.max(.01,Math.min(2,+d.sc||1/16));const e=netTag(spawnProp(md,sc,+d.x,+d.y,+d.z,+d.f||0,false),d);if(e&&typeof d.ball==='string'){try{while(e.b.shapes.length)e.b.removeShape(e.b.shapes[0]);e.b.addShape(new CANNON.Sphere(.31));e.b.mass=.5;e.b.updateMassProperties()}catch(er){}e.md=md;e.ball={pv:0,still:0,sent:true,it:{name:d.ball,type:'bomb',power:0,count:1,model:md}};BALLS.add(e)}if(e&&d.light&&typeof d.light==='object'){const L=d.light;e.light={c:+L.c||0xffe0a8,i:Math.max(0,Math.min(4,+L.i||1)),r:Math.max(2,Math.min(30,+L.r||10)),dy:+L.dy||0,steady:!!L.steady,mount:/^(top|back|bottom)$/.test(L.mount)?L.mount:'bottom',off:!!L.off};if(Array.isArray(d.q)&&d.q.length===4&&d.q.every(isFinite))e.b.quaternion.set(+d.q[0],+d.q[1],+d.q[2],+d.q[3]);if(e.light.off)setLightVisual(e);e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}return e}catch(e){console.error(e);return null}}
+function remotePlaced(d){try{const md=mdFromNet(d.md);if(!md)return null;const sc=Math.max(.01,Math.min(2,+d.sc||1/16));const e=netTag(spawnProp(md,sc,+d.x,+d.y,+d.z,+d.f||0,false),d);if(e&&typeof d.ball==='string'){try{while(e.b.shapes.length)e.b.removeShape(e.b.shapes[0]);e.b.addShape(new CANNON.Sphere(.31));e.b.mass=.5;e.b.updateMassProperties()}catch(er){}e.md=md;e.ball={pv:0,still:0,sent:true,live:true,own:false,it:{name:d.ball,type:'bomb',power:0,count:1,model:md}};BALLS.add(e)}if(e&&d.light&&typeof d.light==='object'){const L=d.light;e.light={c:+L.c||0xffe0a8,i:Math.max(0,Math.min(4,+L.i||1)),r:Math.max(2,Math.min(30,+L.r||10)),dy:+L.dy||0,steady:!!L.steady,mount:/^(top|back|bottom)$/.test(L.mount)?L.mount:'bottom',off:!!L.off};if(Array.isArray(d.q)&&d.q.length===4&&d.q.every(isFinite))e.b.quaternion.set(+d.q[0],+d.q[1],+d.q[2],+d.q[3]);if(e.light.off)setLightVisual(e);e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.fixed=true}return e}catch(e){console.error(e);return null}}
 function spawnFromNet(d){if(!d||typeof d!=='object')return null;let e=null;MP.applying=true;
   try{e=d.t==='prop'?remoteProp(d):d.t==='pf'?remotePrefab(d):d.t==='kit'?remoteKit(d):d.t==='pp'?remotePlaced(d):null}finally{MP.applying=false}
   if(!e)return null;if(Array.isArray(d.q)&&d.q.length===4&&d.q.every(isFinite))e.b.quaternion.set(+d.q[0],+d.q[1],+d.q[2],+d.q[3]);
@@ -13154,6 +13158,18 @@ function applyEnt(d){const was=MP.applying;MP.applying=true;try{const paint=/^#[
 }catch(e){console.error(e)}finally{MP.applying=was}}
 // the host's creatures are the real ones: it streams where they are, joiners ask for any they don't have; deaths go to everyone
 {const _sm=spawnMob;spawnMob=function(spec,at){const m=_sm.apply(this,arguments);if(m)m.nid=(at&&at.nid)||Math.random().toString(36).slice(2,10);return m}}
+
+// ---- what people say shows on every screen ----
+// A networked person's speech comes from whoever runs them (the host, or the player they're fighting or following), plus anything said to a
+// player who is talking to them right now. Everyone else's copy stays quiet on its own, so nobody sees a line the others don't.
+const SAY_NET={last:new Map()};
+{const _say=mobSay;mobSay=function(m,text){
+  if(!MP.role||MP.applying||!m||!m.nid||!m.spec)return _say.apply(this,arguments);
+  const now=performance.now(),runs=MP.role==='host'?(!m.netOwner||m.netOwner==='h'):m.netOwner===MP.id,direct=m.talking||(m._lcT&&now-m._lcT<20000);
+  if(!runs&&!direct)return; // another game is speaking for them
+  _say.apply(this,arguments);const t=String(text||'').slice(0,240),k=m.nid+'|'+t;if(now-(SAY_NET.last.get(k)||0)<700)return;SAY_NET.last.set(k,now);if(SAY_NET.last.size>300)SAY_NET.last.clear();
+  try{sendUp({t:'msay',nid:m.nid,s:t})}catch(e){}}}
+function sayRecv(d){const m=mobById(d.nid);if(!m||typeof d.s!=='string')return;const was=MP.applying;MP.applying=true;try{mobSay(m,d.s.slice(0,240))}finally{MP.applying=was}}
 const DEAD_NET=[],mobWant=new Map();let mobSendT=0;
 const netMob=m=>m.nid&&m.spec&&!m.guide&&!m.dead&&m.g.parent;
 const mobById=id=>id?mobs.find(m=>m.nid===id):null;
@@ -15855,12 +15871,19 @@ const BALLS=new Set();
 function ballThrow(it,speed){const md=it.model,mx=Math.max(md.nx,md.ny,md.nz),sc=.62/mx,d=raycaster.ray.direction,x=P.pos.x+d.x*.9,y=P.pos.y+1.5,z=P.pos.z+d.z*.9;const e=spawnProp(md,sc,x,y,z,P.face,false);
   try{while(e.b.shapes.length)e.b.removeShape(e.b.shapes[0]);e.b.addShape(new CANNON.Sphere(.31));e.b.mass=.5;e.b.updateMassProperties()}catch(er){}e.b.linearDamping=.08;e.b.angularDamping=.15;
   if(/bowling/i.test(it.name)){e.b.mass=3;e.b.updateMassProperties();speed*=.65}
-  e.b.velocity.set(d.x*speed*.8+P.vel.x,d.y*speed*.8+3.5+P.vel.y*.4,d.z*speed*.8+P.vel.z);e.b.angularVelocity.set(Math.random()*6-3,Math.random()*4-2,Math.random()*6-3);e.ball={pv:0,still:0,sent:false,it:Object.assign({},it,{count:1})};e.md=md;BALLS.add(e);return e}
+  e.b.velocity.set(d.x*speed*.8+P.vel.x,d.y*speed*.8+3.5+P.vel.y*.4,d.z*speed*.8+P.vel.z);e.b.angularVelocity.set(Math.random()*6-3,Math.random()*4-2,Math.random()*6-3);e.ball={pv:0,still:0,sent:false,it:Object.assign({},it,{count:1})};e.md=md;BALLS.add(e);
+  if(MP.role){try{e.pid=newPid();e.ball.own=true;e.ball.live=true;const msg={t:'pp',md:mdToNet(md),sc,x:+x.toFixed(2),y:+y.toFixed(2),z:+z.toFixed(2),f:0,pid:e.pid,ball:String(it.name||'Ball').slice(0,40)};e.net=Object.assign({},msg);sendUp(msg);ballSend(e,true)}catch(er){}}return e}
+// a ball in play streams where it is from whoever last threw or kicked it; everyone else's copy keeps rolling between updates and is pulled back in line
+function ballSend(e,now){const B=e.ball,b=e.b,p=b.position,q=b.quaternion,v=b.velocity,r=n=>+n.toFixed(3);if(!now){B.st=(B.st||0)-1;if(B.st>0)return}B.st=5;try{sendUp({t:'bp',k:e.pid,p:[r(p.x),r(p.y),r(p.z)],q:[r(q.x),r(q.y),r(q.z),r(q.w)],v:[r(v.x),r(v.y),r(v.z)]})}catch(er){}}
+function ballRecv(d){const e=dyn.find(q=>q.pid===d.k&&q.ball);if(!e||!Array.isArray(d.p)||!Array.isArray(d.v))return;const p=d.p.map(Number),v=d.v.map(Number),q=Array.isArray(d.q)?d.q.map(Number):null;if(![...p,...v].every(Number.isFinite))return;
+  const b=e.b,far=Math.hypot(b.position.x-p[0],b.position.y-p[1],b.position.z-p[2]);if(far>2.5)b.position.set(p[0],p[1],p[2]);else{b.position.x+=(p[0]-b.position.x)*.5;b.position.y+=(p[1]-b.position.y)*.5;b.position.z+=(p[2]-b.position.z)*.5}
+  if(q&&q.length===4&&q.every(Number.isFinite))b.quaternion.set(q[0],q[1],q[2],q[3]);b.velocity.set(v[0],v[1],v[2]);b.wakeUp();e.ball.own=false;e.ball.live=true;e.ball.sent=true;if(e.net){e.net.x=p[0];e.net.y=p[1];e.net.z=p[2]}}
 function ballTick(dt){for(const e of BALLS){if(!dyn.includes(e)){BALLS.delete(e);continue}const b=e.b,B=e.ball,v=b.velocity;
   if(B.pv<-2.5&&v.y>-.4&&v.y<1.2){const bb=/basket/i.test(B.it.name)?1.3:1;v.y=Math.min(9*bb,-B.pv*(/bowling/i.test(B.it.name)?.15:.62*bb));if(/rugby/i.test(B.it.name)){v.x+=(Math.random()-.5)*3;v.z+=(Math.random()-.5)*3}} // bounce
   B.pv=v.y;const p=b.position,dx=p.x-P.pos.x,dz=p.z-P.pos.z,dd=Math.hypot(dx,dz);
-  if(dd<.85&&Math.abs(p.y-(P.pos.y+.4))<.9&&!P.drive){const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>.5){const k=(2.2+sp*1.25)/Math.max(.2,dd);v.x=dx*k*.45+P.vel.x;v.z=dz*k*.45+P.vel.z;v.y=Math.max(v.y,1.6+sp*.25);b.wakeUp();if(!B.kT||performance.now()-B.kT>250){B.kT=performance.now();try{SFX.play('toss',.35)}catch(er){}}B.sent=false}}
-  if(Math.hypot(v.x,v.y,v.z)<.15){B.still+=dt;if(B.still>1&&!B.sent){B.sent=true;const msg={t:'pp',md:mdToNet(e.md),sc:e.sc||.62/Math.max(e.md.nx,e.md.ny,e.md.nz),x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:0,pid:e.pid,ball:String(B.it.name||'Ball').slice(0,40)};if(e.net&&MP.role)try{sendUp({t:'prm',k:e.pid})}catch(er){}e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}}else B.still=0}}
+  if(dd<.85&&Math.abs(p.y-(P.pos.y+.4))<.9&&!P.drive){const sp=Math.hypot(P.vel.x,P.vel.z);if(sp>.5){const k=(2.2+sp*1.25)/Math.max(.2,dd);v.x=dx*k*.45+P.vel.x;v.z=dz*k*.45+P.vel.z;v.y=Math.max(v.y,1.6+sp*.25);b.wakeUp();if(!B.kT||performance.now()-B.kT>250){B.kT=performance.now();try{SFX.play('toss',.35)}catch(er){}}B.sent=false;if(MP.role&&B.live&&e.pid){B.own=true;ballSend(e,true)}}}
+  if(MP.role&&B.own&&B.live&&e.pid&&Math.hypot(v.x,v.y,v.z)>=.15)ballSend(e,false);
+  if(Math.hypot(v.x,v.y,v.z)<.15){B.still+=dt;if(B.still>1&&!B.sent&&B.live&&e.pid&&MP.role){B.sent=true;if(B.own){ballSend(e,true);if(e.net){e.net.x=+p.x.toFixed(2);e.net.y=+p.y.toFixed(2);e.net.z=+p.z.toFixed(2)}}}else if(B.still>1&&!B.sent){B.sent=true;const msg={t:'pp',md:mdToNet(e.md),sc:e.sc||.62/Math.max(e.md.nx,e.md.ny,e.md.nz),x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:0,pid:e.pid,ball:String(B.it.name||'Ball').slice(0,40)};if(e.net&&MP.role)try{sendUp({t:'prm',k:e.pid})}catch(er){}e.net=Object.assign({},msg);if(MP.role)sendUp(msg)}}else B.still=0}}
 // ---------- NUKE: a thrown bomb that is very fast and goes off the instant it touches anything ----------
 const NUKE_R=17,NUKE_SPEED=110,NUKE_TUMBLE=17,NUKE_ROLL=5; // tumble and roll in radians per second
 function genNuke(){const g=G(),olive=gcol('#4a5a3a'),oliveL=gcol('#66795a'),band=gcol('#f2c12e'),dark=gcol('#22252b'),red=gcol('#d8352a'),metal=gcol('#9aa3ad');
@@ -16221,6 +16244,8 @@ function hostRecv2(conn,d,id){
   else if(d.t==='fx'){MP.applying=true;explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q);MP.applying=false;bcast(d,conn)}
   else if(d.t==='sos'){try{sosCall(String(d.k),id)}catch(e){}}
   else if(d.t==='wanted'){try{wantedRemote(id,d)}catch(e){}}
+  else if(d.t==='msay'){try{sayRecv(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='bp'){try{ballRecv(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='bkt'||d.t==='bkp'){try{bikeNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='trq'){try{trainNetReq(d)}catch(e){}}
   else if(d.t==='lift'){try{liftNet(d)}catch(e){}bcast(d,conn)}
@@ -16273,6 +16298,8 @@ function clientRecv(d){
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
+    case'msay':try{sayRecv(d)}catch(e){}break;
+    case'bp':try{ballRecv(d)}catch(e){}break;
     case'nukethrow':nukeThrowFx(+d.x,+d.y,+d.z);break;
     case'nuke':nukeFx(+d.x,+d.y,+d.z);break;
     case'rgf':rgRecv(d);break;
@@ -17207,16 +17234,20 @@ function vendOffer(it,buys){if(!it||!it.found)return 0;
   if(it.type==='fish')return buys==='block'?0:[25,60,150,400,1200][it.rar|0]||25;
   if(it.type==='block'){if(buys==='fish')return 0;const id=it.block;if(FURN.has(id))return 120;if(id===6||id===8||id===12)return 4;if(id===3||id===13)return 3;if(it.shape)return 3;return 2}
   return buys==='any'?50:0}
+// The host (or a solo player) runs the vendors, like every other townsperson: they appear when any player is near, everyone sees the same
+// vendor doing the same thing, and the stall details travel in the spec so every copy can open its shop.
+function vendAttach(nm,v){const S=vendSpec(v);nm.ambient=true;nm.smart=false;nm.indoor=true;nm.vend=v;nm.vendS=S;nm.home.set(v.x,v.y,v.z);
+  nm.lines=S.buys?['Got anything you found out there?','I pay fair, no spawned junk.','Show me what you caught!']:S.role==='merchant'?['Finest goods in the bazaar!','Take a look, take a look!']:['Fresh today!','Hungry? Come and see!','Best food in the market!'];
+  if(!/ · /.test(nm.name))try{renameMob(nm,nm.name.replace(/^✦ /,'')+' · '+S.title)}catch(e){}}
 function vendTick(){const L=cityInfo&&cityInfo.vendors;
-  if(!L||!L.length||!isCityMode()){if(VEND.mobs.size){for(const m of VEND.mobs.values())mobGone(m);VEND.mobs.clear()}return}
+  if(!L||!L.length||!isCityMode()||MP.role==='client'){if(VEND.mobs.size){for(const m of VEND.mobs.values())mobGone(m);VEND.mobs.clear()}return}
   if(VEND.at!==L){for(const m of VEND.mobs.values())mobGone(m);VEND.mobs.clear();VEND.at=L}
-  for(const v of L){const d=Math.hypot(v.x-P.pos.x,v.z-P.pos.z),m=VEND.mobs.get(v);
-    if(m&&(m.dead||!mobs.includes(m))){VEND.mobs.delete(v);if(!m.dead)continue} // cleared away: comes back next time you walk up
+  const at=[P.pos];if(MP.role==='host')for(const r of MP.players.values())if(r.target)at.push(r.target);
+  for(const v of L){let d=1e9;for(const q of at)d=Math.min(d,Math.hypot(v.x-q.x,v.z-q.z));const m=VEND.mobs.get(v);
+    if(m&&(m.dead||!mobs.includes(m))){VEND.mobs.delete(v);if(!m.dead)continue} // cleared away: comes back next time someone walks up
     if(m&&d>150){mobGone(m);VEND.mobs.delete(v);continue}
-    if(!m&&d<110){const S=vendSpec(v),cs=curSpawn;let nm=null;try{curSpawn=null;nm=spawnMob({k:'person',t:S.role,seed:v.seed%999},{x:v.x,z:v.z,y:v.y,f:v.f})}catch(e){console.error(e)}finally{curSpawn=cs}
-      if(!nm)continue;nm.nid=null;nm.ambient=true;nm.smart=false;nm.indoor=true;nm.vend=v;nm.vendS=S;nm.home.set(v.x,v.y,v.z);
-      nm.lines=S.buys?['Got anything you found out there?','I pay fair, no spawned junk.','Show me what you caught!']:S.role==='merchant'?['Finest goods in the bazaar!','Take a look, take a look!']:['Fresh today!','Hungry? Come and see!','Best food in the market!'];
-      try{renameMob(nm,nm.name.replace(/^✦ /,'')+' · '+S.title)}catch(e){}VEND.mobs.set(v,nm)}}}
+    if(!m&&d<110){const S=vendSpec(v),cs=curSpawn;let nm=null;try{curSpawn=null;nm=spawnMob({k:'person',t:S.role,seed:v.seed%999,vend:{x:v.x,z:v.z,y:v.y,f:v.f,kind:v.kind,ki:v.ki,n:v.n,seed:v.seed}},{x:v.x,z:v.z,y:v.y,f:v.f})}catch(e){console.error(e)}finally{curSpawn=cs}
+      if(nm)VEND.mobs.set(v,nm)}}}
 const SHOP=(()=>{
   const st=document.createElement('style');st.textContent=`
 #shop{position:fixed;right:22px;top:50%;transform:translateY(-50%) translateX(30px);width:min(440px,92vw);height:min(600px,84vh);display:flex;flex-direction:column;background:linear-gradient(#21180f,#150f0a);border:2px solid #6a4a2a;border-radius:6px;box-shadow:0 10px 0 rgba(0,0,0,.35),0 20px 60px rgba(0,0,0,.5);font-family:'Pixelify Sans',sans-serif;color:#fff;z-index:60;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}

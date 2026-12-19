@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.422</div>
+<div class="lver">v1.423</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -12680,7 +12680,9 @@ const CMP_LM=[[['hospital'],'Hospital','#ff5a6a'],[['police station'],'Police st
   [['market'],'Market','#d8a05a'],[['hotel'],'Hotel','#ff9ad0'],[['city hall','town hall'],'Town hall','#f4e3a1'],[['airport'],'Airport','#8ab0ff'],[['harbour office'],'Harbour','#6ad0ff'],[['casino'],'Casino','#e06aff'],[['pawn shop'],'Pawn shop','#e0b440'],[['arms dealer'],'Arms dealer','#c8202c']];
 function cmpLandmarks(){const now=performance.now();if(CMP.lmT&&now-CMP.lmT<700)return CMP.lms;CMP.lmT=now;const out=[];
   for(const[names,label,col]of CMP_LM){let best=null,bd=1e9;for(const q of places){if(!names.includes(q.name))continue;const d=Math.hypot(q.x-P.pos.x,q.z-P.pos.z);if(d<bd){bd=d;best=q}}if(best&&bd>6)out.push({x:best.x,z:best.z,l:label,c:col})}
-  try{if(typeof cartelOn==='function'&&cartelOn()){const O=opState();if(O.base&&Math.hypot(O.base.x-P.pos.x,O.base.z-P.pos.z)>6)out.push({x:O.base.x,z:O.base.z,l:'Your hideout',c:'#d8a8ff'})}}catch(e){}
+  try{if(typeof cartelOn==='function'&&cartelOn()){const O=opState();if(O.base&&Math.hypot(O.base.x-P.pos.x,O.base.z-P.pos.z)>6)out.push({x:O.base.x,z:O.base.z,l:'Your hideout',c:'#d8a8ff'});
+    const mu=O.cartel&&O.cartel.mu;if(mu&&!mu.got)out.push({x:mu.x,z:mu.z,l:'Viper meet',c:'#ff3a3a'});
+    if(deRank(O.xp)>=2&&deOnRadar()){let b=null,bd=1e9;for(let di=0;di<DE_DIST.length;di++){const p=deVdPt(di);if(!p)continue;const d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z);if(d<bd){bd=d;b=p}}if(b&&bd>6)out.push({x:b.x,z:b.z,l:'Viper dealer',c:'#ff6a5a'})}}}catch(e){}
   return CMP.lms=out}
 function compassTick(){const on=started&&!menuOpen&&!P.dead;if(!CMP.el){if(!on)return;CMP.el=document.createElement('div');CMP.el.id='compassBar';CMP.cv=document.createElement('canvas');CMP.cv.width=520;CMP.cv.height=44;CMP.el.appendChild(CMP.cv);CMP.lab=document.createElement('div');CMP.lab.className='cmpLab';CMP.el.appendChild(CMP.lab);CMP.lm=document.createElement('div');CMP.lm.className='cmpLm';CMP.el.appendChild(CMP.lm);document.body.appendChild(CMP.el)}
   CMP.el.style.display=on?'block':'none';if(!on)return;const d=new THREE.Vector3();camera.getWorldDirection(d);const hd=Math.atan2(d.x,-d.z),c=CMP.cv.getContext('2d'),W2=CMP.cv.width,Hh=CMP.cv.height,span=Math.PI*.75,px=a=>W2/2+(Math.atan2(Math.sin(a-hd),Math.cos(a-hd))/span)*W2;
@@ -14097,7 +14099,8 @@ MG_TPL.cartel={cash:50000,admin:true,city:true,chat:false,n:'Drug Empire',d:'Adm
 {const c=MG_TPL.custom;delete MG_TPL.custom;MG_TPL.custom=c} // Custom stays last in the list
 const OP_STAFF={
   packager:{n:'Packager',hire:80000,wage:4000,role:'pillpusher',d:'Bags up raw and loose product in your stash, using your baggies or jars.'},
-  runner:{n:'Dealer',hire:120000,wage:6000,role:'dealer',here:1,d:'Sells from your stash to customers in the district where you hire them, or to the ones you assign. Keeps 20%. Can get busted.'},
+  runner:{n:'Dealer',hire:120000,wage:6000,role:'dealer',here:1,d:'Sells to customers in the district where you hire them, or the ones you assign, from the stock you give them (hold product and press E on them). Keeps 20% and holds the takings until you or a driver collect. Can get busted.'},
+  driver:{n:'Driver',hire:120000,wage:5000,role:'delivery',d:'Takes product from your stash out to your dealers and brings their takings back. If you own a business, drops spare cash there to be laundered.'},
   botanist:{n:'Botanist',hire:150000,wage:6000,role:'grower',d:'Plants, waters and harvests the pots, tents and mushroom beds where they work, using supplies from your stash.'},
   chemist:{n:'Chemist',hire:200000,wage:8000,role:'methcook',d:'Runs the chemistry stations, cauldrons and lab ovens where they work, using chemicals from your stash.'},
   handler:{n:'Handler',hire:100000,wage:4500,role:'delivery',d:'Carries product between stations along the routes you set. With no routes, runs the drying racks.'},
@@ -14200,8 +14203,29 @@ function opFire(id,why){const O=opState(),i=O.staff.findIndex(s=>s.id===id);if(i
 function opSetBase(){const O=opState();O.base={x:P.pos.x,y:P.pos.y,z:P.pos.z};for(const s of O.staff)if(s.site==='base'){s.x=O.base.x+(Math.random()-.5)*4;s.z=O.base.z+(Math.random()-.5)*4;s.y=O.base.y;const m=OPM.get(s.id);if(m&&!m.dead)try{mobGone(m)}catch(e){}OPM.delete(s.id)}opSave();return'Your hideout is here now'}
 const stnNear=(s,r)=>PROD.st.filter(q=>Math.hypot(q.x-s.x,q.z-s.z)<(r||30)&&!(s.stns&&s.stns.length&&!s.stns.includes(q.id)));
 const deMess=(site,n)=>{n=deMessAt(site,n||1);if(n>0)bz().trash[site]=Math.min(30,(bz().trash[site]||0)+n)};
+// a driver's rounds: takings off the dealers first (the longer cash sits on the street the likelier it's lost), then restocking, then laundering
+function deDriverWork(s,O){const now=Date.now(),C=O.cartel;
+  if(s.trip){if(now<s.trip.at)return;const T=s.trip;s.trip=null;const dl=O.staff.find(q=>q.id===T.to&&q.k==='runner'),di=dl?dl.dist:deDistAt(s.x,s.z);
+    if(C.truce<O.day&&deOnRadar()&&Math.random()<(C.inf[di]||0)*.15){if(T.kind==='stock')genDone('The Vipers jumped your driver '+s.name+' and took the product',true);else genDone('The Vipers jumped your driver '+s.name+' and took '+fmtGBP(T.cash),true);deText('de:ray','The Vipers hit '+s.name+'. Hit them back.');opSave();return}
+    if(T.kind==='stock'){if(dl){const st=dl.stock||(dl.stock=[]);for(const e of T.load){const f=st.find(q=>entKey(q.d,q.o)===entKey(e.d,e.o));if(f)f.n+=e.n;else st.push(e)}}else for(const e of T.load)storeAdd(bz(),e.d,e.n,e.o)}
+    else if(T.kind==='cash')bz().cash+=T.cash;
+    else if(T.kind==='laund')O.laund[T.biz]=(O.laund[T.biz]||0)+T.cash;
+    opSave();return}
+  const dls=O.staff.filter(q=>q.k==='runner'),far=q=>Math.hypot(q.x-s.x,q.z-s.z),go=(kind,to,extra,d)=>{s.trip=Object.assign({kind,to,at:now+1000*(25+Math.min(60,d/12))},extra);opSave()};
+  const rich=dls.filter(q=>(q.cash||0)>=20000).sort((a,b)=>b.cash-a.cash)[0];if(rich){const c=rich.cash;rich.cash=0;return go('cash',rich.id,{cash:c},far(rich))}
+  const left=q=>(q.stock||[]).reduce((a,e)=>a+e.n,0),low=dls.filter(q=>left(q)<6).sort((a,b)=>left(a)-left(b))[0];
+  if(low){const S2=bz(),load=[];let n=0;for(const e of S2.items){if(n>=15)break;if(!e.o.src||e.n<=0)continue;const k=Math.min(e.n,15-n);e.n-=k;n+=k;load.push({d:e.d,n:k,o:Object.assign({},e.o)})}S2.items=S2.items.filter(e=>e.n>0);if(n)return go('stock',low.id,{load},far(low))}
+  if(bz().cash>=10000){const b=DE_BIZ.find(q=>deLaunderLeft(q[0])>=100);if(b){const c=Math.min(bz().cash,deLaunderLeft(b[0]));bz().cash-=c;return go('laund',null,{cash:c,biz:b[0]},250)}}}
+const deStock=s=>(s.stock||[]).reduce((a,e)=>a+e.n,0);
+// E on one of your dealers: hand over what you're holding, or take their takings
+function deStaffE(m){const O=opState(),s=O.staff.find(q=>q.id===m._opId);if(!s||s.k!=='runner'||!cartelOn())return false;const it=inv[sel];
+  if(it&&it.drug&&it.raw){dealSay(m,'Can\u2019t shift a brick, boss. Break it down first.');return true}
+  if(it&&it.drug&&real(it)){const st=s.stock||(s.stock=[]),o=cleanO(it),d=it.drug,n=it.count,f=st.find(q=>entKey(q.d,q.o)===entKey(d,o));if(f)f.n+=n;else st.push({d,n,o});useHeld(n);try{afterInv()}catch(e){}opSave();SFX.play('deal',.5);dealSay(m,'Got it, boss. '+deStock(s)+' on me now.');return true}
+  if((s.cash||0)>0){const c=s.cash;s.cash=0;giveMoney(gbpBreak(c));try{afterInv()}catch(e){}opSave();SFX.play('coin',.7);dealSay(m,'Here\u2019s the takings.');genDone('Collected '+fmtGBP(c)+' from '+s.name,false);return true}
+  const n=deStock(s);dealSay(m,n?n+' left on me. Nothing to hand over yet.':'I\u2019m out, boss. Bring me product.');return true}
 // staff doing the work, one job at a time, using what's in the stash
 function staffWork(s){const O=opState(),S=OP_STAFF[s.k];
+  if(s.k==='driver'){s.t=3;deDriverWork(s,O);return}
   if(s.k==='packager'){s.t=4;const pk=O.jar&&bz().sup.jar>0?'jar':bz().sup.bag>0?'bag':bz().sup.jar>0?'jar':null;if(pk&&storePack1(bz(),pk))deMess(s.site,.2);return}
   if(s.k==='cleaner'){s.t=6;let n=0;for(const k in bz().trash)if(bz().trash[k]>0){bz().trash[k]=Math.max(0,bz().trash[k]-3);n++}if(n)opSave();return}
   if(s.k==='botanist'){s.t=6;for(const st of stnNear(s)){const T=st.s||(st.s={});if(st.k!=='pot'&&st.k!=='mpot'&&st.k!=='tent'&&st.k!=='shroombed')continue;const shroom=st.k==='shroombed';
@@ -14224,14 +14248,15 @@ function staffWork(s){const O=opState(),S=OP_STAFF[s.k];
 function opNpcs(){const O=opState(),on=cartelOn();
   for(const[id,m]of OPM){const s=O.staff.find(q=>q.id===id);if(!s||!on){try{mobGone(m)}catch(e){}OPM.delete(id);continue}
     if(m.dead||!mobs.includes(m)){OPM.delete(id);if(m.dead){genDone('Your '+OP_STAFF[s.k].n.toLowerCase()+' '+s.name+' was killed',true);opFire(id)}continue}
+    if(s.trip){try{mobGone(m)}catch(e){}OPM.delete(id);continue}
     if(s.k==='guard'){if(m.pos.distanceTo(P.pos)>40&&!P.drive){m.pos.set(P.pos.x+1.5,P.pos.y,P.pos.z+1.5)}
       const foe=mobs.find(q=>q!==m&&!q.dead&&q.angry>0&&q.mood==='aggressive'&&!OPM.has(q._opId)&&q.pos.distanceTo(P.pos)<16);if(foe&&!(m.cmd&&m.cmd.type==='fight'&&m.cmd.target===foe)){m.cmd={type:'fight',target:foe};m.path=null;dealSay(m,'I got this.')}else if(!foe&&!(m.cmd&&m.cmd.type==='follow')){m.cmd={type:'follow'};m.path=null}continue}
     if(Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z)>150){try{mobGone(m)}catch(e){}OPM.delete(id)}}
   if(!on||P.dead)return;
-  for(const s of O.staff){if(OPM.has(s.id))continue;const S=OP_STAFF[s.k],near=s.k==='guard'||Math.hypot(s.x-P.pos.x,s.z-P.pos.z)<110;if(!near)continue;
+  for(const s of O.staff){if(OPM.has(s.id)||s.trip)continue;const S=OP_STAFF[s.k],near=s.k==='guard'||Math.hypot(s.x-P.pos.x,s.z-P.pos.z)<110;if(!near)continue;
     const at=s.k==='guard'?{x:P.pos.x+1.5,y:P.pos.y,z:P.pos.z+1.5}:s;let m=null;const cs=curSpawn;try{curSpawn=null;m=spawnMob({k:'person',t:S.role,seed:s.seed,staff:1},{x:at.x,z:at.z,y:at.y,f:Math.random()*6.28})}catch(e){console.error(e)}finally{curSpawn=cs}
     if(!m)continue;m._opId=s.id;m.noWarp=true;m.ambient=true;m.cmd=s.k==='guard'?{type:'follow'}:{type:'stay'};if(s.k==='guard')m.mood='defensive';
-    try{renameMob(m,s.name+' · Your '+S.n)}catch(e){}m.lines=s.k==='runner'?['Business is good, boss.','Corner\u2019s mine.','Keep the product coming.']:s.k==='lookout'?['All clear, boss.','I\u2019m watching.']:['Working on it, boss.','Ready when you are.'];OPM.set(s.id,m)}}
+    try{renameMob(m,s.name+' · Your '+S.n)}catch(e){}m.lines=s.k==='driver'?['Keys are in, boss.','Where to next?']:s.k==='runner'?['Business is good, boss.','Corner\u2019s mine.','Keep the product coming.']:s.k==='lookout'?['All clear, boss.','I\u2019m watching.']:['Working on it, boss.','Ready when you are.'];OPM.set(s.id,m)}}
 // ---- customers: named people across the districts, won over with free samples, who then text you orders ----
 const DE_CROLES=['student','punk','skater','hippie','rapper','dj','rockstar','business','tourist','athlete','musician','gamer','builder','chef','waiter','barista','delivery','painter','hacker','mechanic'];
 const DE_CMUL=[1,1.15,1.3,1.5,1.75,2.1];
@@ -14261,16 +14286,16 @@ function deCustUse(m,it){const c=deCust(m._cust),S=deCS(c.id),now=performance.no
     useHeld(ord.qty);giveMoney(gbpBreak(ord.price));try{afterInv()}catch(e){}SFX.play('deal',.9);gangCut(ord.price,true);OPX.orders.splice(OPX.orders.indexOf(ord),1);deDealDone(c,ord.d,ord.price,ord.qty);dealSay(m,['Pleasure.','Perfect.','Same time next week.'][Math.floor(Math.random()*3)]);genDone(c.name+' paid '+fmtGBP(ord.price),false);return true}
   // no order: a quick sale if it's what they like
   if(it.drug!==c.pref&&Math.random()<.6){dealSay(m,'Not what I\u2019m into.');return true}if(!deQOk(it,c)){dealSay(m,'Quality\u2019s too low for me.');return true}if(!deListed(it.drug)){dealSay(m,'You\u2019re not selling that, apparently.');return true}const pr=Math.round(deAsk(it.drug)*prodMul(it)*deWx().pay*(it.pk&&OP_SUP[it.pk]?OP_SUP[it.pk][2]:1)*(1-(opState().cartel.inf[c.dist]||0)*.3)/50)*50;if(Math.random()>deKeen(c,it.drug)){dealSay(m,'At that price? No chance.');return true}if(deBudgetLeft(c)<pr){dealSay(m,'I\u2019m skint this week.');return true}useHeld(1);giveMoney(gbpBreak(pr));try{afterInv()}catch(e){}SFX.play('deal',.8);gangCut(pr,true);deDealDone(c,it.drug,pr,1);genDone('Sold to '+c.name+' for '+fmtGBP(pr),false);return true}
-function deDealDone(c,d,pr,n){const O=opState(),S=deCS(c.id);deBudgetLeft(c);S.spent=(S.spent||0)+pr;const r0=S.r||0;S.r=Math.min(5,S.r+.3);if(r0<2&&S.r>=2){const L=deVouch(c).map(deCust).filter(q=>q&&!deCS(q.id).u);if(L.length){SFX.play('unlock',.7);genDone(c.name+' will vouch for you to '+L.map(q=>q.name).join(', '),false)}}S.a=Math.min(1,S.a+(DE_ADDICT[d]||.05)*n);O.earned+=pr;O.sold+=n;const inf=O.cartel.inf;inf[c.dist]=Math.max(0,(inf[c.dist]||0)-.01*n);deXP(5+pr/500);opSave()}
+function deDealDone(c,d,pr,n){const O=opState(),S=deCS(c.id);deBudgetLeft(c);S.spent=(S.spent||0)+pr;const r0=S.r||0;S.r=Math.min(5,S.r+.3);if(r0<2&&S.r>=2){const L=deVouch(c).map(deCust).filter(q=>q&&!deCS(q.id).u&&deDistOpen(q.dist));if(L.length){SFX.play('unlock',.7);const nm=L.map(q=>q.name+' in '+DE_DIST[q.dist][0]);deText('de:'+c.id,'You\u2019re alright. My mate'+(L.length>1?'s ':' ')+nm.join(' and ')+' might want some. Tell them I sent you.');genDone(c.name+' put you in touch with '+L.map(q=>q.name).join(', '),false)}}S.a=Math.min(1,S.a+(DE_ADDICT[d]||.05)*n);O.earned+=pr;O.sold+=n;const inf=O.cartel.inf;inf[c.dist]=Math.max(0,(inf[c.dist]||0)-.01*n);deXP(5+pr/500);opSave()}
 // orders arrive by text. Accept, haggle or turn them down in the Empire app
 const deWx=()=>{const k=(typeof WX!=='undefined'&&WX.k)||'normal';return{orders:{rain:1.4,thunder:1.8,snow:1.5,blizzard:2.2,fog:1}[k]||1,pay:{rain:1.08,thunder:1.15,snow:1.1,blizzard:1.2}[k]||1,cops:{rain:.8,thunder:.6,snow:.8,blizzard:.5,fog:.5}[k]||1,k}};
 function deOrderTick(dt){OPX.ordT-=dt;const now=performance.now()/1000;
   for(let i=OPX.orders.length-1;i>=0;i--){const o=OPX.orders[i];if(now>o.exp){OPX.orders.splice(i,1);if(o.st==='acc'){const S=deCS(o.cid);S.r=Math.max(0,S.r-1);deText('de:'+o.cid,'Forget it. Too slow.');opSave()}}}
   // your dealers handle their district's customers from the stash
   const O=opState();for(const o of OPX.orders){if(o.st!=='offer'&&o.st!=='acc'||o.by)continue;const c=deCust(o.cid),dl=O.staff.find(s=>s.k==='runner'&&s.cust&&s.cust.includes(c.id))||O.staff.find(s=>s.k==='runner'&&!(s.cust&&s.cust.length)&&s.dist===c.dist);if(!dl)continue;
-    const i=bz().items.findIndex(e=>e.d===o.d&&e.o.src&&(e.o.q==null?1:e.o.q)>=c.std&&e.n>=o.qty);if(i<0)continue;const e=bz().items[i];e.n-=o.qty;if(e.n<=0)bz().items.splice(i,1);o.by=dl.name;o.st='dealer';o.done=now+30;o.price=Math.round(deAsk(o.d)*prodMul(e.o)*(e.o.pk&&OP_SUP[e.o.pk]?OP_SUP[e.o.pk][2]:1)/50)*50*o.qty;opSave()}
+    const st=dl.stock||(dl.stock=[]),i=st.findIndex(e=>e.d===o.d&&e.o.src&&(e.o.q==null?1:e.o.q)>=c.std&&e.n>=o.qty);if(i<0)continue;const e=st[i];e.n-=o.qty;if(e.n<=0)st.splice(i,1);o.by=dl.name;o.st='dealer';o.done=now+30;o.price=Math.round(deAsk(o.d)*prodMul(e.o)*(e.o.pk&&OP_SUP[e.o.pk]?OP_SUP[e.o.pk][2]:1)/50)*50*o.qty;opSave()}
   for(let i=OPX.orders.length-1;i>=0;i--){const o=OPX.orders[i];if(o.st==='dealer'&&now>=o.done){OPX.orders.splice(i,1);const c=deCust(o.cid),cut=Math.round(o.price*.8);
-    if(O.cartel.truce<O.day&&deOnRadar()&&Math.random()<(O.cartel.inf[c.dist]||0)*.22*Math.min(1,deRank(O.xp)/5)){try{deText('de:ray','The Vipers jumped '+o.by+' on the way to '+c.name+'. Lost the lot.')}catch(e){}genDone('Vipers robbed '+o.by,true);opSave();continue}bz().cash+=cut;gangCut(cut,false);deDealDone(c,o.d,cut,o.qty);const dl=O.staff.find(s=>s.name===o.by&&s.k==='runner');
+    if(O.cartel.truce<O.day&&deOnRadar()&&Math.random()<(O.cartel.inf[c.dist]||0)*.22*Math.min(1,deRank(O.xp)/5)){try{deText('de:ray','The Vipers jumped '+o.by+' on the way to '+c.name+'. Lost the lot.')}catch(e){}genDone('Vipers robbed '+o.by,true);opSave();continue}const dl=O.staff.find(s=>s.name===o.by&&s.k==='runner');if(dl)dl.cash=(dl.cash||0)+cut;else bz().cash+=cut;gangCut(cut,false);deDealDone(c,o.d,cut,o.qty);
     if(dl&&Math.random()<.03+(copNear(dl.x,dl.z,35)?.12:0)+WANT.stars*.02){genDone('Your dealer '+dl.name+' got busted!',true);opFire(dl.id,'It\u2019s the feds!')}}}
   if(OPX.ordT>0)return;OPX.ordT=(45+Math.random()*50)*deWx().orders;const L=deCustomers().filter(c=>deCS(c.id).u&&deDistOpen(c.dist)&&!OPX.orders.some(o=>o.cid===c.id));if(!L.length)return;
   let tot=0;for(const c of L)tot+=.3+deCS(c.id).a;let x=Math.random()*tot,c=L[0];for(const q of L){x-=.3+deCS(q.id).a;if(x<=0){c=q;break}}
@@ -14292,7 +14317,8 @@ async function deSupOrder(sk,cart,del){const O=opState(),sp=DE_SUPP.find(s=>s[0]
   if(cashPence()<cost||!takeCash(cost))return'You need '+fmtGBP(cost)+' cash';
   const open=DE_DIST.map((d,i)=>i).filter(deDistOpen),di=open.includes(deDistAt(P.pos.x,P.pos.z))?deDistAt(P.pos.x,P.pos.z):open[0];const p=dePave(Math.random,deDistRect(di));if(!p){giveMoney(gbpBreak(cost));return'Couldn\u2019t find a spot for the drop. Try again somewhere else'}
   O.drops.push({s:sk,x:p.x,y:p.y,z:p.z,items:list,ready:Date.now()+60000});opSave();deText('de:sup:'+sk,'Got your money. Give me a minute and it\u2019ll be at the drop in '+DE_DIST[deDistAt(p.x,p.z)][0]+'.');setTimeout(()=>{if(opState().drops.some(q=>q.s===sk)){deText('de:sup:'+sk,'It\u2019s at the drop.');SFX.play('ping',.7)}},60500);SFX.play('coin',.5);return'Paid '+fmtGBP(cost)+'. Your drop will be ready in a minute: follow the marker'}
-function deDropUse(d){if(Date.now()<d.ready)return genDone('It hasn\u2019t been dropped off yet',true);const O=opState();let got=0;for(const[k,n]of d.items){const it=Object.assign(vendItem(k),{count:n});if(canHold(it)){addItem(it);got++}else{genDone('Your inventory is full',true);return}}O.drops.splice(O.drops.indexOf(d),1);try{afterInv()}catch(e){}opSave();SFX.play('deal',.6);genDone('Picked up the drop',false)}
+function deDropUse(d){if(Date.now()<d.ready)return genDone('It hasn\u2019t been dropped off yet',true);const O=opState();let got=0;for(const[k,n]of d.items){const it=Object.assign(vendItem(k),{count:n});if(canHold(it)){addItem(it);got++}else{genDone('Your inventory is full',true);return}}
+  for(const[dd,n,o]of d.prod||[]){const it=prodItem(dd,n,o);if(canHold(it))addItem(it);else{genDone('Your inventory is full',true);return}}if(d.cash)giveMoney(gbpBreak(d.cash));O.drops.splice(O.drops.indexOf(d),1);try{afterInv()}catch(e){}opSave();SFX.play('deal',.6);genDone('Picked up the drop',false)}
 // ---- the police: searches, curfew, checkpoints ----
 const deCarrying=()=>[...inv,...bag].reduce((a,it)=>a+(it&&(it.drug||it.kit==='liquidmeth'||it.kit==='cocapaste')?(it.raw?20:1)*(it.count||1):0),0);
 function deArrest(why){SFX.play('bust',.8);let n=0;for(const A of[inv,bag])for(let i=0;i<A.length;i++){const it=A[i];if(it&&(it.drug||it.kit==='liquidmeth'||it.kit==='cocapaste')){n+=it.count||1;A[i]=null}}const fine=Math.max(5000,Math.round(cashPence()*.1/100)*100);takeCash(Math.min(fine,cashPence()));try{renderBar();updateHand();afterInv()}catch(e){}SFX.play('hit',.6);genDone((why||'Busted!')+' The police took '+n+' items and fined you '+fmtGBP(fine),true)}
@@ -14344,9 +14370,31 @@ function deCartelTick(dt){const O=opState();deCartelInit();const home=!!deSiteNe
   for(const m of OPX.goons)if(!m.dead){if(home){m.angry=0;m.mood='neutral';m.cmd={type:'wander'};m.goHome=(m.goHome||0)+dt;if(m.goHome>4){try{mobGone(m)}catch(e){}}continue}m.angry=Math.max(m.angry||0,60);m.mood='aggressive';if(m.cmd&&m.cmd.type==='routine')m.cmd=null}
   if(home)OPX.goons=OPX.goons.filter(m=>!m.dead&&mobs.includes(m));try{deTagTick(dt);deAmbushTick()}catch(e){console.error(e)}
   for(let i=OPX.goons.length-1;i>=0;i--){const m=OPX.goons[i];if(m.dead){OPX.goons.splice(i,1);const di=deDistAt(m.pos.x,m.pos.z);O.cartel.inf[di]=Math.max(0,(O.cartel.inf[di]||0)-.05);deXP(25);opSave();genDone('Took out a Viper. Their grip on '+DE_DIST[di][0]+' slips',false)}else if(!mobs.includes(m)||m.pos.distanceTo(P.pos)>120){try{mobGone(m)}catch(e){}OPX.goons.splice(i,1)}}
+  try{deViperTick(dt)}catch(e){console.error(e)}
   OPX.gT-=dt;if(OPX.gT>0||P.dead)return;OPX.gT=120+Math.random()*120+Math.max(0,4-deRank(O.xp))*60;if(!deOnRadar()||home)return;const di=deDistAt(P.pos.x,P.pos.z),inf=O.cartel.inf[di]||0;if(O.cartel.truce>=O.day||Math.random()>inf||OPX.goons.length)return;
   const rk=deRank(O.xp),n=Math.min(4,1+(rk>=3?1:0)+(rk>=6?1:0)+(inf>.6&&rk>=4?1:0));for(let i=0;i<n;i++){const sp=deGoonSpot(P.pos.x,P.pos.y,P.pos.z,16,24);if(!sp)continue;const{x,y,z}=sp;let m=null;const cs=curSpawn;try{curSpawn=null;m=spawnMob({k:'person',t:'enforcer',seed:Math.floor(Math.random()*999),staff:1},{x,z,y,f:0})}catch(e){}finally{curSpawn=cs}
     if(m){try{renameMob(m,'Viper Goon')}catch(e){}m.ambient=true;m.angry=90;m.mood='aggressive';try{npcEquip(m,Math.random()<.3?'shotgun':'pistol')}catch(e){}OPX.goons.push(m)}}if(OPX.goons.length)genDone('The Vipers sent goons after you!',true)}
+// ---- hitting back: a Viper dealer works each district they hold, and now and then the Vipers meet to swap a case worth taking ----
+const deGoon=(x,y,z,role,name,gun)=>{let m=null;const cs=curSpawn;try{curSpawn=null;m=spawnMob({k:'person',t:role,seed:Math.floor(Math.random()*999),staff:1},{x,z,y,f:Math.random()*6.28})}catch(e){}finally{curSpawn=cs}
+  if(m){try{renameMob(m,name)}catch(e){}m.ambient=true;m.noWarp=true;m.cmd={type:'stay'};try{npcEquip(m,gun)}catch(e){}}return m};
+function deVdPt(di){const O=opState(),C=O.cartel;if(!deDistOpen(di)||(C.inf[di]||0)<.15||(C.vdDead||{})[di]===O.day)return null;return dePt('vdeal:'+di,di)}
+function deViperTick(dt){const O=opState(),C=O.cartel,now=Date.now();OPX.vd=OPX.vd||new Map();C.vdDead=C.vdDead||{};const live=deOnRadar()&&deRank(O.xp)>=2;
+  for(const[di,m]of OPX.vd){if(m.dead){OPX.vd.delete(di);const inf=C.inf[di]||0;C.inf[di]=Math.max(0,inf-.12);C.vdDead[di]=O.day;deXP(60);
+      O.drops.push({s:'vd'+now,v:1,x:m.pos.x,y:m.pos.y,z:m.pos.z,items:[],prod:[[['weed','meth','coke','shrooms'][di%4],2+Math.floor(Math.random()*4),{src:'viper'}]],cash:Math.round((20000+inf*60000)*(.6+Math.random()*.8)/100)*100,ready:0});opSave();
+      genDone('Took out a Viper dealer. Their grip on '+DE_DIST[di][0]+' slips. Grab their stash',false);continue}
+    if(!live||!mobs.includes(m)||Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z)>130){try{mobGone(m)}catch(e){}OPX.vd.delete(di)}}
+  if(live&&!P.dead)for(let di=0;di<DE_DIST.length;di++){if(OPX.vd.has(di))continue;const p=deVdPt(di);if(!p||Math.hypot(p.x-P.pos.x,p.z-P.pos.z)>90)continue;
+    const m=deGoon(p.x,p.y,p.z,'dealer','Viper Dealer','pistol');if(m){m.lines=['This corner\u2019s Viper turf.','Keep walking.'];OPX.vd.set(di,m)}}
+  // the meet: Ray tips you off, three goons stand round a case for five minutes. Kill them and the case is yours
+  if(C.mu&&now>C.mu.end){if(!C.mu.got)deText('de:ray','Missed it. The Vipers\u2019 meet is over.');for(const g of OPX.mug||[])if(!g.dead)try{mobGone(g)}catch(e){}OPX.mug=[];C.mu=null;opSave()}
+  if(!C.mu){OPX.muT=(OPX.muT==null?300:OPX.muT)-dt;if(OPX.muT>0||!live||C.truce>=O.day||deRank(O.xp)<3)return;OPX.muT=480+Math.random()*480;
+    const L=DE_DIST.map((d,i)=>i).filter(i=>deDistOpen(i)&&(C.inf[i]||0)>=.2);if(!L.length)return;const di=L[Math.floor(Math.random()*L.length)],p=dePt('vmeet:'+di+':'+(O.day%3),di);if(!p)return;
+    C.mu={di,x:p.x,y:p.y,z:p.z,end:now+300000,cash:Math.round((80000+(C.inf[di]||0)*250000)/100)*100};opSave();SFX.play('ping',.7);deText('de:ray','Word is the Vipers are swapping a case in '+DE_DIST[di][0]+' in the next five minutes. Hit it and the case is yours. It\u2019s on your compass.');return}
+  const mu=C.mu;if(mu.got)return;const d=Math.hypot(mu.x-P.pos.x,mu.z-P.pos.z);OPX.mug=(OPX.mug||[]).filter(g=>mobs.includes(g));
+  if(d<70&&OPX.muSp!==mu.end){OPX.muSp=mu.end;for(let i=0;i<3;i++){const a=i/3*6.28,x=mu.x+Math.cos(a)*2.5,z=mu.z+Math.sin(a)*2.5,y=floorAt(Math.floor(x),Math.floor(z),mu.y);const g=deGoon(x,y!=null?y:mu.y,z,'enforcer','Viper Goon',Math.random()<.4?'shotgun':'pistol');if(g)OPX.mug.push(g)}}
+  for(const g of OPX.mug)if(!g.dead&&d<18&&!(g.angry>0)){g.angry=90;g.mood='aggressive';g.cmd=null}
+  if(OPX.muSp===mu.end&&OPX.mug.length&&OPX.mug.every(g=>g.dead)){mu.got=1;C.inf[mu.di]=Math.max(0,(C.inf[mu.di]||0)-.15);deXP(150);
+    O.drops.push({s:'vm'+now,v:1,x:mu.x,y:mu.y,z:mu.z,items:[],prod:[[['weed','meth','coke'][mu.di%3],6,{src:'viper'}]],cash:mu.cash,ready:0});opSave();SFX.play('mission',.7);genDone('The meet is yours. Grab the case',false)}}
 async function deTruce(){const O=opState(),c=(deRank(O.xp)+1)*100000;if(cashPence()<c||!takeCash(c))return'The Vipers want '+fmtGBP(c)+' cash';O.cartel.truce=O.day+1;opSave();return'Truce bought: the Vipers leave you alone until tomorrow night'}
 function deSign(txt,col){const c=document.createElement('canvas'),F='700 40px "Pixelify Sans",sans-serif';let x=c.getContext('2d');x.font=F;const w=Math.ceil(x.measureText(txt).width)+30;
   c.width=Math.max(512,w+16);c.height=80;x=c.getContext('2d');x.font=F;x.textAlign='center';const cx=c.width/2;x.fillStyle='rgba(10,10,20,.7)';x.fillRect(cx-w/2,8,w,64);x.fillStyle=col||'#fff';x.fillText(txt,cx,54);
@@ -14404,10 +14452,12 @@ function deSoilUsed(st){const T=st.s;T.seed=null;T.fert=T.speed=T.pgr=0;T.uses=(
 function deMessAt(site,n){const s2=deSites().find(q=>q.k===site);if(!s2)return n;const near=PROD.st.filter(q=>Math.hypot(q.x-s2.x,q.z-s2.z)<18);if(near.some(q=>q.k==='compactor'))return 0;return n*Math.pow(.5,Math.min(2,near.filter(q=>q.k==='bin').length))}
 // ---- markers: dead drops, deals you've agreed, your properties ----
 function deMarks(){const O=opState(),L=[];for(const o of OPX.orders)if(o.st==='acc'){const c=deCust(o.cid),h=deHome(c);if(h)L.push({k:'o'+o.id,x:h.x,y:h.y,z:h.z,t:'Deal: '+c.name,c:'#7aff9a'})}
-  for(const d of O.drops)L.push({k:'d'+d.s,x:d.x,y:d.y,z:d.z,t:d.del?(Date.now()<d.ready?'Delivery (soon)':'Delivery'):Date.now()<d.ready?'Drop (soon)':'Dead drop',c:'#ffd27a',drop:d});
+  for(const d of O.drops)L.push({k:'d'+d.s,x:d.x,y:d.y,z:d.z,t:d.v?'Viper stash':d.del?(Date.now()<d.ready?'Delivery (soon)':'Delivery'):Date.now()<d.ready?'Drop (soon)':'Dead drop',c:'#ffd27a',drop:d});
   for(const s of deSites())L.push({k:'s'+s.k,x:s.x,y:s.y,z:s.z,t:'Your '+s.n,c:'#d8a8ff',site:1});
   {const G=deGoalNow();if(G.at&&G.at.x!=null)L.push({k:'goal',x:G.at.x,y:G.at.y,z:G.at.z,t:'Goal: '+G.t,c:'#7ad0ff'})}
   {const vp=deContractPt();if(vp)L.push({k:'vk',x:vp.x,y:vp.y,z:vp.z,t:'Viper drop',c:'#ff5a5a',drop:1})}
+  {const mu=O.cartel.mu;if(mu&&!mu.got)L.push({k:'mu'+mu.end,x:mu.x,y:mu.y,z:mu.z,t:'Viper meet',c:'#ff5a5a'})}
+  for(const[di,m]of OPX.vd||[])if(!m.dead)L.push({k:'vd'+di,x:m.pos.x,y:m.pos.y,z:m.pos.z,t:'Viper dealer',c:'#ff5a5a',site:1});
   const cas=deCasinoPt();if(cas)L.push({k:'casino',x:cas.x,y:cas.y,z:cas.z,t:'Casino',c:'#ff8ad8',site:1});return L}
 function deBeacons(on){const L=on?deMarks():[],keep=new Set();
   for(const m of L){keep.add(m.k);let g=OPX.beacons.get(m.k);if(!g||g.userData.t!==m.t){if(g)scene.remove(g);g=new THREE.Group();g.userData.t=m.t;
@@ -14568,8 +14618,8 @@ function deNearestDealer(){let best=null,bd=1e9;for(const m of mobs)if(!m.dead&&
 function deNearestProspect(){let best=null,bd=1e9;for(const c of deCustomers()){if(!deDistOpen(c.dist)||deCS(c.id).u||!deApproach(c))continue;const h=deHome(c);if(!h)continue;const d=Math.hypot(h.x-P.pos.x,h.z-P.pos.z);if(d<bd){bd=d;best=h}}return best}
 const DE_GOALS=[
   {t:'Set up a hideout',d:'Find a quiet spot, press O and choose Set up here. It\u2019s where you keep your stash.',done:O=>!!O.base,at:()=>null},
-  {t:'Get something to sell',d:'Order seeds and soil from Garry in the Empire app (Suppliers), or buy from a Drug Dealer on the street.',done:O=>O.drops.length>0||deHas(it=>(it.drug||it.kit)&&real(it))||bz().items.length>0,at:()=>deNearestDealer()},
-  {t:'Pick up your drop',d:'Follow the yellow marker to the dead drop and press E.',done:O=>!O.drops.length,skip:O=>!O.drops.length,at:O=>O.drops[0]||null},
+  {t:'Get something to sell',d:'Order seeds and soil from Garry in the Empire app (Suppliers), or buy from a Drug Dealer on the street.',done:O=>O.drops.some(d=>!d.v)||deHas(it=>(it.drug||it.kit)&&real(it))||bz().items.length>0,at:()=>deNearestDealer()},
+  {t:'Pick up your drop',d:'Follow the yellow marker to the dead drop and press E.',done:O=>!O.drops.some(d=>!d.v),skip:O=>!O.drops.some(d=>!d.v),at:O=>O.drops.find(d=>!d.v)||null},
   {t:'Grow your first plant',d:'Buy a Plant Pot at the Grow Shop in the bazaar. Place it, pour in soil, plant a seed and water it.',done:O=>PROD.st.some(s=>/pot|tent/.test(s.k)&&s.s&&s.s.seed)||deHas(it=>it.drug&&real(it)),skip:O=>deHas(it=>it.drug&&real(it)),at:()=>{const v=deNearestStall('Grow Shop');return v?{x:v.x,y:v.y,z:v.z}:null}},
   {t:'Harvest it',d:'Keep it watered until it\u2019s ready, then harvest it with trimmers.',done:O=>deHas(it=>it.drug&&real(it))||bz().items.some(e=>e.o.src),at:()=>{const s=PROD.st.find(q=>/pot|tent/.test(q.k)&&q.s&&q.s.seed);return s||null}},
   {t:'Win your first customer',d:'Someone nearby is marked ?. Hold your product and press E on them to give a free sample.',done:O=>deCustomers().some(c=>deCS(c.id).u),at:()=>deNearestProspect()},
@@ -14679,7 +14729,7 @@ function phoneEmpireApp(b,mk){emCss();const O=opState(),tab=PHONE.emTab||'home',
       else row(c.name+': '+o.qty+'× '+(DRUG_LBL[o.d]||o.d),'Your dealer '+o.by+' is on it')}return}
   if(tab==='cust'){for(const[i,d]of DE_DIST.entries()){const open=deDistOpen(i);note(d[0]+(open?'':' · locked until '+DE_RANKS[d[1]][0])+' · Vipers '+Math.round((O.cartel.inf[i]||0)*100)+'%');if(!open)continue;
       for(const c of deCustomers().filter(q=>q.dist===i)){const S=deCS(c.id),dls=O.staff.filter(z=>z.k==='runner'),cur=dls.find(z=>z.cust&&z.cust.includes(c.id));if(S.u&&dls.length)row('Dealer for '+c.name,cur?cur.name:'Whoever covers '+d[0],[['Change',()=>{for(const z of dls)z.cust=(z.cust||[]).filter(x=>x!==c.id);const i2=cur?dls.indexOf(cur)+1:0;if(i2<dls.length){const z=dls[i2];if((z.cust||[]).length>=8)return z.name+' already has 8 customers';z.cust=(z.cust||[]).concat(c.id)}opSave();return''}]]);
-        if(!S.u)row(c.name+(deApproach(c)?' · will try a sample':' · needs a friend to vouch'),'Knows '+deVouch(c).map(x=>(deCust(x)||{}).name).filter(Boolean).join(', '));else row(c.name+' · budget '+fmtGBP(deBudgetLeft(c))+' left this week',S.u?'Likes '+(DRUG_LBL[c.pref]||c.pref)+' ('+QUAL[c.std]+' or better) · loves '+c.fav.join(', ')+' · trust '+S.r.toFixed(1)+' · hooked '+Math.round(S.a*100)+'%':'Give them a free sample')}}return}
+        if(!S.u)row(c.name+(deApproach(c)?' · will try a sample':' · needs a friend to vouch'),deApproach(c)?'Give them a free sample':'Get '+deVouch(c).map(x=>{const q=deCust(x);if(!q)return'';const Q=O.cust[x];return q.name+(Q&&Q.u?' (trust '+(Q.r||0).toFixed(1)+' of 2)':' (not a customer yet)')}).filter(Boolean).join(' or ')+' to trust you');else row(c.name+' · budget '+fmtGBP(deBudgetLeft(c))+' left this week',S.u?'Likes '+(DRUG_LBL[c.pref]||c.pref)+' ('+QUAL[c.std]+' or better) · loves '+c.fav.join(', ')+' · trust '+S.r.toFixed(1)+' · hooked '+Math.round(S.a*100)+'%':'Give them a free sample')}}return}
   if(tab==='supp'){PHONE.emCart=PHONE.emCart||{};for(const sp of DE_SUPP){const lock=r<sp[2];note(sp[1]+(lock?' · needs '+DE_RANKS[sp[2]][0]:''));if(lock)continue;const cart=PHONE.emCart[sp[0]]||(PHONE.emCart[sp[0]]={});
       for(const k of sp[3]){const nm=vendItem(k).name;row(nm+(cart[k]?' ×'+cart[k]:''),fmtGBP(deSupPrice(k))+' each',[['+1',()=>{cart[k]=(cart[k]||0)+1}],['+5',()=>{cart[k]=(cart[k]||0)+5}],['0',()=>{cart[k]=0}]])}
       const tot=Object.entries(cart).reduce((a,[k,n])=>a+deSupPrice(k)*n,0);row('Order total '+fmtGBP(tot),O.drops.some(d=>d.s===sp[0])?(O.drops.find(d=>d.s===sp[0]).del?'On its way to your hideout':'Waiting for you at the dead drop'):'Dead drop: cash · Deliver: bank, +5%',[['Order',async()=>{const m2=await deSupOrder(sp[0],cart);if(/^Paid/.test(m2))PHONE.emCart[sp[0]]={};return m2},!tot],['Deliver',async()=>{const m2=await deSupOrder(sp[0],cart,true);if(/^Paid/.test(m2))PHONE.emCart[sp[0]]={};return m2},!tot||!deSites().length]])}return}
@@ -14692,7 +14742,8 @@ function phoneEmpireApp(b,mk){emCss();const O=opState(),tab=PHONE.emTab||'home',
     const keys=Object.keys(O.disc||{});if(!keys.length)note('Nothing yet.');
     for(const k of keys.slice(-30).reverse()){const d=O.disc[k];row((O.names[k]||d.n),'Worth about '+fmtGBP(Math.round((DRUG_PRICE[d.d]||1500)*1.3*prodMul(d.o)))+' each'+(d.o.mix&&d.o.mix.length?' · '+d.o.mix.join(', '):''),[['Name',()=>{const v=prompt('Name this product',O.names[k]||'');if(v!=null){if(v.trim())O.names[k]=v.trim().slice(0,24);else delete O.names[k];opSave()}return''}]])}return}
   if(tab==='cartel'){if(O.vk)row('Their order: '+O.vk.qty+' '+(DRUG_LBL[O.vk.d]||O.vk.d),fmtGBP(O.vk.price)+' at the Viper drop in '+DE_DIST[O.vk.dist][0]+' · due by day '+O.vk.due+' (today is '+O.day+')');
-    for(const[i,d]of DE_DIST.entries())row(d[0],'Viper control '+Math.round((O.cartel.inf[i]||0)*100)+'%');row('Buy a truce',O.cartel.truce>=O.day?'Truce until tomorrow night':'Pay cash for a day without goons',[['Pay',()=>deTruce(),O.cartel.truce>=O.day]]);return}
+    {const mu=O.cartel.mu;if(mu&&!mu.got)row('Viper meet in '+DE_DIST[mu.di][0],'Kill the three goons and take the case. '+Math.max(0,Math.ceil((mu.end-Date.now())/60000))+' min left')}
+    for(const[i,d]of DE_DIST.entries())row(d[0],'Viper control '+Math.round((O.cartel.inf[i]||0)*100)+'%'+(deVdPt(i)?' · a Viper dealer works here':''));row('Buy a truce',O.cartel.truce>=O.day?'Truce until tomorrow night':'Pay cash for a day without goons',[['Pay',()=>deTruce(),O.cartel.truce>=O.day]]);return}
   if(tab==='gang'){phoneGangTab(mk,row,note,say);return}
   if(tab==='van'){O.cars=O.cars||{};
     for(const v of DE_VEH){const own=O.cars[v[0]],lock=r<v[3];row(v[1],own?'Yours · '+own.col:(lock?'Needs '+DE_RANKS[v[3]][0]+' · ':'')+fmtGBP(v[2]),own?[['Call',()=>{const m2=deCarCall(v[0]);if(/is here/.test(m2))phoneClose();return m2}],['Paint',()=>deCarPaint(v[0])]]:[['Buy',()=>deCarBuy(v[0]),lock]])}return}}
@@ -14753,7 +14804,7 @@ function opPanel(show){if(show&&!cartelOn()){genDone('Join a Drug Empire minigam
     if(!van)h+=row('Package raw and loose product',(OPX.busy?'Packaging... '+OPX.busy.left+' to go':(st.sup.bag>0||st.sup.jar>0)?'Baggies: '+(st.sup.bag||0)+' · Jars: '+(st.sup.jar||0)+'. Stay here while it\u2019s done':'No baggies or jars in the stash. Order them from Garry (Empire app, Suppliers) and stash them here'),B('Bag 10','pkg|bag|10',OPX.busy)+B('Jar 10','pkg|jar|10',OPX.busy));
     const sk=Object.keys(st.sup).filter(k=>st.sup[k]>0);if(sk.length){h+='<h4>SUPPLIES</h4>';for(const k of sk){const[kk,sn]=k.split(':');h+=row((k==='bag'?'Baggies':k==='jar'?'Jars':GKIT[kk]?(sn?STRAINS[sn][0]+' Seed':GKIT[kk][0]):({cocaleaf:'Coca Leaf',liquidmeth:'Liquid Meth',cocapaste:'Coca Paste'}[kk]||kk))+' ×'+st.sup[k],'',B('Take','ts|'+k+'|999'))}}}
   if(!van){h+=row('Packagers use','',B(O.jar?'Jars first':'Baggies first','jar'));
-    h+='<h4>STAFF ('+O.staff.length+'/'+deStaffCap()+')</h4>';for(const s of O.staff){const S=OP_STAFF[s.k];h+=row(s.name+' · '+S.n,fmtGBP(S.wage)+'/min'+(S.here?' · '+DE_DIST[s.dist][0]:s.site?' · '+((deSites().find(q=>q.k===s.site)||{}).n||''):''),B('Fire','fire|'+s.id))
+    h+='<h4>STAFF ('+O.staff.length+'/'+deStaffCap()+')</h4>';for(const s of O.staff){const S=OP_STAFF[s.k];h+=row(s.name+' · '+S.n,fmtGBP(S.wage)+'/min'+(S.here?' · '+DE_DIST[s.dist][0]:s.site?' · '+((deSites().find(q=>q.k===s.site)||{}).n||''):'')+(s.k==='runner'?' · '+deStock(s)+' on them · holding '+fmtGBP(s.cash||0):s.k==='driver'?(s.trip?' · out '+({stock:'restocking',cash:'collecting takings',laund:'dropping cash to launder'}[s.trip.kind]||'')+(s.trip.to?' '+((O.staff.find(q=>q.id===s.trip.to)||{}).name||''):''):' · waiting'):''),B('Fire','fire|'+s.id))
       if(s.k==='botanist'||s.k==='chemist'||s.k==='handler'){const near=PROD.st.filter(q=>Math.hypot(q.x-s.x,q.z-s.z)<30),nm=q=>STN_N[q.k]+' #'+q.id;
         h+=row('',(s.stns&&s.stns.length?'Works '+s.stns.length+' chosen station'+(s.stns.length>1?'s':''):'Works every station nearby')+(s.k==='handler'?' · '+((s.routes||[]).length||'no')+' route'+((s.routes||[]).length===1?'':'s'):''),B(OPX.asg===s.id?'Done':'Stations','asg|'+s.id)+(s.k==='handler'?B(OPX.rt===s.id?'Done':'Routes','rt|'+s.id):''));
         if(OPX.asg===s.id){if(!near.length)h+='<div class="note">No stations within 30 blocks of where they work.</div>';for(const q of near)h+=row('&nbsp;&nbsp;'+nm(q),'',B(s.stns&&s.stns.includes(q.id)?'✓ On':'Off','tg|'+s.id+'|'+q.id))}
@@ -16531,7 +16582,7 @@ function useTarget(){
   {const dt2=deTarget();if(dt2)return dt2}
   {const ps=prodTarget();if(ps)return ps}
   const a=aimedUse();if(a)return a;
-  const tp=talkable();if(tp)return{pt:new THREE.Vector3(tp.pos.x,tp.pos.y+1.35,tp.pos.z),run:()=>tp.vendS&&npcAngry(tp)?mobSay(tp,angryLine(tp)):tp.vendS?SHOP.open(tp):(drugHeld()&&drugPitch(tp))||DLG.open(tp)};
+  const tp=talkable();if(tp)return{pt:new THREE.Vector3(tp.pos.x,tp.pos.y+1.35,tp.pos.z),run:()=>tp.vendS&&npcAngry(tp)?mobSay(tp,angryLine(tp)):tp.vendS?SHOP.open(tp):(tp._opId&&deStaffE(tp))||(drugHeld()&&drugPitch(tp))||DLG.open(tp)};
   {const ct=cityCarTarget();if(ct)return ct}
   {const lf=liftTarget();if(lf)return lf}
   {const sf=safeTarget();if(sf)return sf}

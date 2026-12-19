@@ -875,7 +875,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.402</div>
+<div class="lver">v1.403</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1127,7 +1127,7 @@ let biome=new Uint8Array(1),bioTint=new Float32Array(1),PLAINW=new Float32Array(
 // Avenues every 4th line, streets in between, a civic square at the centre, then districts outward:
 // downtown towers, midtown mixed-use blocks, brownstone rows, leafy suburbs, parks and landmarks.
 // Buildings use shaped blocks (pilasters, cornices, stoops, sills, balustrades, pitched roofs).
-const CITY_W=1392; // 87 chunks; was 1600 (about 25% less ground)
+const CITY_W=1328; // 83 chunks; was 1392 (about 9% less ground), and 1600 before that
 let cityInfo=null; // footprints for the far-distance skyline
 const CG=14; // street level
 // city trees are real blocks (trunk and leaves), so you can bump into them and climb up onto the canopy
@@ -1273,10 +1273,10 @@ function* genCityLayoutG(hm,reserved,T,S){
   const sampleBox=(x,z,w,d,h,id)=>{if(h>2)cityInfo.boxes.push([x,G,z,w,h,d,id])};
   const occFoot=(x,z,w,d)=>{for(let a=x;a<x+w;a++)for(let b=z;b<z+d;b++)if(inB(a,1,b))occ[a+W*b]=1};
   // a building's walls: fn decides the block for each wall cell given (side, along, floor, rowInFloor, height)
-  function shell(x,z,w,d,h,fn){for(let y=1;y<=h;y++){const fl=Math.floor((y-1)/4),fy=(y-1)%4;
+  function shell(x,z,w,d,h,fn,fh=4){const M5=[0,1,2,2,3];for(let y=1;y<=h;y++){const fl=Math.floor((y-1)/fh),raw=(y-1)%fh,fy=fh===5?M5[raw]:raw;
       for(let a=0;a<w;a++){P(x+a,G+y,z,fn(0,a,fl,fy,y,w));P(x+a,G+y,z+d-1,fn(2,w-1-a,fl,fy,y,w))}
       for(let b=1;b<d-1;b++){P(x+w-1,G+y,z+b,fn(1,b,fl,fy,y,d));P(x,G+y,z+b,fn(3,d-1-b,fl,fy,y,d))}}}
-  function floors(x,z,w,d,h,id){for(let y=4;y<h;y+=4)B(x+1,G+y,z+1,w-2,1,d-2,id);B(x+1,G,z+1,w-2,1,d-2,id)}
+  function floors(x,z,w,d,h,id,fh=4){for(let y=fh;y<h;y+=fh)B(x+1,G+y,z+1,w-2,1,d-2,id);B(x+1,G,z+1,w-2,1,d-2,id)}
   // decoration one cell outside a wall
   const outside=(x,z,w,d,side,a)=>side===0?[x+a,z-1]:side===2?[x+w-1-a,z+d]:side===1?[x+w,z+a]:[x-1,z+d-1-a];
   function cornice(x,z,w,d,y,trim,style){for(let side=0;side<4;side++){const L=side%2?d:w;for(let a=-1;a<=L;a++){const[ox,oz]=outside(x,z,w,d,side,Math.max(0,Math.min(L-1,a)));const X=side%2?ox:ox+(a<0?-1:a>=L?1:0)*(side===2?-1:1),Z=side%2?oz+(a<0?-1:a>=L?1:0)*(side===3?-1:1):oz;
@@ -1310,33 +1310,51 @@ function* genCityLayoutG(hm,reserved,T,S){
     if(o.nocanopy)return;const cd=o.grand?3:2,cw=half+1;for(let t=0;t<cd;t++)for(let s=-cw;s<=cw;s++){const X=ax+dx*t+lx*s,Z=az+dz*t+lz*s;if(!inB(X,G+4,Z))continue;const id=getRaw(X,G+4,Z);if(id&&!SHP.has(I(X,G+4,Z)))continue;Sh(X,G+4,Z,t===cd-1&&o.lit?gglow('#fff1c9'):(o.canopy||C.dark),SH.SLAB,0,1)}
     if(o.grand)for(const sg of[-1,1]){const X=ax+dx*(cd-1)+lx*sg*cw,Z=az+dz*(cd-1)+lz*sg*cw;for(let y=G+1;y<=G+3;y++)if(inB(X,y,Z)&&!getRaw(X,y,Z))Sh(X,y,Z,o.post||C.metal,SH.POST)}}
   // ---- mid-rise: shopfront, sills and lintels, pilasters, cornice, parapet ----
-  function midrise(x,z,w,d,fl,fac,front){const h=fl*4+1,glass=pick([C.glass,C.glassD,C.glassT]),aw=pick(C.awn),litK=r()*.12;
+  function midrise(x,z,w,d,fl,fac,front){const FHm=5,h=fl*FHm+1,glass=pick([C.glass,C.glassD,C.glassT]),aw=pick(C.awn),litK=r()*.12;
     shell(x,z,w,d,h,(side,a,f,fy,y,L)=>{const edge=a===0||a===L-1;if(edge)return fac.t;
       if(f===0){if(fy===3)return fac.t;if(side===front&&Math.abs(a-(L>>1))<=1&&fy<3)return 0;return a%4===0?fac.b:glass}
-      if(fy===3)return fac.t;const bay=a%3!==0;if(!bay)return fac.w;if(fy===0)return fac.w;return hash2(x+a*3,y*7+side,z)<litK?C.lit:glass});
-    floors(x,z,w,d,h,C.planks);B(x+1,G+h,z+1,w-2,1,d-2,C.asphalt2); // flat tar roof that the parapet and rooftop units sit on
+      if(fy===3)return fac.t;const bay=a%3!==0;if(!bay)return fac.w;if(fy===0)return fac.w;return hash2(x+a*3,y*7+side,z)<litK?C.lit:glass},FHm);
+    floors(x,z,w,d,h,C.planks,FHm);B(x+1,G+h,z+1,w-2,1,d-2,C.asphalt2); // flat tar roof that the parapet and rooftop units sit on
     // window sills and pilasters on the street faces
     for(let side=0;side<4;side++){const L=side%2?d:w;for(let a=1;a<L-1;a++){const[ox,oz]=outside(x,z,w,d,side,a);
-      for(let f=1;f<fl;f++){const yb=G+f*4+1;if(a%3!==0)ShO(ox,yb,oz,fac.t,SH.SLAB,0,1);else if(f===1)for(let k=0;k<(fl-1)*4;k++)ShO(ox,yb+k,oz,fac.t,SH.PILASTER,OUTR[side])}
+      for(let f=1;f<fl;f++){const yb=G+f*FHm+1;if(a%3!==0)ShO(ox,yb,oz,fac.t,SH.SLAB,0,1);else if(f===1)for(let k=0;k<(fl-1)*FHm;k++)ShO(ox,yb+k,oz,fac.t,SH.PILASTER,OUTR[side])}
       // awning over the shop windows
-      if(side===front||r()<.5)ShO(ox,G+4,oz,aw,SH.SLAB,0,0)}}
+      if(side===front||r()<.5)ShO(ox,G+FHm,oz,aw,SH.SLAB,0,0)}}
     // doorway frame
     {const L=front%2?d:w,[ox,oz]=outside(x,z,w,d,front,L>>1);for(const off of[-2,2]){const[px,pz]=outside(x,z,w,d,front,(L>>1)+off);for(let y=1;y<=3;y++)ShO(px,G+y,pz,fac.t,SH.PILLAR)}}
     try{entrance(x,z,w,d,front,{canopy:aw,glass,step:fac.t})}catch(e){console.error(e)}
-    cornice(x,z,w,d,G+h,fac.t,'stairs');parapet(x,z,w,d,G+h+1,fac.t,r()<.5?'rail':'wall');roofStuff(x,z,w,d,G+h+1,false);
+    // balconies on the street face: a slab floor out from the window bays with a rail, on alternate floors
+    if(fl>=3&&r()<.55){const L=front%2?d:w;for(let f=1;f<fl;f++){if((f+(x&1))%2)continue;for(let a=2;a<L-2;a++){if(a%3===0)continue;const[ox,oz]=outside(x,z,w,d,front,a);const y=G+f*FHm;if(getRaw(ox,y,oz))continue;Sh(ox,y,oz,fac.t,SH.SLAB,0,1);Sh(ox,y+1,oz,C.dark,SH.RAIL,front%2?1:0)}}}
+    // neon blade sign down a corner
+    if(r()<.3&&fl>=3){const neon=gglow(pick(['#ff3aa8','#3ad8ff','#ffd23a','#7aff5a','#ff6a2a'])),[ox,oz]=outside(x,z,w,d,front,1);for(let y=G+FHm+1;y<G+FHm*3&&y<G+h-1;y++){Sh(ox,y,oz,y%2?neon:C.dark,SH.POST)}}
+    cornice(x,z,w,d,G+h,fac.t,'stairs');parapet(x,z,w,d,G+h+1,fac.t,r()<.5?'rail':'wall');
+    if(r()<.4&&w>=8&&d>=8){ // roof garden: grass beds, hedges, a couple of small trees and benches between them
+      for(let a=2;a<w-2;a++)for(let b=2;b<d-2;b++){const edge=a===2||b===2||a===w-3||b===d-3;P(x+a,G+h,z+b,edge?C.hedge:(a+b)%5===0?C.pave2:C.grass);if(edge&&(a+b)%3===0)P(x+a,G+h+1,z+b,C.hedge)}
+      for(let k=0;k<2;k++){const tx=x+3+Math.floor(r()*(w-6)),tz=z+3+Math.floor(r()*(d-6));P(tx,G+h+1,tz,6);P(tx,G+h+2,tz,6);for(const[da,db]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]])if(!getRaw(tx+da,G+h+3,tz+db))P(tx+da,G+h+3,tz+db,C.hedge);P(tx,G+h+4,tz,C.hedge)}}
+    else roofStuff(x,z,w,d,G+h+1,false);
     occFoot(x,z,w,d);sampleBox(x,z,w,d,h+2,fac.w)}
   // ---- tower: stone podium, curtain wall with mullions and spandrels, setbacks, lit crown and spire ----
-  function tower(x,z,w,d,fl){const fac=pick(FACADES),gl=pick(TOWER_GLASS),fr=pick(TOWER_FRAME),pod=3,maxH=H-G-12;const total=Math.min(maxH,pod*4+fl*4),tf=bestFront(x,z,w,d,2);
+  function tower(x,z,w,d,fl){const FHt=5,M5=[0,1,2,2,3],fac=pick(FACADES),gl=pick(TOWER_GLASS),fr=pick(TOWER_FRAME),pod=2,maxH=H-G-12;const total=Math.min(maxH,pod*FHt+fl*FHt),tf=bestFront(x,z,w,d,2);
     // podium
-    const ph=pod*4+1;shell(x,z,w,d,ph,(side,a,f,fy,y,L)=>{if(a===0||a===L-1)return fac.t;if(fy===3)return fac.t;if(f===0){if(Math.abs(a-(L>>1))<=1&&side===tf&&fy<3)return 0;return a%5===0?fac.b:gl}return a%3===0?fac.w:gl});
-    floors(x,z,w,d,ph,C.stone);B(x+1,G+ph,z+1,w-2,1,d-2,C.stone);cornice(x,z,w,d,G+ph,fac.t,'slab');
-    for(let side=0;side<4;side++){const L=side%2?d:w;for(let a=2;a<L-2;a+=5){if(side===tf&&Math.abs(a-(L>>1))<=1)continue; /* keep the entrance clear: no column in the doorway */const[ox,oz]=outside(x,z,w,d,side,a);for(let y=1;y<=pod*4;y++)ShO(ox,G+y,oz,fac.t,y<=4?SH.PILLAR:SH.PILASTER,OUTR[side])}}
+    const ph=pod*FHt+1;shell(x,z,w,d,ph,(side,a,f,fy,y,L)=>{if(a===0||a===L-1)return fac.t;if(f===0){if(Math.abs(a-(L>>1))<=1&&side===tf&&y<=3)return 0;return a%5===0?fac.b:y===2*FHt?fac.t:gl}if(fy===3)return fac.t;return a%3===0?fac.w:gl});
+    floors(x,z,w,d,ph,C.stone,FHt);
+    // the lobby: two storeys high with a gallery round the edge, a marble floor, columns at the corners of the opening, a reception desk and planters
+    {for(let a=1;a<w-1;a++)for(let b=1;b<d-1;b++)P(x+a,G,z+b,(a+b)%2?C.marble:gcol('#d8d2c4'));
+      const ax0=x+5,az0=z+5,aw=w-10,ad=d-10;if(aw>=4&&ad>=4){B(ax0,G+FHt,az0,aw,1,ad,0);
+        for(let a=-1;a<=aw;a++)for(let b=-1;b<=ad;b++){if(a>=0&&a<aw&&b>=0&&b<ad)continue;Sh(ax0+a,G+FHt+1,az0+b,fr,SH.RAIL,(a<0||a>=aw)?1:0)}
+        for(const[cx,cz]of[[ax0-1,az0-1],[ax0+aw,az0-1],[ax0-1,az0+ad],[ax0+aw,az0+ad]])for(let y=G+1;y<G+FHt;y++)Sh(cx,y,cz,fac.t,SH.PILLAR);
+        for(let a=0;a<aw;a+=3)for(let b=0;b<ad;b+=3)P(ax0+a,G+2*FHt,az0+b,C.lit);
+        const mx=ax0+(aw>>1),mz=az0+(ad>>1);for(let k=0;k<3;k++)P(mx,G+2*FHt-1-k,mz,k===2?gglow('#fff1c9'):C.dark)}
+      const L=tf%2?d:w,[ox,oz]=outside(x,z,w,d,tf,L>>1),dx=-DIRS[tf][0],dz=-DIRS[tf][1],lx=DIRS[(tf+1)&3][0],lz=DIRS[(tf+1)&3][1];
+      for(const sg of[-1,1]){const px=ox+dx*2+lx*sg*3,pz=oz+dz*2+lz*sg*3;P(px,G+1,pz,C.stone);P(px,G+2,pz,C.hedge)}
+      for(let k=-2;k<=2;k++){const px=ox+dx*(Math.min(d,w)>16?7:5)+lx*k,pz=oz+dz*(Math.min(d,w)>16?7:5)+lz*k;if(!getRaw(px,G+1,pz))P(px,G+1,pz,k===0?gglow('#bfe8ff'):fr)}}B(x+1,G+ph,z+1,w-2,1,d-2,C.stone);cornice(x,z,w,d,G+ph,fac.t,'slab');
+    for(let side=0;side<4;side++){const L=side%2?d:w;for(let a=2;a<L-2;a+=5){if(side===tf&&Math.abs(a-(L>>1))<=1)continue; /* keep the entrance clear: no column in the doorway */const[ox,oz]=outside(x,z,w,d,side,a);for(let y=1;y<=pod*FHt;y++)ShO(ox,G+y,oz,fac.t,y<=FHt?SH.PILLAR:SH.PILASTER,OUTR[side])}}
     // shaft with up to two setbacks
     let sx=x+2,sz=z+2,sw=w-4,sd=d-4,y0=G+ph,left=total-ph,stage=0;const style=Math.floor(r()*3);
     while(left>8&&sw>=7&&sd>=7){const seg=stage===0?Math.ceil(left*(.55+r()*.15)):stage===1?Math.ceil(left*.65):left;const top=Math.min(seg,left);
-      for(let y=0;y<top;y++){const Y=y0+y,fy=y%4;for(let side=0;side<4;side++){const L=side%2?sd:sw;for(let a=0;a<L;a++){const X=side===0?sx+a:side===2?sx+sw-1-a:side===1?sx+sw-1:sx,Z=side===0?sz:side===2?sz+sd-1:side===1?sz+a:sz+sd-1-a;
+      for(let y=0;y<top;y++){const Y=y0+y,fy=M5[y%FHt];for(let side=0;side<4;side++){const L=side%2?sd:sw;for(let a=0;a<L;a++){const X=side===0?sx+a:side===2?sx+sw-1-a:side===1?sx+sw-1:sx,Z=side===0?sz:side===2?sz+sd-1:side===1?sz+a:sz+sd-1-a;
         const corner=a===0||a===L-1;let id=corner?fr:style===0?(a%3===0?fr:fy===3?C.dark:gl):style===1?(fy===3?fr:gl):(a%2===0&&fy!==3?fr:fy===3?C.dark:gl);
-        if(id===gl&&hash2(X*3+Y,Y,Z)<.045)id=C.lit;P(X,Y,Z,id)}}if(y%4===3)B(sx+1,Y,sz+1,sw-2,1,sd-2,C.stone)}
+        if(id===gl&&hash2(X*3+Y,Y,Z)<.045)id=C.lit;P(X,Y,Z,id)}}if(y%FHt===FHt-1)B(sx+1,Y,sz+1,sw-2,1,sd-2,C.stone)}
       y0+=top;left-=top;stage++;if(left>8){cornice(sx,sz,sw,sd,y0,fr,'slab');B(sx,y0,sz,sw,1,sd,fr);y0++;left--;sx+=2;sz+=2;sw-=4;sd-=4}}
     // crown
     const kind=Math.floor(r()*4);B(sx,y0,sz,sw,1,sd,fr);
@@ -1574,9 +1592,9 @@ function* genCityLayoutG(hm,reserved,T,S){
   const BG=k=>{const e=BUILD_RE.find(b=>b[0]===k);return e?((t,o)=>/skatepark|playground|bball|tennis|football|nightclub|rollercoaster|pool|petrol|parking/.test(k)?dressBuilding(e[2](t,o),k,hashStr(k)):/^(holytemple|museum|library|hospital|greenhouse|observatory|bazaar)$/.test(k)?e[2](t,o):dressBuilding(furnishMd(e[2](t,o),FURNISH_KIND[k]||null,hashStr(k)),k,hashStr(k))):null};
   // furnish a city building's lower floors in place (no draws from the layout's random stream, so the streets stay the same)
   // the lower floors are furnished now; the rest of a tall building is furnished when you first come near (cityInfo.lazy), with a lift on every floor
-  const TFL=fl=>Math.floor(Math.min(H-G-12,12+fl*4)/4);
-  const FWB=(x,z,w,d,n,kind,total=n)=>{let LZ=null;if(total>=3||total===2&&kind!=='home'&&kind!=='flats')(cityInfo.lazy||(cityInfo.lazy=[])).push(LZ={x,z,w,d,G,kind,total,done:window.__noFurn?0:n,seed:x*7919+z*104729,lift:false});if(window.__noFurn)return;const A={get:(X,Y,Z)=>inB(X,Y,Z)?getRaw(X,Y,Z):0,put:(X,Y,Z,id,rr=0,vv=null)=>{if(!inB(X,Y,Z)||EDITK.has(I(X,Y,Z)))return;furnRot.set(I(X,Y,Z),rr&3);if(vv!=null)furnVar.set(I(X,Y,Z),vv);P(X,Y,Z,id)},clear:(X,Y,Z)=>{if(inB(X,Y,Z))P(X,Y,Z,0)}};
-    try{furnishInterior(A,{x0:x-1,y0:G,z0:z-1,x1:x+w,y1:G+n*4+3,z1:z+d,maxY:G+1+4*(n-1)},kind,x*7919+z*104729)}catch(e){console.error(e)}if(LZ&&A.lobbyC)LZ.lobbyAt=A.lobbyC};
+  const TFL=fl=>Math.floor(Math.min(H-G-12,10+fl*5)/5);
+  const FWB=(x,z,w,d,n,kind,total=n,fh=4)=>{let LZ=null;if(total>=3||total===2&&kind!=='home'&&kind!=='flats')(cityInfo.lazy||(cityInfo.lazy=[])).push(LZ={x,z,w,d,G,kind,total,fh,done:window.__noFurn?0:n,seed:x*7919+z*104729,lift:false});if(window.__noFurn)return;const A={get:(X,Y,Z)=>inB(X,Y,Z)?getRaw(X,Y,Z):0,put:(X,Y,Z,id,rr=0,vv=null)=>{if(!inB(X,Y,Z)||EDITK.has(I(X,Y,Z)))return;furnRot.set(I(X,Y,Z),rr&3);if(vv!=null)furnVar.set(I(X,Y,Z),vv);P(X,Y,Z,id)},clear:(X,Y,Z)=>{if(inB(X,Y,Z))P(X,Y,Z,0)}};
+    try{furnishInterior(A,{x0:x-1,y0:G,z0:z-1,x1:x+w,y1:G+n*fh+3,z1:z+d,maxY:G+1+fh*(n-1)},kind,x*7919+z*104729)}catch(e){console.error(e)}if(LZ&&A.lobbyC)LZ.lobbyAt=A.lobbyC};
   const place=(md,x,z,w,d,rot)=>{if(!md)return false;md=rotateMd(md,rot);if(md.nx>w||md.nz>d)return false;const ox=x+((w-md.nx)>>1),oz=z+((d-md.nz)>>1);
     for(const v of md.list){const X=ox+v[0],Y=G+v[1],Z=oz+v[2];if(Y<1||Y>=H-1||!inB(X,Y,Z))continue;if(v[3]===CARVE){P(X,Y,Z,0);continue}if(v[4]!=null){furnRot.set(I(X,Y,Z),v[4]&3);if(v[4]>3)furnVar.set(I(X,Y,Z),v[4]>>2)}if(v[5])Sh(X,Y,Z,v[3],shType(v[5]),shRot(v[5]),shA(v[5]),shB(v[5]));else P(X,Y,Z,v[3])}if(md.lift){const f=md.lift;(cityInfo.lazy||(cityInfo.lazy=[])).push({x:ox,z:oz,w:md.nx,d:md.nz,G,kind:'landmark',total:0,done:0,seed:0,lift:false,fixed:{x:ox+f.x,z:oz+f.z,ys:f.ys.map(y=>G+y),side:f.side}})}
     if(md.vend)for(const v of md.vend)(cityInfo.vendors||(cityInfo.vendors=[])).push({x:ox+v.x,z:oz+v.z,y:G+1,f:Math.atan2(v.dx,v.dz),kind:v.kind,ki:v.ki||0,n:(cityInfo.vendors||[]).length,seed:(ox*31+oz*17+v.n*7)>>>0});
@@ -1665,14 +1683,14 @@ function* genCityLayoutG(hm,reserved,T,S){
       for(let a=0;a<lw;a++)for(let b=0;b<ld;b++)P(lx+a,G,lz+b,(a+b)%2?C.pave:C.pave2);
       if(place(md,lx,lz,lw,ld,Math.floor(r()*4))){try{plazaDress(lx,lz,lw,ld,place.last)}catch(e){console.error(e)}addPlace(({trainstation:'train station',postoffice:'post office',fire:'fire station',police:'police station',clocktower:'clock tower'})[k]||k,lx+lw/2,lz+ld/2,G+1,14);if(k==='bazaar')addPlace('market',lx+lw/2,lz+ld/2,G+1,16);sampleBox(lx+4,lz+4,lw-8,ld-8,12,13);continue}}
     if(dc<.2){ // downtown: one or two towers per block with a plaza edge
-      if(r()<.55){const f1=10+Math.floor(r()*9);tower(lx+1,lz+1,lw-2,ld-2,f1);FWB(lx+1,lz+1,lw-2,ld-2,2,'office',TFL(f1));addPlace('skyscraper',lx+lw/2,lz-2,G+1,16);addPlace('office tower',lx+lw/2,lz-2,G+1,16)}
-      else{const hw=lw>>1,f1=8+Math.floor(r()*9);tower(lx+1,lz+1,hw-2,ld-2,f1);const f2=6+Math.floor(r()*9);tower(lx+hw+1,lz+1,lw-hw-2,ld-2,f2);FWB(lx+1,lz+1,hw-2,ld-2,2,'office',TFL(f1));FWB(lx+hw+1,lz+1,lw-hw-2,ld-2,2,'office',TFL(f2));addPlace('skyscraper',lx+lw/2,lz-2,G+1,16)}
+      if(r()<.55){const f1=10+Math.floor(r()*9);tower(lx+1,lz+1,lw-2,ld-2,f1);FWB(lx+1,lz+1,lw-2,ld-2,2,'office',TFL(f1),5);addPlace('skyscraper',lx+lw/2,lz-2,G+1,16);addPlace('office tower',lx+lw/2,lz-2,G+1,16)}
+      else{const hw=lw>>1,f1=8+Math.floor(r()*9);tower(lx+1,lz+1,hw-2,ld-2,f1);const f2=6+Math.floor(r()*9);tower(lx+hw+1,lz+1,lw-hw-2,ld-2,f2);FWB(lx+1,lz+1,hw-2,ld-2,2,'office',TFL(f1),5);FWB(lx+hw+1,lz+1,lw-hw-2,ld-2,2,'office',TFL(f2),5);addPlace('skyscraper',lx+lw/2,lz-2,G+1,16)}
       houses.push({x:lx+lw/2,z:lz-2,kind:'house'});continue}
     if(dc<.48){ // midtown: a perimeter of mid-rises with a courtyard
       const parcels=[];const cut=(L)=>{const out=[];let a=0;while(a<L){let s=10+Math.floor(r()*8);if(L-a-s<10)s=L-a;out.push([a,s]);a+=s}return out};
       for(const[a,s]of cut(lw)){parcels.push([lx+a,lz,s,14,0]);parcels.push([lx+a,lz+ld-14,s,14,2])}
       for(const[a,s]of cut(ld-28)){parcels.push([lx,lz+14+a,14,s,3]);parcels.push([lx+lw-14,lz+14+a,14,s,1])}
-      for(const[x,z,w,d,f]of parcels){if(w<6||d<6)continue;const nf=2+Math.floor(r()*(dc<.32?7:4));midrise(x,z,w,d,nf,pick(FACADES),f);FWB(x,z,w,d,Math.min(nf,2),['shop','pub','shop','office','flats'][((x*7+z*13)>>>0)%5],nf)}
+      for(const[x,z,w,d,f]of parcels){if(w<6||d<6)continue;const nf=2+Math.floor(r()*(dc<.32?7:4));midrise(x,z,w,d,nf,pick(FACADES),f);FWB(x,z,w,d,Math.min(nf,2),['shop','pub','shop','office','flats'][((x*7+z*13)>>>0)%5],nf,5)}
       for(let a=14;a<lw-14;a++)for(let b=14;b<ld-14;b++)P(lx+a,G,lz+b,(a*b)%7?C.pave:C.grass);F(lx+(lw>>1),G+1,lz+(ld>>1),66,0);
       addPlace('shops',lx+lw/2,lz-2,G+1,14);houses.push({x:lx+lw/2,z:lz-2,kind:'house'});continue}
     if(dc<.74){ // brownstone terraces facing all four streets, gardens in the middle
@@ -12354,7 +12372,7 @@ function phoneCss(){const st=document.createElement('style');st.textContent=`#ph
 #phone .m.me{align-self:flex-end;background:#2a6bd1}#phone .m.them{align-self:flex-start;background:#2a2f3d}#phone .send{display:flex;gap:6px;padding:8px 12px 18px}#phone input{flex:1;min-width:0;background:#1a1f2c;border:1px solid #39456a;border-radius:18px;color:#fff;padding:8px 12px;font:inherit;font-size:13px}
 #phone .send button,#phone .btn2{background:#2a6bd1;border:0;border-radius:18px;color:#fff;padding:0 14px;font:inherit;cursor:pointer}#phone .chips{display:flex;flex-wrap:wrap;gap:6px}#phone .chip{padding:6px 10px;border-radius:14px;background:#1a1f2c;border:1px solid #39456a;font-size:12px;cursor:pointer}#phone .chip:hover{border-color:#ffd76a}
 #phone iframe{width:100%;height:330px;border:0;border-radius:10px;background:#fff}#phone .gal{display:grid;grid-template-columns:1fr 1fr;gap:6px}#phone .gal img{width:100%;border-radius:8px;cursor:pointer}#phone .homebar{height:5px;width:110px;background:#9fb0d6;border-radius:3px;margin:6px auto 10px;cursor:pointer;opacity:.6}
-#phoneBadge{position:fixed;right:20px;bottom:20px;z-index:33;display:none;align-items:center;justify-content:center;width:50px;height:50px;padding:0;border:0;cursor:pointer;text-align:left;color:#fff;background:#22b868;border-radius:13px;box-shadow:0 4px 12px rgba(0,0,0,.45);font:600 13px 'Chakra Petch',sans-serif;animation:pbPulse 1.6s ease-in-out infinite}#phoneBadge.on{display:flex}#phoneBadge svg{flex:none;color:#fff}#phone .app i{position:relative}#phone .app .appdot{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;line-height:18px;padding:0 4px;border-radius:9px;background:#e0364a;color:#fff;font:700 11px system-ui,sans-serif;box-shadow:0 0 0 2px #0b0e16}#phoneBadge .pb-x{display:flex;flex-direction:column;min-width:0}#phoneBadge small{font:500 11px 'Chakra Petch',sans-serif;color:#9fb0d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#phoneBadge i{position:absolute;top:-6px;right:-6px;box-shadow:0 0 0 2px #0b0e16;min-width:16px!important;height:16px!important;line-height:16px!important;font-size:10px!important;padding:0 3px;flex:none;font-style:normal;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#e0364a;color:#fff;font-size:12px;font-weight:700}@keyframes pbPulse{50%{transform:translateY(-3px)}}@media (pointer:coarse){#phoneBadge{bottom:270px;right:14px}}
+#phoneBadge{position:fixed;right:20px;bottom:20px;z-index:33;display:none;align-items:center;justify-content:center;width:50px;height:50px;padding:0;border:0;cursor:pointer;text-align:left;color:#fff;background:#22b868;border-radius:13px;box-shadow:0 4px 12px rgba(0,0,0,.45);font:600 13px 'Chakra Petch',sans-serif;animation:pbPulse 1.6s ease-in-out infinite}#phoneBadge.on{display:flex}#phoneBadge svg{flex:none;color:#fff}#phone .app{position:relative}#phone .app .appdot{position:absolute;top:-6px;right:calc(50% - 38px);min-width:18px;height:18px;line-height:18px;padding:0 4px;border-radius:9px;background:#e0364a;color:#fff;font:700 11px system-ui,sans-serif;box-shadow:0 0 0 2px #0b0e16}#phoneBadge .pb-x{display:flex;flex-direction:column;min-width:0}#phoneBadge small{font:500 11px 'Chakra Petch',sans-serif;color:#9fb0d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#phoneBadge i{position:absolute;top:-6px;right:-6px;box-shadow:0 0 0 2px #0b0e16;min-width:16px!important;height:16px!important;line-height:16px!important;font-size:10px!important;padding:0 3px;flex:none;font-style:normal;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#e0364a;color:#fff;font-size:12px;font-weight:700}@keyframes pbPulse{50%{transform:translateY(-3px)}}@media (pointer:coarse){#phoneBadge{bottom:270px;right:14px}}
 #phoneNote{position:fixed;right:24px;top:calc(90px + var(--objH,0px));z-index:34;background:rgba(10,14,30,.9);border:1px solid #39456a;border-radius:14px;padding:10px 14px;color:#e8ecf6;font:600 13px 'Pixelify Sans',sans-serif;max-width:280px;display:none}#phoneNote.on{display:block}
 #phone{width:292px;height:560px;border-radius:0;border:0;clip-path:var(--notch);background:var(--stone),linear-gradient(180deg,#3a4658,#2b3443 40%,#232b36);box-shadow:inset 0 3px 0 #56657c,inset 3px 0 0 rgba(255,255,255,.05),inset -3px 0 0 rgba(0,0,0,.3),inset 0 -8px 0 var(--bedrock);padding:16px 14px 0;box-sizing:border-box;font-family:'Chakra Petch',system-ui,sans-serif;color:var(--chalk)}
 #phone .notch{position:static;transform:none;width:54px;height:6px;margin:0 auto 10px;border-radius:0;background:repeating-linear-gradient(90deg,var(--bedrock) 0 3px,transparent 3px 6px)}
@@ -12408,7 +12426,7 @@ function contacts(){const out=[];for(const[id,name,col]of[['sys:biz','Business',
 function phoneGo(app,arg){const el=phoneEl(),b=el.querySelector('.body');if(app!=='tv')PHONE.watch=null;PHONE.app=app;el.querySelector('.clk').textContent=(()=>{const h=Math.floor(dayT*24),m=Math.floor((dayT*24-h)*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')})();b.textContent='';
   const nav=t=>{const n=document.createElement('div');n.className='nav';const bk=document.createElement('button');bk.textContent='‹';bk.onclick=()=>phoneGo(app==='thread'?'messages':'home');n.append(bk,t);b.appendChild(n)};
   const mk=(tag,cls,txt,par)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;(par||b).appendChild(e);return e};
-  if(app==='home'){const g=mk('div','home');if(PHONE.wall){g.style.cssText='background:url('+PHONE.wall+') center/cover;border-radius:14px;padding:8px'}for(const[k,n,ic,c]of APPS){if(!appOn(k))continue;const a=mk('button','app',null,g);a.type='button';const i=mk('i',null,null,a);i.innerHTML=appIcon(k);i.style.background=c;if(k==='messages'){const un=phoneUnreadN();if(un>0){const d=mk('b','appdot',un>9?'9+':String(un),i)}}mk('span',null,n,a);a.onclick=()=>k==='torch'?phoneTorch():phoneGo(k)}return}
+  if(app==='home'){const g=mk('div','home');if(PHONE.wall){g.style.cssText='background:url('+PHONE.wall+') center/cover;border-radius:14px;padding:8px'}for(const[k,n,ic,c]of APPS){if(!appOn(k))continue;const a=mk('button','app',null,g);a.type='button';const i=mk('i',null,null,a);i.innerHTML=appIcon(k);i.style.background=c;if(k==='messages'){const un=phoneUnreadN();if(un>0){const d=mk('b','appdot',un>9?'9+':String(un),a)}}mk('span',null,n,a);a.onclick=()=>k==='torch'?phoneTorch():phoneGo(k)}return}
   if(app==='messages'){nav('Messages');const cs=contacts();if(!cs.length){mk('div',null,'No contacts yet. Use the Spark Tool on someone to keep them in the world, or play with friends, and they show up here.').style.cssText='color:#9fb0d6;font-size:13px';return}
     for(const c of cs){const r=mk('div','row');const av=mk('div','av',c.name[0],r);av.style.background=c.col;av.style.color='#111';const tx=mk('div',null,null,r);mk('b',null,c.name,tx);const th=PHONE.threads[c.id];mk('small',null,((PHONE.unread&&PHONE.unread[c.id])?'\u25cf ':'')+(th&&th.length?th[th.length-1].t.slice(0,34):(c.pl?'Player':'Tap to text')),tx);if(PHONE.unread&&PHONE.unread[c.id])tx.querySelector('small').style.cssText='color:#ffd27a;font-weight:700';r.onclick=()=>phoneGo('thread',c)}return}
   if(app==='thread'){const c=arg||PHONE.thread;PHONE.thread=c;if(PHONE.unread&&PHONE.unread[c.id]){delete PHONE.unread[c.id];phoneBadge()}nav(c.name);const box=mk('div','msgs');for(const q of PHONE.threads[c.id]||[])mk('div','m '+(q.me?'me':'them'),q.t,box);
@@ -13906,7 +13924,7 @@ function mgTick(dt){const me=mgMe();try{mgHorde(dt)}catch(e){}if(!me||me.g.tpl!=
 // grow, buy, take and sell on the street. Your operation (stash, stock, staff, customers, property, businesses, rank) is yours, kept per world;
 // your staff, customers, goons and checkpoints are NPCs your game runs, which everyone sees.
 MG_TPL.cartel={cash:200000,admin:true,city:true,chat:false,n:'Drug Empire',d:'Admins only · city map. Build a drug empire: win customers, take orders by phone, grow and cook, buy property, launder money, hire staff, dodge the police and see off the cartel. Press O for your stash.',goal:0,pvp:false,
-  teams:()=>[MGT('Dealers','purple',{load:['a pistol','a phone']})]};
+  teams:()=>[MGT('Dealers','purple',{load:['a phone']})]}; // you start with nothing to defend yourself with
 const OP_STAFF={
   packager:{n:'Packager',hire:80000,wage:4000,role:'pillpusher',d:'Bags up raw and loose product in your stash, using your baggies or jars.'},
   runner:{n:'Dealer',hire:120000,wage:6000,role:'dealer',here:1,d:'Sells from your stash to customers in the district where you hire them, or to the ones you assign. Keeps 20%. Can get busted.'},
@@ -13985,6 +14003,7 @@ const walletKey=tpl=>'vv-mgw-'+seed+'-'+tpl;
 function walletSave(){if(!MGX.wTpl)return;try{localStorage.setItem(walletKey(MGX.wTpl),String(cashPence()))}catch(e){}}
 function walletLoad(tpl){try{const v=localStorage.getItem(walletKey(tpl));return v==null?null:Math.max(0,Math.min(1e9,+v||0))}catch(e){return null}}
 function cartelGear(me){const tpl=me.g.tpl,c=+me.g.cash||0,w=walletLoad(tpl);if(!mgEcon(me.g)){MGX.wTpl=null;return}const first=w==null;let amt=first?c:w;
+  if(tpl==='cartel'&&first){amt=0;if(c>0)bankReq('dep',c,'Starting money').catch(()=>{})} // Drug Empire: your starting money is in the bank, not in your pocket
   if(tpl==='cartel'&&amt<30000&&!first)amt=30000;if(amt>0)giveMoney(gbpBreak(amt));MGX.wTpl=tpl;walletSave();
   const k=me.g.id;if(OPX.startKey!==k)OPX.startKey=k}
 // ---- day clock, the cash machine limit, laundering, property, businesses ----
@@ -19013,17 +19032,17 @@ function lazyFurnTick(){if(NEWFURN.size){const t=performance.now()/1000;for(cons
   // the lift goes in first, the moment you come near, so you never walk into a lobby that's waiting for one
   const redraw=()=>{for(let x=b.x;x<=b.x+b.w;x+=8)for(let z=b.z;z<=b.z+b.d;z+=8)softDirty(x,z);softDirty(b.x+b.w,b.z+b.d)}; // whatever just changed has to be re-meshed to be seen
   if(!b.lift){b.lift=true;try{liftColumn(b)}catch(e){console.error(e)}redraw();return}
-  if(b.done<b.total){const f0=b.done,f1=Math.min(b.total,f0+1);try{furnishInterior(A,{x0:b.x-1,y0:G+4*f0,z0:b.z-1,x1:b.x+b.w,y1:G+4*f1+3,z1:b.z+b.d,maxY:G+1+4*(f1-1)},b.kind,b.seed+f0*31)}catch(e){console.error(e)}b.done=f1;
-    const Lf=b.liftAt&&LIFTS.find(q=>q.x===b.liftAt[0]&&q.z===b.liftAt[1]);if(Lf)liftKeepClear(Lf,G+4*f0+1);if(b.done>=b.total)redraw();return}
+  if(b.done<b.total){const fh=b.fh||4,f0=b.done,f1=Math.min(b.total,f0+1);try{furnishInterior(A,{x0:b.x-1,y0:G+fh*f0,z0:b.z-1,x1:b.x+b.w,y1:G+fh*f1+3,z1:b.z+b.d,maxY:G+1+fh*(f1-1)},b.kind,b.seed+f0*31)}catch(e){console.error(e)}b.done=f1;
+    const Lf=b.liftAt&&LIFTS.find(q=>q.x===b.liftAt[0]&&q.z===b.liftAt[1]);if(Lf)liftKeepClear(Lf,G+fh*f0+1);if(b.done>=b.total)redraw();return}
   redraw()}
 // LIFTS: a real lift. An enclosed 2x2 shaft runs up the building with sliding doors on every floor; the car travels between floors
 // (doors close, it rides up or down the open shaft, a chime, doors open). Call it from any floor at the doors.
 const LIFTS=[];
 function liftColumn(b){const G=b.G,inside=(x,y,z)=>{if(!getRaw(x,y-1,z))return false;for(let k=2;k<=8;k++)if(getRaw(x,y+k,z))return true;return false};
-  const ok2=(x,z,f)=>{const y=G+4*f+1;return inside(x,y,z)&&inside(x+1,y,z)&&inside(x,y,z+1)&&inside(x+1,y,z+1)};
+  const ok2=(x,z,f)=>{const y=G+(b.fh||4)*f+1;return inside(x,y,z)&&inside(x+1,y,z)&&inside(x,y,z+1)&&inside(x+1,y,z+1)};
   // find the real floor levels in each 2x2 column (setbacks shift upper floors off the 4-block grid) and take the column that serves the most
   const open=q=>!q||FURN.has(q)||q===DECOR||q===DECOR_T;
-  const levels=(x,z)=>{const out=[];for(let y=G+1;y<=G+4*b.total+4;y++){if([[0,0],[1,0],[0,1],[1,1]].every(([i,k])=>inside(x+i,y,z+k)&&!open(getRaw(x+i,y-1,z+k))&&open(getRaw(x+i,y,z+k))&&open(getRaw(x+i,y+1,z+k)))){out.push(y);y+=2}}return out};
+  const levels=(x,z)=>{const out=[];for(let y=G+1;y<=G+(b.fh||4)*b.total+(b.fh||4);y++){if([[0,0],[1,0],[0,1],[1,1]].every(([i,k])=>inside(x+i,y,z+k)&&!open(getRaw(x+i,y-1,z+k))&&open(getRaw(x+i,y,z+k))&&open(getRaw(x+i,y+1,z+k)))){out.push(y);y+=2}}return out};
   let col=b.fixed?[b.fixed.x,b.fixed.z]:null,ys=b.fixed?b.fixed.ys.slice():[];
   for(let r=0;!b.fixed&&r<Math.max(b.w,b.d)&&ys.length<b.total;r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(c))!==r)continue;const x=(b.lobbyAt?b.lobbyAt[0]:Math.floor(b.x+b.w/2))+a,z=(b.lobbyAt?b.lobbyAt[1]:Math.floor(b.z+b.d/2))+c;if(x-1<b.x||z-1<b.z||x+2>b.x+b.w-1||z+2>b.z+b.d-1)continue;const l=levels(x,z);if(l.length>1&&l.length>ys.length){col=[x,z];ys=l}}
   if(!col)return;const[x,z]=col;

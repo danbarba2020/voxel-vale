@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.431</div>
+<div class="lver">v1.432</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -2111,6 +2111,21 @@ function* genCityLayoutG(hm,reserved,T,S){
     const trk=sg=>{const x=[],z=[],cum=[0];for(let i=0;i<N;i++){x.push(pts[i][0]+nrm[i][0]*2*sg+.5);z.push(pts[i][1]+nrm[i][1]*2*sg+.5);if(i)cum.push(cum[i-1]+Math.hypot(x[i]-x[i-1],z[i]-z[i-1]))}return{x,z,cum}};
     cityInfo.rail={y:RY+1.5,A:trk(1),B:trk(-1),stations};
   }catch(e){console.error(e)}
+  // ---- a block raised above its street gets steps down to the pavement: in line with every front door, and every so often along the wall ----
+  try{const rise=v=>OUTR[DIRS.findIndex(q=>q[0]===-v[0]&&q[1]===-v[1])]; // the stair rotation that climbs toward v
+    for(const bk of blocks){const{bx,bz,ex,ez,i,j}=bk;if(inSquare(i,j))continue;const hb=hbOf(i,j);
+      for(const[wx0,wz0,ax,az,ox,oz,n]of[[bx+SW,bz+SW,1,0,0,-1,ex-bx-2*SW+1],[bx+SW,ez-SW,1,0,0,1,ex-bx-2*SW+1],[bx+SW,bz+SW,0,1,-1,0,ez-bz-2*SW+1],[ex-SW,bz+SW,0,1,1,0,ez-bz-2*SW+1]]){
+        const sTop=t=>{const x=wx0+ax*t+ox,z=wz0+az*t+oz;return Math.round(hf(x,z)+.25)},want=[];
+        for(let t=3;t<n-3;t++){const x=wx0+ax*t,z=wz0+az*t;if(hb-sTop(t)<1)continue;
+          let door=false;for(let c=1;c<=10&&!door;c++)for(let y=hb+1;y<=hb+4;y++){const v=getRaw(x-ox*c,y,z-oz*c);if(v&&DOOR_BITS.has(v)){door=true;break}}if(door)want.push(t)}
+        // doors close together share a flight; walls with none still get one every 18 blocks
+        const keep=[];for(const t of want)if(!keep.length||t-keep[keep.length-1]>4)keep.push(t);
+        for(let t=9;t<n-9;t+=18)if(!keep.some(k=>Math.abs(k-t)<9)&&hb-sTop(t)>=1)keep.push(t);
+        for(const t0 of keep){const d=hb-sTop(t0);if(d<1||d>5)continue;
+          // run the flight along the pavement beside the wall, whichever way is clear: a landing level with the block, then d steps down
+          const free=(t,y0,y1)=>{if(t<1||t>=n-1)return false;const x=wx0+ax*t+ox,z=wz0+az*t+oz;for(let y=y0;y<=y1;y++)if(getRaw(x,y,z))return false;return true};
+          let dir=0;for(const sg of[1,-1]){let ok=true;for(let k=0;k<=d&&ok;k++){const t=t0+sg*k,top=sTop(t);ok=free(t,top+1,hb+3)}if(ok){dir=sg;break}}if(!dir)continue;
+          for(let k=0;k<=d;k++){const t=t0+dir*k,x=wx0+ax*t+ox,z=wz0+az*t+oz,top=sTop(t),y=hb-k+1;for(let yy=top+1;yy<(k?y:hb+1);yy++)P(x,yy,z,C.stone);if(k)Sh(x,y,z,C.stone,SH.STAIRS,rise([-ax*dir,-az*dir]))}}}}}catch(e){console.error(e)}
 }
 // nothing in the city may float: every cluster of blocks that doesn't physically touch the ground (by the real shape of each block, so a top slab
 // half a block above a pillar counts as a gap) is either closed up (the shaped block at the gap becomes a full one) or taken away.

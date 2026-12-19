@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.416</div>
+<div class="lver">v1.417</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -2006,6 +2006,36 @@ function* genCityLayoutG(hm,reserved,T,S){
     cityInfo.rail={y:RY+1.5,A:trk(1),B:trk(-1),stations};
   }catch(e){console.error(e)}
 }
+// nothing in the city may float: every cluster of blocks that doesn't physically touch the ground (by the real shape of each block, so a top slab
+// half a block above a pillar counts as a gap) is either closed up (the shaped block at the gap becomes a full one) or taken away.
+// Works tile by tile so it needs no world-sized scratch memory.
+function cityPruneFloat(hm){const T=64,M=28,WW=T+2*M,vis=new Uint8Array(WW*WW*H),FULL=[[0,0,0,16,16,16]],mark=/[?&]prunemark/.test(location.search),out=[];
+  const bx=k=>{const c=SHP.get(k);if(c===undefined)return FULL;const y=Math.floor(k/(W*D)),r=k-y*W*D,z=Math.floor(r/W),o=shBoxes(c,r-z*W,y,z,false);return o.length?o:null};
+  const touch=(A,B,dx,dy,dz)=>{if(A===FULL&&B===FULL)return true;if(!A||!B)return false;for(const a of A)for(const b0 of B){let ok=true;for(let i=0;i<3;i++){const sh=(i===0?dx:i===1?dy:dz)*16,lo=Math.max(a[i],b0[i]+sh),hi=Math.min(a[i+3],b0[i+3]+sh);if((i===0&&dx)||(i===1&&dy)||(i===2&&dz)?hi<lo-.01:hi-lo<.01){ok=false;break}}if(ok)return true}return false};
+  const NB=[[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]];for(const a of[-1,1])for(const b of[-1,1])NB.push([a,b,0],[0,b,a],[a,0,b]); // faces, then edges: a stepped roof rests on its wall along an edge
+  const unshape=(k,x,z)=>{if(SHP.has(k)){SHP.delete(k);const ci=shCi(x,z);shpChunk[ci]=Math.max(0,shpChunk[ci]-1)}};
+  let removed=0,fixed=0,ox=0,oz=0;const shp=SHP.size>0,L=(x,y,z)=>(x-ox)+WW*((z-oz)+WW*y),inWin=(X,Z)=>X>=ox&&Z>=oz&&X<ox+WW&&Z<oz+WW&&X>=0&&Z>=0&&X<W&&Z<D;
+  // flood one cluster from (x,y,z); true if it's grounded (touches terrain, a grounded cluster, the bottom, or runs off the edge of the work area)
+  const flood=(x,y,z,depth)=>{const cells=[x,y,z];vis[L(x,y,z)]=2;let gnd=false;const gaps=[];
+    for(let i=0;i<cells.length;i+=3){const cx=cells[i],cy=cells[i+1],cz=cells[i+2],ck=I(cx,cy,cz),A=shp?bx(ck):FULL;
+      for(const[dx,dy,dz]of NB){const X=cx+dx,Y=cy+dy,Z=cz+dz;if(Y<1){gnd=true;continue}if(Y>=H)continue;if(!inWin(X,Z)){gnd=true;continue}
+        const nk=I(X,Y,Z);if(!vox[nk])continue;const l=L(X,Y,Z),v=vis[l];if(v===2)continue;const B=shp?bx(nk):FULL;
+        if(!touch(A,B,dx,dy,dz)){if(v!==3&&(dx?1:0)+(dy?1:0)+(dz?1:0)===1)gaps.push(ck,nk,dy,cx,cz,X,Y,Z);continue}
+        if(v===1||Y<=hm[X+W*Z]){gnd=true;continue}if(v===3)continue;vis[l]=2;cells.push(X,Y,Z)}
+      if(gnd&&!mark)break}
+    // not touching, but resting a hair away from something grounded (a top slab on a pillar, rails on a half slab): close the gap
+    if(!gnd)for(let g=0;g<gaps.length;g+=8){const ck=gaps[g],nk=gaps[g+1],dy=gaps[g+2],X=gaps[g+5],Y=gaps[g+6],Z=gaps[g+7],l=L(X,Y,Z);
+      let ok=vis[l]===1||Y<=hm[X+W*Z];if(!ok&&vis[l]===0&&depth<6)ok=flood(X,Y,Z,depth+1);if(!ok)continue;
+      if(dy<0&&SHP.has(nk)){const b=bx(nk);if(b&&Math.max(...b.map(q=>q[4]))<16){unshape(nk,X,Z);if(mark)vox[nk]=gglow('#00ffff');fixed++;gnd=true;continue}}
+      if(SHP.has(ck)){unshape(ck,gaps[g+3],gaps[g+4]);if(mark)vox[ck]=gglow('#00ffff');fixed++;gnd=true}}
+    for(let i=0;i<cells.length;i+=3)vis[L(cells[i],cells[i+1],cells[i+2])]=gnd?1:3;
+    if(!gnd){removed+=cells.length/3;if(out.length<400)out.push({n:cells.length/3,at:[x,y,z]});
+      for(let i=0;i<cells.length;i+=3){const cx=cells[i],cy=cells[i+1],cz=cells[i+2],k2=I(cx,cy,cz);if(cx<ox+M||cz<oz+M||cx>=ox+M+T||cz>=oz+M+T)continue; // only this tile's own cells: the neighbour tile decides the rest
+        unshape(k2,cx,cz);if(mark){vox[k2]=gglow('#ff00ff');continue}vox[k2]=0;furnRot.delete(k2);furnVar.delete(k2)}}
+    return gnd};
+  for(let tx=0;tx<W;tx+=T)for(let tz=0;tz<D;tz+=T){vis.fill(0);ox=tx-M;oz=tz-M;const xe=Math.min(W,tx+T),ze=Math.min(D,tz+T);
+    for(let y=1;y<H;y++)for(let z=tz;z<ze;z++){let k=I(tx,y,z);for(let x=tx;x<xe;x++,k++){if(!vox[k]||y<=hm[x+W*z]||vis[L(x,y,z)])continue;flood(x,y,z,0)}}}
+  window.__pruned=out;return [removed,fixed]}
 const rdBoost=()=>RDK>=4?1.3:1; // Extreme sees a bit further
 function cityNearR(){return (72+55*Math.min(RDK,6.8))*rdBoost()}
 function buildCityLOD(){
@@ -2485,6 +2515,7 @@ function* generateG(){for(const sg of stationSigns){scene.remove(sg);if(sg.mater
       if(bigTree){for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(rand()<.6)tp(x+a,h+1,z+c,6)}
     }
   }
+  if(isCityMode()&&CT){yield .97;try{const t0=performance.now(),n=cityPruneFloat(hm);window.__prunems=[Math.round(performance.now()-t0),n]}catch(e){console.error(e)}}
   decorSpots=decorSpots.map(s=>{if(s[0]==='mush'){const y=topAt(s[1],s[3]);if(get(s[1],y,s[3])!==1)return null;s[2]=y+1}return s}).filter(Boolean);
   decorByChunk=Array.from({length:NCX*NCZ},()=>[]);for(const sp of decorSpots)decorByChunk[Math.floor(sp[1]/CS)+NCX*Math.floor(sp[3]/CS)].push(sp);decorSpots=[];
 }

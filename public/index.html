@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.437</div>
+<div class="lver">v1.438</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3798,7 +3798,8 @@ function rgStart(cells,real){const by=new Map();
   cells.forEach((c,i)=>{const k=(c[0]>>5)+','+(c[2]>>5);let g=by.get(k);if(!g)by.set(k,g={c:[],q:[]});g.c.push(c);if(real)g.q.push(real[i])});
   for(const g of by.values()){const f={wg:worldGroup,g:new THREE.Group(),q:g.q,t0:performance.now(),set:0};try{f.g=rgGroup(g.c)}catch(e){console.error(e)}worldGroup.add(f.g);RGF.push(f)}}
 function rgPlace(q,now){const[x,y,z,v,sh,fv,fr]=q.w;if(rgTaken(q))return;if(rgOnPlayer(x,y,z)){q.due=now+1500;REGEN.push(q);return}
-  const k=I(x,y,z);if(fv!=null)furnVar.set(k,fv);if(fr!=null)furnRot.set(k,fr);RG_ON=true;try{setV(x,y,z,v)}finally{RG_ON=false}if(sh)setShape(x,y,z,sh)}
+  const k=I(x,y,z);if(FIRE.m.size)for(const[a,b,c]of FIRE_N.concat([[0,0,0]]))FIRE.m.delete(I(x+a,y+b,z+c)); // regrowth smothers the flames on it
+  if(fv!=null)furnVar.set(k,fv);if(fr!=null)furnRot.set(k,fr);RG_ON=true;try{setV(x,y,z,v)}finally{RG_ON=false}if(sh)setShape(x,y,z,sh)}
 function rgFadeTick(now){for(let i=RGF.length-1;i>=0;i--){const f=RGF[i],gone=f.wg!==worldGroup;
   if(!gone&&!f.set){const u=Math.min(1,(now-f.t0)/(FADE_T*1000)),e=u*u*(3-2*u);for(const m of f.g.children)m.material.opacity=e*m.material.userData.op;
     if(u<1)continue;for(const q of f.q)rgPlace(q,now);f.set=now;for(const m of f.g.children)m.material.polygonOffsetFactor=m.material.polygonOffsetUnits=1; // the copy steps behind the real blocks
@@ -12917,8 +12918,10 @@ function fireDraw(dt){const F=FIRE.mesh;if(!F)return;if(FIRE.fixDt)dt=FIRE.fixDt
         if(r<.07)fireEmit(F,f.x+.5,f.y+.4,f.z+.5,1.4+Math.random()*1.2,Math.random(),1);if(r>.86)fireEmit(F,f.x+.5,f.y,f.z+.5,.5+Math.random()*.4,Math.random(),2);
         if(r<.13*lod)fireEmit(FIRE.smoke,f.x+.5,f.y+1.2,f.z+.5,4+Math.random()*2.5,Math.random(),3)}}}
   for(const S of[F,FIRE.smoke])if(S.dirty){S.dirty=false;S.ao.needsUpdate=true;S.ab.needsUpdate=true}}
-function fireAdd(x,y,z,life){if(!inB(x,y,z)||FIRE.m.size>=FIRE.max)return false;const id=getRaw(x,y,z);if(id&&!NONSOLID.has(id))return false;if(id===WATER)return false;const k=I(x,y,z);const f=FIRE.m.get(k);if(f){f.life=Math.max(f.life,life||4);return false}
-  fireMeshInit();FIRE.m.set(k,{x,y,z,life:life||4,ph:Math.random()*6.28,s:.2});return true}
+// g: how many times this fire has spread from where it was lit. A fire goes out after about a minute in one place and stops spreading after 8 hops,
+// so a nuke's fires burn down instead of living forever on wood that keeps growing back
+function fireAdd(x,y,z,life,g=0){if(!inB(x,y,z)||FIRE.m.size>=FIRE.max||g>8)return false;const id=getRaw(x,y,z);if(id&&!NONSOLID.has(id))return false;if(id===WATER)return false;const k=I(x,y,z);const f=FIRE.m.get(k);if(f){f.life=Math.max(f.life,life||4);return false}
+  fireMeshInit();FIRE.m.set(k,{x,y,z,life:life||4,ph:Math.random()*6.28,s:.2,g,age:0,out:40+Math.random()*30});return true}
 // set fire near a point: the nearest open cells beside something that burns; with nothing to burn, a short flare
 function fireIgnite(px,py,pz,r=1.2,n=2,flare=0){if(MP.role==='client'&&!MP.applying){sendUp({t:'fire',k:'i',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r,n,f:flare});return 1} /* the host runs the fire; everyone else asks it */const out=[],R=Math.ceil(r),X=Math.floor(px),Y=Math.floor(py),Z=Math.floor(pz);
   for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){const x=X+a,y=Y+b,z=Z+c,d=a*a+b*b+c*c;if(d>r*r+.5)continue;const id=getRaw(x,y,z);if((id&&!NONSOLID.has(id))||id===WATER)continue;if(fireFuelAround(x,y,z))out.push([d,x,y,z])}
@@ -12933,15 +12936,15 @@ function fireTick(dt){if(MP.role==='host'){FIRE.net=(FIRE.net||0)-dt;const key=F
     if(P.burnT>0){if(wasInWater)P.burnT=0;else{hurt(2,'Burned to a crisp');puff(P.pos.x,P.pos.y+.4+Math.random()*1.3,P.pos.z,.6,Math.random()<.5?'#ff7a1a':'#ffd23f')}P.burnT-=st}}}
   if(!FIRE.m.size&&!(P.burnT>0)){fireDraw(dt);return}
   FIRE.acc+=dt;const sim=FIRE.acc>=.25&&(!MP.role||MP.role==='host');if(sim){const st=FIRE.acc;FIRE.acc=0;let burns=0;const add=[],burnt=[];
-    for(const[k,f]of FIRE.m){const fuel=fireFuelAround(f.x,f.y,f.z);if(getRaw(f.x,f.y,f.z)===WATER||getRaw(f.x,f.y+1,f.z)===WATER||((WX.k==='rain'||WX.k==='thunder')&&!getRaw(f.x,f.y+2,f.z)&&Math.random()<st*.15)){FIRE.m.delete(k);continue}
+    for(const[k,f]of FIRE.m){if(f.life<1e5&&(f.age=(f.age||0)+st)>(f.out||60)){FIRE.m.delete(k);continue}const fuel=fireFuelAround(f.x,f.y,f.z);if(getRaw(f.x,f.y,f.z)===WATER||getRaw(f.x,f.y+1,f.z)===WATER||((WX.k==='rain'||WX.k==='thunder')&&!getRaw(f.x,f.y+2,f.z)&&Math.random()<st*.15)){FIRE.m.delete(k);continue}
       if(fuel){f.life=Math.max(f.life,4);const bk=I(fuel[0],fuel[1],fuel[2]),id=getRaw(fuel[0],fuel[1],fuel[2]),need=LEAF.has(id)?6:FURN.has(id)?11:18;const b=(FIRE.burn.get(bk)||0)+st;
-        if(b>=need&&burns<3){burns++;FIRE.burn.delete(bk);const[bx,by,bz]=fuel;{const was=regenNote([[bx,by,bz]]);if(!LEAF.has(id)&&!FURN.has(id)&&Math.random()<.3)setV(bx,by,bz,colorId('#3d3530'));else{setV(bx,by,bz,0);burnt.push([bx,by,bz,id])}if(was&&was.length){const due=performance.now()+regenTime()*1000+Math.random()*6000;REGEN.push({w:was[0],due,force:true})}}puff(bx+.5,by+.6,bz+.5,.9,'#3a3634');if(Math.random()<.5)add.push([bx,by,bz])}else FIRE.burn.set(bk,b)}
+        if(b>=need&&burns<3){burns++;FIRE.burn.delete(bk);const[bx,by,bz]=fuel;{const was=regenNote([[bx,by,bz]]);if(!LEAF.has(id)&&!FURN.has(id)&&Math.random()<.3)setV(bx,by,bz,colorId('#3d3530'));else{setV(bx,by,bz,0);burnt.push([bx,by,bz,id])}if(was&&was.length){const due=performance.now()+regenTime()*1000+Math.random()*6000;REGEN.push({w:was[0],due,force:true})}}puff(bx+.5,by+.6,bz+.5,.9,'#3a3634');if(Math.random()<.5)add.push([bx,by,bz,f.g||0])}else FIRE.burn.set(bk,b)}
       else if(f.life<1e5){f.life-=st;if(f.life<=0){FIRE.m.delete(k);continue}}
-      if(fuel&&Math.random()<st*2.4){const a=FIRE_N[Math.floor(Math.random()*6)],up=Math.random()<.5?1:0;add.push([f.x+a[0]+(Math.random()<.3?(Math.random()<.5?1:-1):0),f.y+a[1]+up,f.z+a[2]])}
-      if(fuel&&Math.random()<st*1.2)add.push([f.x+Math.floor(Math.random()*5)-2,f.y+Math.floor(Math.random()*3),f.z+Math.floor(Math.random()*5)-2]) /* flames leap a couple of blocks to anything that burns */
+      if(fuel&&Math.random()<st*2.4){const a=FIRE_N[Math.floor(Math.random()*6)],up=Math.random()<.5?1:0;add.push([f.x+a[0]+(Math.random()<.3?(Math.random()<.5?1:-1):0),f.y+a[1]+up,f.z+a[2],(f.g||0)+1])}
+      if(fuel&&Math.random()<st*1.2)add.push([f.x+Math.floor(Math.random()*5)-2,f.y+Math.floor(Math.random()*3),f.z+Math.floor(Math.random()*5)-2,(f.g||0)+1]) /* flames leap a couple of blocks to anything that burns */
       if(Math.random()<st*.5)puff(f.x+.5,f.y+1.4,f.z+.5,.7,'#5a5654')}
     if(burnt.length)fireCollapse(burnt);
-    for(const[x,y,z]of add)if(fireFuelAround(x,y,z))fireAdd(x,y,z,1.5);
+    for(const[x,y,z,g]of add)if(fireFuelAround(x,y,z))fireAdd(x,y,z,1.5,g||0);
     // people and creatures standing in it catch light; gas tanks beside it cook off
     for(const f of FIRE.m.values()){const cx=f.x+.5,cz=f.z+.5;if(Math.abs(P.pos.x-cx)<.9&&Math.abs(P.pos.z-cz)<.9&&P.pos.y>f.y-1.6&&P.pos.y<f.y+1.2&&!P.drive)P.burnT=Math.max(P.burnT||0,3);
       for(const m of mobs)if(!m.dead&&Math.abs(m.pos.x-cx)<.9&&Math.abs(m.pos.z-cz)<.9&&Math.abs(m.pos.y-f.y)<1.4)m.burn=Math.max(m.burn||0,3)}

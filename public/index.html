@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.436</div>
+<div class="lver">v1.437</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4410,8 +4410,11 @@ function localSpot(fk,h){if(fk.nx>12||fk.nz>12||P.dead)return null;const px=Math
   return[Math.round(P.pos.x+fx*(r+1.2)),Math.round(P.pos.z+fz*(r+1.2)),fy0]}
 function ptOr(){const pt=typeof pointedSpot==='function'&&pointedSpot();return pt&&!pt.who&&!MP.applying?pt:null}
 function findSpot(md){
-  {const pt=ptOr();if(pt){const r0=Math.max(md.nx,md.nz)/2,px=Math.round(pt.x),pz=Math.round(pt.z);for(let ring=0;ring<=8;ring+=2){const n=ring?Math.max(8,ring*3):1;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,cx=Math.round(px+Math.cos(a)*ring),cz=Math.round(pz+Math.sin(a)*ring);if(spotFree(cx,cz,r0,false))return[cx,cz]}}}}
+  // a spot is fine if it's open ground, or a flat clear patch at the level that matters (where you pointed, or where you stand: a rooftop)
+  const ok=(cx,cz,r,lv,strict)=>Math.abs(groundAt(cx,cz)-lv)<=2&&(spotFree(cx,cz,r,strict)||(flatAt(cx,cz,r,lv)&&spotFree(cx,cz,r,strict,true)));
+  {const pt=ptOr();if(pt){const r0=Math.max(md.nx,md.nz)/2,px=Math.round(pt.x),pz=Math.round(pt.z);for(let ring=0;ring<=8;ring+=2){const n=ring?Math.max(8,ring*3):1;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,cx=Math.round(px+Math.cos(a)*ring),cz=Math.round(pz+Math.sin(a)*ring);if(ok(cx,cz,r0,pt.y,false))return[cx,cz]}}}}
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw),r=Math.max(md.nx,md.nz)/2,d0=r+3,ox=P.pos.x+fx*d0,oz=P.pos.z+fz*d0;
+  if(occ[Math.floor(P.pos.x)+W*Math.floor(P.pos.z)]&&groundAt(Math.floor(P.pos.x),Math.floor(P.pos.z))<=P.pos.y+1)for(let ring=0;ring<14;ring+=2){const n=ring?Math.max(8,Math.round(ring*1.6)):1;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,cx=Math.round(ox+Math.cos(a)*ring),cz=Math.round(oz+Math.sin(a)*ring);if(ok(cx,cz,r,P.pos.y,false))return[cx,cz]}}
   for(const strict of[true,false]){
     if(spotFree(Math.round(ox),Math.round(oz),r,strict))return[Math.round(ox),Math.round(oz)];
     for(let ring=2;ring<90;ring+=2){const n=Math.max(8,Math.round(ring*1.6));let best=null,bd=1e9;
@@ -5438,9 +5441,10 @@ function spawnVehicle(st,at){srvGate('veh');
       // you pointed somewhere: if it won't fit there, say so rather than dropping it somewhere else
       if(!spot&&!info.water){genDone('No room for it where you pointed',true);return null}}
     if(!spot){const fx=-Math.sin(yaw),fz=-Math.cos(yaw),R=Math.hypot(md.nx,md.nz)*sc/2;
-      for(let d=R+2;d<R+30&&!spot;d+=1.5)for(const sd of[0,.4,-.4,.8,-.8,1.2,-1.2]){const ax=Math.cos(sd)*fx-Math.sin(sd)*fz,az=Math.sin(sd)*fx+Math.cos(sd)*fz,px=Math.round(P.pos.x+ax*d),pz=Math.round(P.pos.z+az*d);
-        if(px<4||pz<4||px>W-4||pz>D-4)continue;const g0=groundAt(px,pz);if(g0<=WL)continue;let flat=true;for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(Math.abs(groundAt(Math.round(px+a*R*.8),Math.round(pz+c*R*.8))-g0)>1)flat=false;if(!flat)continue;
-        if(!spotFree(px,pz,R,false))continue;spot=[px,pz];break}
+      // your own level first, so standing on a roof puts it on the roof; then anywhere, as before
+      for(const same of[true,false])for(let d=same?1.5:R+2;d<R+30&&!spot;d+=1.5)for(const sd of same?[0,.4,-.4,.8,-.8,1.2,-1.2,1.7,-1.7,2.3,-2.3,3.1]:[0,.4,-.4,.8,-.8,1.2,-1.2]){const ax=Math.cos(sd)*fx-Math.sin(sd)*fz,az=Math.sin(sd)*fx+Math.cos(sd)*fz,px=Math.round(P.pos.x+ax*d),pz=Math.round(P.pos.z+az*d);
+        if(px<4||pz<4||px>W-4||pz>D-4)continue;const g0=groundAt(px,pz);if(g0<=WL)continue;if(same&&Math.abs(g0-P.pos.y)>2)continue;let flat=true;for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(Math.abs(groundAt(Math.round(px+a*R*.8),Math.round(pz+c*R*.8))-g0)>1)flat=false;if(!flat)continue;
+        if(!spotFree(px,pz,R,false)&&!(flatAt(px,pz,R,P.pos.y)&&spotFree(px,pz,R,false,true)))continue;spot=[px,pz];break}
       if(!spot)spot=findSpot({nx:Math.ceil(md.nx*sc),nz:Math.ceil(md.nz*sc)})}
     x=spot[0]+.5;z=spot[1]+.5;y=Math.max(groundAt(spot[0],spot[1]),info.water?WLS:0)+md.ny*sc/2+.3;
   }

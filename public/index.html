@@ -875,7 +875,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.401</div>
+<div class="lver">v1.402</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10926,7 +10926,10 @@ function npcEquip(m,phrase,item){const it=item||captureItem(phrase);if(!it||!it.
 function npcWeapon(m){const h=m.held;if(h){if(h.type==='gun'&&h.proj)return{kind:'gun',q:h.proj,dmg:h.proj.dmg||10};if(h.type==='bow'){const B0=BOWS[h.bow||'bow']||BOWS.bow;h._q=h._q||mkProj({rate:1/(B0.ch+.5),speed:50*B0.sp,gravity:5,color:'#c9a87a',size:.16,knockback:6});h._q.dmg=32*B0.dmg;if(h.fx)h._q.fx=ELEM_OF(h.fx);return{kind:'gun',q:h._q,dmg:h._q.dmg}}if(h.type==='sword'||h.type==='dagger')return{kind:'melee',dmg:(h.mclass==='greatsword'||h.mclass==='axe'||h.mclass==='hammer'?18:h.mclass==='dagger'?9:14)*(h.fx?1.3:1),fx:h.fx};return{kind:'melee',dmg:8}}
   const L=m.look&&m.look.held;if(L==='rifle'||L==='revolver'||L==='bow')return{kind:'gun',q:mkProj({rate:L==='rifle'?3:1.6,speed:L==='bow'?40:70,color:L==='bow'?'#c9a87a':'#ffd23f',size:.18,dmg:L==='rifle'?12:10}),dmg:10};
   if(L&&HELD_WEAPON[L])return{kind:'melee',dmg:HELD_WEAPON[L]};return{kind:'fists',dmg:m.dmg||6}}
-function npcShoot(m,tx,ty,tz,q){try{npcAlarm(m.pos.x,m.pos.z,30,6,m)}catch(e){}const from=new THREE.Vector3(m.pos.x+Math.sin(m.yaw)*.6,m.pos.y+1.35*(m.g.scale.x||1),m.pos.z+Math.cos(m.yaw)*.6),d=new THREE.Vector3(tx-from.x,ty-from.y,tz-from.z).normalize();
+function npcShoot(m,tx,ty,tz,q){const from=new THREE.Vector3(m.pos.x+Math.sin(m.yaw)*.6,m.pos.y+1.35*(m.g.scale.x||1),m.pos.z+Math.cos(m.yaw)*.6);
+  // no shooting through walls: the shot needs a clear line to its target
+  {const L=Math.hypot(tx-from.x,ty-from.y,tz-from.z),n=Math.ceil(L*2);for(let k=1;k<n-1;k++){const f=k/n,X=Math.floor(from.x+(tx-from.x)*f),Y=Math.floor(from.y+(ty-from.y)*f),Z=Math.floor(from.z+(tz-from.z)*f),v=getRaw(X,Y,Z);if(v&&!NONSOLID.has(v)&&!GLASS_IDS.has(v)&&!isDoorOpenId(v))return}}
+  try{npcAlarm(m.pos.x,m.pos.z,30,6,m)}catch(e){}const d=new THREE.Vector3(tx-from.x,ty-from.y,tz-from.z).normalize();
   const npel=m.held&&m.held.gclass==='shotgun'?6:1,d0=d.clone();
   const gun=m.held&&m.held.type==='gun'&&m.held.proj===q&&!q.thrown&&!q.shot&&!q.ammo?m.held:null,ps=gun&&projStyle(gun,q),st=ps==='bullet'||ps==='pellet'||ps==='sniper'?ps:null;const sent=[];for(let pi=0;pi<npel;pi++){d.copy(d0);const sj=npel>1?.2:.06;d.x+=(Math.random()-.5)*sj;d.y+=(Math.random()-.5)*(npel>1?.12:.04);d.z+=(Math.random()-.5)*sj;d.normalize();sent.push(d.clone());let mesh;if(q.ammo)mesh=ammoMesh(q);else if(st)mesh=projMesh(st,q);else mesh=new THREE.Mesh(orbGeo,orbMat(q.color||'#ffd23f'));mesh.position.copy(from);scene.add(mesh);
   orbs.push({m:mesh,q,pos:mesh.position,vel:d.multiplyScalar(Math.min(q.speed||60,70)),life:3,t:0,owner:m,kb:m.held&&m.held.gclass==='shotgun'?SHOTGUN_KB_MUL:1});}if(m.held&&m.held.type==='gun'){m.gunAimTo=performance.now()+3000;m.kickT=.12}else m.punchT=.15;const gc=gun&&gun.gclass;
@@ -13969,6 +13972,7 @@ function storePack1(st,pk){if(!(st.sup[pk]>0))return false;const rk=Object.keys(
   const i=st.items.findIndex(e=>!e.o.pk&&e.n>0&&e.o.src);if(i<0)return false;const e=st.items[i];e.n--;if(e.n<=0)st.items.splice(i,1);st.sup[pk]--;storeAdd(st,e.d,1,Object.assign({},e.o,{pk,src:'pack'}));return true}
 // ---- where the stash can be reached: your hideout, any property you own, your van ----
 function deSites(){const O=opState(),L=[];if(O.base)L.push({k:'base',n:'Hideout',x:O.base.x,y:O.base.y,z:O.base.z,cap:2});for(const p of DE_PROPS)if(deOwn('props',p[0])){const pt=dePt('prop:'+p[0],p[5]);if(pt)L.push({k:p[0],n:p[1],x:pt.x,y:pt.y,z:pt.z,cap:p[3]})}return L}
+const isDoorOpenId=v=>{try{return DOOR_IDS.includes(v)&&doorIsOpen(v)}catch(e){return false}};
 function deSiteNear(r){r=r||10;for(const s of deSites())if(Math.hypot(P.pos.x-s.x,P.pos.z-s.z)<r&&Math.abs(P.pos.y-s.y)<6)return s;return null}
 const opAtBase=()=>!!deSiteNear(10);
 function deStaffCap(){return deSites().reduce((a,s)=>a+s.cap,0)}
@@ -14073,7 +14077,7 @@ function deOrderTick(dt){OPX.ordT-=dt;const now=performance.now()/1000;
   const O=opState();for(const o of OPX.orders){if(o.st!=='offer'&&o.st!=='acc'||o.by)continue;const c=deCust(o.cid),dl=O.staff.find(s=>s.k==='runner'&&s.cust&&s.cust.includes(c.id))||O.staff.find(s=>s.k==='runner'&&!(s.cust&&s.cust.length)&&s.dist===c.dist);if(!dl)continue;
     const i=bz().items.findIndex(e=>e.d===o.d&&e.o.src&&(e.o.q==null?1:e.o.q)>=c.std&&e.n>=o.qty);if(i<0)continue;const e=bz().items[i];e.n-=o.qty;if(e.n<=0)bz().items.splice(i,1);o.by=dl.name;o.st='dealer';o.done=now+30;o.price=Math.round(deAsk(o.d)*prodMul(e.o)*(e.o.pk&&OP_SUP[e.o.pk]?OP_SUP[e.o.pk][2]:1)/50)*50*o.qty;opSave()}
   for(let i=OPX.orders.length-1;i>=0;i--){const o=OPX.orders[i];if(o.st==='dealer'&&now>=o.done){OPX.orders.splice(i,1);const c=deCust(o.cid),cut=Math.round(o.price*.8);
-    if(O.cartel.truce<O.day&&deOnRadar()&&Math.random()<(O.cartel.inf[c.dist]||0)*.22){try{deText('de:ray','The Vipers jumped '+o.by+' on the way to '+c.name+'. Lost the lot.')}catch(e){}genDone('Vipers robbed '+o.by,true);opSave();continue}bz().cash+=cut;gangCut(cut,false);deDealDone(c,o.d,cut,o.qty);const dl=O.staff.find(s=>s.name===o.by&&s.k==='runner');
+    if(O.cartel.truce<O.day&&deOnRadar()&&Math.random()<(O.cartel.inf[c.dist]||0)*.22*Math.min(1,deRank(O.xp)/5)){try{deText('de:ray','The Vipers jumped '+o.by+' on the way to '+c.name+'. Lost the lot.')}catch(e){}genDone('Vipers robbed '+o.by,true);opSave();continue}bz().cash+=cut;gangCut(cut,false);deDealDone(c,o.d,cut,o.qty);const dl=O.staff.find(s=>s.name===o.by&&s.k==='runner');
     if(dl&&Math.random()<.03+(copNear(dl.x,dl.z,35)?.12:0)+WANT.stars*.02){genDone('Your dealer '+dl.name+' got busted!',true);opFire(dl.id,'It\u2019s the feds!')}}}
   if(OPX.ordT>0)return;OPX.ordT=45+Math.random()*50;const L=deCustomers().filter(c=>deCS(c.id).u&&deDistOpen(c.dist)&&!OPX.orders.some(o=>o.cid===c.id));if(!L.length)return;
   let tot=0;for(const c of L)tot+=.3+deCS(c.id).a;let x=Math.random()*tot,c=L[0];for(const q of L){x-=.3+deCS(q.id).a;if(x<=0){c=q;break}}
@@ -14131,18 +14135,20 @@ function deTagUse(q){if(OPX.tagBusy)return;OPX.tagBusy=true;SFX.play('spray',.6)
   const O=opState();O.cartel.inf[q.di]=Math.max(0,(O.cartel.inf[q.di]||0)-.02);deXP(10);opSave();genTip('Tag gone. Vipers '+Math.round(O.cartel.inf[q.di]*100)+'% in '+DE_DIST[q.di][0]);SFX.play('ping',.5)},1600)}
 // ---- ambushes: walking up to a delivery in Viper turf, they can be waiting ----
 function deAmbushTick(){const O=opState();if(O.cartel.truce>=O.day||P.dead||!deOnRadar())return;for(const o of OPX.orders){if(o.st!=='acc'||o.amb)continue;const c=deCust(o.cid),h=c&&deHome(c);if(!h)continue;
-    if(Math.hypot(h.x-P.pos.x,h.z-P.pos.z)>40)continue;o.amb=1;const inf=O.cartel.inf[c.dist]||0;if(Math.random()>inf*.6)continue;
-    for(let k=0;k<2+(inf>.5?1:0);k++){const sp=deGoonSpot(h.x,h.y,h.z,6,12);if(!sp)continue;const{x,y,z}=sp;let m=null;const cs=curSpawn;try{curSpawn=null;m=spawnMob({k:'person',t:'enforcer',seed:Math.floor(Math.random()*999),staff:1},{x,z,y,f:0})}catch(e){}finally{curSpawn=cs}
+    if(Math.hypot(h.x-P.pos.x,h.z-P.pos.z)>40)continue;o.amb=1;const inf=O.cartel.inf[c.dist]||0,rk=deRank(O.xp);if(Math.random()>inf*.6*Math.min(1,rk/5))continue;
+    for(let k=0;k<Math.min(3,1+(rk>=3?1:0)+(rk>=6&&inf>.5?1:0));k++){const sp=deGoonSpot(h.x,h.y,h.z,6,12);if(!sp)continue;const{x,y,z}=sp;let m=null;const cs=curSpawn;try{curSpawn=null;m=spawnMob({k:'person',t:'enforcer',seed:Math.floor(Math.random()*999),staff:1},{x,z,y,f:0})}catch(e){}finally{curSpawn=cs}
       if(m){try{renameMob(m,'Viper Goon')}catch(e){}m.ambient=true;m.angry=90;m.mood='aggressive';try{npcEquip(m,Math.random()<.3?'shotgun':'pistol')}catch(e){}OPX.goons.push(m)}}
     SFX.play('alarm',.5);genDone('Ambush! Vipers at the meet',true);break}}
 function deGoonSpot(cx,cy,cz,d0,d1){for(let k=0;k<24;k++){const a=Math.random()*6.28,d=d0+Math.random()*(d1-d0),x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=floorAt(Math.floor(x),Math.floor(z),cy);if(y==null||Math.abs(y-cy)>4)continue;
     let clear=true;const n=Math.ceil(d*2);for(let t=1;t<n;t++){const f=t/n;if(get(Math.floor(x+(cx-x)*f),Math.floor(y+1.5+(cy-y)*f),Math.floor(z+(cz-z)*f))){clear=false;break}}if(clear)return{x,y,z}}return null}
 // the Vipers only notice you once you're in business: a hideout set up and something sold
 const deOnRadar=()=>{const O=opState();return!!O.base&&(O.sold||0)>0};
-function deCartelTick(dt){const O=opState();deCartelInit();for(const m of OPX.goons)if(!m.dead){m.angry=Math.max(m.angry||0,60);m.mood='aggressive';if(m.cmd&&m.cmd.type==='routine')m.cmd=null}try{deTagTick(dt);deAmbushTick()}catch(e){console.error(e)}
+function deCartelTick(dt){const O=opState();deCartelInit();const home=!!deSiteNear(14);
+  for(const m of OPX.goons)if(!m.dead){if(home){m.angry=0;m.mood='neutral';m.cmd={type:'wander'};m.goHome=(m.goHome||0)+dt;if(m.goHome>4){try{mobGone(m)}catch(e){}}continue}m.angry=Math.max(m.angry||0,60);m.mood='aggressive';if(m.cmd&&m.cmd.type==='routine')m.cmd=null}
+  if(home)OPX.goons=OPX.goons.filter(m=>!m.dead&&mobs.includes(m));try{deTagTick(dt);deAmbushTick()}catch(e){console.error(e)}
   for(let i=OPX.goons.length-1;i>=0;i--){const m=OPX.goons[i];if(m.dead){OPX.goons.splice(i,1);const di=deDistAt(m.pos.x,m.pos.z);O.cartel.inf[di]=Math.max(0,(O.cartel.inf[di]||0)-.05);deXP(25);opSave();genDone('Took out a Viper. Their grip on '+DE_DIST[di][0]+' slips',false)}else if(!mobs.includes(m)||m.pos.distanceTo(P.pos)>120){try{mobGone(m)}catch(e){}OPX.goons.splice(i,1)}}
-  OPX.gT-=dt;if(OPX.gT>0||P.dead)return;OPX.gT=120+Math.random()*120;if(!deOnRadar())return;const di=deDistAt(P.pos.x,P.pos.z),inf=O.cartel.inf[di]||0;if(O.cartel.truce>=O.day||Math.random()>inf||OPX.goons.length)return;
-  const n=2+(inf>.6?1:0);for(let i=0;i<n;i++){const sp=deGoonSpot(P.pos.x,P.pos.y,P.pos.z,16,24);if(!sp)continue;const{x,y,z}=sp;let m=null;const cs=curSpawn;try{curSpawn=null;m=spawnMob({k:'person',t:'enforcer',seed:Math.floor(Math.random()*999),staff:1},{x,z,y,f:0})}catch(e){}finally{curSpawn=cs}
+  OPX.gT-=dt;if(OPX.gT>0||P.dead)return;OPX.gT=120+Math.random()*120+Math.max(0,4-deRank(O.xp))*60;if(!deOnRadar()||home)return;const di=deDistAt(P.pos.x,P.pos.z),inf=O.cartel.inf[di]||0;if(O.cartel.truce>=O.day||Math.random()>inf||OPX.goons.length)return;
+  const rk=deRank(O.xp),n=Math.min(4,1+(rk>=3?1:0)+(rk>=6?1:0)+(inf>.6&&rk>=4?1:0));for(let i=0;i<n;i++){const sp=deGoonSpot(P.pos.x,P.pos.y,P.pos.z,16,24);if(!sp)continue;const{x,y,z}=sp;let m=null;const cs=curSpawn;try{curSpawn=null;m=spawnMob({k:'person',t:'enforcer',seed:Math.floor(Math.random()*999),staff:1},{x,z,y,f:0})}catch(e){}finally{curSpawn=cs}
     if(m){try{renameMob(m,'Viper Goon')}catch(e){}m.ambient=true;m.angry=90;m.mood='aggressive';try{npcEquip(m,Math.random()<.3?'shotgun':'pistol')}catch(e){}OPX.goons.push(m)}}if(OPX.goons.length)genDone('The Vipers sent goons after you!',true)}
 async function deTruce(){const O=opState(),c=(deRank(O.xp)+1)*100000;if(cashPence()<c||!takeCash(c))return'The Vipers want '+fmtGBP(c)+' cash';O.cartel.truce=O.day+1;opSave();return'Truce bought: the Vipers leave you alone until tomorrow night'}
 function deSign(txt,col){const c=document.createElement('canvas');c.width=512;c.height=80;const x=c.getContext('2d');x.font='700 40px "Pixelify Sans",sans-serif';x.textAlign='center';x.fillStyle='rgba(10,10,20,.7)';const w=x.measureText(txt).width+30;x.fillRect(256-w/2,8,w,64);x.fillStyle=col||'#fff';x.fillText(txt,256,54);

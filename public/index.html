@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.434</div>
+<div class="lver">v1.435</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4381,10 +4381,12 @@ function updateNpc(e,dt){
 const TREE=new Set([6,7,15,16,17,27,28]),LEAF=new Set([7,15,16,17,28]);
 // Spawns go to the nearest free patch: not on top of buildings, placed blocks, props, vehicles, creatures or other players.
 const NATURAL=new Set([1,2,3,4,5,6,7,15,26,38,49,50,51]);
-function spotFree(cx,cz,r,strict){
+// a flat, open surface at about the height you pointed at: a rooftop or a terrace counts, even though a building stands there
+function flatAt(cx,cz,r,py){const y0=groundAt(cx,cz);if(Math.abs(y0-py)>1.5)return false;for(let x=Math.floor(cx-r);x<=Math.ceil(cx+r);x++)for(let z=Math.floor(cz-r);z<=Math.ceil(cz+r);z++){const g=groundAt(x,z);if(Math.abs(g-y0)>1)return false;for(let y=g;y<y0+3;y++)if(get(x,y,z))return false}return true}
+function spotFree(cx,cz,r,strict,anyFoot){
   const x0=Math.floor(cx-r)-1,x1=Math.ceil(cx+r)+1,z0=Math.floor(cz-r)-1,z1=Math.ceil(cz+r)+1;
   if(x0<2||z0<2||x1>W-3||z1>D-3)return false;
-  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)if(occ[x+W*z])return false;
+  if(!anyFoot)for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)if(occ[x+W*z])return false;
   const hit2=(px,pz,pr)=>px+pr>x0&&px-pr<x1+1&&pz+pr>z0&&pz-pr<z1+1;
   for(const e of dyn){if(e.kind==='debris'||e.kind==='rag'||!e.b)continue;const b=e.b;b.updateAABB&&b.updateAABB();const h=b.aabb?Math.max(b.aabb.upperBound.x-b.aabb.lowerBound.x,b.aabb.upperBound.z-b.aabb.lowerBound.z)/2:1;if(hit2(b.position.x,b.position.z,h+.5))return false}
   for(const m of mobs)if(!m.dead&&hit2(m.pos.x,m.pos.z,(m.r||.5)+.5))return false;
@@ -5430,7 +5432,9 @@ function spawnVehicle(st,at){srvGate('veh');
       const deep=(px,pz)=>{if(px<3||pz<3||px>W-4||pz>D-4)return false;for(const[a,c]of[[0,0],[2,0],[-2,0],[0,2],[0,-2]])if(groundAt(px+a,pz+c)>=WL-1)return false;return true};
       {const o=raycaster.ray.origin,d=raycaster.ray.direction;if(d.y<-.02){const t=(WLS-o.y)/d.y,h=voxelRay(o,d,Math.min(160,t+1));if(t>0&&t<160&&(!h||h.t>=t-.5)){const px=Math.floor(o.x+d.x*t),pz=Math.floor(o.z+d.z*t);if(deep(px,pz))spot=[px,pz]}}}
       for(let r=3;r<90&&!spot;r+=2)for(let a=0;a<6.283;a+=Math.max(.08,1.6/r)){const px=Math.round(P.pos.x+Math.cos(a)*r),pz=Math.round(P.pos.z+Math.sin(a)*r);if(deep(px,pz)){spot=[px,pz];break}}}
-    if(!spot&&ptOr()){const pt=ptOr(),R=Math.hypot(md.nx,md.nz)*sc/2;for(let ring=0;ring<=8&&!spot;ring+=2){const n=ring?ring*3:1;for(let i=0;i<n;i++){const a=i/n*6.283,cx=Math.round(pt.x+Math.cos(a)*ring),cz=Math.round(pt.z+Math.sin(a)*ring);if(groundAt(cx,cz)>WL&&spotFree(cx,cz,R,false)){spot=[cx,cz];break}}}}
+    if(!spot&&ptOr()){const pt=ptOr(),R=Math.hypot(md.nx,md.nz)*sc/2;for(let ring=0;ring<=12&&!spot;ring+=2){const n=ring?ring*3:1;for(let i=0;i<n;i++){const a=i/n*6.283,cx=Math.round(pt.x+Math.cos(a)*ring),cz=Math.round(pt.z+Math.sin(a)*ring);if(groundAt(cx,cz)>WL&&Math.abs(groundAt(cx,cz)-pt.y)<=2&&(spotFree(cx,cz,R,false)||(flatAt(cx,cz,R,pt.y)&&spotFree(cx,cz,R,false,true)))){spot=[cx,cz];break}}}
+      // you pointed somewhere: if it won't fit there, say so rather than dropping it somewhere else
+      if(!spot&&!info.water){genDone('No room for it where you pointed',true);return null}}
     if(!spot){const fx=-Math.sin(yaw),fz=-Math.cos(yaw),R=Math.hypot(md.nx,md.nz)*sc/2;
       for(let d=R+2;d<R+30&&!spot;d+=1.5)for(const sd of[0,.4,-.4,.8,-.8,1.2,-1.2]){const ax=Math.cos(sd)*fx-Math.sin(sd)*fz,az=Math.sin(sd)*fx+Math.cos(sd)*fz,px=Math.round(P.pos.x+ax*d),pz=Math.round(P.pos.z+az*d);
         if(px<4||pz<4||px>W-4||pz>D-4)continue;const g0=groundAt(px,pz);if(g0<=WL)continue;let flat=true;for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(Math.abs(groundAt(Math.round(px+a*R*.8),Math.round(pz+c*R*.8))-g0)>1)flat=false;if(!flat)continue;

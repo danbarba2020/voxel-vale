@@ -875,7 +875,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.398</div>
+<div class="lver">v1.399</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -14449,7 +14449,7 @@ function phoneEmpireApp(b,mk){emCss();const O=opState(),tab=PHONE.emTab||'home',
     for(const v of DE_VEH){const own=O.cars[v[0]],lock=r<v[3];row(v[1],own?'Yours · '+own.col:(lock?'Needs '+DE_RANKS[v[3]][0]+' · ':'')+fmtGBP(v[2]),own?[['Call',()=>{const m2=deCarCall(v[0]);if(/is here/.test(m2))phoneClose();return m2}],['Paint',()=>deCarPaint(v[0])]]:[['Buy',()=>deCarBuy(v[0]),lock]])}return}}
 // ---- HUD ----
 function opHudDraw(on,marks){OPX.stat=null;if(OPX.hud&&!OPX.hud.hidden)OPX.hud.hidden=true;if(!on)return;const O=opState(),site=deSiteNear(10);
-  const di=deDistAt(P.pos.x,P.pos.z);const gg=myGang();OPX.stat=[(gg?'['+gg.n+'] ':'')+DE_RANKS[deRank(O.xp)][0]+' · '+DE_DIST[di][0]+(deDistOpen(di)?'':' (locked)'),(site?'At your '+site.n.toLowerCase():O.base?'':'No hideout yet')+(site||!O.base?' · ':'')+'Business '+fmtGBP(Math.floor(bz().cash))]}
+  const di=deDistAt(P.pos.x,P.pos.z);const gg=myGang();OPX.stat=[(gg?'['+gg.n+'] ':'')+DE_RANKS[deRank(O.xp)][0]+' · '+DE_DIST[di][0],(site?'At your '+site.n.toLowerCase():O.base?'':'No hideout yet')+(site||!O.base?' · ':'')+'Business '+fmtGBP(Math.floor(bz().cash))]}
 // ---- objectives, top right: the current goal, then every job that's waiting on you, nearest first ----
 function objHud(on){let el=document.getElementById('objHud');
   if(!on||menuOpen||P.dead){if(el&&!el.hidden){el.hidden=true;document.body.style.setProperty('--objH','0px')}return}
@@ -15462,7 +15462,7 @@ addEventListener('mouseup',e=>{
   if(tgt&&!(tgt.a===src.a&&tgt.k===src.k)){if(tgt.a==='eq'&&slotOf(cursor)!==tgt.k){slotWarn(cursor,tgt.k)}else{const cur=getSlot(tgt.a,tgt.k);
       if(cur&&tgt.a!=='eq'&&cur.name===cursor.name&&cur.type===cursor.type&&cur.type!=='wearable'){cur.count+=cursor.count;cursor=null}
       else{if(cur&&src.a==='eq'&&slotOf(cur)!==src.k){afterInv();return}setSlot(tgt.a,tgt.k,cursor);cursor=null;if(cur)setSlot(src.a,src.k,cur)}}}
-  if(cursor&&!tgt){const el=document.elementFromPoint(e.clientX,e.clientY);if(el&&el.closest&&el.closest('#binSlot')){binStack(cursor);cursor=null}else if(!(el&&el.closest&&el.closest('.invwrap'))){if(dropStack(cursor,cursor.count))cursor=null}}
+  if(cursor&&!tgt){const el=document.elementFromPoint(e.clientX,e.clientY);if(el&&el.closest&&el.closest('#shop')&&SHOP.selling()){if(SHOP.dropSell(cursor))cursor=null}else if(el&&el.closest&&el.closest('#binSlot')){binStack(cursor);cursor=null}else if(!(el&&el.closest&&el.closest('.invwrap'))){if(dropStack(cursor,cursor.count))cursor=null}}
   if(cursor){if(!getSlot(src.a,src.k))setSlot(src.a,src.k,cursor);else{let j=inv.findIndex(x=>!x);if(j>=0)inv[j]=cursor;else{j=bag.findIndex(x=>!x);if(j>=0)bag[j]=cursor}}cursor=null}
   afterInv();SFX.play('place',.35);showCursorCount();
 });
@@ -18500,11 +18500,13 @@ function vendItem(k){if(_vendItems.has(k))return Object.assign({},_vendItems.get
   const it=Object.assign({name:r.name||VEND_LABEL[k]||cap(k),type:r.type,count:1,power:r.power!=null?r.power:0,model:md,heal:r.heal,sc:1/16},r.mclass?{mclass:r.mclass}:{},r.extra||{},{src:'bazaar',count:1});_vendItems.set(k,it);return Object.assign({},it)}
 // what a buyer pays for one of a found item (pence), or 0 if they don't deal in it
 const vendPrice=k=>{const kp=k.split('|');return VEND_PRICE[kp[0]]||(GKIT[kp[0]]?GKIT[kp[0]][1]:DRUG_PRICE[kp[0]]?DRUG_PRICE[kp[0]]*(kp[1]==='pure'?2.5:kp[1]==='brick'?9:1):500)};
-function vendOffer(it,buys){if(!it||!it.found)return 0;
+// pawn shops and collectors take anything with a value: things you found or took off someone at full price, things you bought at 30% of what you paid.
+// Spawned, built or programmed things are worth nothing (they cost nothing to make)
+function vendOffer(it,buys){if(it&&!it.found&&(buys==='pawn'||buys==='any')&&it.paid>0&&it.type!=='ammo')return Math.max(1,Math.round(it.paid*.3));if(!it||!it.found)return 0;
   if(it.type==='fish')return buys==='block'?0:[25,60,150,400,1200][it.rar|0]||25;
-  if(it.type==='block'){if(buys==='fish')return 0;if(buys==='pawn'&&!FURN.has(it.block))return 0;const id=it.block;if(FURN.has(id))return 120;if(id===6||id===8||id===12)return 4;if(id===3||id===13)return 3;if(it.shape)return 3;return 2}
-  if(buys==='pawn'){if(it.type==='gun')return 6000;if(it.armor)return 4000;if(it.type==='ammo')return 20;const k=String(it.name||'').toLowerCase().replace(/[^a-z]/g,'');return VEND_PRICE[k]?Math.round(VEND_PRICE[k]*.6):300}
-  return buys==='any'?50:0}
+  if(it.type==='block'){if(buys==='fish')return 0;const id=it.block;if(FURN.has(id))return 120;if(id===6||id===8||id===12)return 4;if(id===3||id===13)return 3;if(it.shape)return 3;return 2}
+  if(buys==='pawn'||buys==='any'){if(it.type==='gun')return 6000;if(it.armor)return 4000;if(it.type==='ammo')return 20;const k=String(it.name||'').toLowerCase().replace(/[^a-z]/g,'');return VEND_PRICE[k]?Math.round(VEND_PRICE[k]*.6):300}
+  return 0}
 // The host (or a solo player) runs the vendors, like every other townsperson: they appear when any player is near, everyone sees the same
 // vendor doing the same thing, and the stall details travel in the spec so every copy can open its shop.
 function vendAttach(nm,v){const S=vendSpec(v);nm.ambient=true;nm.smart=false;nm.indoor=true;nm.vend=v;nm.vendS=S;nm.home.set(v.x,v.y,v.z);
@@ -18519,6 +18521,7 @@ function vendTick(){const L=cityInfo&&cityInfo.vendors;
     if(m&&d>150){mobGone(m);VEND.mobs.delete(v);continue}
     if(!m&&d<110){const S=vendSpec(v),cs=curSpawn;let nm=null;try{curSpawn=null;nm=spawnMob({k:'person',t:S.role,seed:v.seed%999,vend:{x:v.x,z:v.z,y:v.y,f:v.f,kind:v.kind,ki:v.ki,n:v.n,seed:v.seed,fx:v.fx,fz:v.fz,fx0:v.fx0,fx1:v.fx1}},{x:v.x,z:v.z,y:v.y,f:v.f})}catch(e){console.error(e)}finally{curSpawn=cs}
       if(nm)VEND.mobs.set(v,nm)}}}
+let SHOP_INV=false;
 const SHOP=(()=>{
   const st=document.createElement('style');st.textContent=`
 #shop{position:fixed;right:22px;top:50%;transform:translateY(-50%) translateX(30px);width:min(440px,92vw);height:min(600px,84vh);display:flex;flex-direction:column;background:linear-gradient(#21180f,#150f0a);border:2px solid #6a4a2a;border-radius:6px;box-shadow:0 10px 0 rgba(0,0,0,.35),0 20px 60px rgba(0,0,0,.5);font-family:'Pixelify Sans',sans-serif;color:#fff;z-index:60;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
@@ -18533,6 +18536,7 @@ const SHOP=(()=>{
 #shop .row.no{opacity:.45}#shop .row.no .p{color:#ff9a8a;opacity:1}
 #shop button.b{font:700 13px 'Pixelify Sans',sans-serif;background:#e0a33a;color:#1d1408;border:0;border-radius:3px;padding:7px 10px;cursor:pointer;box-shadow:0 3px 0 #8a5a1a;white-space:nowrap}
 #shop button.b:disabled{background:#5a4a3a;color:#a89880;box-shadow:none;cursor:default}#shop button.b:not(:disabled):active{transform:translateY(2px);box-shadow:none}
+#shop .sellzone{border:2px dashed #8a6a3a;border-radius:6px;padding:16px 10px;text-align:center;color:#e0c89a;font-size:14px;flex:none}body.shopSell #invUI .invwrap{transform:translateX(-240px)}@media (max-width:1300px){body.shopSell #invUI .invwrap{transform:translateX(-30%)}}
 #shop .msg{padding:8px 14px;font-size:13px;min-height:18px;color:#ffd27a;border-top:1px solid #3a2a1a}#shop .empty{padding:24px 10px;text-align:center;opacity:.6;font-size:14px;line-height:1.4}`;document.head.appendChild(st);
   const el=document.createElement('div');el.id='shop';el.innerHTML=`<div class="hd"><div><div class="nm"></div><div class="sub"></div></div><button class="x" title="Close (Esc)">✕</button></div><div class="cash"><span>Cash on you</span><b></b></div><div class="list"></div><div class="msg"></div>`;document.body.appendChild(el);
   const q=s=>el.querySelector(s);let cur=null;
@@ -18547,10 +18551,11 @@ const SHOP=(()=>{
         row(icon,name,(lock?'Needs '+DE_RANKS[a[3]][0]+' · ':'')+fmtGBP(a[2]),[['Buy',()=>buyArms(a),lock||have<a[2]]])}return}
     if(!S.buys){for(const k of S.items){if(!cartelOn()&&(GKIT[k.split('|')[0]]||DRUG_LBL[k.split('|')[0]]))continue;let it;try{it=vendItem(k)}catch(e){continue}if(!it.icon)try{it.icon=makeIcon(it.model)}catch(e){}_vendItems.get(k).icon=it.icon;const pr=vendPrice(k),have=cashPence();
         row(it.icon,it.name,fmtGBP(pr),[['Buy',()=>buy(k,1),have<pr],['×5',()=>buy(k,5),have<pr*5]])}return}
+    {const z=document.createElement('div');z.className='sellzone';z.textContent='Drop anything here to sell it';L.appendChild(z)}
     let any=false;const seen=new Set();
     for(const s2 of slots()){const it=s2.it,off=vendOffer(it,S.buys);if(off>0){any=true;row(it.icon,it.name+(it.count>1?' ×'+it.count:''),fmtGBP(off)+' each',[['Sell 1',()=>sell(s2,1)],['Sell all',()=>sell(s2,it.count)]]);continue}
       // things this buyer would take if they had been found, shown greyed out so it's clear why
-      const would=vendOffer(Object.assign({},it,{found:1}),S.buys);if(would>0&&!it.found&&!seen.has(it.name)){seen.add(it.name);row(it.icon,it.name,it.src==='bazaar'?'Bought at the bazaar: can\'t be sold back':'Not found in the world (spawned, built or programmed)',[],true)}}
+      }
     if(!any&&!L.children.length){const d=document.createElement('div');d.className='empty';d.textContent=S.blurb+'. You have nothing they want yet: '+(S.buys==='fish'?'go fishing!':S.buys==='block'?'break some blocks out of the world.':S.buys==='pawn'?'bring them something you found or took.':'go and find something out in the world.');L.appendChild(d)}}
   function carSpot(V){const busy=(x,z)=>dyn.some(e=>e.veh&&e.b&&!e.veh.dead&&Math.hypot(e.b.position.x-x,e.b.position.z-z)<3.2);const x0=V.fx0!=null?V.fx0:(V.fx||P.pos.x)-8,x1=V.fx1!=null?V.fx1:(V.fx||P.pos.x)+8,z=V.fz!=null?V.fz:P.pos.z;
     for(let k=0;k<12;k++){const x=(V.fx||(x0+x1)/2)+((k%2?1:-1)*Math.ceil(k/2)*3.4);if(x<x0-6||x>x1+6)continue;for(const dz of[0,-5.5]){if(!busy(x,z+dz))return{x,z:z+dz}}}return{x:V.fx||P.pos.x,z:z-11}}
@@ -18560,22 +18565,26 @@ const SHOP=(()=>{
     const t=' '+DE_COLS[Math.floor(Math.random()*DE_COLS.length)]+' '+v[0]+' ',st=vehStyle(detectVehicle(t),t);let e=null;const cs=curSpawn;try{curSpawn=null;e=spawnVehicle(st,{x:at.x,y:(m.vend.y||P.pos.y)+1,z:at.z,f:0})}catch(er){console.error(er)}finally{curSpawn=cs}
     try{const L=garLoad(),ent={name:v[1],st:JSON.parse(JSON.stringify(st)),t:Date.now()};L.unshift(ent);if(e)e.garId=ent.t;garSave()}catch(er){}SFX.play('coin',.8);say('Bought a '+v[1]+'. It\'s out front, and saved in your Garage');mobSay(m,'Enjoy the ride!');render()}
   function buy(k,n){if(!cur)return;const pr=vendPrice(k)*n;if(cashPence()<pr){say('Not enough cash',true);return}const it=Object.assign(vendItem(k),{count:n});if(!canHold(it)){say('Your inventory is full',true);return}
-    if(!takeCash(pr)){say('Not enough cash',true);return}addItem(it);try{afterInv()}catch(e){}SFX.play('coin',.6);say('Bought '+(n>1?n+'× ':'')+it.name+' for '+fmtGBP(pr));const th=cur.vendS.thanks||['Enjoy!','Thank you!','Pleasure doing business!'];mobSay(cur,th[Math.floor(Math.random()*th.length)]);
+    if(!takeCash(pr)){say('Not enough cash',true);return}it.paid=vendPrice(k);addItem(it);try{afterInv()}catch(e){}SFX.play('coin',.6);say('Bought '+(n>1?n+'× ':'')+it.name+' for '+fmtGBP(pr));const th=cur.vendS.thanks||['Enjoy!','Thank you!','Pleasure doing business!'];mobSay(cur,th[Math.floor(Math.random()*th.length)]);
     if(cur.vendS.illegal&&copNear(P.pos.x,P.pos.z,22)&&Math.random()<.7){try{setCrime(P.pos.x,P.pos.z,2)}catch(e){}say('A cop saw that!',true)}render()}
   function buyArms(a){if(!cur)return;if(cartelOn()&&deRank(opState().xp)<a[3]){say('Needs '+DE_RANKS[a[3]][0],true);return}if(cashPence()<a[2]){say('Not enough cash',true);return}
     let it=null;if(!a[0].startsWith('ammo:')){it=armsItem(a);if(!it){say('Out of stock',true);return}if(!canHold(it)){say('Your inventory is full',true);return}}
-    if(!takeCash(a[2])){say('Not enough cash',true);return}if(it)addItem(it);else{const k=a[0].slice(5);giveAmmoItems(k,AMMO_KINDS[k][3])}try{afterInv()}catch(e){}SFX.play('coin',.6);say('Bought '+(it?it.name:AMMO_KINDS[a[0].slice(5)][0]));
+    if(!takeCash(a[2])){say('Not enough cash',true);return}if(it){it.paid=a[2];addItem(it)}else{const k=a[0].slice(5);giveAmmoItems(k,AMMO_KINDS[k][3])}try{afterInv()}catch(e){}SFX.play('coin',.6);say('Bought '+(it?it.name:AMMO_KINDS[a[0].slice(5)][0]));
     const th=cur.vendS.thanks;mobSay(cur,th[Math.floor(Math.random()*th.length)]);render()}
+  function dropSell(it){if(!cur||!cur.vendS.buys||!it)return false;const off=vendOffer(it,cur.vendS.buys);
+    if(!(off>0)){say(!it.found&&!it.paid?'Worth nothing: it was spawned, built or programmed':cur.vendS.title+' won\'t take that',true);return false}
+    const tot=off*(it.count||1);giveMoney(gbpBreak(tot));SFX.play('coin',.7);say('Sold '+((it.count||1)>1?it.count+'× ':'')+it.name+' for '+fmtGBP(tot));mobSay(cur,['Pleasure.','I\'ll take it.','Done.'][Math.floor(Math.random()*3)]);setTimeout(render,0);return true}
   function sell(s2,n){if(!cur)return;const it=s2.A[s2.i];if(it!==s2.it||!it){render();return}const off=vendOffer(it,cur.vendS.buys);if(!(off>0)){say(cur.vendS.title+' won\'t buy that',true);render();return}
     n=Math.max(1,Math.min(n,it.count));const tot=off*n;it.count-=n;if(it.count<=0)s2.A[s2.i]=null;giveMoney(gbpBreak(tot));try{afterInv()}catch(e){}SFX.play('coin',.7);say('Sold '+(n>1?n+'× ':'')+it.name+' for '+fmtGBP(tot));mobSay(cur,['A fine find!','Pleasure!','I\'ll take it.'][Math.floor(Math.random()*3)]);render()}
   function open(m){if(!m||!m.vendS)return;cur=m;cancelCharge();for(const k in keys)keys[k]=false;if(locked)document.exitPointerLock();chatOpen=true;dlgOpen=true;
-    q('.nm').textContent=m.vendS.title;q('.cash span').textContent='Cash on you';q('.sub').textContent=m.name.split(' · ')[0]+(m.vendS.buys?' · buys only what you found':' · sells '+(m.vendS.sells||(m.vendS.role==='merchant'?'goods':'food')));say('');render();el.classList.add('on');m.yaw=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);m.talking=true;
+    if(m.vendS.buys){document.body.classList.add('shopSell');if(!invOpen){openInv();SHOP_INV=true;const t=document.querySelector('#invUI .itab[data-tab=gear]');if(t)t.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))}}
+    q('.nm').textContent=m.vendS.title;q('.cash span').textContent='Cash on you';q('.sub').textContent=m.name.split(' · ')[0]+(m.vendS.buys?' · drag anything from your inventory to sell it':' · sells '+(m.vendS.sells||(m.vendS.role==='merchant'?'goods':'food')));say('');render();el.classList.add('on');m.yaw=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);m.talking=true;
     mobSay(m,m.vendS.buys?'What have you got for me?':'Have a look!')}
-  function close(){if(!cur&&!el.classList.contains('on'))return;el.classList.remove('on');if(cur)cur.talking=false;cur=null;chatOpen=false;dlgOpen=false;cnv.focus();relockAfterUI()}
+  function close(){if(!cur&&!el.classList.contains('on'))return;el.classList.remove('on');document.body.classList.remove('shopSell');if(cur)cur.talking=false;cur=null;chatOpen=false;dlgOpen=false;if(SHOP_INV){SHOP_INV=false;if(invOpen)closeInv()}cnv.focus();relockAfterUI()}
   q('.x').onclick=close;el.addEventListener('mousedown',e=>e.stopPropagation());
   setInterval(()=>{if(cur&&(cur.dead||!mobs.includes(cur)||cur.pos.distanceTo(P.pos)>7))close()},500);
   addEventListener('keydown',e=>{if(cur&&e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}},true);
-  return{open,close,isOpen:()=>!!cur}})();
+  return{open,close,dropSell,isOpen:()=>!!cur,selling:()=>!!(cur&&cur.vendS.buys)}})();
 // ================= LIVING CITY: townsfolk on the pavements and traffic on the roads =================
 // Each player runs their own (nothing here is sent over the network). Cars drive on the left, turn at junctions,
 // stop for people and other cars, and can be hijacked: press E by one and the driver gets out.

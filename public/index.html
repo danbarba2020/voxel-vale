@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.441</div>
+<div class="lver">v1.442</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -12993,23 +12993,26 @@ function sosCall(k,pid){if(MP.role==='client'){sendUp({t:'sos',k});genDone({poli
 // ---- nobody has to ring: a fire that's taken hold, someone hurt or lying there, a fight or shooting that people saw, gets reported and the nearest crew is sent ----
 const AUTO_SOS={t:3,fire:new Map(),hurt:new Map(),trouble:new Map(),ev:[],cool:[]};
 function sosAuto(k,at,pid){const kind={police:'police car',ambulance:'ambulance',fire:'fire engine'}[k],role={police:'police',ambulance:'paramedic',fire:'firefighter'}[k];const c=lcCallVehicle(kind,role,at);if(!c)return false;SOS.calls.push({k,c,role,pid:pid||'auto',auto:true,state:'coming',t:0,crew:[],sc:{x:at.x,y:at.y,z:at.z}});AUTO_SOS.cool.push({k,x:at.x,z:at.z,t:performance.now()+(k==='fire'?90000:60000)});return true}
+// only sometimes: each incident gets one roll of the dice for whether anyone reports it; if not, that spot isn't looked at again for a while and it's down to you to call
+const AUTO_P={fire:.35,ambulance:.3,police:.3};
+function sosMaybe(k,at,pid){if(Math.random()<AUTO_P[k])return sosAuto(k,at,pid);AUTO_SOS.cool.push({k,x:at.x,z:at.z,t:performance.now()+(k==='fire'?240000:120000)});return false}
 function sosCovered(k,x,z,r){const now=performance.now();return SOS.calls.some(S=>S.k===k&&S.sc&&Math.hypot(S.sc.x-x,S.sc.z-z)<r)||AUTO_SOS.cool.some(c=>c.k===k&&c.t>now&&Math.hypot(c.x-x,c.z-z)<r)}
 function autoDispatchTick(dt){const A=AUTO_SOS;A.t-=dt;if(A.t>0)return;A.t=2;if(MP.role==='client'||!lcOn()||!P||!P.pos)return;const now=performance.now(),px=P.pos.x,pz=P.pos.z,R=110,n=k=>SOS.calls.filter(S=>S.k===k&&S.auto).length;
   A.cool=A.cool.filter(c=>c.t>now);
   // fire: a blaze of a few cells still going after ~20s
   const fs=new Set();if(FIRE.m.size){const B=new Map();for(const f of FIRE.m.values()){if(Math.hypot(f.x-px,f.z-pz)>R)continue;const k=(f.x>>4)+','+(f.z>>4);let b=B.get(k);if(!b)B.set(k,b={n:0,x:0,y:0,z:0});b.n++;b.x+=f.x;b.y+=f.y;b.z+=f.z}
-    for(const[k,b]of B){fs.add(k);if(!A.fire.has(k))A.fire.set(k,now);if(b.n<5||now-A.fire.get(k)<20000)continue;const at={x:b.x/b.n+.5,y:b.y/b.n,z:b.z/b.n+.5};if(sosCovered('fire',at.x,at.z,50)||n('fire')>=2)continue;sosAuto('fire',at)}}
+    for(const[k,b]of B){fs.add(k);if(!A.fire.has(k))A.fire.set(k,now);if(b.n<5||now-A.fire.get(k)<30000)continue;const at={x:b.x/b.n+.5,y:b.y/b.n,z:b.z/b.n+.5};if(sosCovered('fire',at.x,at.z,50)||n('fire')>=2)continue;sosMaybe('fire',at)}}
   for(const k of[...A.fire.keys()])if(!fs.has(k))A.fire.delete(k);
   // ambulance: someone knocked out, badly hurt or lying dead for ~15s
   const hs=new Set(),hurt=[];for(const k of KNOCK)hurt.push([k,k.m.pos]);for(const h of paraBodies())hurt.push([h.src,h.pos]);for(const m of mobs)if(!m.dead&&m.spec&&m.spec.k==='person'&&!isCop(m)&&m.hp<mobMaxHp(m)*.35)hurt.push([m,m.pos]);
   if(!P.dead&&P.hp<25)hurt.push(['me',P.pos]);
-  for(const[key,p]of hurt){if(Math.hypot(p.x-px,p.z-pz)>R)continue;hs.add(key);if(!A.hurt.has(key))A.hurt.set(key,now);if(now-A.hurt.get(key)<15000)continue;if(sosCovered('ambulance',p.x,p.z,45)||n('ambulance')>=2)continue;sosAuto('ambulance',{x:p.x,y:p.y,z:p.z},key==='me'?'h':null)}
+  for(const[key,p]of hurt){if(Math.hypot(p.x-px,p.z-pz)>R)continue;hs.add(key);if(!A.hurt.has(key))A.hurt.set(key,now);if(now-A.hurt.get(key)<25000)continue;if(sosCovered('ambulance',p.x,p.z,45)||n('ambulance')>=2)continue;sosMaybe('ambulance',{x:p.x,y:p.y,z:p.z},key==='me'?'h':null)}
   for(const k of[...A.hurt.keys()])if(!hs.has(k))A.hurt.delete(k);
   // police: a fight or someone kicking off that's gone on ~8s, or people getting hurt (two reports in the same spot inside 20s)
-  const ts=new Set(),spots=[];for(const m of mobs){if(m.dead||isCop(m)||!m.spec||m.spec.k!=='person'||m.ambient&&!m.angry)continue;if(m.angry>0||m.mood==='aggressive'||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!isCop(m.cmd.target))){ts.add(m);if(!A.trouble.has(m))A.trouble.set(m,now);if(now-A.trouble.get(m)>8000)spots.push({x:m.pos.x,y:m.pos.y,z:m.pos.z})}}
+  const ts=new Set(),spots=[];for(const m of mobs){if(m.dead||isCop(m)||!m.spec||m.spec.k!=='person'||m.ambient&&!m.angry)continue;if(m.angry>0||m.mood==='aggressive'||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!isCop(m.cmd.target))){ts.add(m);if(!A.trouble.has(m))A.trouble.set(m,now);if(now-A.trouble.get(m)>12000)spots.push({x:m.pos.x,y:m.pos.y,z:m.pos.z})}}
   for(const k of[...A.trouble.keys()])if(!ts.has(k))A.trouble.delete(k);
   A.ev=A.ev.filter(e=>now-e.t<20000);for(const e of A.ev)if(A.ev.filter(q=>Math.hypot(q.x-e.x,q.z-e.z)<20).length>=2)spots.push(e);
-  for(const q of spots){if(Math.hypot(q.x-px,q.z-pz)>R)continue;if(sosCovered('police',q.x,q.z,45)||n('police')>=2)continue;if(sosAuto('police',{x:q.x,y:q.y,z:q.z}))break}}
+  for(const q of spots){if(Math.hypot(q.x-px,q.z-pz)>R)continue;if(sosCovered('police',q.x,q.z,45)||n('police')>=2)continue;sosMaybe('police',{x:q.x,y:q.y,z:q.z});break}}
 // the service you called gets the same marker as a taxi you hailed (beam + compass pin that follows the vehicle) until it arrives
 const SOS_MARK={police:['Police','#4a8aff'],ambulance:['Ambulance','#ff5a6a'],fire:['Fire brigade','#ff8a2a']};
 function sosMark(S){const c=S.c,m=SOS_MARK[S.k];if(!c||!c.e||!m)return;setWaypoint(c.e.b.position.x,c.e.b.position.z,m[0],{keep:true,col:m[1]});WPT.sos=S}

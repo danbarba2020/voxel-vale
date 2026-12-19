@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.432</div>
+<div class="lver">v1.433</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -18088,10 +18088,12 @@ const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(
 
 // ================= PERFORMANCE: far furniture, trims and glass are hidden; the shadow map redraws every other frame =================
 // how far street furniture, trims and glass stay drawn, by render distance setting (Short, Normal, Far, Extreme)
-const cullR0=()=>RDK>=4?{furn:230,shp:340,glass:420}:RDK>=3?{furn:140,shp:220,glass:260}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110};
+const cullR0=()=>RDK>=4?{furn:150,shp:280,glass:380}:RDK>=3?{furn:120,shp:200,glass:240}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110};
 const cullR=()=>{const r=cullR0();if(!(typeof DYN!=='undefined'&&DYN&&DYN.lvl>=5))return r;return{furn:Math.max(48,r.furn*.7),shp:Math.max(80,r.shp*.7),glass:Math.max(100,r.glass*.7)}};
 function cullChunk(ci){if(!camera)return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
-  const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f)f.visible=d<R.furn+CS;if(s2)s2.visible=d<R.shp+CS;if(g)g.visible=d<R.glass+CS}
+  const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f)f.visible=d<R.furn+CS;if(s2)s2.visible=d<R.shp+CS;if(g)g.visible=d<R.glass+CS;
+  // ground decor (flowers, tufts, pebbles) is one draw per kind per chunk and too small to see far off: it never went out of view before, so at long view distances it was hundreds of draws for nothing
+  const dc=chunkDecor[ci];if(dc){const on=d<Math.min(88,R.furn*.8)+CS;if(dc.on!==on){dc.on=on;for(const m of dc.meshes)m.visible=on}}}
 // vehicles used to be drawn as soon as they existed, so traffic and parked cars out beyond the loaded streets showed up floating over the distant skyline before any ground or buildings around them.
 // Now a vehicle stays hidden until the chunk under it has loaded and (in the city) mostly dissolved in, so it arrives together with its surroundings. The player's own vehicle is always shown.
 let vcT=0;function vehChunkTick(dt){vcT-=dt;if(vcT>0)return;vcT=.1;const city=typeof isCityMode==='function'&&isCityMode()&&cityLoadArr;
@@ -18099,7 +18101,14 @@ let vcT=0;function vehChunkTick(dt){vcT-=dt;if(vcT>0)return;vcT=.1;const city=ty
     const p=e.b.position,cx=Math.floor(p.x/CS),cz=Math.floor(p.z/CS);let ok=true;
     if(cx>=0&&cz>=0&&cx<NCX&&cz<NCZ){const ci=cx+NCX*cz;ok=loaded.has(ci)&&(!city||cityLoadArr[ci]>=140)}
     if(!ok){if(e.m.visible){e.m.visible=false;e._cHid=true}}else if(e._cHid){e._cHid=false;e.m.visible=true}}}
-let cullT=0;function cullTick(dt){cullT-=dt;if(cullT>0)return;cullT=.25;{const R=cullR();DFU.furn.value.set(R.furn,Math.max(16,R.furn*.22));DFU.shp.value.set(R.shp,Math.max(24,R.shp*.22));DFU.glass.value.set(R.glass,Math.max(30,R.glass*.22))}for(const ci of loaded)cullChunk(ci)}
+let cullT=0;function cullTick(dt){cullT-=dt;if(cullT>0)return;cullT=.25;{const R=cullR();DFU.furn.value.set(R.furn,Math.max(16,R.furn*.22));DFU.shp.value.set(R.shp,Math.max(24,R.shp*.22));DFU.glass.value.set(R.glass,Math.max(30,R.glass*.22))}for(const ci of loaded)cullChunk(ci);try{lodPeople()}catch(e){}}
+// people and cars are 5-12 draws each, and as many again in the shadow pass: past 40 blocks they stop casting shadows (nobody can see a shadow
+// that small that far off), and past the furniture distance people aren't drawn at all
+function lodPeople(){const cx=camera.position.x,cz=camera.position.z,far=Math.max(70,cullR().furn);
+  const cast=(o,on)=>{if(o._cs===on)return;o._cs=on;o.traverse(q=>{if(!q.isMesh)return;if(q._cs0===undefined)q._cs0=q.castShadow;q.castShadow=on&&q._cs0})};
+  for(const m of mobs){if(!m.g||!m.pos)continue;const d=Math.hypot(m.pos.x-cx,m.pos.z-cz);cast(m.g,d<40);const hide=d>far&&!m.ride;
+    if(hide&&!m._lh){m._lh=true;m.g.visible=false}else if(!hide&&m._lh){m._lh=false;if(!m.ride)m.g.visible=true}}
+  for(const e of dyn){if(!e.veh||!e.m||e===P.drive)continue;const p=e.b?e.b.position:e.m.position;cast(e.m,Math.hypot(p.x-cx,p.z-cz)<45)}}
 renderer.shadowMap.autoUpdate=false;let shFrame=0;
 // first person hides your body, which also took your shadow with it. The body stays hidden from the camera but is switched on for the shadow pass only
 let fpShadowOn=false;{const sm=renderer.shadowMap,orig=sm.render;sm.render=function(l,sc,c){const off=shCasterCull();try{if(fpShadowOn&&!player.visible){player.visible=true;try{return orig.call(this,l,sc,c)}finally{player.visible=false}}return orig.call(this,l,sc,c)}finally{for(let i=0;i<off.length;i++)off[i].castShadow=true;off.length=0}}}

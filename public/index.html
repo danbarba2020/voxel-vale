@@ -875,7 +875,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.400</div>
+<div class="lver">v1.401</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -8471,7 +8471,11 @@ function igniteTNT(x,y,z,fuse=2.6){if(getRaw(x,y,z)!==62)return;setV(x,y,z,0);co
 function toggleDoor(x,y,z,quiet){
   let id=get(x,y,z)||getRaw(x,y,z);if(id===60||id===61){y--;id=getRaw(x,y,z)}
   if(GARAGE.has(id)){const cells=garageCells(x,y,z),keys=new Set(cells.map(c=>I(...c))),open=id===76;for(const[a,b,c]of cells)setV(a,b,c,!open?76:keys.has(I(a,b+1,c))?77:78);SFX.play(open?'draw':'place',.6);return true}
-  const nx=DOOR_FLIP[id];if(!nx)return false;const open=DOOR_CLOSED.has(id);setV(x,y,z,nx);if(getRaw(x,y+1,z)===60||getRaw(x,y+1,z)===61)setV(x,y+1,z,open?61:60);
+  const nx=DOOR_FLIP[id];if(!nx)return false;const open=DOOR_CLOSED.has(id);
+  // closing on yourself: step out of the doorway (along the way through it) instead of being shoved up into the ceiling
+  if(!open&&!P.dead&&P.pos.x+PW>x&&P.pos.x-PW<x+1&&P.pos.z+PW>z&&P.pos.z-PW<z+1&&P.pos.y<y+2&&P.pos.y+PH>y){const alongZ=!!(getRaw(x-1,y,z)&&getRaw(x+1,y,z))||!(getRaw(x,y,z-1)&&getRaw(x,y,z+1))&&Math.abs(P.pos.z-(z+.5))>=Math.abs(P.pos.x-(x+.5));
+    if(alongZ)P.pos.z=P.pos.z<z+.5?z-PW-.03:z+1+PW+.03;else P.pos.x=P.pos.x<x+.5?x-PW-.03:x+1+PW+.03;P.vel.x=P.vel.z=0}
+  setV(x,y,z,nx);if(getRaw(x,y+1,z)===60||getRaw(x,y+1,z)===61)setV(x,y+1,z,open?61:60);
   if(!quiet){const pp=doorPartner(x,y,z);if(pp){const pid=getRaw(pp[0],y,pp[1]);if(DOOR_CLOSED.has(pid)===open)toggleDoor(pp[0],y,pp[1],true)}SFX.play(open?'draw':'place',.6)}return true;
 }
 // world lights: torches, lantern and glow blocks, and placed light fixtures. A pool of point lights follows the nearest, brightest ones
@@ -8828,7 +8832,7 @@ function drugMake(k,t){const g=G();const C=propCols(t,[{weed:'#4f8f2f',joint:'#f
   if(brick){g.box(0,0,0,12,5,8,(x,y,z)=>((x+z)%4===0||y===4&&(x===6))?pc_('#c9a24a'):y===4&&x>3&&x<9&&z>2&&z<6?pc_('#d8352a'):((x*3+z*5)%7===0?sh_('#8a6a3a',.9):pc_('#8a6a3a')));return g}
   switch(k){
   case'weed':g.sph(0,4,0,3,4,3,(x,y,z)=>((x*7+y*3+z*5)%6===0)?pc_('#e8862a'):((x+y+z)%3===0)?sh_(a,1.25):((x*y+z)%5===0)?sh_(a,.7):pc_(a));g.sph(2,2,1,2,2,2,(x,y,z)=>(x+y)%3===0?sh_(a,1.2):pc_(a));g.box(0,-2,0,1,2,1,pc_('#7a8a4a'));break;
-  case'joint':g.cyl('x',0,0,0,1,12,(p,q,i)=>i===0?pc_('#c9a87a'):i===11?gglow('#ff5a1a'):i>9?pc_('#3a3a3a'):pc_(a));g.set(12,0,0,pc_('#9aa0a6'));break;
+  case'joint':g.cyl('z',0,0,0,1,12,(p,q,i)=>i===0?pc_('#c9a87a'):i===11?gglow('#ff5a1a'):i>9?pc_('#3a3a3a'):pc_(a));g.set(0,0,12,pc_('#9aa0a6'));break; // along z: held like a cigarette, lit end out
   case'hash':g.box(0,0,0,7,3,5,(x,y,z)=>y===2&&x>1&&x<5&&z===2?sh_(a,.6):((x*3+z)%5===0?sh_(a,1.2):pc_(a)));break;
   case'crack':for(const[x,z,s]of[[0,0,2],[3,1,1],[1,3,1],[4,-1,1]])g.box(x,0,z,s+1,s,s+1,(xx,y,zz)=>(xx+y+zz)%3===0?sh_(a,.85):pc_(a));break;
   case'meth':drugBag(g,a,2,'#2a5ad1');for(const[x,y]of[[2,2],[4,3],[3,1],[5,1]])g.set(x,y,2,gglow(tone(a,1.2)));break;
@@ -13868,7 +13872,9 @@ function mgGear(me){if(MGX.wTpl)walletSave();const t=me.t;for(let i=0;i<inv.leng
 function mgPads(col){return dyn.filter(e=>e.net&&e.net.t==='pf'&&/spawn ?(point|pad|marker)/.test(String(e.net.text||'').toLowerCase())&&padColour(e.net.text)===col)}
 function padColour(t){t=' '+String(t||'').toLowerCase()+' ';for(const k of Object.keys(MG_COLS))if(new RegExp('\\b'+k+'\\b').test(t))return k;return'red'}
 function mgTeleport(me){const pads=mgPads(me.t.c);if(!pads.length)return false;const e=pads[Math.floor(Math.random()*pads.length)],p=e.b.position;P.pos.set(p.x+(Math.random()-.5)*.6,p.y+.5,p.z+(Math.random()-.5)*.6);P.vel.set(0,0,0);for(let i=0;i<8;i++)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,MG_COLS[me.t.c]);return true}
-function mgOnRespawn(){const me=mgMe();if(!me)return;mgGear(me);mgTeleport(me)}
+function mgOnRespawn(){const me=mgMe();if(!me)return;mgGear(me);mgTeleport(me);
+  // Drug Empire: you come back at your hideout once you have one
+  try{if(cartelOn()){const b=opState().base;if(b&&b.x!=null){P.pos.set(b.x,b.y+.05,b.z);P.vel.set(0,0,0)}}}catch(e){}}
 const SRV_CATS=[['mob','Creatures'],['veh','Vehicles'],['wep','Weapons'],['exp','Explosives']];
 const SRVG={on:false,blocked:null,last:0};
 function srvFree(){return!MP.role||mgAdmin(myId())}
@@ -16078,7 +16084,7 @@ function updateHand(){
    fpRod=null;if(it.type==='rod'){m.userData.tip=rodTipOf(md);fpRod=m}
    if(it.type==='gun'){fpItem.rotation.set(0,0,0);fpItem.position.set(0,0,0);m.userData.tip=gunTipOf(md);fpGun=m}else if(it.type==='grapple'){fpItem.rotation.set(0,0,0);fpItem.position.set(0,0,0);fpGun=null}else if(it.type==='phone'){fpItem.rotation.set(-.38,-.28,-.08);fpItem.position.set(.02,.06,.02);fpGun=null}else{fpItem.rotation.set(-.55,-.15,0);fpItem.position.set(0,.02,-.02);fpGun=null}
    if(handleTop(it)){const mx2=Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(1/mx2);m.position.set(0,-md.ny*m.scale.x*.3,0);fpItem.rotation.set(1.55,.35,.1)} // mops and brooms: head out in front of you where you can see it
-   if(it.type!=='gun'&&/flash ?light|torch ?light|lighter|remote|\bkeys?\b/i.test(it.name||'')){const mx2=Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(.42/mx2);if(md.nz>md.ny*1.3){fpItem.rotation.set(0,0,0);m.position.set(0,0,-.08)}} // small hand-held things stay small
+   if(it.type!=='gun'&&/flash ?light|torch ?light|lighter|remote|\bkeys?\b|joint|spliff|blunt|reefer/i.test(it.name||'')){const mx2=Math.max(md.nx,md.ny,md.nz);m.scale.setScalar((/joint|spliff|blunt|reefer/i.test(it.name||'')?.2:.42)/mx2);if(md.nz>md.ny*1.3){fpItem.rotation.set(0,0,0);m.position.set(0,0,-.08)}} // small hand-held things stay small
    if(/trowel/i.test(it.name||'')){m.scale.multiplyScalar(1.5);fpItem.rotation.set(-1.05,-.25,.1)}
    fpItem.add(m);fpArmL.userData.two=it.type==='gun'&&TWO_HANDED.has(it.gclass||'rifle')||it.type!=='gun'&&!!it.mclass&&TWO_MELEE.has(it.mclass);
    // two-handed guns: the left hand reaches under the barrel, a third of the way back from the muzzle, like holding a foregrip
@@ -16103,7 +16109,7 @@ function updateHand(){
   // tools and weapons angle up and forward from the fist rather than jutting straight out like a lance; long-along-z things (torches, flashlights) point where you face
   {const n=it.name||'',skip=it.type==='gun'||it.type==='bow'||it.type==='rod'||it.type==='phone'||it.type==='grapple'||it.type==='spellbook'||it.type==='food'||it.type==='bomb'||it.type==='fish'||it.pole||handleTop(it)||isScythe(it);
     if(!skip){if(md.nz>md.ny*1.3){g.rotation.x=0;m.position.y=0;m.position.z=md.nz*m.scale.x*.35}else g.rotation.x=heldTilt(n);if(/umbrella|parasol/i.test(n)){const su=2.15/mx;m.scale.setScalar(su);m.position.y=md.ny*su/2-.12;g.rotation.set(.18,0,-.38)}if(/trowel/i.test(n))m.scale.multiplyScalar(1.35)}
-    if(/flash ?light|torch ?light|lighter|remote|\bkeys?\b/i.test(n)&&it.type!=='gun')m.scale.setScalar(.5/mx)}
+    if(/flash ?light|torch ?light|lighter|remote|\bkeys?\b/i.test(n)&&it.type!=='gun')m.scale.setScalar(.5/mx);if(/joint|spliff|blunt|reefer/i.test(n)&&it.type!=='gun'){m.scale.setScalar(.26/mx);m.position.set(0,0,.06)}}
   g.add(m);hand.add(g);
 }
 const PISTOL_GRIP=/\b(drill|nail ?gun|glue ?gun|hair ?dryer|hairdryer|blow ?dryer)\b/i; // held by a pistol grip like a gun

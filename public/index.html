@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.447</div>
+<div class="lver">v1.448</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -2733,7 +2733,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWid
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.setClearColor(0xcfe9fa,1);
 const cnv=renderer.domElement;cnv.id='game';cnv.tabIndex=0;document.body.prepend(cnv);
-const scene=new THREE.Scene();
+const scene=new THREE.Scene();scene.matrixAutoUpdate=false; // the scene root and the world group never move: without this every object's matrix was rebuilt every frame
 scene.fog=new THREE.Fog(0xcfe9fa,80,165);
 const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,6000);
 // the shadow box follows you in whole shadow-map texels, so shadow edges stay still instead of swimming and shimmering at speed
@@ -3036,7 +3036,7 @@ function wakeUnsupported(){if(!GONE)return;const[x0,y0,z0,x1,y1,z1]=GONE;GONE=nu
 
 // ---------- voxel edits, chunks ----------
 let chunkMeshes=new Array(NCX*NCZ).fill(null),chunkDecor=new Array(NCX*NCZ).fill(null);const dirty=new Set(),loaded=new Set();
-let worldGroup=new THREE.Group();scene.add(worldGroup);
+let worldGroup=new THREE.Group();worldGroup.matrixAutoUpdate=false;scene.add(worldGroup);
 let VIEW=9;
 const waterChunks=new Set();let chunkWater=new Array(NCX*NCZ).fill(null),chunkTop=new Uint8Array(NCX*NCZ);
 function computeChunkTops(){for(let ci=0;ci<NCX*NCZ;ci++){const cx=ci%NCX,cz=Math.floor(ci/NCX);let top=0;for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++){for(let y=H-1;y>0;y--){const v=vox[I(x,y,z)];if(v){if(v===38&&y>WL)waterChunks.add(ci);if(y>top)top=y;break}}}chunkTop[ci]=Math.min(H-1,top+1)}}
@@ -3525,7 +3525,8 @@ function streamChunks(budget){
   // spreads the work out evenly instead of spiking whole frames and shaking the camera
   if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
   // fast travel (driving) gets a slightly bigger slice of the frame so the streamed edge keeps up with you
-  const fast=!!(P.drive&&Math.abs(P.drive.veh&&P.drive.veh.v||0)>10),left=FRAME_BUDGET-(performance.now()-FRAME_T0);streamTok=Math.max(-2,Math.min(fast?8:6,Math.min(streamTok+(fast?6:4.5),Math.max(fast?2.5:1.5,left))));
+  // the bucket fills by time, not by frame: the same streaming work per second as at 60fps, spread thinner over more frames on a faster screen
+  const fast=!!(P.drive&&Math.abs(P.drive.veh&&P.drive.veh.v||0)>10),left=FRAME_BUDGET-(performance.now()-FRAME_T0),bk=FRAME_BUDGET/10.5,fs=Math.min(2,FRAME_DT*60);streamTok=Math.max(-2,Math.min((fast?8:6)*bk,Math.min(streamTok+(fast?6:4.5)*fs,Math.max((fast?2.5:1.5)*bk,left))));
   while(streamTok>0){
     if(!streamJob){let ci=-1;while(streamQueue.length){const c=streamQueue.pop()[1];if(!loaded.has(c)){ci=c;break}}if(ci<0){for(const c of SOFTQ){SOFTQ.delete(c);if(loaded.has(c)&&!dirty.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkStagedGen(ci)}}}
     const t0=performance.now();let r;try{r=streamJob.gen.next()}catch(er){console.error(er);streamJob=null;continue}
@@ -17728,7 +17729,7 @@ function* buildWorldG(){
   // let go of everything that still points at the old world's meshes, so its memory can be freed before the new world is built on top of it (a join used to need the old and new worlds in memory at once)
   try{chunkGlass.length=0;for(const r of OCC.recs.values())occDrop(r);OCC.recs.clear();OCC.wg=null}catch(e){}
   for(const L of LIFTS){if(L.panels)scene.remove(L.panels);if(L.cab)scene.remove(L.cab)}LIFTS.length=0;LIFT_ANIM.clear();SPR.ch.clear();SPR.jets=[];SPR.a.fill(0);SPR.life.fill(0);if(SPR.pts)SPR.pts.geometry.attributes.aA.needsUpdate=true;FIRE.m.clear();FIRE.burn.clear();try{for(const b of BALLS)BALLS.delete(b)}catch(e){} // nothing from the old world's fountains, fires or balls carries over
-  worldGroup=new THREE.Group();scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;chunkInt.length=0;intAt=-1;intQ=[];tlReset();for(const L of LIFTS)if(L.panels){scene.remove(L.panels);L.panels.traverse(o=>{if(o.geometry)o.geometry.dispose()})}LIFTS.length=0;P.liftRide=null;DEB.n=0;if(DEB.mesh)DEB.mesh.count=0;furnRot.clear();furnVar.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
+  worldGroup=new THREE.Group();worldGroup.matrixAutoUpdate=false;scene.add(worldGroup);chunkMeshes.fill(null);chunkDecor.fill(null);chunkWater.fill(null);waterChunks.clear();chunkFurn.length=0;chunkInt.length=0;intAt=-1;intQ=[];tlReset();for(const L of LIFTS)if(L.panels){scene.remove(L.panels);L.panels.traverse(o=>{if(o.geometry)o.geometry.dispose()})}LIFTS.length=0;P.liftRide=null;DEB.n=0;if(DEB.mesh)DEB.mesh.count=0;furnRot.clear();furnVar.clear();dirty.clear();loaded.clear();decorMap.clear();streamKey=-1;
   editsOn=false;EDITS.clear();MINE.clear();try{UNDO.length=0;REDO.length=0;undoRec=null}catch(e){}
   {const mode=pickMode(seed),sz=(mode==='city'||mode==='disaster')?CITY_W:(forcedSize||NAT_W);if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
    water.position.set(W/2,WL+.82,D/2);seabed.position.set(W/2,4.55,D/2);cityInfo=null}
@@ -18284,8 +18285,11 @@ const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(
 // how far street furniture, trims and glass stay drawn, by render distance setting (Short, Normal, Far, Extreme)
 const cullR0=()=>RDK>=4?{furn:150,shp:280,glass:380}:RDK>=3?{furn:120,shp:200,glass:240}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110};
 const cullR=()=>{const r=cullR0();if(!(typeof DYN!=='undefined'&&DYN&&DYN.lvl>=5))return r;return{furn:Math.max(48,r.furn*.7),shp:Math.max(80,r.shp*.7),glass:Math.max(100,r.glass*.7)}};
+// chunk meshes never move, so their matrices are worked out once instead of every frame (three.js recomputed ~4,000 of them each frame)
+function batFreeze(m){m.updateMatrix();m.matrixAutoUpdate=false}
 function cullChunk(ci){if(!camera)return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
-  const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR();if(f)f.visible=d<R.furn+CS;if(s2)s2.visible=d<R.shp+CS;if(g)g.visible=d<R.glass+CS;
+  const f=chunkFurn[ci],s2=chunkShp[ci],g=chunkGlass[ci],R=cullR(),cv=(m,on)=>{if(!m)return;m.userData.cv=on;if(!m.userData.inBat)m.visible=on;if(m.matrixAutoUpdate)batFreeze(m)};cv(f,d<R.furn+CS);cv(s2,d<R.shp+CS);cv(g,d<R.glass+CS);
+  {const cm=chunkMeshes[ci];if(cm){if(cm.matrixAutoUpdate)batFreeze(cm);if(cm.isGroup)for(const q of cm.children)if(q.matrixAutoUpdate)batFreeze(q)}const w=chunkWater[ci];if(w&&w.matrixAutoUpdate)batFreeze(w)}
   // ground decor (flowers, tufts, pebbles) is one draw per kind per chunk and too small to see far off: it never went out of view before, so at long view distances it was hundreds of draws for nothing
   const dc=chunkDecor[ci];if(dc){const on=d<Math.min(88,R.furn*.8)+CS;if(dc.on!==on){dc.on=on;for(const m of dc.meshes)m.visible=on}}}
 // vehicles used to be drawn as soon as they existed, so traffic and parked cars out beyond the loaded streets showed up floating over the distant skyline before any ground or buildings around them.
@@ -18396,38 +18400,62 @@ function occTick(){
 // mesh and the originals are hidden. The moment any chunk in a block changes (edited, rebuilt, unloaded) the originals come back
 // in the same frame, and the batch is remade once the block has settled. Add ?batch=0 to the address to turn this off and compare.
 const BAT={on:!/[?&]batch=0\b/.test(location.search),size:3,tiles:[],wg:null};
-function batDrop(t){for(const b of t.batches){for(const m of b.userData.ms)m.visible=true;if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches.length=0;t.built=false}
+function batDrop(t){for(const b of t.batches){for(const m of b.userData.ms){m.userData.inBat=false;m.visible=m.userData.cv!==false}if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches.length=0;t.built=false;t.msig=null}
 // meshes can only share a draw if they share a material and a vertex layout
-function batKey(m){const A=m.geometry.attributes;let k=m.material.id+'';for(const n in A){const a=A[n];k+='|'+n+a.itemSize+(a.data?a.data.array.constructor.name+a.data.stride:a.array.constructor.name)+a.normalized}return k}
+function batKey(m){const A=m.geometry.attributes;let k=m.material.id+'|'+m.renderOrder+(m.castShadow?'c':'')+(m.receiveShadow?'r':'');for(const n in A){const a=A[n];k+='|'+n+a.itemSize+(a.data?a.data.array.constructor.name+a.data.stride:a.array.constructor.name)+a.normalized}return k}
 function batMerge(ms){
   const first=ms[0].geometry,g=new THREE.BufferGeometry(),shared=new Map(),box=new THREE.Box3();let nv=0,ni=0;
-  for(const m of ms){nv+=m.geometry.attributes.position.count;ni+=m.geometry.index.count;box.union(m.geometry.boundingBox)}
+  for(const m of ms){nv+=m.geometry.attributes.position.count;ni+=m.geometry.index.count;if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();box.union(m.geometry.boundingBox)}
   // each chunk then points into the merged array instead of keeping its own copy, so the vertex data is only held once
   const join=(Type,len,get)=>{const out=new Type(len);let o=0;for(const m of ms){const a=get(m.geometry),n=a.array.length;out.set(a.array,o);a.array=out.subarray(o,o+n);o+=n}return out};
   for(const name in first.attributes){const a=first.attributes[name];
     if(a.isInterleavedBufferAttribute){let ib=shared.get(a.data);if(!ib){ib=new THREE.InterleavedBuffer(join(a.data.array.constructor,nv*a.data.stride,q=>q.attributes[name].data),a.data.stride);shared.set(a.data,ib)}
       g.setAttribute(name,new THREE.InterleavedBufferAttribute(ib,a.itemSize,a.offset,a.normalized))}
     else g.setAttribute(name,new THREE.BufferAttribute(join(a.array.constructor,nv*a.itemSize,q=>q.attributes[name]),a.itemSize,a.normalized))}
-  const ix=new Uint32Array(ni);let vo=0,io=0;for(const m of ms){const a=m.geometry.index.array;for(let i=0;i<a.length;i++)ix[io+i]=a[i]+vo;io+=a.length;vo+=m.geometry.attributes.position.count}
+  // rng: where each chunk's triangles sit in the merged index, so a batch can leave out chunks without being rebuilt
+  const ix=new Uint32Array(ni),rng=[];let vo=0,io=0;for(const m of ms){const a=m.geometry.index.array;for(let i=0;i<a.length;i++)ix[io+i]=a[i]+vo;rng.push([io,a.length]);io+=a.length;vo+=m.geometry.attributes.position.count}
   g.setIndex(new THREE.BufferAttribute(ix,1));g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());g.userData.packed=true;
-  const b=new THREE.Mesh(g,ms[0].material);b.castShadow=b.receiveShadow=true;b.matrixAutoUpdate=false;b.userData.ms=ms;return b}
+  // the batch draws exactly like its parts: same shadow casting/receiving and draw order.
+  // Its material is a one-entry list so three.js honours the draw groups (see batGroups)
+  const m0=ms[0],b=new THREE.Mesh(g,[m0.material]);b.castShadow=m0.castShadow;b.receiveShadow=m0.receiveShadow;b.renderOrder=m0.renderOrder;b.matrixAutoUpdate=false;b.userData.ms=ms;b.userData.rng=rng;b.userData.mask=-1;return b}
+// draw only the chunks whose bit is set: one draw per unbroken run of them, straight out of the batch's existing GPU buffers
+function batGroups(b,mask){const g=b.geometry,R=b.userData.rng;g.clearGroups();let s=-1,e=0;for(let j=0;j<R.length;j++){if(mask&(1<<j)){if(s<0)s=R[j][0];e=R[j][0]+R[j][1]}else if(s>=0){g.addGroup(s,e-s,0);s=-1}}if(s>=0)g.addGroup(s,e-s,0)}
+// Shaped blocks (trims, fences, panes) and street furniture are batched the same way: in the city they were ~100 more draws a frame. Each kind
+// keeps its own tiles, so furniture growing back doesn't break up the merged buildings. Glass is left out on purpose: see-through glass from
+// different chunks has to blend in the right order, and merging it changed how overlapping glass looks from up high.
+let BAT_NOW=0;const BAT_KINDS=[ci=>chunkMeshes[ci],ci=>chunkShp[ci],ci=>chunkFurn[ci]],BAT_LIVE=new Set(),_batTodo=new Set();
+function batBuild(t){for(const b of t.batches){if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches.length=0;
+  const by=new Map();for(const m of t.sig)if(m){m.userData.inBat=false;const key=batKey(m);if(!by.has(key))by.set(key,[]);by.get(key).push(m)}
+  for(const ms of by.values()){if(ms.length<2){for(const m of ms)m.visible=m.userData.cv!==false;continue}const b=batMerge(ms);worldGroup.add(b);t.batches.push(b);
+    for(const m of ms){m.visible=false;m.userData.inBat=true;m.geometry.dispose()}} // dispose frees the GPU copy only: the mesh can be shown again at any time
+  t.built=true;t.msig=t.sig.slice()}
+function batTile(k,tx,tz,kd,n,budget){const src=BAT_KINDS[kd],t=BAT.tiles[k]||(BAT.tiles[k]={sig:[],batches:[],built:false,at:0,msig:null});let changed=false,i=0,any=false;
+  for(let dz=0;dz<n;dz++)for(let dx=0;dx<n;dx++,i++){const cx=tx*n+dx,cz=tz*n+dz;let m=cx<NCX&&cz<NCZ?src(cz*NCX+cx):null;
+    // edited chunks are split into slices (a Group) and stay on their own
+    if(m&&!(m.isMesh&&m.geometry.index&&m.geometry.userData.packed))m=null;
+    if(m)any=true;if(t.sig[i]!==m){t.sig[i]=m;changed=true}}
+  // A tile is (re)merged once it has stayed the same for 0.7s, and only if new meshes have arrived since it was last merged. Meshes that went
+  // away (unloaded, or rebuilt: the rebuilt one draws on its own meanwhile) are just left out of the batch's draw. Before, any change broke the
+  // batch up and showed the originals again, which had to be re-sent to the graphics card, then merged and sent again 20 frames later: while
+  // travelling that was millions of vertices a second, and it got worse the higher the frame rate
+  if(changed)t.at=BAT_NOW;
+  if(BAT_NOW-t.at>=700&&budget>0){let grew=!t.built&&any;if(t.built)for(let j=0;j<t.sig.length;j++)if(t.sig[j]&&t.sig[j]!==t.msig[j]){grew=true;break}if(grew){budget--;batBuild(t)}}
+  // A batch leaves out chunks that are gone or past their draw distance, exactly as the separate meshes were hidden before (so nothing past the
+  // distance shows and nothing out there casts a shadow). It's skipped only when the occlusion test has hidden every chunk in it
+  for(let bi=t.batches.length-1;bi>=0;bi--){const b=t.batches[bi],ms=b.userData.ms;let occ=true,mask=0,live=0;
+    for(let j=0;j<ms.length;j++){const m=ms[j];if(m.parent!==worldGroup||t.sig.indexOf(m)<0)continue;live++;if(!m.userData.occ)occ=false;if(m.userData.cv!==false)mask|=1<<j}
+    if(!live){if(b.parent)b.parent.remove(b);b.geometry.dispose();t.batches.splice(bi,1);continue}
+    b.userData.occ=occ;b.visible=mask!==0;if(mask!==b.userData.mask){b.userData.mask=mask;batGroups(b,mask)}}
+  if(!t.batches.length&&!any)t.built=false;
+  if(any||t.batches.length)BAT_LIVE.add(k);else BAT_LIVE.delete(k);
+  return budget}
 function batTick(){
-  if(!BAT.on)return;const n=BAT.size,across=Math.ceil(NCX/n),down=Math.ceil(NCZ/n);
-  if(BAT.wg!==worldGroup){for(const t of BAT.tiles)if(t)batDrop(t);BAT.tiles=[];BAT.wg=worldGroup}
-  let budget=2;
-  for(let tz=0;tz<down;tz++)for(let tx=0;tx<across;tx++){
-    const k=tz*across+tx,t=BAT.tiles[k]||(BAT.tiles[k]={sig:[],batches:[],built:false,age:0});let changed=false,i=0;
-    for(let dz=0;dz<n;dz++)for(let dx=0;dx<n;dx++,i++){const cx=tx*n+dx,cz=tz*n+dz;let m=cx<NCX&&cz<NCZ?chunkMeshes[cz*NCX+cx]:null;
-      // edited chunks are split into slices (a Group) and stay on their own
-      if(m&&!(m.isMesh&&m.geometry.index&&m.geometry.userData.packed))m=null;
-      if(t.sig[i]!==m){t.sig[i]=m;changed=true}}
-    if(changed){batDrop(t);t.age=0;continue}
-    if(!t.built){if(++t.age<20||budget<=0)continue;budget--;t.built=true;
-      const by=new Map();for(const m of t.sig)if(m){const key=batKey(m);if(!by.has(key))by.set(key,[]);by.get(key).push(m)}
-      for(const ms of by.values()){if(ms.length<2)continue;const b=batMerge(ms);worldGroup.add(b);t.batches.push(b);
-        for(const m of ms){m.visible=false;m.geometry.dispose()}}} // dispose frees the GPU copy only: the mesh can be shown again at any time
-    // a batch is skipped only when the occlusion test has hidden every chunk in it
-    for(const b of t.batches)b.userData.occ=b.userData.ms.every(m=>m.userData.occ)}
+  if(!BAT.on)return;const n=BAT.size,across=Math.ceil(NCX/n),NK=BAT_KINDS.length;
+  if(BAT.wg!==worldGroup){for(const t of BAT.tiles)if(t)batDrop(t);BAT.tiles=[];BAT_LIVE.clear();BAT.wg=worldGroup}
+  // only tiles round loaded chunks (and ones still holding something) are looked at: a 1,328-block city is ~800 tiles, most of them empty
+  const todo=_batTodo;todo.clear();for(const ci of loaded){const k=(Math.floor(Math.floor(ci/NCX)/n)*across+Math.floor(ci%NCX/n))*NK;for(let kd=0;kd<NK;kd++)todo.add(k+kd)}for(const k of BAT_LIVE)todo.add(k);
+  let budget=2;BAT_NOW=performance.now();
+  for(const k of todo){const kd=k%NK,tk=(k-kd)/NK;budget=batTile(k,tk%across,Math.floor(tk/across),kd,n,budget)}
 }
 const FPSM={el:null,n:0,t:0,worst:0,last:0};
 // add ?perf=1 to the address and the FPS meter also shows where each frame goes: update = all the game logic, render = CPU time spent handing the scene to the GPU.
@@ -19936,8 +19964,11 @@ function instrRemote(d){const D=INS[d.k]||INS_PROP[d.k];if(!D)return;const dist=
 function instrTick(dt){PLAY.hit=Math.max(0,PLAY.hit-dt*5);if(PLAY.on){const it=inv[sel];const sk=P.seat&&P.seat.e&&seatKind(P.seat.e);if(PLAY.key&&(!it||it.type!=='instrument'||it.ins!==PLAY.key)||PLAY.prop&&(PLAY.propE?!dyn.includes(PLAY.propE)||PLAY.propE.b.position.distanceTo(P.pos)>4.5:sk!==PLAY.prop)||P.dead||P.drive)playStop()}}
 
 let kitBinoT=0;addEventListener('mouseup',()=>{kitBinoT=0},true);let FRAME_TS=0,FRAME_DT=1/60,CAM_DD=0,CAM_SNAP=true,CAM_LD=0,CAM_GLIDE=false,CAM_GK=0;const CAM_LT=new THREE.Vector3(),CAM_OFF=new THREE.Vector3();
-let FRAME_T0=0,PROJ_DONE=false;const FRAME_BUDGET=10.5;
-function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
+let FRAME_T0=0,PROJ_DONE=false,FRAME_BUDGET=10.5,DISP_MS=1000/60;const _dispF=[];
+// The background-work budget used to be fixed for a 60Hz screen (10.5ms of a 16.7ms frame), so on a 120-165Hz screen chunk streaming alone could
+// take a whole frame. It now follows the screen's real refresh interval (the fast end of recent frame times), keeping the same share of a frame.
+function dispTick(raw){const ms=raw*1000;if(ms>2&&ms<40)_dispF.push(ms);if(_dispF.length<90)return;_dispF.sort((a,b)=>a-b);DISP_MS=_dispF[Math.floor(_dispF.length*.15)];_dispF.length=0;FRAME_BUDGET=Math.max(4,Math.min(10.5,DISP_MS*.63))}
+function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{dispTick(raw)}catch(e){}try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
   const _p1=PERF?performance.now():0;try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}renderer.render(scene,camera)}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}

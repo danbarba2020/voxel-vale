@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.426</div>
+<div class="lver">v1.427</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -14292,8 +14292,10 @@ const deWx=()=>{const k=(typeof WX!=='undefined'&&WX.k)||'normal';return{orders:
 function deOrderTick(dt){OPX.ordT-=dt;const now=performance.now()/1000;
   for(let i=OPX.orders.length-1;i>=0;i--){const o=OPX.orders[i];if(now>o.exp){OPX.orders.splice(i,1);if(o.st==='acc'){const S=deCS(o.cid);S.r=Math.max(0,S.r-1);deText('de:'+o.cid,'Forget it. Too slow.');opSave()}}}
   // your dealers handle their district's customers from the stash
-  const O=opState();for(const o of OPX.orders){if(o.st!=='offer'&&o.st!=='acc'||o.by)continue;const c=deCust(o.cid),dl=O.staff.find(s=>s.k==='runner'&&s.cust&&s.cust.includes(c.id))||O.staff.find(s=>s.k==='runner'&&!(s.cust&&s.cust.length)&&s.dist===c.dist);if(!dl)continue;
-    const st=dl.fs?bz().items:dl.stock||(dl.stock=[]),i=st.findIndex(e=>e.d===o.d&&e.o.src&&(e.o.q==null?1:e.o.q)>=c.std&&e.n>=o.qty);if(i<0)continue;const e=st[i];e.n-=o.qty;if(e.n<=0)st.splice(i,1);o.by=dl.name;o.st='dealer';o.done=now+(dl.fs?60:30);if(dl.fs&&OPX.raidT!=null)OPX.raidT-=6*o.qty; // a stash dealer fetches each order from your hideout first: slower, and a trail back to it brings a raid a little sooner
+  const O=opState();for(const o of OPX.orders){if(o.st!=='offer'&&o.st!=='acc'||o.by)continue;const c=deCust(o.cid),ok=s=>s.k==='runner'&&(s.cust&&s.cust.length?s.cust.includes(c.id):s.dist===c.dist),fit=s=>(s.fs?bz().items:s.stock||[]).findIndex(e=>e.d===o.d&&e.o.src&&(e.o.q==null?1:e.o.q)>=c.std&&e.n>=o.qty);
+    // the customer's own dealer first, then anyone covering their district; skip whoever hasn't got what they want
+    const cand=O.staff.filter(ok).sort((a,b)=>(b.cust&&b.cust.includes(c.id)?1:0)-(a.cust&&a.cust.includes(c.id)?1:0)),dl=cand.find(s=>fit(s)>=0);if(!dl)continue;
+    const st=dl.fs?bz().items:dl.stock||(dl.stock=[]),i=fit(dl);const e=st[i];e.n-=o.qty;if(e.n<=0)st.splice(i,1);o.by=dl.name;o.st='dealer';o.done=now+(dl.fs?60:30);if(dl.fs&&OPX.raidT!=null)OPX.raidT-=6*o.qty; // a stash dealer fetches each order from your hideout first: slower, and a trail back to it brings a raid a little sooner
     o.price=Math.round(deAsk(o.d)*prodMul(e.o)*(e.o.pk&&OP_SUP[e.o.pk]?OP_SUP[e.o.pk][2]:1)/50)*50*o.qty;opSave()}
   for(let i=OPX.orders.length-1;i>=0;i--){const o=OPX.orders[i];if(o.st==='dealer'&&now>=o.done){OPX.orders.splice(i,1);const c=deCust(o.cid),dl0=O.staff.find(s=>s.name===o.by&&s.k==='runner'),cut=Math.round(o.price*(dl0&&dl0.fs?.78:.8));
     if(O.cartel.truce<O.day&&deOnRadar()&&Math.random()<(O.cartel.inf[c.dist]||0)*.22*Math.min(1,deRank(O.xp)/5)){try{deText('de:ray','The Vipers jumped '+o.by+' on the way to '+c.name+'. Lost the lot.')}catch(e){}genDone('Vipers robbed '+o.by,true);opSave();continue}const dl=O.staff.find(s=>s.name===o.by&&s.k==='runner');if(dl&&!dl.fs)dl.cash=(dl.cash||0)+cut;else bz().cash+=cut;gangCut(cut,false);deDealDone(c,o.d,cut,o.qty);

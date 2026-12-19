@@ -50,9 +50,9 @@ from playwright.sync_api import sync_playwright
 prefix=${JSON.stringify(prefix)};scenes=${JSON.stringify(scenes)}
 S={
  'top':"0",
- 'stairs':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>/Stairs/.test(b.textContent)).dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));document.querySelector('#bwBar .bwa:not(.prev)').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
- 'doors':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>b.textContent==='Doors').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
- 'street':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>b.textContent==='Street').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'stairs':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>/Shapes/.test(b.textContent)).dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));document.querySelector('#bwBar .bwa:not(.prev)').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'doors':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>/Interior/.test(b.textContent)).dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
+ 'street':"(()=>{[...document.querySelectorAll('#bwCats button')].find(b=>/More/.test(b.textContent)).dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))})()",
  'hover':"(()=>{const d=document.querySelector('.bwt');d.dispatchEvent(new MouseEvent('mouseenter'))})()",
  'search':"(()=>{const i=document.getElementById('bgSearch');i.value='red';i.dispatchEvent(new Event('input'))})()",
  'searchboth':"(()=>{const i=document.getElementById('bgSearch');i.value='teal stairs';i.dispatchEvent(new Event('input'))})()",

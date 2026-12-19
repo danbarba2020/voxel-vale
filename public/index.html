@@ -253,7 +253,7 @@ kbd{display:inline-block;background:#2b3552;color:#fff;border:1px solid #0a0e18;
 #invUI .dexbar{flex:1;height:8px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden}
 #invUI .dexbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6ab8ff,#3ee08a)}
 #invUI .dex b{color:#3ee08a;font-weight:700}
-#cursorItem{position:fixed;width:54px;height:54px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.5));pointer-events:none;z-index:12;transform:translate(-50%,-50%)}
+#cursorItem{position:fixed;width:54px;height:54px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.5));pointer-events:none;z-index:200;transform:translate(-50%,-50%)} /* above every panel (shops sit at 60), so what you're dragging never hides behind where you drop it */
 #menu.sub .brand,#menu.sub .mfoot{display:none}
 /* sub-pages (Multiplayer, Options, Minigames, Public worlds): the wrapper takes its window's width and is centred, so wide windows don't spill out of the 460px main-menu column to the right */
 #menu.sub{padding-left:2vw;padding-right:2vw}
@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.414</div>
+<div class="lver">v1.415</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -12127,7 +12127,7 @@ const _trackSpawn0=trackSpawn;trackSpawn=function(en){_trackSpawn0(en);if(spawne
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey))return;const a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable))return;if(chatOpen)return;
   if(e.code==='KeyZ'&&!e.shiftKey){e.preventDefault();doUndo()}else if(e.code==='KeyY'||(e.code==='KeyZ'&&e.shiftKey)){e.preventDefault();doRedo()}},true);
 // ================= INVENTORY: choose amounts with the scroll wheel, drop stacks on the floor, bin; pickups; money =================
-let cursorBadge=null;function showCursorCount(){if(!cursorBadge){cursorBadge=document.createElement('b');cursorBadge.id='cursorCount';cursorBadge.style.cssText="position:fixed;z-index:30;pointer-events:none;font:700 15px 'Pixelify Sans',sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;transform:translate(10px,8px)";document.body.appendChild(cursorBadge)}
+let cursorBadge=null;function showCursorCount(){if(!cursorBadge){cursorBadge=document.createElement('b');cursorBadge.id='cursorCount';cursorBadge.style.cssText="position:fixed;z-index:201;pointer-events:none;font:700 15px 'Pixelify Sans',sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;transform:translate(10px,8px)";document.body.appendChild(cursorBadge)}
   const c=$('cursorItem');if(!invOpen||!cursor||!c||c.hidden){cursorBadge.hidden=true;return}cursorBadge.hidden=false;cursorBadge.textContent=cursor.count>1?'×'+cursor.count:'';cursorBadge.style.left=c.style.left;cursorBadge.style.top=c.style.top}
 addEventListener('mousemove',()=>{if(invOpen&&cursor)showCursorCount()});
 $('invUI').addEventListener('wheel',e=>{if(!invOpen||!cursor||!dragSrc)return;e.preventDefault();e.stopPropagation();const src=getSlot(dragSrc.a,dragSrc.k),same=src&&src.name===cursor.name&&src.type===cursor.type;
@@ -15594,6 +15594,7 @@ function closeInv(){{const dp=document.getElementById('dyePop');if(dp)dp.hidden=
   if(WD&&WD.open){WD.open=false;WD.el.hidden=true;cancelAnimationFrame(WD.raf);DYE_ANCHOR=null}
   if(cursor){let j=inv.findIndex(x=>!x);if(j>=0)inv[j]=cursor;else{j=bag.findIndex(x=>!x);if(j>=0)bag[j]=cursor}cursor=null}
   invOpen=false;$('invUI').hidden=true;afterInv();cnv.focus();relockAfterUI();
+  try{if(SHOP.selling())SHOP.close()}catch(e){} // a selling shop opened the inventory beside it: they close together
 }
 addEventListener('mousemove',e=>{if(invOpen&&cursor){const c=$('cursorItem');c.style.left=e.clientX+'px';c.style.top=e.clientY+'px'}});
 // equipment shown on the body
@@ -18570,11 +18571,21 @@ const CAM_BT=new THREE.Vector3();
 // Only things you genuinely found in the world can be sold: blocks you broke out of the world as it was made, furniture you lifted from it, and fish you caught.
 // Anything from the spawner, a program, the Build menu, a saved edit, or another vendor has no `found` mark, so buyers turn it down.
 const VEND={mobs:new Map(),at:null};
-const VEND_FOOD=[['bakery',['bread','cookie','donut','cake','coffee']],['grill',['burger','hotdog','sandwich','pizza','coffee']],['grocer',['apple','banana','carrot','watermelon','cheese']],['sweets',['icecream','donut','cookie','cake']]];
-const VEND_GOODS=[['outfitter',['lantern','flashlight','umbrella','shovel','pickaxe']],['curios',['book','potion','orb','gem','trophy']],['toys',['balloon','teddy','ball','camera']]];
-const VEND_BUY=[['fish','Fishmonger','Buys any fish you caught'],['block','Stone & Timber Merchant','Buys blocks you broke out of the world'],['any','Collector','Buys anything you found in the world']];
+const VEND_FOOD=[['bakery',['bread','cookie','donut','cake','coffee','croissant','muffin','bagel','pretzel','pie','cupcake','brownie','waffle','toast','hotchocolate']],
+  ['grill',['burger','hotdog','sandwich','pizza','coffee','fries','kebab','taco','burrito','friedchicken','drumstick','sausage','steak','nachos','soda','subsandwich']],
+  ['grocer',['apple','banana','carrot','watermelon','cheese','orange','lemon','grapes','strawberry','pear','peach','pineapple','mango','tomato','potato','broccoli','corn','egg','milk','honey']],
+  ['sweets',['icecream','donut','cookie','cake','lollipop','candycane','chocolatebar','gummybears','cottoncandy','marshmallow','macaron','milkshake','popcorn','smoothie']]];
+const VEND_GOODS=[['outfitter',['lantern','flashlight','umbrella','shovel','pickaxe','hoe','trowel','hammer','wrench','screwdriver','saw','crowbar','drill','mop','waterbottle','walkietalkie']],
+  ['curios',['book','potion','orb','gem','trophy','necklace','ring','coin','key','eightball','rubberduck','guitar','tablet','remote']],
+  ['toys',['balloon','teddy','ball','camera','yoyo','skateboard','baseball','tennisball','golfball','bowlingball','volleyball','rugbyball','tennisracket','golfclub','hockeystick','pingpongball']]];
+const VEND_BUY=[['fish','Fishmonger','Buys fish'],['any','Trader','Buys anything'],['any','Collector','Buys anything']];
 const VEND_PRICE={apple:80,banana:60,carrot:50,watermelon:300,cheese:250,bread:120,cookie:100,donut:150,cake:500,coffee:280,burger:450,hotdog:350,sandwich:300,pizza:600,icecream:250,
-  lantern:900,flashlight:1200,umbrella:700,shovel:1100,pickaxe:1500,book:800,potion:1800,orb:4500,gem:6000,trophy:3500,balloon:200,teddy:1200,ball:600,camera:2500};
+  lantern:900,flashlight:1200,umbrella:700,shovel:1100,pickaxe:1500,book:800,potion:1800,orb:4500,gem:6000,trophy:3500,balloon:200,teddy:1200,ball:600,camera:2500,
+  hoe:900,trowel:500,hammer:800,wrench:700,screwdriver:400,saw:900,crowbar:1000,drill:2500,mop:600,waterbottle:150,walkietalkie:2000,necklace:4000,ring:5000,coin:300,key:200,eightball:700,rubberduck:300,guitar:6000,tablet:8000,remote:500,
+  yoyo:300,skateboard:4000,baseball:400,tennisball:300,golfball:250,bowlingball:1500,volleyball:800,rugbyball:900,tennisracket:2500,golfclub:3000,hockeystick:1800,pingpongball:100,
+  croissant:180,muffin:160,bagel:150,pretzel:150,pie:400,cupcake:200,brownie:180,waffle:250,toast:100,hotchocolate:300,fries:250,kebab:500,taco:350,burrito:450,friedchicken:550,drumstick:300,sausage:250,steak:900,nachos:350,soda:150,subsandwich:450,
+  orange:70,lemon:60,grapes:200,strawberry:150,pear:70,peach:90,pineapple:300,mango:200,tomato:60,potato:50,broccoli:80,corn:80,egg:40,milk:120,honey:400,
+  lollipop:80,candycane:80,chocolatebar:120,gummybears:150,cottoncandy:200,marshmallow:100,macaron:200,milkshake:350,popcorn:200,smoothie:350};
 const VEND_LABEL={icecream:'Ice Cream',hotdog:'Hot Dog',teddy:'Teddy Bear',orb:'Crystal Ball',flashlight:'Flashlight'};
 // the arms dealer's stock: [what to make, name, price in pence, Drug Empire rank needed]. Ammo rows are 'ammo:<kind>' and sell one box
 const ARMS=[['a baseball bat','Baseball Bat',4000,0],['a combat knife','Combat Knife',7500,0],['a pistol','Pistol',45000,0],['ammo:light','Pistol Ammo',1800,0],['a revolver','Revolver',80000,1],
@@ -18600,6 +18611,7 @@ const vendPrice=k=>{const kp=k.split('|');return VEND_PRICE[kp[0]]||(GKIT[kp[0]]
 // Spawned, built or programmed things are worth nothing (they cost nothing to make)
 function vendOffer(it,buys){if(it&&!it.found&&(buys==='pawn'||buys==='any')&&it.paid>0&&it.type!=='ammo')return Math.max(1,Math.round(it.paid*.3));if(!it||!it.found)return 0;
   if(it.type==='fish')return buys==='block'?0:[25,60,150,400,1200][it.rar|0]||25;
+  if(buys==='fish')return 0;
   if(it.type==='block'){if(buys==='fish')return 0;const id=it.block;if(FURN.has(id))return 120;if(id===6||id===8||id===12)return 4;if(id===3||id===13)return 3;if(it.shape)return 3;return 2}
   if(buys==='pawn'||buys==='any'){if(it.type==='gun')return 6000;if(it.armor)return 4000;if(it.type==='ammo')return 20;const k=String(it.name||'').toLowerCase().replace(/[^a-z]/g,'');return VEND_PRICE[k]?Math.round(VEND_PRICE[k]*.6):300}
   return 0}

@@ -876,7 +876,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.439</div>
+<div class="lver">v1.440</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3688,7 +3688,7 @@ function buildChunkDecor(ci){
     const[k,x,y,z]=s;if(get(x,y,z)||!get(x,y-1,z))continue;const cell=I(x,y,z);
     if(k==='tuft'){const gc=new THREE.Color().setRGB(.28+r()*.14,.58+r()*.14,.2);for(let i=0;i<3;i++){const sy=.6+r()*.8;add('blade',x+.3+r()*.4,y+.25*sy,z+.3+r()*.4,gc,cell,sy,.5)}}
     else if(k==='crop'){const gc=new THREE.Color().setRGB(.85,.75,.3);for(let i=0;i<4;i++){const sy=1+r()*.6;add('blade',x+.2+r()*.6,y+.25*sy,z+.2+r()*.6,gc,cell,sy,.2)}}
-    else if(k==='flower'){const ox=x+.3+r()*.4,oz=z+.3+r()*.4;add('stem',ox,y+.17,oz,new THREE.Color(0x3f8f2a),cell);add('head',ox,y+.42,oz,FL[s[4]%6],cell)}
+    else if(k==='flower'){const ox=x+.3+r()*.4,oz=z+.3+r()*.4;add('stem',ox,y+.17,oz,new THREE.Color(0x3f8f2a),cell);add('head',ox,y+.42,oz,FL[Math.abs(s[4]|0)%6],cell)}
     else if(k==='mush'){const ox=x+.3+r()*.4,oz=z+.3+r()*.4;add('stem',ox,y+.17,oz,new THREE.Color(0xf4efe4),cell);add('cap',ox,y+.4,oz,new THREE.Color(r()<.7?0xe0433a:0xc98a4b),cell)}
   }
   const meshes=[];
@@ -5411,10 +5411,27 @@ function makeTankTracks(e,md,sc){
   const L=2*(TRK.zf-TRK.zr)+2*Math.PI*TRK.R,N=Math.round(L/TRK.pitch),geo=new THREE.BoxGeometry(1,1,1),mat=new THREE.MeshLambertMaterial({color:0xffffff});
   const sides=TRK.xs.map(()=>{const m=new THREE.InstancedMesh(geo,mat,N);m.castShadow=true;m.frustumCulled=false;for(let i=0;i<N;i++)m.setColorAt(i,new THREE.Color(i%2?'#2a2d33':'#454a53'));m.instanceColor.needsUpdate=true;e.m.add(m);return m});
   const T={sides,ph:[0,0],L,N,md,sc,lp:null,hd:0,fw:0,yw:0};tankTrackPose(T);return T}
+// the turret (everything from the hull roof up) and the gun are their own pieces: the turret turns to wherever you're aiming and the gun lifts to it
+const TANK_TP=[-.5,9,14.5],TANK_BP=[-.5,11,21.5],TANK_MZ=[-.5,11,40.5];
+function tankTurretBuild(e,md,sc){if(!(md.grid instanceof Uint8Array))return;const n=md.nx*md.nz,yc=9-md.min[1],zc=22-md.min[2],hg=md.grid.slice(),tg=new Uint8Array(hg.length),bg=new Uint8Array(hg.length);
+  for(let y=Math.max(0,yc);y<md.ny;y++)for(let z=0;z<md.nz;z++)for(let x=0;x<md.nx;x++){const i=x+md.nx*(z+md.nz*y),v=hg[i];if(!v)continue;hg[i]=0;if(z>=zc)bg[i]=v;else tg[i]=v}
+  const P2=v=>new THREE.Vector3((v[0]-md.min[0]+.5-md.nx/2)*sc,(v[1]-md.min[1]+.5-md.ny/2)*sc,(v[2]-md.min[2]+.5-md.nz/2)*sc),mk=g=>{const m=modelMesh(Object.assign({},md,{grid:g}));m.scale.setScalar(sc);m.traverse(o=>{o.castShadow=true;o.receiveShadow=true});return m};
+  const mm=e.m.children[0],hull=mk(hg);if(mm&&mm.children[0]&&hull.children[0]){mm.children[0].geometry.dispose();mm.children[0].geometry=hull.children[0].geometry}
+  const tp=P2(TANK_TP),bp=P2(TANK_BP),tur=new THREE.Group(),gun=new THREE.Group(),tm=mk(tg),bm=mk(bg);tur.position.copy(tp);tm.position.copy(tp).negate();tur.add(tm);
+  gun.position.copy(bp).sub(tp);bm.position.copy(bp).negate();gun.add(bm);tur.add(gun);e.m.add(tur);
+  e.tur={tur,gun,tp,bp,mz:P2(TANK_MZ).sub(bp),yaw:0,pitch:0}}
+const _tkA=new THREE.Vector3();
+function tankAimPt(){const o=raycaster.ray.origin,d0=raycaster.ray.direction,h=voxelRay(o,d0,160);return _tkA.copy(o).addScaledVector(d0,h?h.t:120)}
+function tankTurretTick(e,dt){const T=e.tur;if(!T||e.veh.dead)return;let wy=0,wp=0;
+  if(P.drive===e){const a=tankAimPt();e.m.updateMatrixWorld(true);const l=e.m.worldToLocal(a.clone()),dx=l.x-T.tp.x,dz=l.z-T.tp.z;wy=Math.atan2(dx,dz);const hd=Math.hypot(dx,dz);wp=Math.max(-.12,Math.min(.5,Math.atan2(l.y-T.bp.y,Math.max(.1,hd-(T.bp.z-T.tp.z)))))}
+  else if(e.tur.idle!==false){wy=T.yaw;wp=0}
+  let d=wy-T.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const ts=1.9*dt;T.yaw+=Math.max(-ts,Math.min(ts,d));T.pitch+=Math.max(-1.2*dt,Math.min(1.2*dt,wp-T.pitch));
+  T.tur.rotation.y=T.yaw;T.gun.rotation.x=-T.pitch;
+  if(Math.abs(d)>.02&&P.drive===e){T.snd=(T.snd||0)-dt;if(T.snd<=0){T.snd=.35;try{SFX.play('draw',.12)}catch(er){}}}}
 // each track runs at the speed of its own side of the hull, so turning makes them run at different speeds
 function tankTrackTick(dt){
   if(!(dt>0))return;
-  for(const e of dyn){const v=e.veh,T=v&&v.tracks;if(!T)continue;
+  for(const e of dyn){const v=e.veh,T=v&&v.tracks;if(e.tur)try{tankTurretTick(e,dt)}catch(er){}if(!T)continue;
     const p=e.b.position,hd=vehHeading(e.b);
     if(!T.lp){T.lp=p.clone();T.hd=hd;continue}
     const dx=p.x-T.lp.x,dz=p.z-T.lp.z;T.lp.copy(p);let dh=hd-T.hd;dh=Math.atan2(Math.sin(dh),Math.cos(dh));T.hd=hd;
@@ -5450,7 +5467,7 @@ function spawnVehicle(st,at){srvGate('veh');
     x=spot[0]+.5;z=spot[1]+.5;y=Math.max(groundAt(spot[0],spot[1]),info.water?WLS:0)+md.ny*sc/2+.3;
   }
   const face=at?at.f:Math.atan2(P.pos.x-x,P.pos.z-z)+Math.PI/2;
-  const e=spawnProp(md,sc,x,y,z,face);e.b.mass=Math.max(e.b.mass,60);e.b.updateMassProperties();e.b.angularDamping=.6;if(!info.air&&!info.water){e.b.sleepSpeedLimit=.7;e.b.sleepTimeLimit=.35}if(e.b.angularFactor)e.b.angularFactor.set(0,1,0);
+  const e=spawnProp(md,sc,x,y,z,face);if((wst.custom||st.custom)==='tank')tankTurretBuild(e,md,sc);e.b.mass=Math.max(e.b.mass,60);e.b.updateMassProperties();e.b.angularDamping=.6;if(!info.air&&!info.water){e.b.sleepSpeedLimit=.7;e.b.sleepTimeLimit=.35}if(e.b.angularFactor)e.b.angularFactor.set(0,1,0);
   const s=seatFor(st);
   const wheels=[];if(wst._wheels)for(const w of wst._wheels){const wg=G();gWheel(wg,1,w.ww-1,w.ww,0,0,w.r,w.o);const wmd=wg.pack(),wm=modelMesh(wmd),k=w.o.k||1;wm.scale.setScalar(sc*k);wm.traverse(o=>{o.castShadow=true});if(w.side<0)wm.rotation.y=Math.PI;
     const spin=new THREE.Group(),steer=new THREE.Group();spin.add(wm);steer.add(spin);const gx=w.side*(w.xOuter-(w.ww-1)/2);steer.position.set((gx-md.min[0]+.5-md.nx/2)*sc,(w.cy-md.min[1]+.5-md.ny/2)*sc,(w.cz-md.min[2]+.5-md.nz/2)*sc);e.m.add(steer);wheels.push({spin,steer,r:w.r*sc*k,front:w.cz-md.min[2]>md.nz*.5})}
@@ -7275,7 +7292,7 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
       if(m.swim){const t=clock.elapsedTime*(sp>0?6:3.2)+(m.nid||0),k=sp>0?1:.55;rig.armL.rotation.set(-1.5+Math.sin(t)*1.3*k,0,.35+Math.cos(t)*.25);rig.armR.rotation.set(-1.5-Math.sin(t)*1.3*k,0,-.35-Math.cos(t)*.25);rig.legL.rotation.x=Math.sin(t*1.6)*.45*k+.25;rig.legR.rotation.x=-Math.sin(t*1.6)*.45*k+.25;rig.head.rotation.x=-.25}
       if(m.punchT>0){m.punchT-=dt;rig.armR.rotation.set(-1.7,0,0);rig.armL.rotation.set(-1.2,0,0)}else if(hostile&&dpl<4&&!(m.held&&m.held.type==='gun')){rig.armL.rotation.x=-.9;rig.armR.rotation.x=-.9}
       // someone shooting a gun keeps it raised and steady between shots (each shot just kicks it a little), and lowers it a few seconds after the last one
-      {const aiming=m.held&&m.held.type==='gun'&&!m.swim&&!(m.fear&&m.fear.cower)&&!(m.disSafe&&m.disSafe.climb)&&(m.gunAimTo>performance.now()||(hostile&&dpl<40)||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead));
+      if(m.hose){const q=m.hose.p||0;rig.armR.rotation.set(-1.5-q,-.18,0);rig.armL.rotation.set(-1.45-q,.62,.05);m._aimPose=1}else{const aiming=m.held&&m.held.type==='gun'&&!m.swim&&!(m.fear&&m.fear.cower)&&!(m.disSafe&&m.disSafe.climb)&&(m.gunAimTo>performance.now()||(hostile&&dpl<40)||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead));
         if(aiming){const k=m.kickT>0?(m.kickT-=dt,Math.max(0,m.kickT)/.12):0,two=TWO_HANDED.has(m.held.gclass||'rifle');rig.armR.rotation.set(-1.55+k*.3,-.12,0);if(two)rig.armL.rotation.set(-1.5+k*.25,.78,.05);else rig.armL.rotation.set(-1.5+k*.25,.42,.12);m._aimPose=1}
         else if(m._aimPose){m._aimPose=0;rig.armR.rotation.y=rig.armR.rotation.z=rig.armL.rotation.y=rig.armL.rotation.z=0}}
       if(m.fear&&m.fear.cower&&!hostile){const q=Math.sin(clock.elapsedTime*18)*.05;rig.armL.rotation.set(-2.85+q,0,.35);rig.armR.rotation.set(-2.85-q,0,-.35);if(m.fear.crouch){rig.legL.rotation.x=rig.legR.rotation.x=-.55;rig.head.rotation.x=.35}}}
@@ -10866,7 +10883,7 @@ function lifeTick(m,dt,dpl){
   const P2=m.path;while(P2.i<P2.pts.length&&Math.hypot(P2.pts[P2.i].x-p.x,P2.pts[P2.i].z-p.z)<.75)P2.i++;
   const wp=P2.pts[P2.i]||{x:tx,z:tz};m.walk=true;turn(wp.x,wp.z,P2.pts.length?10:6);
   if(P2.i>=P2.pts.length&&!P2.reached&&P2.pts.length&&c.type==='routine'){routineArrived(m);return true}
-  if(P2.i>=P2.pts.length&&!P2.reached&&P2.pts.length&&c.type==='goto'){m.walk=false;m.cmd={type:'stay'};m.path=null;mobSay(m,"I can't find a way there.");return true}
+  if(P2.i>=P2.pts.length&&!P2.reached&&(P2.pts.length||c.label==='scene')&&c.type==='goto'){m.walk=false;m.cmd={type:'stay'};m.path=null;m.navFail={t:performance.now(),x:c.x,z:c.z};if(c.label!=='scene')mobSay(m,"I can't find a way there.");return true}
   return true}
 // ---- Build Tool: click a block, then hold and drag to slide it along an axis ----
 let bw=null;const BW_HITS=[];const bwGizmo=(()=>{const g=new THREE.Group();const mk=(col,rot)=>{const a=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95});
@@ -12996,29 +13013,156 @@ function paraRevive(h){const src=h.src;if(!src)return false;const cs=curSpawn;le
   m.alive=false;m.lifeOwner=null;m.revived=true;m.hp=Math.round(mobMaxHp(m)*.6);if(src.mem)m.mem=src.mem;if(src.name){try{renameMob(m,src.name.replace(/^✦ /,''))}catch(e){m.name=src.name}}
   if(src.life){try{lifeRestore(m,src.life)}catch(e){}}
   try{phaseIn(m.g,.7)}catch(e){}for(let k=0;k<3;k++)setTimeout(()=>sparkBurst(m.pos.x,m.pos.y+.8+k*.3,m.pos.z,k%2?'#ffe27a':'#7affb0',14,4),k*110);SFX.play('magic',.7);return true}
-function sosScene(S,dt,cp){const crew=S.crew.filter(m=>!m.dead&&mobs.includes(m));if(!S.sc)S.sc={x:P.pos.x,y:P.pos.y,z:P.pos.z};const sc=S.sc;S.idle=(S.idle||0)+dt;S.ret=S.ret||0;
-  const say=(m,t)=>{if(m&&!S.said)mobSay(m,t)};
-  if(S.leaving){S.ret+=dt;let all=true;for(const m of crew){const d=Math.hypot(m.pos.x-cp.x,m.pos.z-cp.z);if(d<3.2||S.ret>25){const i=mobs.indexOf(m);if(i>=0){mobs.splice(i,1);scene.remove(m.g)}}else{all=false;sosGoto(m,cp.x,cp.z,cp.y)}}
+// ---- emergency crews: lifts to other floors, hoses and water jets, a deck gun on the engine, triage ----
+// the spot in front of a lift's doors on any of its floors
+function sosFront(L){const[d0,d1]=L.doors;let dx=0,dz=0;if(d0[0]<L.x)dx=-1;else if(d0[0]>L.x+1)dx=1;else if(d0[1]<L.z)dz=-1;else dz=1;return{x:(d0[0]+d1[0])/2+.5+dx*1.3,z:(d0[1]+d1[1])/2+.5+dz*1.3}}
+function liftIdx(L,y){let bi=-1,bd=1e9;L.ys.forEach((q,i)=>{const d=Math.abs(q-y),tol=i===0?2.6:1.4;if(d<tol&&d<bd){bd=d;bi=i}});return bi}
+function liftFor(ox,oy,oz,tx,ty,tz){let best=null,bc=1e9;for(const L of LIFTS){const lx=L.x+1,lz=L.z+1,dt=Math.hypot(lx-tx,lz-tz);if(dt>40)continue;const i=liftIdx(L,oy),j=liftIdx(L,ty);if(i<0||j<0||i===j)continue;const c=Math.hypot(lx-ox,lz-oz)+dt;if(c<bc){bc=c;best={L,i,j}}}return best}
+// no way in: force entry through the nearest glazing between them and where they need to be (two panes high, a clear floor on their side)
+function sosBreach(o,tx,tz,dt){if(MP.role==='client')return null;const y=Math.floor(o.pos.y+.05),now=performance.now();let b=o.breach;
+  if(!b||b.tx!==Math.round(tx)||b.tz!==Math.round(tz)){b=null;let bc=1e9;const ox=Math.floor(o.pos.x),oz=Math.floor(o.pos.z),dir=[[1,0],[-1,0],[0,1],[0,-1]];
+    for(let dx=-9;dx<=9;dx++)for(let dz=-9;dz<=9;dz++){const x=ox+dx,z=oz+dz;if(!GLASS_IDS.has(getRaw(x,y,z)))continue;const up=getRaw(x,y+1,z);if(up&&!GLASS_IDS.has(up)&&!NONSOLID.has(up))continue;
+      for(const[sx,sz]of dir){const ax=x+sx,az=z+sz,bx=x-sx,bz=z-sz;if(floorAt(ax,az,y)!==y||floorAt(bx,bz,y)!==y)continue;const da=Math.hypot(ax+.5-tx,az+.5-tz),db=Math.hypot(bx+.5-tx,bz+.5-tz);if(db>=da)continue;
+        const c=Math.hypot(ax+.5-o.pos.x,az+.5-o.pos.z)+db;if(c<bc){bc=c;b={x,z,y,sx:ax+.5,sz:az+.5,tx:Math.round(tx),tz:Math.round(tz),t:0}}}}
+    o.breach=b;if(!b)return null}
+  b.t+=dt;if(b.t>25){o.breach=null;return null}
+  if(Math.hypot(o.pos.x-b.sx,o.pos.z-b.sz)>1.2){if(o.navFail&&now-o.navFail.t<2500&&Math.hypot(o.navFail.x-b.sx,o.navFail.z-b.sz)<1.5){o.breach=null;return null}sosGoto(o,b.sx,b.sz,b.y);return false}
+  o.cmd={type:'stay'};o.yaw=Math.atan2(b.x+.5-o.pos.x,b.z+.5-o.pos.z);b.h=(b.h||0)+dt;if(b.h<.8)return false;
+  try{mobSay(o,'Forcing entry!');breakAt(b.x,b.y,b.z,.3,false);if(GLASS_IDS.has(getRaw(b.x,b.y+1,b.z)))breakAt(b.x,b.y+1,b.z,.3,false)}catch(e){}
+  o.breach=null;o.navFail=null;o.path=null;o.lp=null;return false}
+// walk anywhere, taking a lift when it's on another floor. true once there, null when there's no way to get there
+function sosMove(o,x,y,z,dt,near){near=near||1.2;if(o.lr){sosLiftStep(o,dt);return false}
+  const now=performance.now();
+  if(Math.abs(y-o.pos.y)<2.2){if(Math.hypot(o.pos.x-x,o.pos.z-z)<=near){if(o.cmd&&o.cmd.type==='goto')o.cmd={type:'stay'};return true}
+    if(o.breach||o.navFail&&now-o.navFail.t<2500&&Math.hypot(o.navFail.x-x,o.navFail.z-z)<2)return sosBreach(o,x,z,dt);sosGoto(o,x,z,y);return false}
+  let q=o.lp&&o.lp.k===Math.round(x)+','+Math.round(y)+','+Math.round(z)?o.lp.q:undefined;
+  if(q===undefined){q=liftFor(o.pos.x,o.pos.y,o.pos.z,x,y,z);o.lp={k:Math.round(x)+','+Math.round(y)+','+Math.round(z),q}}
+  if(!q)return null;const L=q.L,i=liftIdx(L,o.pos.y),j=liftIdx(L,y);if(i<0||j<0||i===j){o.lp=null;return null}
+  const f=sosFront(L);if(Math.hypot(o.pos.x-f.x,o.pos.z-f.z)>1.4){if(o.breach||o.navFail&&now-o.navFail.t<2500&&Math.hypot(o.navFail.x-f.x,o.navFail.z-f.z)<2)return sosBreach(o,f.x,f.z,dt);sosGoto(o,f.x,f.z,L.ys[i]);return false}
+  o.cmd={type:'stay'};o.path=null;o.lr={L,i,j,t:0,ph:'call'};return false}
+// waits for the car (calling it if it's elsewhere), rides it inside the shaft and steps out on the floor it wanted
+function sosLiftStep(o,dt){const r=o.lr,L=r.L;r.t+=dt;o.cmd={type:'stay'};
+  if(r.ph==='call'){o.yaw=Math.atan2(L.x+1-o.pos.x,L.z+1-o.pos.z);
+    if(L.cur===r.i&&!L.busy||r.t>14){const go=L.cur===r.i&&!L.busy;r.ph='ride';r.t=0;r.dur=.75+1+Math.abs(L.ys[r.j]-L.ys[r.i])/5+.15;o.g.visible=false;o._lr=true;if(go)liftGo(L,r.j)}
+    else if(!L.busy&&L.cur!==r.i&&r.t>.3)liftGo(L,r.i);return}
+  if(r.t>=r.dur){const f=sosFront(L),y=L.ys[r.j];o.pos.set(f.x,y+.05,f.z);o.vy=0;o._lr=false;o.g.visible=!o._lh;o.lr=null;o.path=null;o.lp=null;o.navFail=null;o.sp={x:f.x,y,z:f.z}}}
+// clear sightline for a jet of water: glass is no obstacle (they take the window out), anything else solid is
+function sosLos(ax,ay,az,bx,by,bz){const dx=bx-ax,dy=by-ay,dz=bz-az,L=Math.hypot(dx,dy,dz),n=Math.ceil(L/.3);let gl=null,lk=-1;
+  for(let i=1;i<n;i++){const u=i/n;if(L*(1-u)<.7)break;const x=Math.floor(ax+dx*u),y=Math.floor(ay+dy*u),z=Math.floor(az+dz*u);if(y<0||y>=H||x<0||z<0||x>=W||z>=D)return false;const k=I(x,y,z);if(k===lk)continue;lk=k;const id=vox[k];if(!id||NONSOLID.has(id))continue;if(GLASS_IDS.has(id)){if(!gl)gl=[x,y,z];continue}return false}return gl||true}
+const sosH=o=>(o.rig&&o.rig.height||1.7)*(o.g&&o.g.scale?o.g.scale.y:1);
+function sosNoz(o){const h=sosH(o);return{x:o.pos.x+Math.sin(o.yaw)*.55,y:o.pos.y+h*.62,z:o.pos.z+Math.cos(o.yaw)*.55}}
+function sosCanHit(o,T){const h=sosH(o),a=Math.atan2(T.x-o.pos.x,T.z-o.pos.z),nx=o.pos.x+Math.sin(a)*.55,ny=o.pos.y+h*.62,nz=o.pos.z+Math.cos(a)*.55;if(Math.hypot(T.x-nx,T.y-ny,T.z-nz)>12.5||T.y-ny>9.5)return false;return sosLos(nx,ny,nz,T.x,T.y,T.z)}
+// water: a stream of droplets along an arc from the nozzle to what it's aimed at
+const SOSFX={pm:null,hm:null};
+function jetMake(){if(!SOSFX.pm)SOSFX.pm=new THREE.PointsMaterial({color:0xd8eeff,size:.22,transparent:true,opacity:.85,depthWrite:false});const N=56,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(N*3),3));const p=new THREE.Points(g,SOSFX.pm);p.frustumCulled=false;p.N=N;p.ph=Math.random();scene.add(p);return p}
+function jetSet(j,ax,ay,az,bx,by,bz,dt){j.visible=true;j.ph=(j.ph+dt*1.5)%1;const a=j.geometry.attributes.position.array,L=Math.hypot(bx-ax,by-ay,bz-az),h=Math.min(2.6,L*.13),t=clock.elapsedTime;
+  for(let k=0;k<j.N;k++){const u=(k/j.N+j.ph)%1,s=.03+u*u*.45,jx=Math.sin(k*12.99+t*23)*s,jz=Math.sin(k*78.23+t*19)*s,jy=Math.sin(k*37.7+t*29)*s*.6;a[k*3]=ax+(bx-ax)*u+jx;a[k*3+1]=ay+(by-ay)*u+h*4*u*(1-u)+jy;a[k*3+2]=az+(bz-az)*u+jz}
+  j.geometry.attributes.position.needsUpdate=true}
+// the hose: from the engine (or the riser by the lift on an upper floor) along the floor to the nozzle in their hands
+function hoseSet(o,ax,ay,az,ay0,bx,by,bz,by0){const now=clock.elapsedTime;if(o._hose&&now-(o._hose.t||0)<.15){o._hose.visible=true;return}
+  const key=[ax,az,bx,by,bz].map(v=>Math.round(v*3)).join();if(o._hose&&o._hose.k===key){o._hose.visible=true;return}
+  if(!SOSFX.hm)SOSFX.hm=new THREE.MeshLambertMaterial({color:0xa8262b});const V=THREE.Vector3,pts=[new V(ax,ay,az)],n=9,len=Math.hypot(bx-ax,bz-az)||1,nx=-(bz-az)/len,nz=(bx-ax)/len;
+  for(let i=1;i<n;i++){const u=i/n,w=Math.sin(u*Math.PI)*Math.min(1.2,len*.12)*Math.sin(u*5+ax),x=ax+(bx-ax)*u+nx*w,z=az+(bz-az)*u+nz*w,yr=ay0+(by0-ay0)*u,fy=floorAt(Math.floor(x),Math.floor(z),yr+.5);pts.push(new V(x,(fy!=null&&Math.abs(fy-yr)<2.5?fy:yr)+.07,z))}
+  pts.push(new V(bx-(bx-ax)/len*.35,by0+.25,bz-(bz-az)/len*.35),new V(bx,by,bz));
+  const geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),Math.min(40,pts.length*3),.055,5,false);
+  if(!o._hose){o._hose=new THREE.Mesh(geo,SOSFX.hm);o._hose.frustumCulled=false;scene.add(o._hose)}else{o._hose.geometry.dispose();o._hose.geometry=geo}o._hose.k=key;o._hose.t=now;o._hose.visible=true}
+function sosFxOff(o){if(o._jet)o._jet.visible=false;if(o._hose)o._hose.visible=false;o.hose=null}
+function sosFxDrop(o){for(const k of['_jet','_hose']){const q=o[k];if(q){scene.remove(q);q.geometry.dispose();o[k]=null}}o.hose=null}
+function sosAddCrew(S,p){const cs=curSpawn;let m=null;try{curSpawn=null;const a=Math.random()*6.28;m=spawnMob({k:'person',t:S.crewT||S.role,seed:Math.floor(Math.random()*999)},{x:p.x+Math.cos(a)*2.5,z:p.z+Math.sin(a)*2.5,f:0})}catch(e){m=null}finally{curSpawn=cs}if(m){m.ambient=true;m.noWarp=true;m.cmd={type:'stay'};S.crew.push(m)}return m}
+function sosSay(S,m,key,t){S.said=S.said||{};if(!m||S.said[key])return;S.said[key]=1;mobSay(m,t)}
+// spray what the nozzle's aimed at; breaking a window in the way first
+function ffSpray(S,o,T,dt,onHit){o.cmd={type:'stay'};o.path=null;const a=Math.atan2(T.x-o.pos.x,T.z-o.pos.z);o.yaw+=Math.atan2(Math.sin(a-o.yaw),Math.cos(a-o.yaw))*Math.min(1,dt*8);
+  const N=sosNoz(o),hd=Math.hypot(T.x-N.x,T.z-N.z);o.hose={p:Math.max(-.5,Math.min(1.1,Math.atan2(T.y-N.y,hd)))};
+  if(!o._jet)o._jet=jetMake();jetSet(o._jet,N.x,N.y,N.z,T.x,T.y,T.z,dt);
+  o.sprT=(o.sprT||0)+dt;if(o.sprT>.3){o.sprT=0;const ok=sosLos(N.x,N.y,N.z,T.x,T.y,T.z);if(Array.isArray(ok)&&MP.role!=='client'){sosSay(S,o,'glass','Taking the window out!');try{breakAt(ok[0],ok[1],ok[2],.3,false)}catch(e){}}
+    if(Math.random()<.6)puff(T.x+(Math.random()-.5)*.6,T.y+.2,T.z+(Math.random()-.5)*.6,.5,'#e6f1fb');onHit();try{SFX.play('squirt',.2)}catch(e){}}}
+// a firefighter picks the next burning cell: people in danger first, then whatever's closest, spread out from the rest of the crew
+function ffPick(S,o,crew){const cand=[];for(const f of S.cells){const k=I(f.x,f.y,f.z);if((S.unr.get(k)||0)>S.t)continue;let c=Math.hypot(f.x+.5-o.pos.x,f.z+.5-o.pos.z)+Math.abs(f.y-o.pos.y)*1.6;if(S.hot.has(k))c-=30;
+    for(const q of crew)if(q!==o&&q.ff&&Math.abs(q.ff.T.x-f.x)+Math.abs(q.ff.T.z-f.z)+Math.abs(q.ff.T.y-f.y)<4)c+=9;cand.push([c,f,k])}
+  if(!cand.length)return null;cand.sort((a,b)=>a[0]-b[0]);
+  for(const[,f,k]of cand.slice(0,10)){const T={x:f.x+.5,y:f.y+.4,z:f.z+.5};if(sosCanHit(o,T))return{k,T,mode:'spray',t:0}}
+  for(const[,f,k]of cand.slice(0,4)){const T={x:f.x+.5,y:f.y+.4,z:f.z+.5},sp=ffSpot(o,T);if(sp)return{k,T,mode:'go',sp,t:0};S.unr.set(k,S.t+15)}
+  return null}
+// somewhere to stand with a clear line on the fire: this floor first, another floor via its lift if that's what it takes
+function ffSpot(o,T){const tx=Math.floor(T.x),tz=Math.floor(T.z);let best=null,bc=1e9;const refs=[T.y,o.pos.y],lc=new Map();
+  for(let dx=-9;dx<=9;dx++)for(let dz=-9;dz<=9;dz++){const hd=Math.hypot(dx,dz);if(hd>9||hd<1.4)continue;const x=tx+dx,z=tz+dz;
+    for(let r=0;r<2;r++){const y=floorAt(x,z,refs[r]);if(y==null)continue;const up=T.y-(y+1.1);if(up>9||up<-4||Math.hypot(hd,up)>12)continue;if(FIRE.m.has(I(x,y,z))||FIRE.m.has(I(x,y+1,z)))continue;
+      const same=Math.abs(y-o.pos.y)<2.2;let ex=0;if(!same){let L=lc.get(y);if(L===undefined){const q=liftFor(o.pos.x,o.pos.y,o.pos.z,x+.5,y,z+.5);L=q?q.L:null;lc.set(y,L)}if(!L)continue;ex=14}
+      const c=Math.hypot(x+.5-o.pos.x,z+.5-o.pos.z)*(same?1:.3)+ex+(hd<2.5?4:0)+Math.max(0,up-4)*.6;if(c>=bc)continue;
+      if(!sosLos(x+.5,y+1.1,z+.5,T.x,T.y,T.z))continue;bc=c;best={x:x+.5,y,z:z+.5}}}
+  return best}
+// paramedics: the worst off first (down or out cold, then the caller, then the most hurt), each medic on a different patient
+function paraPick(S,o,sc,hurtP,cp2,taken){let best=null,bc=1e9;const add=(key,pos,c,extra)=>{if(taken.has(key))return;if(c<bc){bc=c;best=Object.assign({key,pos},extra)}};
+  const dist=p=>Math.hypot(p.x-o.pos.x,p.z-o.pos.z)+Math.abs(p.y-o.pos.y)*1.5;
+  if(hurtP)add('me',cp2,dist(cp2)-14,{me:true});
+  for(const k of KNOCK)if(Math.hypot(k.m.pos.x-sc.x,k.m.pos.z-sc.z)<50)add(k,k.m.pos,dist(k.m.pos)-10,{k});
+  for(const m of mobs){if(m.dead||S.crew.includes(m)||!m.spec||m.spec.k!=='person'||m.guide||m.hp>=mobMaxHp(m)*.7)continue;if(Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)>50)continue;add(m,m.pos,dist(m.pos)+15*m.hp/mobMaxHp(m)-(m.burn>0?12:0),{m})}
+  for(const h of paraBodies()){if(Math.hypot(h.pos.x-sc.x,h.pos.z-sc.z)>50)continue;add(h.src,h.pos,dist(h.pos)-6,{body:h})}
+  return best}
+function sosScene(S,dt,cp){for(const m of S.crew)if((m.dead||!mobs.includes(m))&&(m._jet||m._hose))sosFxDrop(m);
+  const crew=S.crew.filter(m=>!m.dead&&mobs.includes(m));if(!S.sc)S.sc={x:P.pos.x,y:P.pos.y,z:P.pos.z};const sc=S.sc;S.idle=(S.idle||0)+dt;S.ret=S.ret||0;S.sc0=S.sc0||{x:sc.x,z:sc.z};
+  if(S.leaving){S.ret+=dt;let all=true;for(const m of crew){sosFxOff(m);const r=sosMove(m,cp.x,cp.y-.6,cp.z,dt,3.2);if(r===true||(r===null&&!m.lr)||S.ret>45&&!m.lr){sosFxDrop(m);const i=mobs.indexOf(m);if(i>=0){mobs.splice(i,1);scene.remove(m.g)}}else all=false}
+    if(S._mj){scene.remove(S._mj);S._mj.geometry.dispose();S._mj=null}
     if(all||!crew.length){lcRelease(S.c);SOS.calls.splice(SOS.calls.indexOf(S),1)}return}
+  for(const o of crew)if(o.lr)sosLiftStep(o,dt);const act=crew.filter(o=>!o.lr);
   let busy=false;
-  if(S.k==='police'){let tg=null,bd=35;for(const m of mobs){if(m.dead||crew.includes(m)||m.disZ===undefined&&false)continue;if(!(m.angry>0||m.mood==='aggressive'||m.hostile||m.disZ||m.mgZ))continue;const d=Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z);if(d<bd){bd=d;tg=m}}
-    if(tg){busy=true;for(const o of crew)if(!o.cmd||o.cmd.type!=='fight'||o.cmd.target!==tg)o.cmd={type:'fight',target:tg}}
+  if(S.k==='police'){let tg=S.ptg&&!S.ptg.dead&&mobs.includes(S.ptg)&&Math.hypot(S.ptg.pos.x-sc.x,S.ptg.pos.z-sc.z)<90?S.ptg:null;
+    if(!tg){let bd=35;for(const m of mobs){if(m.dead||crew.includes(m))continue;if(!(m.angry>0||m.mood==='aggressive'||m.hostile||m.disZ||m.mgZ))continue;const d=Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)+Math.abs(m.pos.y-sc.y);if(d<bd){bd=d;tg=m}}S.ptg=tg}
+    if(tg){busy=true;for(const o of act){
+        // on another floor: up (or down) by the lift, then they're on them
+        if(Math.abs(tg.pos.y-o.pos.y)>2.4){const r=sosMove(o,tg.pos.x,tg.pos.y,tg.pos.z,dt,1.5);if(o.lr)sosSay(S,o,'plift','Suspect\'s upstairs, taking the lift!');if(r===null&&(!o.cmd||o.cmd.type!=='fight'))o.cmd={type:'fight',target:tg};continue}
+        if(!o.cmd||o.cmd.type!=='fight'||o.cmd.target!==tg)o.cmd={type:'fight',target:tg}}}
     // nothing to deal with: walk to a spot, have a look, move on. A target that slides every frame leaves them creeping along behind it
-    else crew.forEach((o,i)=>{if(S.t<(o.beatT||0))return;o.beatT=S.t+4.5+i*.7;o.beat=(o.beat||0)+1;const a=o.beat*1.2+i*3.1,r=4+i*2;sosGoto(o,sc.x+Math.cos(a)*r,sc.z+Math.sin(a)*r,sc.y)})}
-  else if(S.k==='ambulance'){const cp2=pidPos(S.pid),local=!S.pid||S.pid==='h',hurtP=cp2&&(local?P.hp<100&&!P.dead:!S.treated)&&Math.hypot(cp2.x-sc.x,cp2.z-sc.z)<45;let tg=hurtP?{pos:cp2,me:true}:null;
-    if(!tg){let bd=45;for(const k of KNOCK){const d=Math.hypot(k.m.pos.x-sc.x,k.m.pos.z-sc.z);if(d<bd){bd=d;tg={pos:k.m.pos,k}}}
-      for(const m of mobs){if(m.dead||crew.includes(m)||!m.spec||m.spec.k!=='person'||m.guide||m.hp>=mobMaxHp(m)*.7)continue;const d=Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z);if(d<bd){bd=d;tg={pos:m.pos,m}}}
-      for(const h of paraBodies()){const d=Math.hypot(h.pos.x-sc.x,h.pos.z-sc.z);if(d<bd){bd=d;tg={pos:h.pos,body:h}}}}
-    if(tg){busy=true;const lead=crew[0];if(lead){const d=Math.hypot(lead.pos.x-tg.pos.x,lead.pos.z-tg.pos.z);if(d>2.2)sosGoto(lead,tg.pos.x,tg.pos.z,tg.pos.y);else{lead.cmd={type:'stay'};lead.yaw=Math.atan2(tg.pos.x-lead.pos.x,tg.pos.z-lead.pos.z);S.treat=(S.treat||0)+dt;
-        if(S.treat>2.5){S.treat=0;if(tg.me){pidHeal(S.pid);S.treated=true;mobSay(lead,'There you go, good as new.')}else if(tg.k){tg.k.t=tg.k.dur+5;mobSay(lead,'Easy now, you took a knock.')}else if(tg.m){tg.m.hp=mobMaxHp(tg.m);mobSay(lead,'You\'ll be fine.')}else if(tg.body){if(paraRevive(tg.body))mobSay(lead,'Stay with us! Easy, you\'re all right now.')}SFX.play('magic',.5)}}}
-      for(const o of crew.slice(1))sosGoto(o,tg.pos.x+1.5,tg.pos.z+1,tg.pos.y)}}
-  else if(S.k==='fire'){const f=fireNear(sc.x,sc.z,45);if(f){busy=true;crew.forEach((o,i)=>{const ang=i*2.2+.6,tx=f.x+.5+Math.cos(ang)*3.2,tz=f.z+.5+Math.sin(ang)*3.2,d=Math.hypot(o.pos.x-f.x-.5,o.pos.z-f.z-.5);
-        if(d>4.6)sosGoto(o,tx,tz,f.y);else{o.cmd={type:'stay'};o.yaw=Math.atan2(f.x+.5-o.pos.x,f.z+.5-o.pos.z);if(Math.random()<dt*10){const k=Math.random()*.8+.2;puff(o.pos.x+(f.x+.5-o.pos.x)*k,o.pos.y+1.1,o.pos.z+(f.z+.5-o.pos.z)*k,.45,'#dfefff')}
-          o.spray=(o.spray||0)+dt;if(o.spray>.5){o.spray=0;fireOut(f.x+.5,f.y+.5,f.z+.5,2.6)}}})}
-    {const cp3=pidPos(S.pid);if(cp3&&crew.some(o=>Math.hypot(o.pos.x-cp3.x,o.pos.z-cp3.z)<5)){if(!S.pid||S.pid==='h')P.burnT=0;else if(!S.doused){S.doused=true;pidHeal(S.pid)}}}
-    if(!f)crew.forEach((o,i)=>sosGoto(o,sc.x+(i?3:-3),sc.z+2,sc.y))}
+    else act.forEach((o,i)=>{if(o.cmd&&o.cmd.type==='fight')o.cmd={type:'stay'};if(Math.abs(o.pos.y-sc.y)>2.4){sosMove(o,sc.x,sc.y,sc.z,dt,3);return}if(S.t<(o.beatT||0))return;o.beatT=S.t+4.5+i*.7;o.beat=(o.beat||0)+1;const a=o.beat*1.2+i*3.1,r=4+i*2;sosGoto(o,sc.x+Math.cos(a)*r,sc.z+Math.sin(a)*r,sc.y)})}
+  else if(S.k==='ambulance'){const cp2=pidPos(S.pid),local=!S.pid||S.pid==='h',hurtP=!!(cp2&&(local?P.hp<100&&!P.dead:!S.treated)&&Math.hypot(cp2.x-sc.x,cp2.z-sc.z)<50);const taken=new Set();
+    for(const o of act){let tg=o.pt;const still=tg&&(tg.me?hurtP:tg.k?KNOCK.includes(tg.k):tg.m?!tg.m.dead&&mobs.includes(tg.m)&&tg.m.hp<mobMaxHp(tg.m):tg.body?paraBodies().some(h=>h.src===tg.body.src):false);
+      if(!still||S.t>(o.ptT||0)&&!(o.treat>0)){tg=paraPick(S,o,sc,hurtP,cp2,taken);o.pt=tg;o.ptT=S.t+3}
+      if(tg){taken.add(tg.key);busy=true;const fy=floorAt(Math.floor(tg.pos.x),Math.floor(tg.pos.z),tg.pos.y+.3),ty=fy!=null&&Math.abs(fy-tg.pos.y)<2?fy:tg.pos.y;const r=sosMove(o,tg.pos.x,ty,tg.pos.z,dt,2.1);
+        if(o.lr)sosSay(S,o,'alift','Patient\'s upstairs, taking the lift.');
+        if(r===null){o.pt=null;o.ptT=S.t+4;continue}
+        if(r){o.cmd={type:'stay'};o.yaw=Math.atan2(tg.pos.x-o.pos.x,tg.pos.z-o.pos.z);o.treat=(o.treat||0)+dt;if(tg.m&&tg.m.burn>0)tg.m.burn=0;
+          if(o.treat>2.5){o.treat=0;if(tg.me){pidHeal(S.pid);S.treated=true;mobSay(o,'There you go, good as new.')}else if(tg.k){tg.k.t=tg.k.dur+5;mobSay(o,'Easy now, you took a knock.')}else if(tg.m){tg.m.hp=mobMaxHp(tg.m);mobSay(o,'You\'ll be fine.')}else if(tg.body){if(paraRevive(tg.body))mobSay(o,'Stay with us! Easy, you\'re all right now.')}o.pt=null;try{SFX.play('magic',.5)}catch(e){}}}
+        else o.treat=0}
+      else{const other=act.find(q=>q!==o&&q.pt);if(other)sosMove(o,other.pt.pos.x+1.4,other.pt.pos.y,other.pt.pos.z+1,dt,1.6)}}}
+  else if(S.k==='fire'){S.unr=S.unr||new Map();S.hot=S.hot||new Set();S.fT=(S.fT||0)-dt;
+    if(S.fT<=0){S.fT=.5;const R2=55*55,cells=[];let cx=0,cz=0;for(const f of FIRE.m.values())if((f.x+.5-sc.x)**2+(f.z+.5-sc.z)**2<R2){cells.push(f);cx+=f.x+.5;cz+=f.z+.5}S.cells=cells;
+      // the fire ground follows the fire as it spreads (within reason of where it was called)
+      if(cells.length){cx/=cells.length;cz/=cells.length;const nx=sc.x+(cx-sc.x)*.25,nz=sc.z+(cz-sc.z)*.25;if(Math.hypot(nx-S.sc0.x,nz-S.sc0.z)<40){sc.x=nx;sc.z=nz}}
+      S.hot=new Set();const near=[];for(const m of mobs)if(!m.dead&&m.spec&&m.spec.k==='person'&&!crew.includes(m)&&Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)<55)near.push(m.pos);if(!P.dead)near.push(P.pos);
+      if(near.length&&cells.length<900)for(const f of cells)for(const q of near)if(Math.abs(f.x+.5-q.x)<3&&Math.abs(f.z+.5-q.z)<3&&Math.abs(f.y-q.y)<3){S.hot.add(I(f.x,f.y,f.z));break}
+      // a bigger fire gets more hands (the engine carries four)
+      const want=cells.length>120?4:cells.length>40?3:2;if(crew.length<want&&(S.added||0)<2&&S.t>3){if(sosAddCrew(S,cp)){S.added=(S.added||0)+1;crew.push(S.crew[S.crew.length-1])}}}
+    const cells=S.cells||[];if(cells.length)busy=true;
+    // anyone actually on fire gets the hose first
+    const burning=[];for(const m of mobs)if(!m.dead&&m.burn>0&&!crew.includes(m)&&Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)<55)burning.push(m);const pLocal=!S.pid||S.pid==='h';if(pLocal&&P.burnT>0&&!P.dead)burning.push(null);
+    // the deck gun on the engine takes the fires up high or out of reach of the crew on foot; one firefighter works it
+    S.mT=(S.mT||0)-dt;if(S.mT<=0){S.mT=1;S.mtg=null;const M={x:cp.x,y:cp.y+2.3,z:cp.z};let bd=1e9;for(const f of cells){const k=I(f.x,f.y,f.z),hi=f.y-cp.y>7,un=(S.unr.get(k)||0)>S.t;if(!hi&&!un)continue;const T={x:f.x+.5,y:f.y+.4,z:f.z+.5},d=Math.hypot(T.x-M.x,T.y-M.y,T.z-M.z);if(d>32||d>=bd)continue;if(!sosLos(M.x,M.y,M.z,T.x,T.y,T.z))continue;bd=d;S.mtg={k,T}}}
+    let op=S.mop&&act.includes(S.mop)?S.mop:null;if(S.mtg&&!op&&act.length>1){op=act.reduce((a,b)=>Math.hypot(a.pos.x-cp.x,a.pos.z-cp.z)<Math.hypot(b.pos.x-cp.x,b.pos.z-cp.z)&&Math.abs(a.pos.y-cp.y)<3?a:b);S.mop=op;op.ff=null;sosFxOff(op)}
+    if(!S.mtg&&op){S.mop=op=null}
+    if(op){const there=sosMove(op,cp.x+Math.sin(S.c.e.veh.hd+1.57)*2.2,cp.y-.6,cp.z+Math.cos(S.c.e.veh.hd+1.57)*2.2,dt,1.6);if(there){op.cmd={type:'stay'};op.yaw=Math.atan2(S.mtg.T.x-op.pos.x,S.mtg.T.z-op.pos.z);sosSay(S,op,'mon','Deck gun on the upper floors!');
+        if(!S._mj)S._mj=jetMake();const T=S.mtg.T;jetSet(S._mj,cp.x,cp.y+2.3,cp.z,T.x,T.y,T.z,dt);S.mSp=(S.mSp||0)+dt;if(S.mSp>.3){S.mSp=0;fireOut(T.x,T.y,T.z,2.4);if(Math.random()<.6)puff(T.x,T.y+.2,T.z,.6,'#e6f1fb')}if(!FIRE.m.has(S.mtg.k))S.mT=0}
+      else if(S._mj)S._mj.visible=false}
+    else if(S._mj)S._mj.visible=false;
+    for(const o of act){if(o===op)continue;o.hose=null;if(o._jet)o._jet.visible=false;
+      // a person burning nearby: hose them down where they stand
+      let bp=null,bdd=14;for(const m of burning){const q=m?m.pos:P.pos,d=Math.hypot(q.x-o.pos.x,q.z-o.pos.z);if(d<bdd&&Math.abs(q.y-o.pos.y)<3){bdd=d;bp=m||'P'}}
+      if(bp){const q=bp==='P'?P.pos:bp.pos,T={x:q.x,y:q.y+.9,z:q.z};if(bdd<10&&sosCanHit(o,T)){ffSpray(S,o,T,dt,()=>{if(bp==='P')P.burnT=0;else bp.burn=0});sosSay(S,o,'pp','Hold still, we\'ve got you!');o.ff=null;continue}sosGoto(o,q.x,q.z,q.y);sosFxOff(o);continue}
+      let ff=o.ff;if(ff&&!FIRE.m.has(ff.k)){ff=o.ff=null;o.reT=0}
+      o.reT=(o.reT||0)-dt;if(!ff&&o.reT<=0){o.reT=1;ff=o.ff=ffPick(S,o,act)}
+      if(!ff){sosFxOff(o);if(!cells.length)sosMove(o,sc.x+(act.indexOf(o)%2?3:-3),sc.y,sc.z+2,dt,2);continue}
+      ff.t+=dt;
+      if(ff.mode==='go'){const r=sosMove(o,ff.sp.x,ff.sp.y,ff.sp.z,dt,.9);if(o.lr){const L=o.lr.L;sosSay(S,o,'lift'+L.x+','+L.z,'Fire\'s on floor '+o.lr.j+', taking the lift up!')}
+        o.chk=(o.chk||0)-dt;if(o.chk<=0&&!o.lr){o.chk=.4;if(Math.abs(o.pos.y-ff.sp.y)<2.2&&sosCanHit(o,ff.T)){ff.mode='spray';ff.t=0}}
+        if(ff.mode==='go'){if(r===true){if(sosCanHit(o,ff.T)){ff.mode='spray';ff.t=0}else{S.unr.set(ff.k,S.t+10);o.ff=null}}else if(r===null||ff.t>45){S.unr.set(ff.k,S.t+15);o.ff=null}}}
+      if(o.ff&&ff.mode==='spray'){sosSay(S,o,'on','Water on!');ffSpray(S,o,ff.T,dt,()=>{fireOut(ff.T.x,ff.T.y,ff.T.z,2);});
+        // keep moving if someone shoves them off their line
+        ff.lc=(ff.lc||0)+dt;if(ff.lc>1){ff.lc=0;if(!sosCanHit(o,ff.T))o.ff=null}}
+      // hose run: from the engine when they're on its level, else from the riser by the lift they came up in
+      if(o.ff||o.hose){const N=sosNoz(o),side=S.c.e.veh.hd;if(Math.abs(o.pos.y-(cp.y-.6))<2.4)hoseSet(o,cp.x-Math.cos(side)*1.2,cp.y-.1,cp.z+Math.sin(side)*1.2,cp.y-.7,N.x,N.y-.05,N.z,o.pos.y);else if(o.sp&&Math.abs(o.pos.y-o.sp.y)<2.2)hoseSet(o,o.sp.x,o.sp.y+.9,o.sp.z,o.sp.y,N.x,N.y-.05,N.z,o.pos.y);else if(o._hose)o._hose.visible=false}
+      }
+    {const cp3=pidPos(S.pid);if(cp3&&crew.some(o=>Math.hypot(o.pos.x-cp3.x,o.pos.z-cp3.z)<5)){if(pLocal)P.burnT=0;else if(!S.doused){S.doused=true;pidHeal(S.pid)}}}}
   if(busy){S.idle=0;S.found=true}
-  if(S.idle>(S.found?6:9)||S.t>180){S.leaving=true;const m=crew[0];if(m)mobSay(m,S.found?(S.k==='fire'?'That\'s out. We\'re heading back.':S.k==='police'?'Scene\'s secure. We\'re off.':'All patched up. Take care.'):(S.k==='fire'?'No fire here. Heading back.':S.k==='police'?'Nothing going on here. Heading back.':'Nobody hurt here. We\'ll head off.'))}}
+  if(S.idle>(S.found?6:9)||S.t>(S.k==='fire'?900:360)){S.leaving=true;for(const m of crew)sosFxOff(m);const m=crew.find(q=>!q.lr)||crew[0];if(m)mobSay(m,S.found?(S.k==='fire'?'That\'s out. We\'re heading back.':S.k==='police'?'Scene\'s secure. We\'re off.':'All patched up. Take care.'):(S.k==='fire'?'No fire here. Heading back.':S.k==='police'?'Nothing going on here. Heading back.':'Nobody hurt here. We\'ll head off.'))}}
 // ---- GARAGE: keep vehicles and have them brought to you ----
 const GAR={list:null};function garLoad(){if(GAR.list)return GAR.list;try{GAR.list=JSON.parse(localStorage.getItem('vv-garage')||'[]')}catch(e){GAR.list=[]}return GAR.list}function garSave(){try{localStorage.setItem('vv-garage',JSON.stringify(GAR.list.slice(0,20)))}catch(e){}}
 // is this saved vehicle already out in the world close to you (the one you saved or brought, or an identical one)? then there's nothing to bring
@@ -17128,15 +17272,18 @@ const isTank=e=>!!(e&&e.veh&&e.veh.st&&e.veh.st.custom==='tank');
 function tankFire(e){
   if(tankCd>0||e.veh.dead)return;
   const V=e.veh,md=V.md,sc=V.sc,q=TANK_Q,it={name:'Tank Cannon',gclass:'launcher'};
-  // the muzzle is the end of the barrel in the tank model (voxel -0.5, 11, 40), carried into the world with the hull
-  const mz=new THREE.Vector3((-.5-md.min[0]+.5-md.nx/2)*sc,(11-md.min[1]+.5-md.ny/2)*sc,(40.5-md.min[2]+.5-md.nz/2)*sc);
+  let mz,d;
+  if(e.tur){e.m.updateMatrixWorld(true);mz=e.tur.gun.localToWorld(e.tur.mz.clone());d=e.tur.gun.localToWorld(e.tur.mz.clone().add(new THREE.Vector3(0,0,1))).sub(mz).normalize()}
+  else{  // the muzzle is the end of the barrel in the tank model (voxel -0.5, 11, 40), carried into the world with the hull
+  mz=new THREE.Vector3((-.5-md.min[0]+.5-md.nx/2)*sc,(11-md.min[1]+.5-md.ny/2)*sc,(40.5-md.min[2]+.5-md.nz/2)*sc);
   e.m.updateMatrixWorld(true);e.m.localToWorld(mz);
   // the shell goes toward whatever is under the crosshair, but the gun only traverses so far either side of the hull and elevates a little
   const o=raycaster.ray.origin,d0=raycaster.ray.direction,h=voxelRay(o,d0,160),aimPt=o.clone().addScaledVector(d0,h?h.t:120);
   const want=aimPt.sub(mz).normalize(),hd=vehHeading(e.b);
   let dy=Math.atan2(want.x,want.z)-hd;dy=Math.atan2(Math.sin(dy),Math.cos(dy));dy=Math.max(-.8,Math.min(.8,dy))+hd;
   const pt=Math.max(-.12,Math.min(.5,Math.asin(Math.max(-1,Math.min(1,want.y)))));
-  const d=new THREE.Vector3(Math.sin(dy)*Math.cos(pt),Math.sin(pt),Math.cos(dy)*Math.cos(pt));
+  d=new THREE.Vector3(Math.sin(dy)*Math.cos(pt),Math.sin(pt),Math.cos(dy)*Math.cos(pt));
+}
   mz.addScaledVector(d,.6);
   tankCd=1/q.rate;lastShot=clock.elapsedTime;try{npcAlarm(P.pos.x,P.pos.z,60,8)}catch(er){}
   const m=projMesh(projStyle(it,q),q);m.position.copy(mz);scene.add(m);
@@ -18120,7 +18267,7 @@ let cullT=0;function cullTick(dt){cullT-=dt;if(cullT>0)return;cullT=.25;{const R
 function lodPeople(){const cx=camera.position.x,cz=camera.position.z,far=Math.max(70,cullR().furn);
   const cast=(o,on)=>{if(o._cs===on)return;o._cs=on;o.traverse(q=>{if(!q.isMesh)return;if(q._cs0===undefined)q._cs0=q.castShadow;q.castShadow=on&&q._cs0})};
   for(const m of mobs){if(!m.g||!m.pos)continue;const d=Math.hypot(m.pos.x-cx,m.pos.z-cz);cast(m.g,d<40);const hide=d>far&&!m.ride;
-    if(hide&&!m._lh){m._lh=true;m.g.visible=false}else if(!hide&&m._lh){m._lh=false;if(!m.ride)m.g.visible=true}}
+    if(hide&&!m._lh){m._lh=true;m.g.visible=false}else if(!hide&&m._lh){m._lh=false;if(!m.ride&&!m._lr)m.g.visible=true}}
   for(const e of dyn){if(!e.veh||!e.m||e===P.drive)continue;const p=e.b?e.b.position:e.m.position;cast(e.m,Math.hypot(p.x-cx,p.z-cz)<45)}}
 renderer.shadowMap.autoUpdate=false;let shFrame=0;
 // first person hides your body, which also took your shadow with it. The body stays hidden from the camera but is switched on for the shadow pass only

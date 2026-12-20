@@ -877,7 +877,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.456</div>
+<div class="lver">v1.457</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3702,7 +3702,9 @@ let chunkMeshes=new Array(NCX*NCZ).fill(null),chunkDecor=new Array(NCX*NCZ).fill
 let worldGroup=new THREE.Group();worldGroup.matrixAutoUpdate=false;scene.add(worldGroup);
 let VIEW=9;
 const waterChunks=new Set();let chunkWater=new Array(NCX*NCZ).fill(null),chunkTop=new Uint8Array(NCX*NCZ);
-function computeChunkTops(){for(let ci=0;ci<NCX*NCZ;ci++){const cx=ci%NCX,cz=Math.floor(ci/NCX);let top=0;for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++){for(let y=H-1;y>0;y--){const v=vox[I(x,y,z)];if(v){if(v===38&&y>WL)waterChunks.add(ci);if(y>top)top=y;break}}}chunkTop[ci]=Math.min(H-1,top+1)}}
+function computeChunkTops(){for(let ci=0;ci<NCX*NCZ;ci++){const cx=ci%NCX,cz=Math.floor(ci/NCX);let top=0;for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++){for(let y=H-1;y>0;y--){const v=vox[I(x,y,z)];if(v){if(v===38&&y>WL)waterChunks.add(ci);if(y>top)top=y;break}}}chunkTop[ci]=Math.min(H-1,top+1)}
+  // water under a roof (an indoor pool) is never the top block of its column, so look through every cell above the sea
+  for(let k=W*D*(WL+1),n=Math.min(vox.length,W*D*H);k<n;k++)if(vox[k]===38)waterChunks.add(Math.floor((k%W)/CS)+NCX*Math.floor((Math.floor(k/W)%D)/CS))}
 const waterMat=voxelMaterial({transparent:true,opacity:.72,depthWrite:false});
 const furnRot=new Map(),furnProto=new Map(),chunkFurn=[];
 // the item you're dragging lives on the page itself, not inside the inventory screen: inside it, it could never be drawn above a shop panel beside the inventory
@@ -6352,7 +6354,7 @@ function driveStep(dt,ghost){
       return;
     }
     b.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0),v.hd);b.angularVelocity.set(0,0,0);
-    b.velocity.x=Math.sin(v.hd)*v.v;b.velocity.z=Math.cos(v.hd)*v.v;
+    b.velocity.x=Math.sin(v.hd)*v.v;b.velocity.z=Math.cos(v.hd)*v.v;if(I.water&&canGo)try{boatWake(e,v,dt)}catch(er){}
     // climb a block or two instead of slamming into the step
     if(Math.abs(v.v)>.5&&I.climb){b.updateAABB();const lo=b.aabb.lowerBound.y,dir=Math.sign(v.v),fx=b.position.x+Math.sin(v.hd)*(v.half.z+.35)*dir,fz=b.position.z+Math.cos(v.hd)*(v.half.z+.35)*dir;
       for(let k=1;k<=I.climb;k++){const yb=Math.floor(lo+.3+(k-1));if(get(Math.floor(fx),yb,Math.floor(fz))&&!get(Math.floor(fx),yb+1,Math.floor(fz))&&!get(Math.floor(fx),yb+2,Math.floor(fz))){b.position.y+=1.05*k;b.velocity.y=Math.max(b.velocity.y,1);break}}}
@@ -9409,20 +9411,28 @@ function toggleDoor(x,y,z,quiet){
 }
 // world lights: torches, lantern and glow blocks, and placed light fixtures. A pool of point lights follows the nearest, brightest ones
 const LIGHT_BLOCK={55:[0xffa04a,1.7,12],56:[0xffa04a,1.7,12],52:[0xffc06a,1.9,13]};
-const LIGHT_GAIN=1.45,LIGHT_REACH=1.35,FIXTURE_SOFT=.55,HELD_LIGHT_SOFT=.6;const torchLights=[0,1,2,3,4,5,6,7,8,9].map(()=>{const l=new THREE.PointLight(0xffa04a,0,10,1.5);scene.add(l);return l});let torchScanT=0,torchNear=[];
+const LIGHT_GAIN=1.45,LIGHT_REACH=1.55,FIXTURE_SOFT=.55,HELD_LIGHT_SOFT=.6;const torchLights=[0,1,2,3,4,5,6,7,8,9].map(()=>{const l=new THREE.PointLight(0xffa04a,0,10,1.5);scene.add(l);return l});let torchScanT=0,torchNear=[];const lightSlots=torchLights.map(()=>({id:null,cur:0,tgt:0,w:null}));
 function updateTorchLights(dt){
   torchScanT-=dt;const px=camera.position.x,py=camera.position.y,pz=camera.position.z;
   if(torchScanT<=0){torchScanT=.25;const arr=[],EL=[],el=(d,x,y,z,c,I)=>EL.push([d,x,y,z,c,I]);
-    for(const k of torches){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));const d=(x-px)**2+(y-py)**2+(z-pz)**2;if(d<1600){const L=LIGHT_BLOCK[vox[k]]||LIGHT_BLOCK[55];let f=1;if(OWS.white.has(k)){el(d/2.2,x+.5,y-.3,z+.5,0xf4f8ff,.4);continue}if(OWS.lamps.has(k)){let c=0;for(let q=1;q<14&&c<4;q++)if(get(x,y+q,z))c++;f=c>3?.6:(c?.3:.06)+(c?.7:.94)*LOD_NIGHT.value;if(worldMode==='space'){el(d/2.5,x+.5,y-.2,z+.5,0xe6f2ff,c?.55:.1+.32*LOD_NIGHT.value);continue}} // out in the sun they're out, under a roof they're low, deep inside somewhere they always burn
-      arr.push([d/(L[1]*L[1]*f),x+.5,y+.95,z+.5,L[0],L[1]*f,L[2],x+z])}
-    for(const a of EL){let n=0;for(const b of EL){const q=Math.hypot(a[1]-b[1],a[2]-b[2],a[3]-b[3]);if(q<20)n+=Math.pow(1-q/20,1.5)}arr.push([a[0],a[1],a[2],a[3],a[4],a[5]/Math.max(1,n),15,a[1]+a[3],1])}}
-    for(const e of dyn){const L=e.light;if(!L||L.off||!e.b)continue;const q=e.b.position,d=(q.x-px)**2+(q.y-py)**2+(q.z-pz)**2,dv=L.dy||0,uu=dv?e.b.quaternion.vmult(new CANNON.Vec3(0,1,0)):null;if(d<3600)arr.push([d/(L.i*L.i),q.x+(uu?uu.x*dv:0),q.y+(uu?uu.y*dv:0),q.z+(uu?uu.z*dv:0),L.c,L.i*FIXTURE_SOFT,L.r,q.x*3+q.z,L.steady])}
+    for(const k of torches){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));const d=(x-px)**2+(y-py)**2+(z-pz)**2;if(d<2500){const L=LIGHT_BLOCK[vox[k]]||LIGHT_BLOCK[55];let f=1;if(OWS.white.has(k)){el(d/2.2,x+.5,y-.3,z+.5,0xf4f8ff,.4);continue}if(OWS.lamps.has(k)){let c=0;for(let q=1;q<14&&c<4;q++)if(get(x,y+q,z))c++;f=c>3?.6:(c?.3:.06)+(c?.7:.94)*LOD_NIGHT.value;if(worldMode==='space'){el(d/2.5,x+.5,y-.2,z+.5,0xe6f2ff,c?.55:.1+.32*LOD_NIGHT.value);continue}} // out in the sun they're out, under a roof they're low, deep inside somewhere they always burn
+      arr.push([d/(L[1]*L[1]*f),x+.5,y+.95,z+.5,L[0],L[1]*f,L[2],x+z,0,'t'+k])}
+    for(const a of EL){let n=0;for(const b of EL){const q=Math.hypot(a[1]-b[1],a[2]-b[2],a[3]-b[3]);if(q<20)n+=Math.pow(1-q/20,1.5)}arr.push([a[0],a[1],a[2],a[3],a[4],a[5]/Math.max(1,n),15,a[1]+a[3],1,'e'+a[1]+','+a[2]+','+a[3]])}}
+    for(const e of dyn){const L=e.light;if(!L||L.off||!e.b)continue;const q=e.b.position,d=(q.x-px)**2+(q.y-py)**2+(q.z-pz)**2,dv=L.dy||0,uu=dv?e.b.quaternion.vmult(new CANNON.Vec3(0,1,0)):null;if(d<3600)arr.push([d/(L.i*L.i),q.x+(uu?uu.x*dv:0),q.y+(uu?uu.y*dv:0),q.z+(uu?uu.z*dv:0),L.c,L.i*FIXTURE_SOFT,L.r,q.x*3+q.z,L.steady,e])}
     arr.sort((a,b)=>a[0]-b[0]);torchNear=arr.slice(0,10)}
-  const hi=inv[sel],held=hi&&(hi.type==='torch'||hi.light)&&!P.dead&&!sleep;let i=0;const fl=(t,steady)=>steady?1:.85+Math.sin(clock.elapsedTime*13+t*7)*.08+Math.sin(clock.elapsedTime*29+t*3)*.05;
-  if(held){const l=torchLights[0],L=hi.light;if(fp){const d=raycaster.ray.direction;l.position.copy(camera.position).addScaledVector(d,.9);l.position.y-=.2}else l.position.set(P.pos.x+Math.sin(P.face)*.45,P.pos.y+1.35,P.pos.z+Math.cos(P.face)*.45);
-    l.color.setHex(L?L.c:0xffa04a);l.intensity=(L?Math.min(2.2,L.i)*FIXTURE_SOFT:1.7)*HELD_LIGHT_SOFT*fl(9,L&&L.steady)*LIGHT_GAIN;l.distance=(L?Math.min(16,L.r):12)*LIGHT_REACH;i=1}
-  for(const[,x,y,z,c,I,R,t,steady]of torchNear){if(i>=torchLights.length)break;const l=torchLights[i];l.position.set(x,y,z);l.color.setHex(c);l.intensity=I*fl(t,steady)*LIGHT_GAIN;l.distance=R*LIGHT_REACH;i++}
-  for(;i<torchLights.length;i++)torchLights[i].intensity=0;
+  const hi=inv[sel],held=hi&&(hi.type==='torch'||hi.light)&&!P.dead&&!sleep;const fl=(t,steady)=>steady?1:.85+Math.sin(clock.elapsedTime*13+t*7)*.08+Math.sin(clock.elapsedTime*29+t*3)*.05;
+  // the ten real lights are a pool of slots, each fading in or out: a lamp that drops out of the nearest ten dims away, it doesn't snap off
+  const want=new Map();
+  if(held){const L=hi.light;let hx,hy,hz;if(fp){const d=raycaster.ray.direction;hx=camera.position.x+d.x*.9;hy=camera.position.y+d.y*.9-.2;hz=camera.position.z+d.z*.9}else{hx=P.pos.x+Math.sin(P.face)*.45;hy=P.pos.y+1.35;hz=P.pos.z+Math.cos(P.face)*.45}
+    want.set('held',{x:hx,y:hy,z:hz,c:L?L.c:0xffa04a,I:(L?Math.min(2.2,L.i)*FIXTURE_SOFT:1.7)*HELD_LIGHT_SOFT,R:L?Math.min(16,L.r):12,t:9,steady:L&&L.steady})}
+  for(const a of torchNear){if(want.size>=torchLights.length)break;if(!want.has(a[9]))want.set(a[9],{x:a[1],y:a[2],z:a[3],c:a[4],I:a[5],R:a[6],t:a[7],steady:a[8]})}
+  for(const s of lightSlots){if(s.id===null)continue;const w=want.get(s.id);if(w){s.w=w;s.tgt=1;want.delete(s.id)}else s.tgt=0}
+  for(const[id,w]of want){const s=lightSlots.find(q=>q.id===null);if(!s)break;s.id=id;s.w=w;s.tgt=1;s.cur=0}
+  for(let n=0;n<lightSlots.length;n++){const s=lightSlots[n],l=torchLights[n];
+    if(s.id===null){l.intensity=0;continue}
+    s.cur+=(s.tgt-s.cur)*(1-Math.exp(-dt*(s.tgt?4:7)));
+    if(s.tgt===0&&s.cur<.02){s.id=null;s.cur=0;s.w=null;l.intensity=0;continue}
+    const w=s.w;l.position.set(w.x,w.y,w.z);l.color.setHex(w.c);l.intensity=w.I*fl(w.t,w.steady)*LIGHT_GAIN*s.cur;l.distance=w.R*LIGHT_REACH}
 }
 // light fixtures you can spawn: each has a colour, a brightness and a reach. "bright", "dim", "huge" and colours change them
 const LIGHT_KINDS={
@@ -11739,20 +11749,31 @@ function nearbyPlaces(at,n=14){const seen=new Map();for(const p of places){const
 let pointT=0;const pointMark=(()=>{const g=new THREE.Group(),c=0x7affb0;const ring=new THREE.Mesh(new THREE.TorusGeometry(.7,.07,8,32),new THREE.MeshBasicMaterial({color:c,transparent:true,depthWrite:false}));ring.rotation.x=Math.PI/2;g.add(ring);
   for(const[rad,op]of[[.12,.7],[.45,.22],[1.3,.08]]){const beam=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,600,12,1,true),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:op,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,side:THREE.DoubleSide}));beam.position.y=300;beam.frustumCulled=false;g.add(beam)}
   const cone=new THREE.Mesh(new THREE.ConeGeometry(.3,.6,12),new THREE.MeshBasicMaterial({color:c,transparent:true}));cone.rotation.x=Math.PI;cone.position.y=1.6;g.add(cone);g.visible=false;g.renderOrder=5;scene.add(g);return g})();
+// where a line of sight meets water: the sea or lake plane, or the top of any water block (an indoor pool, a fountain). Returns the surface point
+function waterSurfaceHit(o,d,maxT){
+  let best=null;
+  if(o.y>WLS&&d.y<-.01){const t=(WLS-o.y)/d.y;if(t>0&&t<maxT){const q=o.clone().addScaledVector(d,t);if(groundAt(Math.floor(q.x),Math.floor(q.z))<WLS)best={pt:q,y:WLS,t}}}
+  let was=getRaw(Math.floor(o.x),Math.floor(o.y),Math.floor(o.z))===38;const end=Math.min(maxT,best?best.t:160);
+  for(let t=.15;t<end;t+=.12){const x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t,w=getRaw(Math.floor(x),Math.floor(y),Math.floor(z))===38;if(w&&!was){best={pt:new THREE.Vector3(x,y,z),y,t};break}was=w}
+  return best}
 function doPoint(){const o=raycaster.ray.origin,d=raycaster.ray.direction,m=aimMob(120);let pt=null,who=null;
   const h=voxelRay(o,d,160);if(h)pt=o.clone().addScaledVector(d,h.t);
   if(m){const mp=new THREE.Vector3(m.pos.x,m.pos.y,m.pos.z);if(!pt||mp.distanceTo(o)<pt.distanceTo(o)){pt=mp;who=m}}
   // pointing at the sea, a lake or a river marks the surface you see, not the bed the line of sight reaches further out
-  let wet=false;if(!who&&worldMode!=='space'&&o.y>WLS&&d.y<-.01){const t=(WLS-o.y)/d.y;if(t<160&&(!pt||t<h.t-.05)){const q=o.clone().addScaledVector(d,t);if(groundAt(Math.floor(q.x),Math.floor(q.z))<WLS){pt=q;wet=true}}}
+  let wet=false,wy=WLS;if(!who&&worldMode!=='space'){const ws=waterSurfaceHit(o,d,h?h.t-.05:160);if(ws){pt=ws.pt;wet=true;wy=ws.y}}
   if(!pt){genDone('Nothing to point at there',true);return}
   const gy=floorAt(Math.floor(pt.x),Math.floor(pt.z),pt.y+.6);P.point={x:pt.x,y:gy!=null?gy:pt.y,z:pt.z,t:clock.elapsedTime,who};
-  const my=wet?WLS:P.point.y;tintPointMark();pointMark.position.set(pt.x,my+.05,pt.z);pointMark.visible=true;pointMark.userData.t=45;pointT=1.4;SFX.play('click',.5);if(MP.role)sendUp({t:'pnt',i:MP.id,x:+pt.x.toFixed(2),y:+my.toFixed(2),z:+pt.z.toFixed(2)});
+  const my=wet?wy:P.point.y;tintPointMark();pointMark.position.set(pt.x,my+.05,pt.z);pointMark.visible=true;pointMark.userData.t=45;pointT=1.4;SFX.play('click',.5);if(MP.role)sendUp({t:'pnt',i:MP.id,x:+pt.x.toFixed(2),y:+my.toFixed(2),z:+pt.z.toFixed(2)});
   // living NPCs nearby glance at it
   for(const n of mobs)if(n.alive&&!n.dead&&n.pos.distanceTo(P.pos)<30){n.lookAt={x:pt.x,z:pt.z,t:2.5}}
   if(P.pointCb){const cb=P.pointCb;P.pointCb=null;cb(P.point)}
 }
-function pointPreview(){const o=raycaster.ray.origin,d=raycaster.ray.direction,h=voxelRay(o,d,160);if(!h){pointMark.visible=false;return}const pt=o.clone().addScaledVector(d,h.t),gy=floorAt(Math.floor(pt.x),Math.floor(pt.z),pt.y+.6);
-  pointMark.position.set(pt.x,(gy!=null?gy:pt.y)+.05,pt.z);pointMark.visible=true;pointMark.userData.t=1.5;pointMark.children.forEach(c=>c.material.opacity=c===pointMark.children[1]?.2:.45)}
+function pointPreview(){const o=raycaster.ray.origin,d=raycaster.ray.direction,h=voxelRay(o,d,160);let pt=h?o.clone().addScaledVector(d,h.t):null,my=null;
+  // over water the marker sits on the surface you see, the same spot it lands on when you let go
+  if(worldMode!=='space'){const ws=waterSurfaceHit(o,d,h?h.t-.05:160);if(ws){pt=ws.pt;my=ws.y}}
+  if(!pt){pointMark.visible=false;return}
+  if(my===null){const gy=floorAt(Math.floor(pt.x),Math.floor(pt.z),pt.y+.6);my=gy!=null?gy:pt.y}
+  pointMark.position.set(pt.x,my+.05,pt.z);pointMark.visible=true;pointMark.userData.t=1.5;pointMark.children.forEach(c=>c.material.opacity=c===pointMark.children[1]?.2:.45)}
 function pointTick(dt){if(P.pointing){if(inv[sel]||P.dead||chatOpen){P.pointing=false;pointMark.visible=false}else{pointT=Math.max(pointT,.3);pointPreview();return}}if(pointMark.visible){const u=pointMark.userData;u.t-=dt;const k=Math.max(0,Math.min(1,u.t/1.5));pointMark.children.forEach(c=>c.material.opacity=(c===pointMark.children[1]?.45:1)*k);pointMark.children[0].scale.setScalar(1+.15*Math.sin(clock.elapsedTime*6));pointMark.children[2].position.y=1.6+Math.sin(clock.elapsedTime*4)*.25;if(u.t<=0)pointMark.visible=false}}
 // pointer markers in each player's own colour, shared with everyone; a quick right-click tap clears yours
 function mkPointMark(col){const g=new THREE.Group(),c=new THREE.Color(col);const ring=new THREE.Mesh(new THREE.TorusGeometry(.7,.07,8,32),new THREE.MeshBasicMaterial({color:c,transparent:true,depthWrite:false}));ring.rotation.x=Math.PI/2;g.add(ring);
@@ -19472,9 +19493,20 @@ function splash(x,z,s=1){
   let n=Math.round(12*s);for(const m of drops){if(n<=0)break;if(m.visible)continue;n--;m.visible=true;m.position.set(x+(Math.random()-.5)*.6,WLS+.05,z+(Math.random()-.5)*.6);const a=Math.random()*6.28,r=1+Math.random()*2.5*s;m.userData.v.set(Math.cos(a)*r,3+Math.random()*4*s,Math.sin(a)*r);m.userData.life=1.2;m.scale.setScalar(.6+Math.random()*.8)}
   ripple(x,z,1.6*s);
 }
+// boat wakes: strips of foam left behind a hull that spread and fade, so a boat draws a trail across the water
+const wakeGeo=new THREE.PlaneGeometry(1,1),wakes=[];
+for(let i=0;i<120;i++){const m=new THREE.Mesh(wakeGeo,new THREE.MeshBasicMaterial({color:0xeef8ff,transparent:true,opacity:0,depthWrite:false}));m.rotation.order='YXZ';m.rotation.x=-Math.PI/2;m.renderOrder=3;m.visible=false;m.userData={life:0,max:3,w:1,l:1,vx:0,vz:0};scene.add(m);wakes.push(m)}
+function wakePiece(x,z,hd,w,l,vx,vz,max){const m=wakes.find(q=>!q.visible);if(!m)return;m.visible=true;m.position.set(x,WLS+.045,z);m.rotation.y=hd;Object.assign(m.userData,{life:0,max,w,l,vx,vz});m.scale.set(w,l,1)}
+function boatWake(e,v,dt){const b=e.b,spd=Math.abs(v.v||0);if(spd<1||Math.hypot(b.position.x-P.pos.x,b.position.z-P.pos.z)>90)return;
+  v.wakeD=(v.wakeD||0)+spd*dt;if(v.wakeD<.8)return;v.wakeD=0;
+  const sn=Math.sin(v.hd),cs=Math.cos(v.hd),dir=v.v<0?-1:1,hw=(v.half?v.half.x:.6),hl=(v.half?v.half.z:1.2),sx=b.position.x-sn*hl*dir,sz=b.position.z-cs*hl*dir,k=Math.min(1,spd/10);
+  wakePiece(sx,sz,v.hd,hw*1.1,1.3+k,0,0,3.6);
+  for(const side of[-1,1]){const ox=cs*side,oz=-sn*side;wakePiece(sx+ox*hw*.9,sz+oz*hw*.9,v.hd+side*.38,.5+k*.4,1.6+k*1.4,ox*(.5+k*.7),oz*(.5+k*.7),3.2)}
+  if(Math.random()<.5)ripple(sx,sz,.8+k*.8)}
 function ripple(x,z,s=1){const m=rings.find(r=>!r.visible);if(!m)return;m.visible=true;m.position.set(x,WLS+.03,z);m.userData.life=0;m.userData.s=s}
 function updateWaterFx(dt){
   for(const m of drops)if(m.visible){const u=m.userData;u.life-=dt;u.v.y-=20*dt;m.position.addScaledVector(u.v,dt);if(u.life<=0||m.position.y<WLS-.2){m.visible=false;if(u.life>0&&Math.random()<.3)ripple(m.position.x,m.position.z,.4)}}
+  for(const m of wakes)if(m.visible){const u=m.userData;u.life+=dt;const f=u.life/u.max;if(f>=1){m.visible=false;continue}m.position.x+=u.vx*dt;m.position.z+=u.vz*dt;m.scale.set(u.w*(1+f*2.4),u.l*(1+f*.8),1);m.material.opacity=.42*(1-f)*(1-f)}
   for(const m of rings)if(m.visible){const u=m.userData;u.life+=dt;m.scale.setScalar((1+u.life*3.2)*u.s);{const f=1-u.life/1.1;m.material.opacity=Math.max(0,.3*f*f)}if(u.life>1.1)m.visible=false}
 }
 // dynamic resolution: drop render scale when frames run long, creep back up when there's headroom

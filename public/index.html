@@ -877,7 +877,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.466</div>
+<div class="lver">v1.467</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4592,6 +4592,7 @@ function explode(px,py,pz,r,quiet,nuke){
     e.b.applyImpulse(new CANNON.Vec3(dx/(L+.01)*f,(dy/(L+.01)+.7)*f,dz/(L+.01)*f),new CANNON.Vec3((Math.random()-.5)*.6,(Math.random()-.5)*.6,(Math.random()-.5)*.6));
   }
   for(const m of mobs.slice()){const d=Math.hypot(m.pos.x-px,m.pos.y+.8-py,m.pos.z-pz);if(d<r*2.2)hurtMob(m,70*(1-d/(r*2.2)),{x:px,z:pz})}
+  if(!quiet||nuke)try{npcAlarm(px,pz,Math.max(28,r*(nuke?9:4)),nuke?14:7)}catch(e){} // everyone who saw or heard it runs
   const pl=Math.hypot(P.pos.x-px,P.pos.y+1-py,P.pos.z-pz);
   if(pl<r*2.2){const f=14*(1-pl/(r*2.2));hurt(Math.round(45*(1-pl/(r*2.2))),'Caught in an explosion',{x:px,z:pz});P.vel.x+=(P.pos.x-px)/(pl+.1)*f;P.vel.z+=(P.pos.z-pz)/(pl+.1)*f;P.vel.y+=f*.8}
   {const sd=FXR?null:fxSeed();withFx(sd==null?undefined:sd,()=>explodeFx(px,py,pz,r,quiet));if(MP.role&&!MP.applying)sendUp({t:'fx',x:+px.toFixed(2),y:+py.toFixed(2),z:+pz.toFixed(2),r,q:quiet?1:0,sd})}
@@ -7784,6 +7785,9 @@ function vehUnstick(e,hd){const v=e.veh,p=e.b.position,sn=Math.sin(hd),cs=Math.c
   const inside=q=>{const dx=q.x-p.x,dz=q.z-p.z;if(dx*dx+dz*dz>64)return null;const along=dx*sn+dz*cs,side=dx*cs-dz*sn;if(Math.abs(along)>hz||Math.abs(side)>hx||q.y>top||q.y<vb-1)return null;const sd=side>=0?1:-1,out=hx-Math.abs(side)+.45;return{x:cs*sd*out,z:-sn*sd*out}};
   for(const m of mobs){if(m.dead||m.guide||m===P.mount||vehOccupant(m,e))continue;const o=inside(m.pos);if(!o)continue;const nx=m.pos.x+o.x,nz=m.pos.z+o.z;if(!hit(nx,m.pos.y+.05,nz)){m.pos.x=nx;m.pos.z=nz}else{m.pos.x-=o.x*2.2;m.pos.z-=o.z*2.2}}
   for(const k of KNOCK){const T=k.r&&k.r.torso;if(!T)continue;const o=inside(T.position);if(!o)continue;for(const q of k.r.bodies){q.b.position.x+=o.x;q.b.position.z+=o.z;q.b.velocity.x*=.3;q.b.velocity.z*=.3;q.b.wakeUp()}}}
+// running someone over is a crime like any other assault: you get stars straight away, and killing them is worse
+function vehCrime(m,kill){if(!m||!m.spec||m.spec.k!=='person'||m.vend||isCop(m))return;if(m.mood==='aggressive'||(m.angry>0&&!m.grudge)||(m.cmd&&m.cmd.type==='fight'))return; // someone coming at you isn't a victim
+  P.copGrace=0;try{setCrime(P.pos.x,P.pos.z,kill?2:1)}catch(e){console.error(e)}}
 function vehRunOver(e,sv,hd,mine){
   const v=e&&e.veh;if(!v||v.dead)return;const spd=Math.abs(sv);if(spd<3)vehUnstick(e,hd);if(spd<.8)return; // anything under 2 only matters for people already lying down; under 3 doesn't hurt anyone standing
   const p=e.b.position,sn=Math.sin(hd),cs=Math.cos(hd),dir=sv<0?-1:1,mx=sn*dir,mz=cs*dir,now=performance.now(),
@@ -7800,7 +7804,7 @@ function vehRunOver(e,sv,hd,mine){
     if(m.dead||m.guide||m===P.mount||m.throwT>0||(m._roT&&now-m._roT<1000))continue;
     const r=(m.r||.4)*.8,h=touch(m.pos,r,top);if(!h)continue;
     if(vehOccupant(m,e))continue; // someone sitting inside another vehicle (or just thrown out of one) isn't a pedestrian
-    m._roT=now;const cp=mine&&isCop(m);if(cp){m.hitByPlayer=true;try{setCrime(P.pos.x,P.pos.z,3)}catch(_){}} // ramming an officer with your own car is assault: wanted
+    m._roT=now;const cp=mine&&isCop(m);if(cp){m.hitByPlayer=true;try{setCrime(P.pos.x,P.pos.z,3)}catch(_){}}else if(mine)vehCrime(m,dmg>=m.hp); // ramming an officer with your own car is assault: wanted (and so is running anyone else over)
     const k=Math.min(36,spd*1.2+2.5),sd=h.sd; // body leaves much faster than the car so it's flung clear instead of being dragged along
     const imp={x:(mx*k+cs*sd*2)*.95,y:(3.5+Math.min(7,spd*.38))*.95,z:(mz*k-sn*sd*2)*.95},from={x:m.pos.x-mx,z:m.pos.z-mz};
     vehImpact(m.pos.x,m.pos.y+1,m.pos.z,spd,'body',mine);slow();
@@ -7817,7 +7821,7 @@ function vehRunOver(e,sv,hd,mine){
   // people already down (knocked flat, still alive): rolling over them hurts badly even at a crawl, and kills most in a pass or two
   if(spd>=3)for(const k of KNOCK.slice()){const m=k.m,T=k.r.torso;if(!T||m.dead||k.t<.3||(m._roT&&now-m._roT<1000)||(k.rt&&now-k.rt<350))continue;
     const q=T.position,h=touch({x:q.x,y:q.y,z:q.z},.3,top);if(!h)continue;
-    k.rt=now;slow();vehImpact(q.x,q.y+.3,q.z,spd,'body',mine&&spd>=6);
+    k.rt=now;slow();vehImpact(q.x,q.y+.3,q.z,spd,'body',mine&&spd>=6);if(mine)vehCrime(m,false);
     const bump=Math.min(7,spd*.8+1.5);ragWake(k.r);for(const e2 of k.r.bodies){const b2=e2.b;b2.wakeUp();b2.velocity.x+=mx*bump;b2.velocity.z+=mz*bump;b2.velocity.y=Math.max(b2.velocity.y,1.5+spd*.1)}
     k.sev=1;k.dur=Math.max(k.dur,k.t+3.5);knockHurt(k,Math.round(30+spd*6),{x:q.x-mx,z:q.z-mz})}
   // you, on foot
@@ -7989,7 +7993,9 @@ function npcFearStep(m,dt,dpl){const f=m.fear;if(!f||!(f.t>0))return false;f.t-=
   if(m.vend&&(dpl>16||f.t<.6)){f.t=0;f.cower=false;f.crouch=false;m.flee=0;return false}
   const p=m.pos;if(f.cower){if(dpl>16||f.t<.6){f.cower=false;f.how='flee';f.t=Math.max(f.t,3)}else{m.walk=false;m.t=1;m.flee=0;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*6);return true}}
   // run directly away from the danger, swerving a little so a crowd scatters
-  const away=Math.atan2(p.x-f.x,p.z-f.z)+Math.sin(clock.elapsedTime*1.7+p.x)*.35;m.yaw+=Math.atan2(Math.sin(away-m.yaw),Math.cos(away-m.yaw))*Math.min(1,dt*6);m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
+  const away=Math.atan2(p.x-f.x,p.z-f.z)+Math.sin(clock.elapsedTime*1.7+p.x)*.35;m.yaw+=Math.atan2(Math.sin(away-m.yaw),Math.cos(away-m.yaw))*Math.min(1,dt*6);try{fearWater(m)}catch(e){}m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
+// don't bolt straight into a lake: if the next few steps are water, turn to the nearest way that isn't
+function fearWater(m){const p=m.pos,wet=a=>jogWet(p.x+Math.sin(a)*1.6,p.z+Math.cos(a)*1.6,p.y);if(!wet(m.yaw))return;for(const d of[.7,-.7,1.4,-1.4,2.1,-2.1])if(!wet(m.yaw+d)){m.yaw+=d;return}}
 let fearScanT=0;
 function fearTick(dt){fearScanT-=dt;if(fearScanT>0)return;fearScanT=.15;const it=inv[sel];if(P.dead||P.drive||!it||invOpen||menuOpen)return;
   const gun=it.type==='gun'||it.type==='bow'||!!it.proj,melee=!gun&&/sword|dagger|axe|spear|mace/.test(it.type+' '+(it.mclass||''));if(!gun&&!melee)return;
@@ -11599,6 +11605,11 @@ function mobAvoidVeh(m,p,step){const look=Math.max(.9,step*4);let hit=null,best=
   // keep going round the same way once you've picked a side
   const rx=p.x-hit.b.x,rz=p.z-hit.b.z,L=Math.hypot(rx,rz)||1,tx=-rz/L,tz=rx/L,hx=Math.sin(m.yaw),hz=Math.cos(m.yaw);if(!(m.avoidT>0)){m.avoidS=(tx*hx+tz*hz)>=0?1:-1}m.avoidT=1.2;
   const dx=tx*m.avoidS*.85+rx/L*.35,dz=tz*m.avoidS*.85+rz/L*.35;m.yaw=Math.atan2(dx,dz);const now=performance.now();if(m.path&&now-(m.avoidRp||0)>500){m.avoidRp=now;m.path=null;m.navT=0}} // re-plan from where you are now and then, not every frame
+// joggers: water or a hole in the ground on the way (a crater, a flooded track) ends the run, as does being scared
+const jogWet=(x,z,y)=>{const X=Math.floor(x),Z=Math.floor(z),Y=Math.floor(y+.1);return getRaw(X,Y,Z)===38||getRaw(X,Y-1,Z)===38||getRaw(X,Y+1,Z)===38};
+function jogSpotBad(x,z,y){if(jogWet(x,z,y))return true;const fy=floorAt(Math.floor(x),Math.floor(z),y);return fy==null||fy<y-3}
+function jogUnsafe(m,c){const p=m.pos,q=c.pts[c.i];if(jogWet(p.x,p.z,p.y))return true;if(!q)return false;const dx=q[0]-p.x,dz=q[1]-p.z,d=Math.hypot(dx,dz)||1,a=Math.min(d,3);return jogWet(p.x+dx/d*a,p.z+dz/d*a,p.y)||jogSpotBad(q[0],q[1],p.y)}
+function jogQuit(m){m.cmd={type:'wander'};m.path=null;m.jogOff=true;const k=LC.jog?LC.jog.indexOf(m):-1;if(k>=0)LC.jog.splice(k,1)}
 function lifeTick(m,dt,dpl){
   // returns true when a command is steering this creature
   if(m.sleepT>0){m.walk=false;return true}
@@ -11609,6 +11620,7 @@ function lifeTick(m,dt,dpl){
   const c=m.cmd,p=m.pos,turn=(tx,tz,k=6)=>{const want=Math.atan2(tx-p.x,tz-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*k)};
   if(m.lookAt&&m.lookAt.t>0){m.lookAt.t-=dt;if(!c||c.type==='stay'||c.type==='wander'){m.walk=false;m.t=1;turn(m.lookAt.x,m.lookAt.z,5);return true}}
   if(!c||c.type==='wander'){m.hurry=false;m.path=null;return false}
+  if(c&&c.type==='jog'&&((m.fear&&m.fear.t>0)||jogUnsafe(m,c))){jogQuit(m);return false}
   let tx=null,tz=null,stop=2.6;
   if(c.type==='follow'){tx=P.pos.x;tz=P.pos.z;stop=P.drive||P.seat&&P.seat.pax?.8:3;if(dpl>45&&!P.drive&&!m.noWarp){const a=Math.random()*6.28,x=P.pos.x+Math.cos(a)*3,z=P.pos.z+Math.sin(a)*3,fy=floorAt(Math.floor(x),Math.floor(z),P.pos.y);if(fy!=null){p.set(x,fy,z);m.path=null;puff(p.x,p.y+.5,p.z,1)}}}
   else if(c.type==='goto'){tx=c.x;tz=c.z;stop=1}
@@ -19844,14 +19856,14 @@ const VEND_FOOD=[['bakery',['bread','cookie','donut','cake','coffee','croissant'
   ['grill',['burger','hotdog','sandwich','pizza','coffee','fries','kebab','taco','burrito','friedchicken','drumstick','sausage','steak','nachos','soda','subsandwich']],
   ['grocer',['apple','banana','carrot','watermelon','cheese','orange','lemon','grapes','strawberry','pear','peach','pineapple','mango','tomato','potato','broccoli','corn','egg','milk','honey']],
   ['sweets',['icecream','donut','cookie','cake','lollipop','candycane','chocolatebar','gummybears','cottoncandy','marshmallow','macaron','milkshake','popcorn','smoothie']]];
-const VEND_GOODS=[['outfitter',['lantern','flashlight','umbrella','shovel','pickaxe','hoe','trowel','hammer','wrench','screwdriver','saw','crowbar','drill','mop','waterbottle','walkietalkie']],
-  ['curios',['book','potion','orb','gem','trophy','necklace','ring','coin','key','eightball','rubberduck','guitar','tablet','remote']],
-  ['toys',['balloon','teddy','ball','camera','yoyo','skateboard','baseball','tennisball','golfball','bowlingball','volleyball','rugbyball','tennisracket','golfclub','hockeystick','pingpongball']]];
+const VEND_GOODS=[['outfitter',['lantern','flashlight','umbrella','shovel','pickaxe','hoe','trowel','hammer','wrench','screwdriver','saw','crowbar','drill','mop','waterbottle','walkietalkie','fishingrod','fishingnet']],
+  ['curios',['book','potion','orb','gem','trophy','necklace','ring','coin','key','eightball','rubberduck','guitar','tablet','remote','fishingrod','fishingnet']],
+  ['toys',['balloon','teddy','ball','camera','yoyo','skateboard','baseball','tennisball','golfball','bowlingball','volleyball','rugbyball','tennisracket','golfclub','hockeystick','pingpongball','fishingrod','fishingnet']]];
 const VEND_BUY=[['fish','Fishmonger','Buys fish'],['any','Trader','Buys anything'],['any','Collector','Buys anything']];
 const VEND_PRICE={apple:80,banana:60,carrot:50,watermelon:300,cheese:250,bread:120,cookie:100,donut:150,cake:500,coffee:280,burger:450,hotdog:350,sandwich:300,pizza:600,icecream:250,
   lantern:900,flashlight:1200,umbrella:700,shovel:1100,pickaxe:1500,book:800,potion:1800,orb:4500,gem:6000,trophy:3500,balloon:200,teddy:1200,ball:600,camera:2500,
   hoe:900,trowel:500,hammer:800,wrench:700,screwdriver:400,saw:900,crowbar:1000,drill:2500,mop:600,waterbottle:150,walkietalkie:2000,necklace:4000,ring:5000,coin:300,key:200,eightball:700,rubberduck:300,guitar:6000,tablet:8000,remote:500,
-  yoyo:300,skateboard:4000,baseball:400,tennisball:300,golfball:250,bowlingball:1500,volleyball:800,rugbyball:900,tennisracket:2500,golfclub:3000,hockeystick:1800,pingpongball:100,
+  fishingrod:1800,fishingnet:1200,yoyo:300,skateboard:4000,baseball:400,tennisball:300,golfball:250,bowlingball:1500,volleyball:800,rugbyball:900,tennisracket:2500,golfclub:3000,hockeystick:1800,pingpongball:100,
   croissant:180,muffin:160,bagel:150,pretzel:150,pie:400,cupcake:200,brownie:180,waffle:250,toast:100,hotchocolate:300,fries:250,kebab:500,taco:350,burrito:450,friedchicken:550,drumstick:300,sausage:250,steak:900,nachos:350,soda:150,subsandwich:450,
   orange:70,lemon:60,grapes:200,strawberry:150,pear:70,peach:90,pineapple:300,mango:200,tomato:60,potato:50,broccoli:80,corn:80,egg:40,milk:120,honey:400,
   lollipop:80,candycane:80,chocolatebar:120,gummybears:150,cottoncandy:200,marshmallow:100,macaron:200,milkshake:350,popcorn:200,smoothie:350};
@@ -19872,6 +19884,9 @@ function vendSpec(v){const r=mulberry(v.seed+11)();if(v.kind==='cars')return{rol
   if(v.kind==='trade'){const T=VEND_GOODS[(v.ki+v.seed)%VEND_GOODS.length];return{role:'merchant',title:T[0]==='outfitter'?'Outfitter':T[0]==='curios'?'Curio Trader':'Toy Trader',items:T[1]}}
   const B=VEND_BUY[(v.ki+v.seed)%VEND_BUY.length];return{role:r<.5?'merchant':'shopworker',title:B[1],buys:B[0],blurb:B[2]}}
 const _vendItems=new Map();
+// fishing kit for the goods stalls (the rod and net are made by the same builders the spawner uses)
+IT.fishingrod=t=>({g:{pack:()=>genRodItem([])},name:'Fishing Rod',type:'rod',power:0});
+IT.fishingnet=t=>({g:{pack:()=>genNetItem([])},name:'Fishing Net',type:'net',power:0});
 function vendItem(k){if(_vendItems.has(k)){const c=_vendItems.get(k);return Object.assign({},c,{count:c.sup?c.count:1})}const kp=k.split('|'),t=' '+(kp[1]?kp[1]+' ':'')+kp[0]+' ',r=IT[kp[0]](t),md=r.g.pack();
   const it=Object.assign({name:r.name||VEND_LABEL[k]||cap(k),type:r.type,count:1,power:r.power!=null?r.power:0,model:md,heal:r.heal,sc:1/16},r.mclass?{mclass:r.mclass}:{},r.extra||{},{src:'bazaar',count:r.extra&&r.extra.sup?r.extra.count:1});_vendItems.set(k,it);return Object.assign({},it)}
 // what a buyer pays for one of a found item (pence), or 0 if they don't deal in it
@@ -20448,8 +20463,8 @@ let liftEl=null;function liftMenu(L,st){dlgOpen=true;if(!liftEl){liftEl=document
 addEventListener('keydown',e=>{if(e.code==='Escape'&&liftEl&&liftEl.style.display!=='none'){liftEl.style.display='none';dlgOpen=false;e.stopPropagation()}},true);
 function joggerTick(){const T=cityInfo&&cityInfo.track;LC.jog=(LC.jog||[]).filter(m=>mobs.includes(m)&&!m.dead);if(!T||!P||!P.pos)return;const d=Math.hypot(T.x-P.pos.x,T.z-P.pos.z);
   if(d>170){for(const m of LC.jog){const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}}LC.jog=[];return}
-  for(let n=0;d<130&&LC.jog.length<4&&n<1;n++){const i=Math.floor(Math.random()*T.pts.length),q=T.pts[i],cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:Math.random()<.7?'athlete':'yoga',seed:Math.floor(Math.random()*999)},{x:q[0],z:q[1],f:0});if(m){m.ambient=true;m.routine=false;m.cmd={type:'jog',pts:T.pts,i:(i+1)%T.pts.length};LC.jog.push(m)}}catch(e){}finally{curSpawn=cs}}
-  for(const m of LC.jog)if(!m.cmd||m.cmd.type!=='jog'){if(!(m.flee>0)&&!(m.angry>0)&&!m.talking)m.cmd={type:'jog',pts:T.pts,i:0}}}
+  for(let n=0;d<130&&LC.jog.length<4&&n<1;n++){const i=Math.floor(Math.random()*T.pts.length),q=T.pts[i],cs=curSpawn;if(jogSpotBad(q[0],q[1],T.y))break;try{curSpawn=null;const m=spawnMob({k:'person',t:Math.random()<.7?'athlete':'yoga',seed:Math.floor(Math.random()*999)},{x:q[0],z:q[1],f:0});if(m){m.ambient=true;m.routine=false;m.cmd={type:'jog',pts:T.pts,i:(i+1)%T.pts.length};LC.jog.push(m)}}catch(e){}finally{curSpawn=cs}}
+  for(const m of LC.jog)if(!m.cmd||m.cmd.type!=='jog'){if(!(m.flee>0)&&!(m.angry>0)&&!m.talking&&!(m.fear&&m.fear.t>0))m.cmd={type:'jog',pts:T.pts,i:0}}}
 function livingTick(dt){WILDS.t-=dt;if(WILDS.t<=0){WILDS.t=.5;try{wildTick()}catch(e){console.error(e)}}SOC.t-=dt;if(SOC.t<=0){SOC.t=.35;try{socTick()}catch(e){console.error(e)}}if(cityInfo&&cityInfo.lazy){LC.lfT=(LC.lfT||0)-dt;if(LC.lfT<=0){LC.lfT=.08;try{lazyLiftTick()}catch(e){console.error(e)}}LC.lzT=(LC.lzT||0)-dt;if(LC.lzT<=0&&!streamQueue.length&&!streamJob&&!SOFTQ.size&&performance.now()-FRAME_T0<FRAME_BUDGET*.5){LC.lzT=.1;try{lazyFurnTick()}catch(e){console.error(e)}}}VEND.t=(VEND.t||0)-dt;if(VEND.t<=0){VEND.t=.5;try{vendTick()}catch(e){console.error(e)}}if(lcOn()){LC.vsT=(LC.vsT||0)-dt;if(LC.vsT<=0){LC.vsT=1;vspawnTick();try{joggerTick()}catch(e){console.error(e)}}}if(!lcOn()){if(LC.cars.length||LC.peds.length){for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m)}return}
   for(const c of LC.cars.slice())lcCarTick(c,dt);
   {const sc=P.seat&&P.seat.car;if(sc&&!sc.proxy&&LC.cars.includes(sc)&&!(P.dead||P.drive||P.mount||sleep)){const q=vehSeat(P.seat);if(q){P.seat.last.set(q.x,q.y,q.z);P.pos.copy(P.seat.last);P.vel.set(0,0,0);P.face=q.yaw}}} // the seat is placed before the cab moves, so put it back on the cab now or the rider shakes

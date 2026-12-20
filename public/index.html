@@ -877,7 +877,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.465</div>
+<div class="lver">v1.466</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6200,7 +6200,7 @@ function enterVehicle(e){
   if(P.dead||P.floored||P.drive||e.veh.dead)return;if(e.display){genDone('Display model. Buy your own from the dealer inside',true);return}
   if(remoteDriven(e)||(e.vid&&MP.role&&[...MP.players.values()].some(r=>r.drv===e.vid))){paxBoard(e);return} // someone else is at the wheel: get in beside them
   if(RIDE.c&&RIDE.c.e===e){const ct=cityCarTarget();if(ct)ct.run();else genDone(RIDE.state==='coming'?'Your taxi is still on its way':'That is your taxi: get in as a passenger',false);return} // the cab you ordered: ride in the back, don't carjack the driver
-  if(e.toppled)bikeRight(e);if(e.ai)lcHijack(e);P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();const rolling=COAST.delete(e);e.coast=false;if(!rolling)e.veh.v=0;e.veh.hd=vehHeading(e.b);
+  if(e.toppled)bikeRight(e);if(e.ai)lcHijack(e,true);P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();const rolling=COAST.delete(e);e.coast=false;if(!rolling)e.veh.v=0;e.veh.hd=vehHeading(e.b);
   if(e.veh.info.air||!e.veh.info.water){e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0)}
   wasFp=fp;vehCamEnter(e);SFX.play('draw',.6);
 }
@@ -17336,6 +17336,8 @@ function updateHand(){
    if(pistolLike){m.rotation.y=Math.PI;const sk=m.scale.x;m.position.set(0,md.ny*sk*.4,-md.nz*sk*.16)} // grip in the fist, body above and ahead of the hand
    else if(it.type==='gun'){m.rotation.x=-1.05;m.position.y=md.ny*m.scale.x*.22;m.position.z=-md.ny*m.scale.x*.22}
    if(it.type==='phone'||it.type==='spellbook'||/cleaver|^(\w+ )?hammer$/i.test(it.name||''))m.rotation.y=Math.PI;
+   // axes: the blade is built on the model's +x side, which points away from the body in first person (third person already has it facing in), so mirror the head about the handle, keeping the handle where it was in the fist
+   if(it.type!=='gun'&&(it.mclass==='axe'||/\b(axe|hatchet|tomahawk)\b/i.test(it.name||''))&&!/pick ?axe|chain ?saw/i.test(it.name||'')){let hx=0,hn=0;for(const v of md.list||[])if(v[1]<=3){hx+=v[0];hn++}const cx=hn?hx/hn+.5-md.nx/2:.5-md.nx/2;m.rotation.y=Math.PI;m.position.x=2*cx*m.scale.x}
    fpRod=null;if(it.type==='rod'){m.userData.tip=rodTipOf(md);fpRod=m}
    if(it.type==='gun'){fpItem.rotation.set(0,0,0);fpItem.position.set(0,0,0);m.userData.tip=gunTipOf(md);fpGun=m}else if(it.type==='grapple'){fpItem.rotation.set(0,0,0);fpItem.position.set(0,0,0);fpGun=null}else if(it.type==='phone'){fpItem.rotation.set(-.38,-.28,-.08);fpItem.position.set(.02,.06,.02);fpGun=null}else{fpItem.rotation.set(-.55,-.15,0);fpItem.position.set(0,.02,-.02);fpGun=null}
    if(handleTop(it)){const mx2=Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(1/mx2);m.position.set(0,-md.ny*m.scale.x*.3,0);fpItem.rotation.set(1.55,.35,.1)} // mops and brooms: head out in front of you where you can see it
@@ -20108,15 +20110,18 @@ function lcFightBack(e,chance){
   mobSay(m,['Oi! What was that for?!','Right, you asked for it!','You\'re paying for that!','Wrong car, pal!'][Math.floor(Math.random()*4)]);
   return true}
 // someone who's had their car taken: comes after it, drags the thief out if they sit still, and attacks on foot
-function lcRage(m,e,what,lines){m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,what);mobSay(m,lines[Math.floor(Math.random()*lines.length)])}
-function lcHijack(e){const c=e.ai;if(!c)return;const rw=lcRideWord(e);const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
+function lcRage(m,e,what,lines){if(isCop(m))m.mood='aggressive';m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,what);mobSay(m,lines[Math.floor(Math.random()*lines.length)])}
+function lcHijack(e,byMe){const c=e.ai;if(!c)return;const rw=lcRideWord(e);
+  // taking a patrol car off its officers is a crime in itself: you're wanted straight away (and the grace period after a respawn ends), as for ramming an officer
+  if(byMe&&((e.veh&&e.veh.st&&e.veh.st.livery==='police')||(c.look&&c.look.role==='police'))){P.copGrace=0;try{setCrime(P.pos.x,P.pos.z,3)}catch(er){console.error(er)}}
+  const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
   const side=rv.multiplyScalar((e.veh.half.x||1)+1.6),x=b.position.x+side.x,z=b.position.z+side.z;
   // officers already out on a job aren't in the car: nobody else appears, the ones on foot turn on you
   const out=SOS.calls.find(S=>S.c===c&&S.k==='police'&&S.crew.some(m=>!m.dead&&mobs.includes(m)));
   if(out){c.mate=false;lcCarRemove(c,true);for(const m of out.crew)if(!m.dead&&mobs.includes(m)){m.cmd={type:'wander'};LC.peds.push(m);lcRage(m,e,'stole our patrol car',['Oi! That\'s our car!','Stop! Police!','Get out of that car!'])}out.crew=[];return}
   lcCarRemove(c,true);
   {const m2=lcMateOut(c);if(m2)lcRage(m2,e,'stole our patrol car with me still in it',['Police! Get out of that car!','You\'re nicked!','Big mistake, pal!'])}
-  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,'stole my '+rw+': dragged me out of the driver\'s seat and drove off in it');{const L=(c.look.role||'')==='police'?['Oi! That\'s a police vehicle!','Stop! Police!','You\'re nicked!','Get '+(rideOff(rw)?'off':'out of')+' that '+rw+'!']:["Hey! That's my "+rw+"!",'Thief!','Help! Someone stop them!','My '+rw+'!'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}}catch(er){}finally{curSpawn=cs}}
+  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);if(isCop(m))m.mood='aggressive';m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,'stole my '+rw+': dragged me out of the driver\'s seat and drove off in it');{const L=(c.look.role||'')==='police'?['Oi! That\'s a police vehicle!','Stop! Police!','You\'re nicked!','Get '+(rideOff(rw)?'off':'out of')+' that '+rw+'!']:["Hey! That's my "+rw+"!",'Thief!','Help! Someone stop them!','My '+rw+'!'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}}catch(er){}finally{curSpawn=cs}}
 // carjacked driver: if you just sit in the stolen car he walks back, drags you out, and you ragdoll for a moment while he lays into you.
 // Not possible straight after the carjack (grace period) and only once you've been sat still for a bit. If you get out near him he attacks anyway (m.angry).
 // gap between a point and the car's body (oriented box, ignoring height): <=0 means touching/inside

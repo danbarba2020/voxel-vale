@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.468</div>
+<div class="lver">v1.469</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -7162,6 +7162,7 @@ function buildBird2(parent,kind,t,A){
   // legs with toes
   const LEG=C(A.legC||(kind==='flamingo'?'#ff8aa8':A.c[2])),FT=B.talon?C('#f5c518'):LEG;
   for(const s of[-1,1])legs.push(vp(parent,sc,3,LL+1,3,(x,y,z)=>{if(y===0)return(x===1||z===2||(x!==1&&z===1&&B.talon))?FT:0;return x===1&&z===1?LEG:0},[1.5,LL+1,1.5],[s*1.6,LL+.5,up?-.5:.5]));
+  body.userData.y0=body.position.y; // the height the body was built at (on top of the legs): the walk bob works around it
   return{legs,head,tail,wings,body,kind,A,height:(neckTop+(B.owl?7:5))*sc,quad:false,bird:true};
 }
 function buildPtero(parent,t,A){
@@ -7938,7 +7939,8 @@ function updateMobs(dt){
     if(m.turnT>0){m.turnT-=dt;m.walk=false;if(m.turnT<=0&&m.turnTo!=null){m.yaw=m.turnTo;m.turnTo=null}}
     let sp=0;
     if(m===P.mount){sp=mountMove(m,dt)}else{
-    if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);
+    if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);if(!(m.sleepT>0))m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5); // someone lying down stays put (their head follows you instead, see mobAnim)
+     
       if(npcAngry(m)&&!m.guide&&!m.vend&&m.spec.k==='person'){if(clock.elapsedTime-(m.said||0)>6){m.said=clock.elapsedTime;mobSay(m,angryLine(m))}}else if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/\bstole my /.test(m.grudge.what)?(w=>['You! Where\'s my '+w+'?!',w==='car'?'Car thief!':'Thief!','Don\'t you dare come near me.'])((m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[0,'car'])[1]):['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45){m.said=clock.elapsedTime;
         if(m.guide||m.vend||m.mood==='aggressive'||(m.look&&CREATURE_BODY.has(m.look.body))||m.spec.k!=='person')mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)]);
         else if(!m.conv&&!m.talking&&clock.elapsedTime>talkNext&&Math.random()<.6){talkNext=clock.elapsedTime+9;mobSay(m,smallTalk(m))}}}
@@ -8024,6 +8026,12 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
         const NK=.85,ar=Math.abs(rel);look=ar>2.3?0:Math.max(-NK,Math.min(NK,rel));turn=7;
         if(ar>NK*.8&&!(m.flee>0)&&!hostile){m.walk=false;m.t=Math.max(m.t,.5);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5)}}
       m.lookY=(m.lookY||0)+(look-(m.lookY||0))*Math.min(1,dt*turn);rig.head.rotation.y=Math.max(-.9,Math.min(.9,m.lookY));if(rig.cape)rig.cape.rotation.x=.15+(sp>0?.25+Math.abs(s)*.1:Math.sin(clock.elapsedTime*1.3)*.05);
+      // lying asleep: the body stays where it is and only the head turns to follow someone who comes close.
+      // The body is rolled onto its side, so the head's x turn swings the face round sideways towards them and its y turn lifts the face up (they're standing over the bed)
+      {const lie=m.sleepT>0&&dpl<4.5&&!P.dead&&!P.drive;
+        if(lie||m.lieA||m.lieB){const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z),rel=Math.atan2(Math.sin(want-m.g.rotation.y),Math.cos(want-m.g.rotation.y)),
+          ta=lie?Math.max(-.85,Math.min(.85,rel)):0,tb=lie?Math.max(0,Math.min(.8,Math.atan2(P.pos.y+1.3-(p.y+.4),Math.max(.6,dpl)))):0,k=Math.min(1,dt*4);
+          m.lieA=(m.lieA||0)+(ta-(m.lieA||0))*k;m.lieB=(m.lieB||0)+(tb-(m.lieB||0))*k;if(!lie&&Math.abs(m.lieA)<.01&&Math.abs(m.lieB)<.01)m.lieA=m.lieB=0;rig.head.rotation.x=m.lieA;rig.head.rotation.y=m.lieB}}
       if(near&&m.bubbleT>2.6)rig.armR.rotation.set(-2.6+Math.sin(clock.elapsedTime*14)*.3,0,-.2);
       if(m.sit&&!m.walk){rig.legL.rotation.x=rig.legR.rotation.x=-1.45}
       if(m.disSafe&&m.disSafe.climb&&rig.armL){const c=Math.sin(clock.elapsedTime*7+(m.nid||0));rig.armL.rotation.set(-2.75+c*.45,0,.18);rig.armR.rotation.set(-2.75-c*.45,0,-.18);rig.legL.rotation.x=-.35-Math.max(0,c)*.85;rig.legR.rotation.x=-.35-Math.max(0,-c)*.85}
@@ -8043,7 +8051,7 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
         else rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.06:Math.sin(clock.elapsedTime*.8+p.x)*.1+(m.walk?0:.15*Math.max(0,Math.sin(clock.elapsedTime*.3+p.z)))}
       if(rig.tail)rig.tail.rotation.y=Math.sin(clock.elapsedTime*(air?2.2:sp>0?8:3))*(air?.18:.35);
       for(const w of rig.wings)w.rotation.z=(w.position.x>0?-1:1)*(m.flying?.15+Math.sin(clock.elapsedTime*(m.vy>1?9:5))*.75:.3+Math.sin(clock.elapsedTime*3)*.25)}
-    else if(rig.bird){if(m.flying){for(const l of rig.legs)l.rotation.x+=(1.1-l.rotation.x)*Math.min(1,dt*8);rig.body.position.y*=.8;if(rig.head)rig.head.rotation.x+=(.08+(m.vy||0)*-.02-rig.head.rotation.x)*Math.min(1,dt*6)}else{const sw=sp>0?.8:0;rig.legs[0].rotation.x=s*sw;rig.legs[1].rotation.x=-s*sw;rig.body.position.y=Math.abs(s)*.04*(sp>0?1:0);if(rig.head)rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.25:Math.sin(clock.elapsedTime*2+p.x)*.1}
+    else if(rig.bird){if(m.flying){for(const l of rig.legs)l.rotation.x+=(1.1-l.rotation.x)*Math.min(1,dt*8);{const y0=rig.body.userData.y0||0;rig.body.position.y=y0+(rig.body.position.y-y0)*.8}if(rig.head)rig.head.rotation.x+=(.08+(m.vy||0)*-.02-rig.head.rotation.x)*Math.min(1,dt*6)}else{const sw=sp>0?.8:0;rig.legs[0].rotation.x=s*sw;rig.legs[1].rotation.x=-s*sw;rig.body.position.y=(rig.body.userData.y0||0)+Math.abs(s)*.04*(sp>0?1:0);if(rig.head)rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.25:Math.sin(clock.elapsedTime*2+p.x)*.1}
       for(const w of rig.wings)w.rotation.z=(w.position.x>0?-1:1)*(m.flying?.2+Math.sin(clock.elapsedTime*(m.vy>1?10:6))*.8:m.flee>0?.6+Math.sin(clock.elapsedTime*30)*.6:.05)}
     else if(rig.biped){const sw=sp>0?.6:0;rig.legs[0].rotation.x=s*sw;rig.legs[1].rotation.x=-s*sw;rig.legs[2].rotation.x=-.6+cc*.1;rig.legs[3].rotation.x=-.6-cc*.1;if(rig.tail)rig.tail.rotation.y=Math.sin(m.phase*.5)*.2;if(rig.head)rig.head.rotation.x=sp>0?Math.sin(m.phase*2)*.08:Math.sin(clock.elapsedTime)*.05}
     else if(rig.flyer){rig.body.position.y=1.1+Math.sin(clock.elapsedTime*2.5+p.x)*.18;for(const w of rig.wings){w.position.y=rig.body.position.y+(rig.A.insect==='bee'?.12:.06);w.rotation.z=(w.position.x>0?-1:1)*(rig.A.insect==='bee'?Math.sin(clock.elapsedTime*60)*.5:Math.sin(clock.elapsedTime*7)*.9)}}

@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.520</div>
+<div class="lver">v1.521</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4734,9 +4734,13 @@ const SFX=(()=>{
   let vbN=null,satC=null;
   function verb(){if(!vbN){const sr=ctx.sampleRate,len=Math.floor(sr*.9),b=ctx.createBuffer(2,len,sr);for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<len;i++){lp=lp*.6+(Math.random()*2-1)*.4;const k=1-i/len;d[i]=lp*Math.pow(k,6)*(i<sr*.008?i/(sr*.008):1)}}const cv=ctx.createConvolver();cv.buffer=b;const g=ctx.createGain();g.gain.value=1;cv.connect(g).connect(master);vbN=cv}return vbN}
   function sat(){if(!satC){const n=1024,c=new Float32Array(n),dr=1.7,m=Math.tanh(dr);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(x*dr)/m}satC=c}return satC}
-  function gunShot(P,v){const r=1+(Math.random()-.5)*.1,t=ctx.currentTime,pre=ctx.createGain(),sh=ctx.createWaveShaper();sh.curve=sat();pre.connect(sh);sh.connect(getBus());
+  // Gun level is fixed BEFORE the saturator (so every gun hits it at the same level whoever fires it, which is what lets each one keep its own character);
+  // the shooter's volume only scales the result AFTER it. Guns get their own gentler compressor with a slower attack so the crack gets through
+  let gbus=null;
+  function gunBus(){if(!gbus){gbus=ctx.createDynamicsCompressor();gbus.threshold.value=-10;gbus.knee.value=10;gbus.ratio.value=3;gbus.attack.value=.012;gbus.release.value=.15;gbus.connect(master)}return gbus}
+  function gunShot(P,v){const r=1+(Math.random()-.5)*.1,t=ctx.currentTime,pre=ctx.createGain(),sh=ctx.createWaveShaper(),pg=ctx.createGain();sh.curve=sat();pg.gain.value=Math.pow(Math.max(.05,v)/.45,.6);pre.connect(sh);sh.connect(pg);pg.connect(gunBus());
     const snd=ctx.createGain();snd.gain.setValueAtTime(P.wet*.35,t);snd.gain.exponentialRampToValueAtTime(.0001,t+P.tail*.55);pre.connect(snd);snd.connect(verb());
-    const k=.4*v,prev=out;out=pre;
+    const k=.18,prev=out;out=pre;
     try{nz(P.cd,P.cf0*r,P.cf1,1.2,P.cg*k,'highpass',0,false,.0008);nz(P.md,P.mf0*r,P.mf1,.9,P.mg*k,'bandpass',0,false,.001);nz(P.bd,P.bf0,P.bf1,.7,P.bg*k,'lowpass',0,false,.002);tn(P.td,P.tf0*r,P.tf1,P.tg*k,'sine',0,.002);tn(.014,2000*r,500,.22*k,'triangle',0,.0006);if(P.ring)nz(.9,1800,900,6,.06*k,'bandpass',.05)}finally{out=prev}}
   const GUNP={
     pistol:{cd:.02,cf0:6000,cf1:3000,cg:.6,md:.05,mf0:2600,mf1:900,mg:.8,bd:.14,bf0:3200,bf1:300,bg:.55,td:.11,tf0:210,tf1:55,tg:.75,wet:.5,tail:.45},

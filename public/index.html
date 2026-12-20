@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.474</div>
+<div class="lver">v1.475</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -7457,6 +7457,13 @@ function spawnMob(spec,at){srvGate('mob');
 const EMOJI_RE=/[\u{1F000}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{FE0F}\u{200D}\u{1F1E6}-\u{1F1FF}]/gu;
 function noEmoji(t){return String(t==null?'':t).replace(EMOJI_RE,m=>/[✦✕✓★☆]/.test(m)?m:'').replace(/\s{2,}/g,' ').trim()}
 function clipText(t,n){t=String(t||'').replace(/\s+/g,' ').trim();if(t.length<=n)return t;const cut=t.slice(0,n);const se=Math.max(cut.lastIndexOf('. '),cut.lastIndexOf('! '),cut.lastIndexOf('? '));if(se>n*.5)return cut.slice(0,se+1);const sp=cut.lastIndexOf(' ');return(sp>n*.5?cut.slice(0,sp):cut).replace(/[,;:\s]+$/,'')+'…'}
+// standing close to someone, the top of their speech bubble went past the top of the screen and the text was cut off: shrink it (and sit it a little lower if it must) so the whole bubble stays in view
+const _bfV=new THREE.Vector3();
+function bubbleFit(m){const sp=m.bubble;if(!sp||typeof camera==='undefined'||!camera)return;const u=sp.userData;if(!u.h0){u.h0=sp.scale.y;u.w0=sp.scale.x;u.y0=sp.position.y}
+  sp.scale.set(u.w0,u.h0,1);sp.position.y=u.y0;sp.updateWorldMatrix(true,false);sp.getWorldPosition(_bfV).applyMatrix4(camera.matrixWorldInverse);
+  const d=-_bfV.z;if(d<.3)return;const lim=d*Math.tan(camera.fov*Math.PI/360)*.9,room=lim-_bfV.y;if(room>=u.h0)return;
+  const f=Math.max(.55,room/u.h0);let h=u.h0*f;if(room<h){const low=Math.min(.5,h-room,u.y0-((m.rig&&m.rig.height)||2)-.1);if(low>0)sp.position.y=u.y0-low}
+  sp.scale.set(u.w0*f,h,1)}
 function mobSay(m,text){text=noEmoji(text);
   if(m.bubble){m.g.remove(m.bubble);m.bubble.material.map.dispose()}
   const c=document.createElement('canvas'),F="600 34px 'Pixelify Sans', sans-serif";let g=c.getContext('2d');g.font=F;
@@ -7682,7 +7689,7 @@ function riseAt(K,t){const n=K.length-1;t=Math.max(0,Math.min(K[n][0],t));let i=
 function riseStart(m,back,yw){const g=m.g,L=g.userData.rag,sc=g.scale.y||1;m.yaw=yw;m.rise={t:0,K:back?RISE_BACK:RISE_FRONT,h:(L.legL?L.legL.position.y:.7)*sc,order:g.rotation.order};g.rotation.order='YXZ';riseStep(m,0)}
 function riseEnd(m){const R=m.rise;if(!R)return;m.rise=null;const g=m.g,L=g.userData.rag;g.rotation.set(0,m.yaw,0);g.rotation.order=R.order;g.position.copy(m.pos);for(const k of['legL','legR','armL','armR'])if(L[k])L[k].rotation.x=0}
 function riseStep(m,dt){const R=m.rise,K=R.K,g=m.g,L=g.userData.rag;R.t+=dt*(R.rate||1);m.walk=false;
-  if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){g.remove(m.bubble);m.bubble=null}}
+  if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){g.remove(m.bubble);m.bubble=null}}if(m.bubble)try{bubbleFit(m)}catch(e){}
   if(R.t>=K[K.length-1][0]){riseEnd(m);m.stunT=.5;return}
   const[,a,hy,hz,leg,arm]=riseAt(K,R.t);
   const f=(hz-Math.sin(a))*R.h,y=(hy-Math.cos(a))*R.h+(hy<.3?.12:0)*(1-Math.min(1,R.t/1.2));
@@ -7917,7 +7924,7 @@ function updateMobs(dt){
   threatTick(dt);
   for(const m of mobs){
     if(m.flA)mobUnflinch(m);if(m.throwT>0){riseEnd(m);throwStep(m,dt);continue}if(m.rise){riseStep(m,dt);continue}mobMartialStep(m,dt);
-    const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}
+    const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}if(m.bubble)try{bubbleFit(m)}catch(e){}
     if(m.ride)continue;if(m.trainRide){if(RT.trains.includes(m.trainRide.T))continue;m.trainRide=null}
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;

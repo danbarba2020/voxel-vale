@@ -877,7 +877,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.458</div>
+<div class="lver">v1.459</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -7894,6 +7894,17 @@ function npcWatchCar(m,dt){
       if(m.spotT==null||m.spotT<=0&&!(m.watchT>0))m.spotT=.08+Math.random()*.22;
       if(m.spotT>0)m.spotT-=dt;if(m.spotT<=0)m.watchT=1.3;return}}
   if(!(m.watchT>0))m.spotT=0}
+// people and creatures are solid: they can't walk through you. Whoever overlaps you is shoved back out to your edge (so walking into someone nudges them aside and they can't path through you); if they're against a wall, you get nudged out instead
+function mobBlockPlayer(m,p){if(m.dead||m.ride||m.trainRide||m.inCar||m.drive||m.flying||m.sit||m.swim||m===P.mount||P.dead||P.drive||P.mount)return;
+  const dy=p.y-P.pos.y;if(dy>1.6||dy<-1.8)return;const dx=p.x-P.pos.x,dz=p.z-P.pos.z,d2=dx*dx+dz*dz,R=.4+Math.min(m.r||.4,1.6);if(d2>=R*R)return;
+  let ux,uz;const d=Math.sqrt(d2);if(d<.01){const a=Math.random()*6.283;ux=Math.sin(a);uz=Math.cos(a)}else{ux=dx/d;uz=dz/d}
+  const free=(x,z)=>!hit(x,p.y+.05,z)&&!hit(x,p.y+1.1,z);
+  let nx=P.pos.x+ux*R,nz=P.pos.z+uz*R;
+  if(free(nx,nz)){p.x=nx;p.z=nz;return}
+  // blocked behind them: try sliding sideways round you
+  for(const sg of[1,-1]){const tx=P.pos.x+(ux*.6-uz*.8*sg)*R,tz=P.pos.z+(uz*.6+ux*.8*sg)*R;if(free(tx,tz)){p.x=tx;p.z=tz;return}}
+  // still pinned (a wall behind them): step the player back instead, if there's room
+  const bx=P.pos.x-ux*(R-d),bz=P.pos.z-uz*(R-d);if(!hit(bx,P.pos.y+.05,bz)&&!hit(bx,P.pos.y+1.1,bz)){P.pos.x=bx;P.pos.z=bz}}
 function updateMobs(dt){
   threatTick(dt);
   for(const m of mobs){
@@ -7958,6 +7969,7 @@ function updateMobs(dt){
     if(m.swim){}else if(p.y>gy+.01||m.vy>0){m.vy-=20*dt;p.y+=m.vy*dt;if(p.y<=gy){p.y=gy;m.vy=0}}else{p.y+=(gy-p.y)*Math.min(1,dt*12);m.vy=0}
     }
     }
+    try{mobBlockPlayer(m,p)}catch(e){}
     m.g.position.copy(p);if(m.sit&&!m.walk)m.g.position.y-=.5*(m.g.scale.y||1);{let d=m.yaw-m.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.g.rotation.y+=Math.abs(d)<.02?d:d*Math.min(1,dt*11)}
     mobAnim(m,rig,sp,p,dt,near,hostile,dpl);if(m.fl)mobFlinchStep(m,dt);if(rig.head)headPivotFix(rig.head);
   }

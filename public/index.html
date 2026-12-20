@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.473</div>
+<div class="lver">v1.474</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4008,7 +4008,7 @@ function tlMesh(){if(TL.ovl)return TL.ovl;const geo=new THREE.CylinderGeometry(.
   const m=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),2400);m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(2400*3),3);m.instanceColor.setUsage(THREE.DynamicDrawUsage);m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(m);TL.ovl=m;return m}
 const _tlM=new THREE.Matrix4(),_tlQ=new THREE.Quaternion(),_tlV=new THREE.Vector3(),_tlS=new THREE.Vector3(),_tlC=new THREE.Color(),_tlY=new THREE.Vector3(0,1,0);
 // the lit lenses only show while their pole does: furniture is culled much closer than this overlay reaches, which left dots floating in the distance
-function tlShown(l){const f=chunkFurn[l.ci];return f?f.visible:!!(streamJob&&streamJob.soft&&streamJob.ci===l.ci)}
+function tlShown(l){const f=chunkFurn[l.ci];return f?f.userData.cv!==false:!!(streamJob&&streamJob.soft&&streamJob.ci===l.ci)} // userData.cv is the distance-culling flag; .visible is false for any mesh a batch draws instead, which left those lights dark
 function tlDraw(){const m=tlMesh();let n=0;
   for(const l of TL.near){const s=l.st;if(s==='o'||!tlShown(l))continue;const lit=new Set(s==='f'?['a']:s==='fo'?[]:[s]);lit.add(s==='r'?'pg':'pr');
     const ca=Math.cos(l.a),sa=Math.sin(l.a);
@@ -4622,6 +4622,12 @@ const SFX=(()=>{
     F.t=now;const q=F.g.gain;if(q.cancelAndHoldAtTime)q.cancelAndHoldAtTime(now);else q.cancelScheduledValues(now);q.setTargetAtTime(F.v*.42,now,.05);q.setTargetAtTime(0,now+(v<.3?.34:.17),.11)}
   let rainG=null;
   let waterG=null;
+  // chainsaw engine: a buzzy saw wave with a two-stroke putter that revs up with the level (0 = off)
+  let sawN=null;
+  function setSaw(l){if(!ctx||vol<=0)return;if(!sawN){if(l<=0)return;const o1=ctx.createOscillator(),o2=ctx.createOscillator(),lfo=ctx.createOscillator(),lg=ctx.createGain(),mod=ctx.createGain(),lp=ctx.createBiquadFilter(),g=ctx.createGain();
+      o1.type='sawtooth';o2.type='square';lp.type='lowpass';lp.Q.value=2;g.gain.value=0;mod.gain.value=.65;lg.gain.value=.35;
+      lfo.connect(lg);lg.connect(mod.gain);o1.connect(lp);o2.connect(lp);lp.connect(mod);mod.connect(g);g.connect(master);o1.start();o2.start();lfo.start();sawN={o1,o2,lfo,lp,g}}
+    const t=ctx.currentTime,n=sawN;n.o1.frequency.setTargetAtTime(48+l*95,t,.08);n.o2.frequency.setTargetAtTime(24+l*47,t,.08);n.lp.frequency.setTargetAtTime(500+l*2600,t,.08);n.lfo.frequency.setTargetAtTime(16+l*38,t,.08);n.g.gain.setTargetAtTime(l*.11,t,.05)}
   function setWater(l){if(!ctx||vol<=0)return;if(!waterG){const b=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate),d=b.getChannelData(0);let lp=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;lp=lp*.6+w*.4;d[i]=lp*(.75+.25*Math.sin(i/ctx.sampleRate*Math.PI*2*1.3))}
       const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=1500;f.Q.value=.5;const f2=ctx.createBiquadFilter();f2.type='highshelf';f2.frequency.value=4000;f2.gain.value=-8;const g=ctx.createGain();g.gain.value=0;s.connect(f).connect(f2).connect(g).connect(master);s.start();waterG=g}
     waterG.gain.setTargetAtTime(Math.max(0,l)*.2,ctx.currentTime,.5)}
@@ -4705,9 +4711,10 @@ const SFX=(()=>{
     bust:(v=1)=>{[392,370,349,262].forEach((f,i)=>tn(i===3?.6:.18,f,f*(i===3?.94:1),.14*v,'sawtooth',i*.17));tn(.6,65,55,.3*v,'sine',.5)},
     alarm:(v=1)=>{for(let i=0;i<4;i++){tn(.14,880,880,.1*v,'square',i*.3);tn(.14,660,660,.1*v,'square',i*.3+.15)}},
     click:(v=1)=>{tn(.03,900,600,.08*v,'square')},
+    sawCut:(v=1)=>{nz(.11,2800,1500,2.2,.1*v,'bandpass');nz(.09,700,400,1,.08*v,'lowpass')},
     thunder:(v=1)=>{nz(.5,420,90,.5,.5*v,'lowpass');nz(2.8,280,45,.5,.55*v,'lowpass',.08);nz(1.8,160,35,.6,.4*v,'lowpass',.55);tn(1.9,72,28,.5*v,'sine',.05)}
   };
-  return{init,rain:setRain,water:setWater,radio:setRadio,radioSt:()=>RAD.st,radioVol:()=>RAD.vol,play:(n,v=1,h)=>{if(!ctx||!S[n]||vol<=0)return;try{S[n](v,h)}catch(e){}},setVol(v){vol=v;if(master)master.gain.value=v}};
+  return{init,rain:setRain,water:setWater,saw:setSaw,radio:setRadio,radioSt:()=>RAD.st,radioVol:()=>RAD.vol,play:(n,v=1,h)=>{if(!ctx||!S[n]||vol<=0)return;try{S[n](v,h)}catch(e){}},setVol(v){vol=v;if(master)master.gain.value=v}};
 })();
 const distVol=(x,y,z)=>Math.max(0,1-Math.hypot(x-P.pos.x,y-P.pos.y,z-P.pos.z)/70);
 
@@ -6192,7 +6199,7 @@ function nearestVehicle(){let best=null,bd=1e9;for(const e of dyn){if(!e.veh)con
 function enterVehicle(e){
   if(P.dead||P.floored||P.drive||e.veh.dead)return;if(e.display){genDone('Display model. Buy your own from the dealer inside',true);return}
   if(remoteDriven(e)||(e.vid&&MP.role&&[...MP.players.values()].some(r=>r.drv===e.vid))){paxBoard(e);return} // someone else is at the wheel: get in beside them
-  if(RIDE.c&&RIDE.c.e===e){const ct=cityCarTarget();if(ct)ct.run();else genDone(RIDE.state==='coming'?'Your taxi is still on its way':'That is your taxi: get in as a passenger',false);return} // the cab you ordered: ride in the back, don't carjack the driver
+  if(RIDE.c&&RIDE.c.e===e){const ct=cityCarTarget();if(ct)ct.run();else genDone(RIDE.state==='coming'?'Your taxi is still on its way. Catch up to it and press E to jump in':'That is your taxi: get in as a passenger',false);return} // the cab you ordered: ride in the back, don't carjack the driver
   if(e.toppled)bikeRight(e);if(e.ai)lcHijack(e,true);P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();const rolling=COAST.delete(e);e.coast=false;if(!rolling)e.veh.v=0;e.veh.hd=vehHeading(e.b);
   if(e.veh.info.air||!e.veh.info.water){e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0)}
   wasFp=fp;vehCamEnter(e);SFX.play('draw',.6);
@@ -13767,7 +13774,7 @@ function vehSeat(st){const c=st.car,b=c.e&&c.e.b,v=c.e&&c.e.veh;if(!b||!v)return
 function vehBoard(c,onBoard){if(hook)releaseHook();cancelCharge();P.fly=false;P.seat={car:c,lx:.45,lz:-.55,from:P.pos.clone(),last:P.pos.clone(),yaw:0};P.vel.set(0,0,0);P.emote={k:'sit',t0:clock.elapsedTime};P.emoteDy=-.53*(P.sizeK||1);c.drv&&(c.drv.visible=true);if(fp&&c.e&&c.e.veh&&isFinite(c.e.veh.hd)){yaw=c.e.veh.hd+Math.PI;pitch=-.06;c.e.veh._pxHd=null}SFX.play('place',.4);if(onBoard)onBoard()}
 function vehAlight(){const st=P.seat;if(!st||!st.car)return;const c=st.car,b=c.e.b,v=c.e.veh,hd=v.hd,cs=Math.cos(hd),sn=Math.sin(hd);P.seat=null;P.emote=null;P.emoteDy=0;
   for(const sd of[1,-1]){const x=b.position.x+sd*((v.half.x||1)+1.4)*cs,z=b.position.z-sd*((v.half.x||1)+1.4)*sn,y=floorAt(Math.floor(x),Math.floor(z),b.position.y+1);if(y!=null){P.pos.set(x,y+.02,z);break}}P.vel.set(0,0,0)}
-function cityCarTarget(){if(P.seat||P.drive||P.mount)return null;const c=RIDE.c;if(c&&c.e&&RIDE.state==='waiting'){const p=c.e.b.position,hv=c.e.veh&&c.e.veh.half?Math.max(c.e.veh.half.x,c.e.veh.half.z):2;if(Math.hypot(p.x-P.pos.x,p.z-P.pos.z)-hv<3)return{pt:new THREE.Vector3(p.x,p.y+1.2,p.z),run:()=>vehBoard(c,()=>{RIDE.state='riding';RIDE.retry=0;if(c.proxy){sendUp({t:'ride',k:'board'});clearWaypoint();genDone('Off to '+RIDE.dest.label,false);return}RIDE.dist=Math.hypot(RIDE.dest.x-P.pos.x,RIDE.dest.z-P.pos.z);clearWaypoint();lcRoute(c,RIDE.dest.x,RIDE.dest.z);genDone('Off to '+RIDE.dest.label,false)})}}return null}
+function cityCarTarget(){if(P.seat||P.drive||P.mount)return null;const c=RIDE.c;if(c&&c.e&&(RIDE.state==='waiting'||RIDE.state==='coming')){const p=c.e.b.position,hv=c.e.veh&&c.e.veh.half?Math.max(c.e.veh.half.x,c.e.veh.half.z):2;if(Math.hypot(p.x-P.pos.x,p.z-P.pos.z)-hv<3)return{pt:new THREE.Vector3(p.x,p.y+1.2,p.z),run:()=>vehBoard(c,()=>{RIDE.state='riding';RIDE.retry=0;if(c.proxy){sendUp({t:'ride',k:'board'});clearWaypoint();genDone('Off to '+RIDE.dest.label,false);return}RIDE.dist=Math.hypot(RIDE.dest.x-P.pos.x,RIDE.dest.z-P.pos.z);clearWaypoint();c.arrived=false;lcRoute(c,RIDE.dest.x,RIDE.dest.z);genDone('Off to '+RIDE.dest.label,false)})}}return null}
 // ---- FIRE: flames sit in the air beside anything that burns. They spread, eat what they burn, set people alight and go out in water ----
 const FIRE={m:new Map(),burn:new Map(),max:600,acc:0,mesh:null,ins:null,gasFuse:new Map()};
 const fireFuel=id=>!!id&&id!==WATER&&(LEAF.has(id)||blockMat(id)==='wood');
@@ -17889,7 +17896,7 @@ cnv.addEventListener('touchstart',e=>{e.preventDefault();if(P.dead){if(performan
 addEventListener('touchend',e=>{for(const t of e.changedTouches){if(t.identifier===joyId){joyId=null;joyV={x:0,y:0};knob.style.transform=''}if(t.identifier===lookId)lookId=null}if(e.touches.length<2)pinch=0});
 const tb=(id,down,up)=>{$(id).addEventListener('touchstart',e=>{e.preventDefault();down()},{passive:false});if(up)$(id).addEventListener('touchend',up)};
 tb('tJump',()=>{const now=performance.now();if(now-lastSpace<300){if(!flyBlocked())P.fly=!P.fly;lastSpace=0}else lastSpace=now;keys.Space=true},()=>{keys.Space=false});
-tb('tBreak',()=>primary(),()=>releaseCharge());tb('tUse',()=>secondary(),()=>{if(P.pointing){P.pointing=false;if(!inv[sel])doPoint()}if(hook&&inv[sel]&&inv[sel].type==='grapple')releaseHook()});tb('tMenu',()=>openMenu());tb('tChat',()=>openChat());
+tb('tBreak',()=>{primary();SAW.touch=isSaw(inv[sel])},()=>{SAW.touch=false;releaseCharge()});tb('tUse',()=>secondary(),()=>{if(P.pointing){P.pointing=false;if(!inv[sel])doPoint()}if(hook&&inv[sel]&&inv[sel].type==='grapple')releaseHook()});tb('tMenu',()=>openMenu());tb('tChat',()=>openChat());
 
 // ---------- aiming & actions ----------
 const raycaster=new THREE.Raycaster(),aim={hit:null,e:null,point:null,t:0},hl=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)),new THREE.LineBasicMaterial({color:0x1d2b3a,transparent:true,opacity:.6}));
@@ -18067,6 +18074,33 @@ function showTrail(a){
   trailMesh=new THREE.Mesh(g,trailMat);trailMesh.rotation.set(rot[0],rot[1],rot[2]);if(a.type==='stab'||a.type==='lunge')trailMesh.position.z=a.type==='lunge'?1.8:1.2;
   trailPivot.add(trailMesh);trailPivot.position.set(P.pos.x,P.pos.y+1.25,P.pos.z);trailPivot.rotation.set(0,P.face,0);trailPivot.scale.setScalar(1);
   trailMat.opacity=a.type==='stab'||a.type==='lunge'?.5:.6;trailT=a.kind==='heavy'?.3:.22;
+}
+// ---- CHAINSAW: hold the button and it runs. The engine revs, the saw shakes in your hands and it chews through whatever you hold it against: wood blocks, props, cars, people ----
+const SAW={last:-1e9,touch:false,lvl:0,hit:0,bk:0,cutT:0,fb:0,tip:0,jit:null,base:null};
+function isSaw(it){return!!it&&it.type!=='gun'&&it.type!=='bow'&&/chain ?saw/i.test(it.name||'')}
+function sawTick(dt){
+  const it=inv[sel],has=isSaw(it)&&!P.dead&&!P.drive&&!P.seat&&!sleep&&!invOpen&&!menuOpen,run=has&&(SAW.touch||performance.now()-SAW.last<330);
+  SAW.cutT=Math.max(0,SAW.cutT-dt);
+  const tgt=run?(SAW.cutT>0?1:.55):0;SAW.lvl+=(tgt-SAW.lvl)*Math.min(1,dt*(run?9:6));if(!run&&SAW.lvl<.02)SAW.lvl=0;
+  try{SFX.saw(SAW.lvl)}catch(e){}
+  // the saw shakes in your hands while it runs
+  if(run){if(SAW.jit!==it){SAW.jit=it;SAW.base={p:fpItem.position.clone(),r:fpItem.rotation.clone()}}
+    const j=SAW.cutT>0?1:.45,rn=()=>(Math.random()-.5)*j;fpItem.position.set(SAW.base.p.x+rn()*.012,SAW.base.p.y+rn()*.012,SAW.base.p.z-.02+rn()*.01);fpItem.rotation.set(SAW.base.r.x+rn()*.05,SAW.base.r.y+rn()*.05,SAW.base.r.z+rn()*.05);
+    shake=Math.max(shake,SAW.cutT>0?.07:.03)}
+  else if(SAW.jit){if(inv[sel]===SAW.jit&&SAW.base){fpItem.position.copy(SAW.base.p);fpItem.rotation.copy(SAW.base.r)}SAW.jit=null;SAW.base=null}
+  if(!run){SAW.hit=0;return}
+  SAW.hit-=dt;if(SAW.hit>0)return;SAW.hit=.1;SAW.bk++;SAW.fb-=.1;SAW.tip-=.1;
+  const d=raycaster.ray.direction,fx=d.x,fz=d.z,L=Math.hypot(fx,fz)||1,reach=2.9;let any=false;
+  for(const m of mobs.slice()){if(m.dead)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+m.r||Math.abs(m.pos.y-P.pos.y)>2.5)continue;if((dx*fx+dz*fz)/(dl*L+.001)<.5&&dl>.8)continue;
+    hurtMob(m,6,P.pos);sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#b3202a',3,4);any=true}
+  for(const e of dyn){if(e.kind==='debris')continue;const p=e.b.position,dx=p.x-P.pos.x,dy=p.y-(P.pos.y+1),dz=p.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+1||Math.abs(dy)>2.5)continue;if((dx*fx+dz*fz)/(dl*L+.001)<.5&&dl>.8)continue;
+    if(e.veh){damageVehicle(e,1.5);if(SAW.fb<=0){SAW.fb=1;try{lcFightBack(e)}catch(er){}}}
+    const f=e.b.mass*1.2+1;e.b.wakeUp();e.b.applyImpulse(new CANNON.Vec3(fx/L*f,f*.15,fz/L*f),new CANNON.Vec3(0,.3,0));sparkBurst(p.x,p.y,p.z,e.veh?'#ffd27a':'#d9b27a',3,5);any=true}
+  if(aim.hit&&!any){const h=aim.hit,id=get(h.x,h.y,h.z);
+    if(id&&id!==38&&new THREE.Vector3(h.x+.5,h.y+.5,h.z+.5).distanceTo(new THREE.Vector3(P.pos.x,P.pos.y+1.4,P.pos.z))<reach+.8){const mt=blockMat(id);
+      if(canBreakWith(it,id)){sparkBurst(h.x+.5,h.y+.5,h.z+.5,'#d9b27a',4,5);any=true;if(SAW.bk%2===0)breakAt(h.x,h.y,h.z,0,true,mt)} // sawdust, and a block goes every other tick
+      else if(mt){sparkBurst(h.x+.5,h.y+.5,h.z+.5,'#ffd27a',5,7);shake=Math.max(shake,.2);any=true;if(SAW.tip<=0){SAW.tip=4;genDone('A chainsaw only cuts wood',true)}}}}
+  if(any){SAW.cutT=.25;try{SFX.play('sawCut',.9)}catch(e){}}
 }
 function melee(kind,it){faceAim();
   if(act)return;sheathed=false;updateHand();if(!MELEE[kind])kind='sword';
@@ -18447,6 +18481,7 @@ function primary(){
   if(it&&it.type==='buildwand'){buildWandDown();return}
   if(it&&it.type==='fly'&&/jet ?pack|rocket pack|wings/i.test(it.name||'')){it.type='wearable';const old=equip.back;equip.back=it;inv[sel]=old||null;afterInv();SFX.play('place');genDone(it.name+' on. Jump, then press Space in the air to fly',false);return}
   if(it&&it.type==='fly'){if(subOn)return;P.fly=!P.fly;P.vel.y=P.fly?4:0;return}
+  if(isSaw(it)){SAW.last=performance.now();return} // a chainsaw runs while you hold the button (sawTick), it isn't a swing
   if(it&&(it.type==='sword'||it.type==='dagger')){melee(MCLASS_ANIM[it.mclass]||it.type,it);return}
   if(!it&&martialOn()&&martialAttack())return;
   swingT=.25;
@@ -19570,6 +19605,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   try{updateAim()}catch(e){console.error(e)}try{if(charging&&chargeKind==='bomb')updateArc();else arc.visible=false}catch(e){}PROJ_DONE=true;try{updateArrows(dt)}catch(e){console.error(e)}try{updateOrbs(dt)}catch(e){console.error(e)}try{ammoTick(dt)}catch(e){}try{updateRope(dt)}catch(e){}
   if(P.dead||P.floored||(P.rising&&!P.rising.free)){holdBtn=-1;act=null;charging=false}
   if(fp){const two=fpArmL.userData.two;fpArmL.visible=(two||!!fpArmL.userData.rlOff)&&!fpArmL.userData.rlHide&&adsK<.5;fpArmG.visible=adsK<.5}
+  try{sawTick(dt)}catch(e){console.error(e)}
   if(holdBtn>=0&&locked){holdT-=dt;if(holdT<=0){const it=inv[sel];holdT=(it&&it.type==='gun')||(holdBtn===0&&P.drive&&isMech(P.drive))?0:.25;holdBtn===0?primary():secondary()}}
   // physics
   tick++;

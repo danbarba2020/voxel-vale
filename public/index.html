@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.509</div>
+<div class="lver">v1.510</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -15321,6 +15321,10 @@ function remoteSpecies(r,d){const key=typeof d.sp==='string'?d.sp.slice(0,60):''
 function remoteSpeciesTick(r,sp,dt){if(!r.sg)return;const f=r.sfake;f.walk=sp>.4;f.flying=!!(r.flags&2);f.vy=(r.flags&1)?0:.01;r.g.rotation.x=0;mobAnim(f,r.srig,f.walk?Math.min(4,sp*.38):0,r.g.position,dt,false,false,99)}
 // ================= MINIGAMES: anyone can make one; teams, spawn points, PvP, loadouts, templates, admin roles =================
 const MG_COLS={red:'#e0473a',blue:'#3a7be0',green:'#3fbf5a',yellow:'#f5d33f',orange:'#f08a24',purple:'#8a4ad8',pink:'#f28dc2',white:'#eef1f5',black:'#2a2d33',cyan:'#2fc8d8'};
+// a team colour is either one of the named colours above or a hex colour picked from the paint palette
+const mgHexOk=c=>/^#[0-9a-f]{6}$/i.test(String(c||''));
+function mgCol(c){return MG_COLS[c]||(mgHexOk(c)?String(c).toLowerCase():'#888888')}
+function mgPadKey(c){if(MG_COLS[c])return c;if(!mgHexOk(c))return'red';const n=parseInt(c.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;let best='red',bd=1e9;for(const k in MG_COLS){const m=parseInt(MG_COLS[k].slice(1),16),d=(r-(m>>16))**2+(g-(m>>8&255))**2+(b-(m&255))**2;if(d<bd){bd=d;best=k}}return best} // spawn points are matched by the nearest named colour
 const RAND_WEAPONS=['a sword','a katana','a battle axe','a spear','a pistol','a shotgun','an assault rifle','a sniper rifle','a tommy gun','a crossbow','a longbow','a grenade launcher','a flamethrower','a war hammer','an energy sword','a minigun','a revolver','throwing knives','a freeze ray','a plasma rifle'];
 const MG_SPECIES=['','bear','polar bear','tiger','lion','wolf','fox','elephant','rhino','gorilla','crocodile','cobra','dragon','raptor','t-rex','eagle','horse','kangaroo','frog','cat','dog'];
 const MGT=(n,c,o)=>Object.assign({n,c,w:1,load:[],rand:false,sp:'',spd:1,size:1,hp:100,fly:false},o||{});
@@ -15347,7 +15351,7 @@ const MG_EXIT={any:'Anyone',admin:'Admins',super:'Super Admins',host:'Host only'
 function mgExitOk(g,pid){if(!g)return true;const e=g.exit||'any';if(e==='any'||pid==='h'||g.owner===pid)return true;const r=mgRole(pid);return e==='admin'?r!=='player':e==='super'?r==='super':false}
 function mgExitNo(g){return 'Only '+(g.exit==='host'?'the host':MG_EXIT[g.exit].toLowerCase())+' can leave '+g.n}
 function mgBalance(g){const cnt=g.teams.map(()=>0);for(const k in g.pl)cnt[g.pl[k]]=(cnt[g.pl[k]]||0)+1;let best=0,bv=1e9;g.teams.forEach((t,i)=>{const v=(cnt[i]+1)/Math.max(.1,t.w);if(v<bv){bv=v;best=i}});return best}
-function mgCleanTeam(t){const c=MG_COLS[t.c]?t.c:'red';return{n:String(t.n||'Team').slice(0,20),c,w:Math.max(1,Math.min(10,+t.w||1)),load:(Array.isArray(t.load)?t.load:[]).map(x=>String(x).slice(0,60)).filter(Boolean).slice(0,8),rand:!!t.rand,sp:MG_SPECIES.includes(t.sp)?t.sp:'',spd:Math.max(.4,Math.min(2.5,+t.spd||1)),size:Math.max(.4,Math.min(2.5,+t.size||1)),hp:Math.max(20,Math.min(500,+t.hp||100)),fly:!!t.fly,av:AVATARS.some(a=>a.id===t.av)?t.av:''}}
+function mgCleanTeam(t){const c=mgCol(t.c)?t.c:mgHexOk(t.c)?String(t.c).toLowerCase():'red';return{n:String(t.n||'Team').slice(0,20),c,w:Math.max(1,Math.min(10,+t.w||1)),load:(Array.isArray(t.load)?t.load:[]).map(x=>String(x).slice(0,60)).filter(Boolean).slice(0,8),rand:!!t.rand,sp:MG_SPECIES.includes(t.sp)?t.sp:'',spd:Math.max(.4,Math.min(2.5,+t.spd||1)),size:Math.max(.4,Math.min(2.5,+t.size||1)),hp:Math.max(20,Math.min(500,+t.hp||100)),fly:!!t.fly,av:AVATARS.some(a=>a.id===t.av)?t.av:''}}
 // ---- host-side state changes ----
 function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.games[op.id];let ch=true;
   switch(op.op){
@@ -15407,9 +15411,9 @@ function mgApplySelf(){timeLock=!!MG.freeze;if(MG.blood===false)bloodClear();if(
   mgHud()}
 function mgGear(me){if(MGX.wTpl)walletSave(true);const t=me.t;for(let i=0;i<inv.length;i++)inv[i]=null;for(let i=0;i<bag.length;i++)bag[i]=null;MGX.giving=true;try{const list=t.load.slice();if(t.rand){const pool=RAND_WEAPONS.slice().sort(()=>Math.random()-.5);list.push(pool[0],pool[1])}for(const x of list)try{tryGenerate(x)}catch(e){}}finally{MGX.giving=false}
   P.mgSpd=t.spd;setPlayerSize(t.size);P.mgArmor=100/t.hp;P.mgFly=t.fly;setHP(100);setSpecies(t.sp?{a:(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0],t:t.sp}:null,true);try{renderBar();updateHand();if(invOpen)renderInv()}catch(e){}try{cartelGear(me)}catch(e){}}
-function mgPads(col){return dyn.filter(e=>e.net&&e.net.t==='pf'&&/spawn ?(point|pad|marker)/.test(String(e.net.text||'').toLowerCase())&&padColour(e.net.text)===col)}
+function mgPads(col){col=mgPadKey(col);return dyn.filter(e=>e.net&&e.net.t==='pf'&&/spawn ?(point|pad|marker)/.test(String(e.net.text||'').toLowerCase())&&padColour(e.net.text)===col)}
 function padColour(t){t=' '+String(t||'').toLowerCase()+' ';for(const k of Object.keys(MG_COLS))if(new RegExp('\\b'+k+'\\b').test(t))return k;return'red'}
-function mgTeleport(me){const pads=mgPads(me.t.c);if(!pads.length)return false;const e=pads[Math.floor(Math.random()*pads.length)],p=e.b.position;P.pos.set(p.x+(Math.random()-.5)*.6,p.y+.5,p.z+(Math.random()-.5)*.6);P.vel.set(0,0,0);for(let i=0;i<8;i++)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,MG_COLS[me.t.c]);return true}
+function mgTeleport(me){const pads=mgPads(me.t.c);if(!pads.length)return false;const e=pads[Math.floor(Math.random()*pads.length)],p=e.b.position;P.pos.set(p.x+(Math.random()-.5)*.6,p.y+.5,p.z+(Math.random()-.5)*.6);P.vel.set(0,0,0);for(let i=0;i<8;i++)puff(P.pos.x,P.pos.y+1,P.pos.z,.6,mgCol(me.t.c));return true}
 function mgOnRespawn(){const me=mgMe();if(!me)return;mgGear(me);mgTeleport(me);
   // Drug Empire: you come back at your hideout once you have one
   try{if(cartelOn()){const b=opState().base;if(b&&b.x!=null){P.pos.set(b.x,b.y+.05,b.z);P.vel.set(0,0,0)}}}catch(e){}}
@@ -16490,7 +16494,7 @@ function botHeld(r,w){if(r.held){r.armR.remove(r.held);r.held=null}if(!w||w.fist
   if(w.ranged){box(2.2,7,2.6,w.boom?'#4a5a3a':'#2b2f38',-13);box(1.2,2,1.2,'#14161b',-17.2);box(1.6,1,3.4,w.col||'#ffd23f',-11,.6)}else{box(1.4,3,1.4,'#5a3a22',-11);box(3.2,.8,1.6,'#c9a24a',-12.8);box(1,w.reach>2.2?13:10,2.2,w.foam?'#ff6aa8':'#dfe6ef',-19)}
   r.armR.add(grp);r.held=grp}
 function botLookKey(g,ti,id){const t=g.teams[ti]||g.teams[0];return[t.c,t.sp,t.size,(g.bn||{})[id],JSON.stringify(t.load),t.rand].join('|')}
-function botPuppet(id,g,ti,w){const t=g.teams[ti]||g.teams[0],col=MG_COLS[t.c]||'#888';const r=makeRemote(id,((g.bn||{})[id]||'Bot')+' [BOT]',col);r.bot=true;
+function botPuppet(id,g,ti,w){const t=g.teams[ti]||g.teams[0],col=mgCol(t.c)||'#888';const r=makeRemote(id,((g.bn||{})[id]||'Bot')+' [BOT]',col);r.bot=true;
   if(t.sp){const a=(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0];if(a)remoteSpecies(r,{sp:a+'|'+t.sp+'|1'})}r.g.scale.setScalar(t.size||1);botHeld(r,w);return r}
 // ---- puppet animation (shared with remote players) ----
 // Remote players: positions arrive as timestamped snapshots (~20/s). Instead of chasing the latest one (which stutters and
@@ -16566,7 +16570,7 @@ function animPuppet0(r,dt){
 function botMake(id,g){const b={id,gid:g.id,ti:g.pl[id],key:'',pos:P.pos.clone(),vy:0,yaw:Math.random()*6.283,hp:100,max:100,dead:false,rt:0,cd:0,react:0,think:0,plan:null,st:'',stuck:0,detour:0,dyaw:0,round:-1,atkT:0,aimT:0,hitT:9,aggro:null,lastSeen:null,hide:null,way:null,countT:0,fleeT:0,strafe:1,strafeT:0,shots:[],ground:true};BOTS.set(id,b);return b}
 function botDrop(b){if(b.r){scene.remove(b.r.g);b.r=null}}
 function botRespawn(b,g){const t=g.teams[b.ti]||g.teams[0];b.max=Math.max(20,+t.hp||100);b.hp=b.max;b.dead=false;b.w=botWeapon(g,t);if(b.r)botHeld(b.r,b.w);b.pos.copy(botSpawnAt(b,g,t));b.vy=0;b.plan=null;b.hide=null;b.way=null;b.aggro=null;b.lastSeen=null;b.react=.6;b.fleeT=0;b.prot=1.5;b.size=t.size||1;if(b.r)b.r.fresh=true;
-  for(let i=0;i<6;i++)puff(b.pos.x,b.pos.y+1,b.pos.z,.6,MG_COLS[t.c]||'#fff')}
+  for(let i=0;i<6;i++)puff(b.pos.x,b.pos.y+1,b.pos.z,.6,mgCol(t.c)||'#fff')}
 function botDamage(b,n,by){if(!b||b.dead||n<=0||b.prot>0)return;const g=MG.games[b.gid];if(!g)return;n*=mgDmgMul(g,g.pl[by],b.ti);if(n<=0)return;b.hp-=n;b.hitT=0;b.aggro=by;b.react=Math.min(b.react,.12);sparkBurst(b.pos.x,b.pos.y+1.1,b.pos.z,'#c0302a',6,4);
   if(b.hp<=0){b.dead=true;b.rt=3.2;b.hide=null;b.st='';for(let i=0;i<5;i++)puff(b.pos.x+(Math.random()-.5),b.pos.y+Math.random()*1.5,b.pos.z+(Math.random()-.5),1,'#cfc6b8');mgApply({op:'kill',by},b.id)}}
 function botCanBeHit(g,by,b){const gb=gameOf(by);return gb===g&&g.pvp&&(g.teams.length===1||g.ff||g.pl[by]!==b.ti)}
@@ -16674,9 +16678,9 @@ PROP_RE.unshift(['helipad',/\bheli ?pad\b|helicopter pad|landing pad/]);PROP_RE.
 function mgHud(){let h=document.getElementById('mgHud');const me=mgMe();if(!me){if(h)h.remove();return}if(!h){h=document.createElement('div');h.id='mgHud';h.style.cssText="position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:6;display:flex;gap:10px;align-items:center;background:rgba(10,14,26,.74);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:6px 14px;color:#fff;font:600 14px 'Pixelify Sans',sans-serif;pointer-events:none";document.body.appendChild(h)}
   const g=me.g;if(g.teams.length===1&&!g.goal&&mgTimeLeft(g)==null){h.style.display='none';return} // one team, nothing to count down or score: no bar
   h.textContent='';const add=(t,c,b)=>{const s=document.createElement(b?'b':'span');s.textContent=t;if(c)s.style.color=c;h.appendChild(s);return s};add(g.n,'#3ee08a',true);
-  if(g.teams.length===1)add('Kills '+(g.kills[myId()]||0)+(g.goal?'/'+g.goal:''));else if(g.tpl==='infect'||g.tpl==='hide')g.teams.forEach((t,i)=>add(t.n+' '+Object.values(g.pl).filter(v=>v===i).length,MG_COLS[t.c]));else g.teams.forEach((t,i)=>add(t.n+' '+(g.score[i]||0)+(g.goal?'/'+g.goal:''),MG_COLS[t.c]));
+  if(g.teams.length===1)add('Kills '+(g.kills[myId()]||0)+(g.goal?'/'+g.goal:''));else if(g.tpl==='infect'||g.tpl==='hide')g.teams.forEach((t,i)=>add(t.n+' '+Object.values(g.pl).filter(v=>v===i).length,mgCol(t.c)));else g.teams.forEach((t,i)=>add(t.n+' '+(g.score[i]||0)+(g.goal?'/'+g.goal:''),mgCol(t.c)));
   {const tl=mgTimeLeft(g);if(tl!=null){const sp=add(Math.floor(tl/60)+':'+String(Math.floor(tl%60)).padStart(2,'0'));sp.style.fontVariantNumeric='tabular-nums';if(tl<20)sp.style.color='#ff8a7a'}}
-  const y=add('You: '+me.t.n,MG_COLS[me.t.c]);y.style.opacity='.85';h.style.display=menuOpen?'none':'flex'}
+  const y=add('You: '+me.t.n,mgCol(me.t.c));y.style.opacity='.85';h.style.display=menuOpen?'none':'flex'}
 // ---- Minigames page in the Esc menu ----
 // settings read in Title Case: every word capitalised (small joining words stay lower unless they lead), existing capitals kept (PvP)
 const TC_SMALL=new Set(['a','an','and','or','of','the','to','in','on','at','for','per','by','with','vs']);
@@ -16753,7 +16757,7 @@ function mgPage(){const root0=$('mgBody');if(!root0)return;root0.textContent='';
   if(MGX.tab==='play'){
   // where am I
   const s1=mgEl('div','mpsec',null,root);const h1=mgEl('div','mphead',null,s1);mgEl('b',null,'Your minigame',h1);
-  if(mine){const ti=mine.pl[me],t=mine.teams[ti];const row=mgEl('div','mgrow',null,s1);const dot=mgEl('i','mgdot',null,row);dot.style.background=MG_COLS[t.c];mgEl('span',null,mine.n+' · '+t.n,row);
+  if(mine){const ti=mine.pl[me],t=mine.teams[ti];const row=mgEl('div','mgrow',null,s1);const dot=mgEl('i','mgdot',null,row);dot.style.background=mgCol(t.c);mgEl('span',null,mine.n+' · '+t.n,row);
     const sw=mgEl('select',null,null,row);mine.teams.forEach((q,i)=>{const o=mgEl('option',null,q.n,sw);o.value=i;if(i===ti)o.selected=true});sw.onchange=()=>mgSend({op:'join',id:mine.id,team:+sw.value});if(mgExitOk(mine,myId()))mgBtn(row,'Leave','danger sm',()=>mgSend({op:'leave'}));else{const lk=mgBtn(row,'Locked in','sm',()=>genDone(mgExitNo(mine),true));lk.title=mgExitNo(mine)}}
   else mgEl('div','hsnote',Object.keys(MG.games).length?'Not in a minigame. Join one below.':'No minigames yet. Make one below.',s1);
   // list
@@ -16780,17 +16784,17 @@ function mgEditor(par,g){const box=mgEl('div','mged',null,par);const p={tlim:g.t
   mgEl('label',null,'Wallet name',grid);{const wi=mgEl('input',null,null,grid);wi.value=p.wallet;wi.maxLength=24;wi.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});wi.oninput=()=>{p.wallet=wi.value;save()};wi.title='Minigames with the same wallet name share one wallet and bank account, on every map.'}
   }else{mgEl('label',null,'Money',grid);mgEl('div','hsnote','Only Super Admins can set starting cash and wallets',grid)}
   mgEl('label',null,'Hunger',grid);{const sg=mgEl('div','seg',null,grid);for(const[v,t2]of[['','Off'],['slow','Slow'],['normal','Normal'],['fast','Fast']]){const b=mgEl('button',(p.hunger||'')===v?'on':'',t2,sg);b.type='button';b.onclick=()=>{p.hunger=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}sg.title='Players get hungry over time and have to eat. Running drains it faster, healing slows when hungry, and an empty stomach hurts.'}
-  mgEl('label',null,'Paint colours',grid);palEditor(grid,g.pal,pal=>{mgSend({op:'pal',id:g.id,pal});mgSavedFlash()});
+  mgEl('label',null,'Paint colours',grid);palEditor(grid,g.pal,pal=>{mgSend({op:'pal',id:g.id,pal});mgSavedFlash();palNow=pal&&pal.length?pal:null;try{drawTeams()}catch(e){}});
   mgEl('label',null,'Score to win',grid);const gr=mgEl('div','row2',null,grid);const gi=mgEl('input',null,null,gr);gi.type='range';gi.min=0;gi.max=100;gi.value=p.goal;const gv=mgEl('b',null,p.goal||'None',gr);gi.oninput=()=>{p.goal=+gi.value;gv.textContent=p.goal||'None';save()};
   if(g.tpl==='infect'){mgEl('label',null,'Round time',grid);const r=mgEl('div','row2',null,grid);const i=mgEl('input',null,null,r);i.type='range';i.min=1;i.max=15;i.value=Math.round(p.tlim/60);const v=mgEl('b',null,i.value+' min',r);i.oninput=()=>{p.tlim=+i.value*60;v.textContent=i.value+' min';save()};r.title='Survivors win if anyone is still uninfected when time runs out'}
   mgEl('label',null,'Max players',grid);{const r=mgEl('div','row2',null,grid);const i=mgEl('input',null,null,r);i.type='range';i.min=2;i.max=24;i.value=p.max;const v=mgEl('b',null,p.max,r);i.oninput=()=>{p.max=+i.value;v.textContent=p.max;save()};r.title='Players who try to join a full minigame are turned away'}
   tog('Fill with bots','bots','Bots take every empty slot up to the max players, and step aside when real players join. They play the mode: they fight in deathmatches, hide or seek in Hide and Seek, run from zombies, guard or escape in Prison Break.');
   mgEl('label',null,'Bot skill',grid);{const sg=mgEl('div','seg',null,grid);for(const[v,t2]of[['easy','Easy'],['normal','Normal'],['hard','Hard']]){const b=mgEl('button',p.skill===v?'on':'',t2,sg);b.type='button';b.onclick=()=>{p.skill=v;for(const x of sg.children)x.classList.toggle('on',x===b);save(true)}}sg.title='How fast bots react, how well they aim and how far they see'}
-  const tw=mgEl('div','mgteams',null,box);
-  const drawTeams=()=>{tw.textContent='';p.teams.forEach((t,i)=>{const c=mgEl('div','mgteam',null,tw);c.style.borderColor=MG_COLS[t.c];const hd=mgEl('div','mgrow',null,c);const tn=mgEl('input',null,null,hd);tn.value=t.n;tn.maxLength=20;tn.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});tn.oninput=()=>{t.n=tn.value;save()};
+  let palNow=g.pal&&g.pal.length?g.pal:null;const curPal=()=>(palNow||(MG.pal&&MG.pal.length?MG.pal:PAINT_COLS)).map(h=>String(h).toLowerCase());const tw=mgEl('div','mgteams',null,box);
+  const drawTeams=()=>{tw.textContent='';p.teams.forEach((t,i)=>{const c=mgEl('div','mgteam',null,tw);c.style.borderColor=mgCol(t.c);const hd=mgEl('div','mgrow',null,c);const tn=mgEl('input',null,null,hd);tn.value=t.n;tn.maxLength=20;tn.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});tn.oninput=()=>{t.n=tn.value;save()};
       if(p.teams.length>1)mgBtn(hd,'✕','sm danger',()=>{p.teams.splice(i,1);drawTeams();save(true)}).title='Remove team';
       const gg=mgEl('div','hsgrid',null,c);const row=(lab,el)=>{mgEl('label',null,lab,gg);gg.appendChild(el);return el};
-      const cs=document.createElement('div');cs.className='mgcols';for(const k of Object.keys(MG_COLS)){const b=mgEl('button',k===t.c?'on':'',null,cs);b.type='button';b.style.background=MG_COLS[k];b.title=cap(k);b.onclick=()=>{t.c=k;drawTeams();save(true)}}row('Colour / spawn',cs);
+      const cs=document.createElement('div');cs.className='mgcols';{const cur=String(t.c||'').toLowerCase(),list=curPal().slice();if(!list.includes(cur))list.unshift(cur);for(const k of list){const b=mgEl('button',k===cur?'on':'',null,cs);b.type='button';b.style.background=mgCol(k);b.title=MG_COLS[k]?cap(k):paintName(k);b.onclick=()=>{t.c=k;drawTeams();save(true)}}}row('Colour / spawn',cs);
       const sl=(lab,k,min,max,st,fmt)=>{const w=document.createElement('div');w.className='row2';const r=mgEl('input',null,null,w);r.type='range';r.min=min;r.max=max;r.step=st;r.value=t[k];const v=mgEl('b',null,fmt(t[k]),w);r.oninput=()=>{t[k]=+r.value;v.textContent=fmt(t[k]);save()};row(lab,w)};
       sl('Team weighting','w',1,10,1,v=>v+'×');sl('Health','hp',20,500,10,v=>v);sl('Speed','spd',.4,2.5,.1,v=>v.toFixed(1)+'×');sl('Size','size',.4,2.5,.1,v=>v.toFixed(1)+'×');
       const spS=document.createElement('select');for(const k of MG_SPECIES){const o=mgEl('option',null,k?cap(k):'Person',spS);o.value=k;if(k===t.sp)o.selected=true}spS.onchange=()=>{t.sp=spS.value;save(true)};row('Species',spS);
@@ -16798,7 +16802,7 @@ function mgEditor(par,g){const box=mgEl('div','mged',null,par);const p={tlim:g.t
       const fl=document.createElement('div');fl.className='seg';for(const[v,tx]of[[true,'Yes'],[false,'No']]){const b=mgEl('button',t.fly===v?'on':'',tx,fl);b.type='button';b.onclick=()=>{t.fly=v;for(const x of fl.children)x.classList.toggle('on',x===b);save(true)}}row('Can fly',fl);
       const ld=document.createElement('input');ld.value=t.load.join(', ');ld.placeholder='e.g. a sword, a pistol, 3 apples';ld.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});ld.oninput=()=>{t.load=ld.value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,8);save()};row('Loadout',ld);
       const rd=document.createElement('div');rd.className='seg';for(const[v,tx]of[[true,'Yes'],[false,'No']]){const b=mgEl('button',t.rand===v?'on':'',tx,rd);b.type='button';b.onclick=()=>{t.rand=v;for(const x of rd.children)x.classList.toggle('on',x===b);save(true)}}row('+2 random weapons',rd)});
-    if(p.teams.length<6)mgBtn(tw,'+ Add team','sm',()=>{const used=new Set(p.teams.map(t=>t.c)),c=Object.keys(MG_COLS).find(k=>!used.has(k))||'red';p.teams.push(MGT('Team '+(p.teams.length+1),c));drawTeams();save(true)})};
+    if(p.teams.length<6)mgBtn(tw,'+ Add team','sm',()=>{const used=new Set(p.teams.map(t=>String(t.c).toLowerCase())),pl=curPal(),c=pl.find(k=>!used.has(k))||pl[0]||'red';p.teams.push(MGT('Team '+(p.teams.length+1),c));drawTeams();save(true)})};
   drawTeams()}
 function mgAdminSec(root){const me=myId();const s=mgEl('div','mpsec',null,root);mgEl('b',null,'Admin',mgEl('div','mphead',null,s));
   const grid=mgEl('div','hsgrid',null,s);mgEl('label',null,'Who can make minigames',grid);const sg=mgEl('div','seg',null,grid);for(const[v,t]of[['all','Everyone'],['admins','Admins only']]){const b=mgEl('button',MG.rights===v?'on':'',t,sg);b.type='button';b.onclick=()=>mgSend({op:'rights',v})}
@@ -16807,7 +16811,7 @@ function mgAdminSec(root){const me=myId();const s=mgEl('div','mpsec',null,root);
     const mv=mgEl('select',null,null,row);const o0=mgEl('option',null,'Move to…',mv);o0.value='';const on=mgEl('option',null,'No minigame',mv);on.value='-';for(const q of Object.values(MG.games))q.teams.forEach((t,i)=>{const o=mgEl('option',null,q.n+' · '+t.n,mv);o.value=q.id+'|'+i});mv.onchange=()=>{if(!mv.value)return;if(mv.value==='-')mgSend({op:'move',who:pid,id:null});else{const[id,ti]=mv.value.split('|');mgSend({op:'move',who:pid,id,team:+ti})}}}
   mgEl('div','hsnote','Admins can move players between minigames and set the default minigame (☆). Spawning, chat, PvP and player roles are in Multiplayer › Server.',s)}
 // ---- Minigames app on the phone ----
-function mgPhoneApp(b,mk){const me=myId(),mine=gameOf(me);if(mine){const t=mine.teams[mine.pl[me]];const r=mk('div','row');const av=mk('div','av',(mine.n[0]||'M').toUpperCase(),r);av.style.background=MG_COLS[t.c];const tx=mk('div',null,null,r);mk('b',null,mine.n,tx);const xo=mgExitOk(mine,me);mk('small',null,t.n+(xo?' · tap to leave':' · '+mgExitNo(mine)),tx);r.onclick=()=>{if(xo)mgSend({op:'leave'});else genDone(mgExitNo(mine),true)}}
+function mgPhoneApp(b,mk){const me=myId(),mine=gameOf(me);if(mine){const t=mine.teams[mine.pl[me]];const r=mk('div','row');const av=mk('div','av',(mine.n[0]||'M').toUpperCase(),r);av.style.background=mgCol(t.c);const tx=mk('div',null,null,r);mk('b',null,mine.n,tx);const xo=mgExitOk(mine,me);mk('small',null,t.n+(xo?' · tap to leave':' · '+mgExitNo(mine)),tx);r.onclick=()=>{if(xo)mgSend({op:'leave'});else genDone(mgExitNo(mine),true)}}
   for(const g of Object.values(MG.games)){if(g===mine)continue;const r=mk('div','row');const av=mk('div','av',(g.n[0]||'M').toUpperCase(),r);av.style.background='#7d3cc8';const tx=mk('div',null,null,r);mk('b',null,g.n,tx);mk('small',null,MG_TPL[g.tpl].n+' · '+Object.keys(g.pl).length+' playing · tap to join',tx);r.onclick=()=>mgSend({op:'join',id:g.id})}
   if(MG.rights==='all'||mgAdmin(me)){const h=mk('div',null,'Start a new one');h.style.cssText='color:#9fb0d6;font-size:12px;margin:12px 0 6px';const w=mk('div','chips');for(const[k,v]of Object.entries(MG_TPL)){if(k==='custom'||(k==='cartel'&&MG.adult===false)||(v.admin&&!mgAdmin(me)))continue;const c=mk('span','chip',v.n+(v.city&&!isCityMode()?' (City)':''),w);c.onclick=()=>mgSend({op:'create',tpl:k})}}
   const op=mk('button','btn2','Full settings');op.type='button';op.style.cssText='width:100%;height:36px;margin-top:14px';op.onclick=()=>{phoneClose();setTimeout(()=>{openMenu();showPage('mg')},150)}}
@@ -16897,7 +16901,7 @@ function gchatClose(){if(!GCHAT.open)return;GCHAT.open=false;GCHAT.local=false;G
 function gchatAdd(name,text,cls,col,pid){const el=gchatEl();const d=document.createElement('div');d.className='gl'+(cls?' '+cls:'');if(!name&&col)d.style.color=col;if(name){const b=document.createElement('b');b.textContent=name;let st=null;if(pid!=null){try{st=chatStyle(pid)}catch(e){}}if(st){b.style.color=st.col;b.style.fontWeight=st.bold?'800':'500';b.className=st.bold?'staff':''}else if(col)b.style.color=col;d.appendChild(b)}d.appendChild(document.createTextNode(noEmoji(text)));GCHAT.list.appendChild(d);
   while(GCHAT.list.children.length>60)GCHAT.list.removeChild(GCHAT.list.firstChild);setTimeout(()=>d.classList.add('old'),12000);if(!GCHAT.open)GCHAT.list.scrollTop=1e6}
 // name colour: team colour inside a minigame; otherwise yellow players, orange admins, red super admins, white host (staff in bold)
-function chatStyle(pid){const g=pid&&gameOf(pid);if(g&&g.teams&&g.teams[g.pl[pid]]){const t=g.teams[g.pl[pid]];return{col:(MG_COLS[t.c]||{}).hex||MG_COLS[t.c]||'#ffffff',bold:mgRole(pid)!=='player'}}
+function chatStyle(pid){const g=pid&&gameOf(pid);if(g&&g.teams&&g.teams[g.pl[pid]]){const t=g.teams[g.pl[pid]];return{col:(mgCol(t.c)||{}).hex||mgCol(t.c)||'#ffffff',bold:mgRole(pid)!=='player'}}
   if(!MP.role)return{col:'#ffffff',bold:true};const r=pid==='h'?'host':mgRole(pid);return{col:{host:'#ffffff',super:'#ff4a4a',admin:'#ff9a3a',player:'#ffd84a'}[r]||'#ffd84a',bold:r!=='player'}}
 // ---- LOCAL CHAT (Y): like T, but only people and NPCs in the local area hear it. It shows above your head, and NPCs who find it relevant start formulating a reply ----
 const LOCAL_CHAT_R=30,LC_HEAR=16,PB={bubble:null};

@@ -15,7 +15,7 @@ const game=[
   fn('G'),fn('packMapC'),fn('GB'),fn('rotateMd'),fn('boxer'),fn(name)
 ].join('\n');
 const stubs=`
-const CARVE=255,gcol=h=>colorId(h),gglow=h=>colorIdGlow(h),tone=(h,f)=>{const n=parseInt(String(h).slice(1),16);let r=n>>16&255,g=n>>8&255,b=n&255;const k=v=>Math.round(Math.max(0,Math.min(255,f>1?v+(255-v)*Math.min(1,f-1):v*f)));return'#'+[r,g,b].map(k).map(v=>v.toString(16).padStart(2,'0')).join('')};
+const CARVE=255,gcol=h=>colorId(h),glassCol=h=>colorId(h),gglow=h=>colorIdGlow(h),tone=(h,f)=>{const n=parseInt(String(h).slice(1),16);let r=n>>16&255,g=n>>8&255,b=n&255;const k=v=>Math.round(Math.max(0,Math.min(255,f>1?v+(255-v)*Math.min(1,f-1):v*f)));return'#'+[r,g,b].map(k).map(v=>v.toString(16).padStart(2,'0')).join('')};
 const partColors=()=>({}),bodyColorWords=()=>[],W=4096,D=4096,H=256,CS=16,NCX=256,I=(x,y,z)=>0,inB=()=>true,LEAF=new Set(),NONSOLID=new Set([38]),HLEAF=new Map(),DECOR=103,DECOR_T=104,undoRec=null,MP={},editsOn=false;
 let MODEL=new Map(),MSH=new Map();
 `;

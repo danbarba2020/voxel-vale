@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.484</div>
+<div class="lver">v1.485</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1216,8 +1216,8 @@ function* genCityLayoutG(hm,reserved,T,S){
   const JHm=new Map(),seaAlong=(x,z)=>[x,z,W-1-x,D-1-z][seaDir];
   for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++){const x=LX(i),z=LZ(j),dc=Math.hypot(x-cx,z-cz),A=13*Math.min(1,Math.max(0,(dc-100)/190))*Math.min(1,Math.max(0,(seaAlong(x,z)-150)/120));
     JHm.set(i*1000+j,CG+A*((fbm(x*.0065,z*.0065,S+321)-.5)*2.6+(fbm(x*.017,z*.017,S+322)-.5)*.9))}
-  // the hills stay, but they roll: no more than a block and a half between neighbouring junctions, so a block sits level with all four of its streets (no walls or steps)
-  for(let it=0;it<16;it++)for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++)for(const[u,v]of[[1,0],[0,1]]){const a=JHm.get(i*1000+j),b=JHm.get((i+u)*1000+j+v);if(b==null)continue;const df=b-a;if(Math.abs(df)>1.5){const m=(Math.abs(df)-1.5)/2*Math.sign(df);JHm.set(i*1000+j,a+m);JHm.set((i+u)*1000+j+v,b-m)}}
+  // keep every street a road you could drive up: no more than five blocks between neighbouring junctions
+  for(let it=0;it<6;it++)for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++)for(const[u,v]of[[1,0],[0,1]]){const a=JHm.get(i*1000+j),b=JHm.get((i+u)*1000+j+v);if(b==null)continue;const df=b-a;if(Math.abs(df)>4.5){const m=(Math.abs(df)-4.5)/2*Math.sign(df);JHm.set(i*1000+j,a+m);JHm.set((i+u)*1000+j+v,b-m)}}
   for(const[k,v]of JHm)JHm.set(k,Math.max(CG-3,Math.round(v)));
   const JH=(i,j)=>{const v=JHm.get(i*1000+j);return v==null?CG:v};
   const hf=(x,z)=>{const i=Math.floor((x-gx0)/Pt),j=Math.floor((z-gz0)/Pt),gx=x-LX(i),gz=z-LZ(j),wi=lineW(i),wj=lineW(j),u=Math.max(0,Math.min(1,(gx-wi+.5)/(Pt-wi))),v=Math.max(0,Math.min(1,(gz-wj+.5)/(Pt-wj)));
@@ -1231,6 +1231,11 @@ function* genCityLayoutG(hm,reserved,T,S){
     for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j))continue;const dep=[i-I0,j-J0,I1-1-i,J1-1-j];
       for(let sd=0;sd<4;sd++){if(sd===seaDir)continue;if(dep[sd]<Math.floor(cutF(sd%2?i:j,sd))){RURAL.add(i*1000+j);break}}}}
   cityInfo.rural=RURAL;
+  // ---------- planning on a slope: a block is only built on if it can sit level with all four of its streets (corners within 2 blocks of each other).
+  // Anything steeper is left as wooded or meadow hillside that follows the lie of the land, the way a real city leaves its steep ground green, so no building ever
+  // ends up cut off from the road by a wall or a climb ----------
+  const HILL=new Set();for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j)||RURAL.has(i*1000+j))continue;const c4=[JH(i,j),JH(i+1,j),JH(i,j+1),JH(i+1,j+1)];if(Math.max(...c4)-Math.min(...c4)>2)HILL.add(i*1000+j)}
+  cityInfo.hill=HILL;
   // ---------- roads and sidewalks ----------
   const SW=3; // sidewalk width inside each block
   for(let x=gridX0;x<gridX1;x++)for(let z=gridZ0;z<gridZ1;z++){
@@ -1251,6 +1256,7 @@ function* genCityLayoutG(hm,reserved,T,S){
     // sidewalk ring
     const sx=gx-wi,sz=gz-wj,ex=Pt-1-gx,ez=Pt-1-gz,inner=Math.min(sx,sz,ex,ez);
     if(inner<SW){ground(x,z,inner===0?C.curb:((x+z)&1?C.pave:C.pave2),Math.round(hf(x,z)+.25));continue}
+    if(HILL.has(i*1000+j)){ground(x,z,(x*5+z*3)%17?C.grass:gcol('#5aa83c'),Math.round(hf(x,z)+.25));reserved[x+W*z]=1;continue}
     {const hb=hbOf(i,j);if(inner===SW){ground(x,z,C.stone,hb);for(let y=hb-4;y<hb;y++)P(x,y,z,C.stone)}else ground(x,z,C.grass,hb)}reserved[x+W*z]=1} // the block's edge is a stone retaining wall where it sits above or below the street
   // ---------- street furniture ----------
   for(const bk of blocks){const{bx,bz,ex,ez,i,j}=bk;if(inSquare(i,j)||RURAL.has(i*1000+j)||seaNear(bx+20,bz+20,24))continue;
@@ -1941,11 +1947,11 @@ function* genCityLayoutG(hm,reserved,T,S){
     for(let t=0;t<(kind===1?520:160);t++){const x=Math.floor(x0+2+rr()*(x1-x0-4)),z=Math.floor(z0+2+rr()*(z1-z0-4));if(!own(x,z))continue;const y=gy(x,z)+1,q=rr();
       if(q<(kind===1?.55:.3))Sh(x,y,z,q<.3?tall:tall2,SH.CROSS);else if(q<.85)Sh(x,y,z,flw[Math.floor(rr()*flw.length)],SH.CROSS);else P(x,y,z,C.hedge)}
     if(kind===1&&rr()<.35){const px=Math.round((x0+x1)/2+(rr()-.5)*14),pz=Math.round((z0+z1)/2+(rr()-.5)*14),py=gy(px,pz);for(let a=-5;a<=5;a++)for(let b=-4;b<=4;b++){const dd=Math.hypot(a/5.2,b/4.2);if(dd>1)continue;const X=px+a,Z=pz+b;if(!own(X,Z)&&getRaw(X,gy(X,Z),Z)!==C.water)continue;const y=gy(X,Z);if(Math.abs(y-py)>1)continue;for(let yy=y+1;yy<=y+3;yy++)if(getRaw(X,yy,Z)&&getRaw(X,yy,Z)!==6)P(X,yy,Z,0);if(dd>.78){P(X,py,Z,C.sand)}else{P(X,py-1,Z,C.sand);P(X,py,Z,C.water)}}}}
-  let lmElig=0;for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j))continue;const lx=bk.bx+LOT,lz=bk.bz+LOT,lw=bk.ex-bk.bx+1-2*LOT,ld=bk.ez-bk.bz+1-2*LOT;if(seaNear(lx+(lw>>1),lz+(ld>>1),lw>>1)||RURAL.has(i*1000+j)||BIGP.has(i+','+j)||parks.has(i+','+j))continue;const dc=Math.max(Math.abs(lx+lw/2-cx)/(W/2-M),Math.abs(lz+ld/2-cz)/(D/2-M));if(dc>.15&&dc<.8)lmElig++}
+  let lmElig=0;for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j))continue;const lx=bk.bx+LOT,lz=bk.bz+LOT,lw=bk.ex-bk.bx+1-2*LOT,ld=bk.ez-bk.bz+1-2*LOT;if(seaNear(lx+(lw>>1),lz+(ld>>1),lw>>1)||RURAL.has(i*1000+j)||HILL.has(i*1000+j)||BIGP.has(i+','+j)||parks.has(i+','+j))continue;const dc=Math.max(Math.abs(lx+lw/2-cx)/(W/2-M),Math.abs(lz+ld/2-cz)/(D/2-M));if(dc>.15&&dc<.8)lmElig++}
   for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j))continue;G=hbOf(i,j);const lx=bk.bx+LOT,lz=bk.bz+LOT,lw=bk.ex-bk.bx+1-2*LOT,ld=bk.ez-bk.bz+1-2*LOT;
     if(seaNear(lx+(lw>>1),lz+(ld>>1),lw>>1)){for(let a=0;a<lw;a++)for(let b=0;b<ld;b++)if(!isSea(lx+a,lz+b))P(lx+a,G,lz+b,(a+b)%2?C.pave:C.planks);continue}
     const dc=Math.max(Math.abs(lx+lw/2-cx)/(W/2-M),Math.abs(lz+ld/2-cz)/(D/2-M));
-    if(RURAL.has(i*1000+j)){try{countryBlock(bk)}catch(e){console.error(e)}continue}
+    if(RURAL.has(i*1000+j)||HILL.has(i*1000+j)){try{countryBlock(bk)}catch(e){console.error(e)}continue}
     if(BIGP.has(i+','+j))continue;
     if(parks.has(i+','+j)&&dealerN<2&&lw>=20&&ld>=20){dealerN++;try{dealership(lx,lz,lw,ld)}catch(e){console.error(e)}continue}
     if(parks.has(i+','+j)&&shopN<4&&lw>=14&&ld>=16){const k=shopN%2?'arms':'pawn';shopN++;try{shopFront(lx,lz,lw,ld,k)}catch(e){console.error(e)}continue}

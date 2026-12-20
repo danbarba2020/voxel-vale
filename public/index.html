@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.470</div>
+<div class="lver">v1.471</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6398,13 +6398,16 @@ function mountMove(m,dt){
   if(keys.KeyW){mx+=fx;mz+=fz}if(keys.KeyS){mx-=fx;mz-=fz}if(keys.KeyA){mx+=fz;mz-=fx}if(keys.KeyD){mx-=fz;mz+=fx}
   const ml=Math.hypot(mx,mz),run=keys.ShiftLeft&&!dragon,base=RIDE_SPEED[m.spec.a]||8,top=dragon?(m.flying?(m.spec.a==='eagle'?24:20):base):base*(run?1.5:1);
   if(ml>0){const want=Math.atan2(mx,mz);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*(m.flying?2.2:5))}
-  m.rideV+=((ml>0?top:0)-m.rideV)*Math.min(1,dt*(ml>0?2.2:3.5));
+  m.rideV+=((ml>0?top:0)-m.rideV)*Math.min(1,dt*(ml>0?2.2:m.flying?1.6:3.5));
   const sp=m.rideV,gy=groundAt(Math.floor(p.x),Math.floor(p.z));
   if(dragon&&m.flying){
     const vt=(keys.Space?9:0)-((keys.ShiftLeft||keys.KeyC)?9:0)+(keys.KeyW?Math.sin(-pitch)*sp*.9:0);m.vy+=(vt-m.vy)*Math.min(1,dt*3);
     let nx=p.x+Math.sin(m.yaw)*sp*dt,nz=p.z+Math.cos(m.yaw)*sp*dt,ny=Math.min(H-4,p.y+m.vy*dt);
     if(nx<3||nz<3||nx>W-3||nz>D-3){nx=p.x;nz=p.z}
-    if(hit(nx,ny,nz)){m.rideV*=.3;if(!hit(p.x,ny,p.z))p.y=ny}else{p.x=nx;p.y=ny;p.z=nz}
+    if(!hit(nx,ny,nz)){p.x=nx;p.y=ny;p.z=nz}
+    else if(!hit(nx,p.y,nz)){p.x=nx;p.z=nz;m.vy=0;m.rideV*=Math.max(0,1-dt*1.5)} // roof or ground in the way vertically: keep gliding along it
+    else if(!hit(nx,ny,p.z)){p.x=nx;p.y=ny;m.rideV*=Math.max(0,1-dt*3)}else if(!hit(p.x,ny,nz)){p.z=nz;p.y=ny;m.rideV*=Math.max(0,1-dt*3)} // slide along a wall
+    else{m.rideV*=Math.max(.3,1-dt*8);if(!hit(p.x,ny,p.z))p.y=ny}
     const g2=groundAt(Math.floor(p.x),Math.floor(p.z));if(p.y<=g2+.05&&m.vy<=0){p.y=g2;m.flying=false;m.vy=0;SFX.play('land',.6)}
   }else{
     if(dragon&&keys.Space&&!m.flying){m.flying=true;m.vy=8;SFX.play('jump',.7)}
@@ -6416,9 +6419,10 @@ function mountMove(m,dt){
   }
   return m.flying?Math.max(sp*.4,1.5):sp*.45;
 }
+const _mtV=new THREE.Vector3(),_mtD=new THREE.Vector3();
 function seatMount(){const m=P.mount;if(!m)return;if(!mobs.includes(m)||m.dead){P.mount=null;return}
   if(m.seatFix&&!appearing.some(a=>a.obj===m.g)){m.seatFix=false;const sy=mountSaddleY(m);if(sy!=null)m.saddle=sy} // measured once the animal has finished any grow-in
-  P.pos.set(m.pos.x,m.pos.y+m.saddle,m.pos.z);P.vel.set(0,0,0);P.face=m.yaw;player.position.copy(P.pos);player.rotation.set(m.flying?-.25:0,m.yaw,0);
+  P.pos.set(m.pos.x,m.pos.y+m.saddle,m.pos.z);P.vel.set(0,0,0);P.face=m.yaw;player.position.copy(P.pos);player.rotation.set(m.flying?-.25:0,m.g.rotation.y,0);
   legL.rotation.set(-1.35,0,.55);legR.rotation.set(-1.35,0,-.55);if(!charging&&!act&&!(inv[sel]&&inv[sel].type==='gun')){armL.rotation.set(-.9,0,.15);armR.rotation.set(-.9,0,-.15)}}
 function seatPlayer(){
   const e=P.drive;if(!e)return;const v=e.veh,b=e.b,bp=b.interpolatedPosition||b.position,bq=b.interpolatedQuaternion||b.quaternion;
@@ -19549,7 +19553,10 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   if(!(fp&&!P.dead&&(P.drive||vehPaxE()))){_cupT.set(0,1,0);if(vehClip)vehClipOff()}camera.up.lerp(_cupT,fp&&P.drive&&P.drive.veh&&P.drive.veh.info.air&&P.drive.veh.info.air!=='heli'?Math.min(1,dt*20):Math.min(1,dt*4)).normalize();{const nearW=fp&&!P.dead&&!!(P.drive||vehPaxE());if(nearW!==fpNear){fpNear=nearW;camera.near=nearW?.04:.1;camera.updateProjectionMatrix()}}
   camera.lookAt(tgt);
   usePromptTick();
-  updateBowString(ce);updateFx(dt);updateFish(dt);updateMobs(dt);updateAppear(dt);vehicleFx(dt);
+  updateBowString(ce);updateFx(dt);updateFish(dt);if(P.mount)_mtV.copy(P.pos);const _mtOn=!!P.mount;updateMobs(dt);
+  // the ridden animal moves inside updateMobs, after the camera was placed from its previous position: re-seat the rider and carry the camera by the same step so neither lags a frame behind (that lag is what made flying jitter)
+  if(_mtOn&&P.mount){seatMount();if(P.mount){_mtD.subVectors(P.pos,_mtV);camera.position.add(_mtD);camPos.add(_mtD);tgt.add(_mtD);CAM_LT.add(_mtD);camera.lookAt(tgt)}}
+  updateAppear(dt);vehicleFx(dt);
   subLight.intensity=subOn&&camera.position.y<WLS?1.4:0;if(subOn)subLight.position.set(P.pos.x+Math.sin(P.face)*2,P.pos.y+1.2,P.pos.z+Math.cos(P.face)*2);if(subMesh){subMesh.rotation.x=-Math.max(-.5,Math.min(.5,P.vel.y*.06))}
   const under=camera.position.y<WLS||getRaw(Math.floor(camera.position.x),Math.floor(camera.position.y),Math.floor(camera.position.z))===38;document.body.classList.toggle('underwater',under);
   if(under){scene.fog.near=1;scene.fog.far=26;scene.fog.color.setHex(0x0f4f86)}else if(worldMode==='space'&&!isNewLand()){scene.fog.near=Math.min(560,100*RDK);scene.fog.far=Math.min(1100,235*RDK)}else if(isCityMode()){/* haze closes in at the edge of the fully built ring, so distant buildings fade into the air instead of showing as low-detail stand-ins */const nr=cityNearR();scene.fog.near=nr*(RDK>=4?.72:RDK>=3?.62:.45);scene.fog.far=nr*.98;cityLODNear.value.set(camera.position.x,camera.position.z,nr);if(cityLOD)cityLOD.visible=false}else if(farLand()){/* the stand-in land carries on past the full-detail chunks, so you can see the mountains: the air only thickens with distance */const see=owSee();scene.fog.near=see*.16;scene.fog.far=see;if(cityLOD)cityLOD.visible=true}else{scene.fog.near=Math.min(560,80*RDK*rdBoost())*(typeof DYN!=='undefined'&&DYN?DYN.vk:1);scene.fog.far=Math.min(1100,165*RDK*rdBoost())*(typeof DYN!=='undefined'&&DYN?DYN.vk:1)}

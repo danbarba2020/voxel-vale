@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.578</div>
+<div class="lver">v1.579</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -13137,7 +13137,15 @@ function snapshotWorld(name){
   const props=[];for(const e of dyn){if((!e.saveT&&!e.net)||e.kind==='debris'||e.veh||!e.m||!e.m.parent)continue;const b=e.b;props.push({net:e.net||null,t:e.saveT||null,x:+b.position.x.toFixed(2),y:+b.position.y.toFixed(2),z:+b.position.z.toFixed(2),q:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(v=>+v.toFixed(4)),fixed:b.type===CANNON.Body.STATIC,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}
   const life=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto'||m.cmd.type==='fight')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));
   const progs={};for(const k in PROGS)if(!k.startsWith('e'))progs[k]=PROGS[k];
-  const strip=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined});
+  // ITEM COLOUR RULE: model cells are indices into COL, which is filled in order of first use, so the same number means a different colour next visit.
+// Anything that stores an item model must store its colours too (strip) and map them back on load (fixCols).
+const colsOf=md=>{const o={};for(const v of md.list||[])if(v[3]&&COL[v[3]])o[v[3]]=[COL[v[3]],GLOW.has(v[3])];return o};
+function fixCols(md,cols){const map={};for(const k in cols){const[c,gl]=cols[k],same=i=>COL[i]&&GLOW.has(i)===gl&&COL[i].every((v,j)=>Math.abs(v-c[j])<1e-4);let id=+k;
+    if(!same(id)){let f=0;for(let i=1;i<COL.length;i++)if(same(i)){f=i;break}if(!f&&COL.length<(gl?255:236)){COL.push(c.slice());f=COL.length-1;if(gl)GLOW.add(f)}if(f)id=f}map[k]=id}
+  const to=v=>map[v]===undefined?v:map[v];return Object.assign({},md,{grid:md.grid.map(to),list:md.list.map(v=>[v[0],v[1],v[2],to(v[3])])})}
+// saves made before colours were stored: rebuild the standard kit so it looks right again
+function fixItem(it){try{if(it.cols)it.model=fixCols(it.model,it.cols);else{const k={'Phone':'phone','Life Wand':'lifewand','Build Tool':'buildwand','Power Tool':'powertool'}[it.name];if(k)it.model=IT[k]('').g.pack()}}catch(e){console.error(e)}return it}
+const strip=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,cols:i.model?colsOf(i.model):undefined});
   const worn={};for(const k in equip)worn[k]=strip(equip[k])||null;
   const veh=[];for(const e of dyn){if(!e.veh||!e.vst||e.veh.dead||e.traffic||e.temp||!e.m||!e.m.parent)continue;try{const p=e.b.position;veh.push({st:JSON.parse(JSON.stringify(e.vst)),vid:e.vid,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:+vehHeading(e.b).toFixed(3),hp:e.veh.hp,paint:e.paint||null,parked:!!e.parked,display:!!e.display,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}catch(er){console.error(er)}}
   const vdone=[];((cityInfo&&cityInfo.vspawns)||[]).forEach((s,i)=>{if(s.done)vdone.push(i)});
@@ -13145,8 +13153,8 @@ function snapshotWorld(name){
 }
 async function saveWorld(name){if(MP.role==='client'){genDone('Only the host can save this world',true);return null}try{const id='w'+Date.now().toString(36);const snap=snapshotWorld(name||('World '+new Date().toLocaleString()));await IDB.put(id,snap);try{localStorage.setItem('vv-lastsave',id)}catch(e){}genDone('World saved: '+snap.name+' ('+snap.edits.length+' changed blocks)');return id}catch(e){console.error(e);genDone('Could not save: '+(e.message||e),true)}}
 // what a snapshot holds besides blocks: your items, props and vehicles. loadWorld and rehostApply BOTH use these, so add new things here
-function restoreGear(s){const back=(to,from)=>{if(!Array.isArray(from))return;from.forEach((it,i)=>{if(i>=to.length)return;if(!it)to[i]=null;else if(it.model){to[i]=it;try{it.icon=makeIcon(it.model)}catch(e){}}})};
-  ammoLoad(s.ammo);back(inv,s.inv);back(bag,s.bag);if(s.equip)for(const k in equip){const it=s.equip[k];equip[k]=it||null;if(it&&it.model)try{it.icon=makeIcon(it.model)}catch(e){}}
+function restoreGear(s){const back=(to,from)=>{if(!Array.isArray(from))return;from.forEach((it,i)=>{if(i>=to.length)return;if(!it)to[i]=null;else if(it.model){to[i]=fixItem(it);try{it.icon=makeIcon(it.model)}catch(e){}}})};
+  ammoLoad(s.ammo);back(inv,s.inv);back(bag,s.bag);if(s.equip)for(const k in equip){const it=s.equip[k];equip[k]=it||null;if(it&&it.model)try{fixItem(it);it.icon=makeIcon(it.model)}catch(e){}}
   renderBar();updateHand();try{updateEquip()}catch(e){}}
 function restoreEnts(s){const V=(cityInfo&&cityInfo.vspawns)||[];for(const i of s.vdone||[])if(V[i])V[i].done=true; // map vehicles already in the save must not spawn twice
   const prog=(e,p)=>{if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}};

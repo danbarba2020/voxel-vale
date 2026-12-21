@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.591</div>
+<div class="lver">v1.592</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -13003,7 +13003,7 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;if(depth===0)PT_STEPS
       if(w==='front'&&!pr.admin){ptHint('Admin only');break}
       {const reps=pr.admin?Math.max(1,Math.min(10,Math.round(num(p.n,1)))):1,cs=P.pos.clone(),cy=yaw,gv=MGX.giving;
       PT_GIVE={sup:!!pr.sup,admin:!!pr.admin};try{if(pr.admin)MGX.giving=true;for(let i=0;i<reps;i++){if(w!=='front')ptSpawnAt({pos:new THREE.Vector3(T.pos.x+(i?(Math.random()-.5)*4:0),T.pos.y,T.pos.z+(i?(Math.random()-.5)*4:0))},tx,!!pr.admin);else tryGenerate(tx)}}catch(e){console.error(e)}finally{MGX.giving=gv;PT_GIVE=null;P.pos.copy(cs);yaw=cy}}break}
-   case'givespawn':{const me=mgMe();if(!me){genDone('Chat spawns from blocks only work inside a minigame',true);break}if(!PROGS[k].by||PROGS[k].by!==me.g.owner){genDone("This block isn't owned by the minigame's host",true);break}
+   case'givespawn':{const me=mgMe();if(!me){genDone('Chat spawns from blocks only work inside a minigame',true);break}if(!PROGS[k].by||(PROGS[k].by!==me.g.owner&&PROGS[k].byk!==tkey(me.g.owner))){genDone("This block isn't owned by the minigame's host",true);break}
       const n=Math.max(1,Math.min(5,Math.round(num(p.n,1))));MGX.spawnTok=Math.min(5,(MGX.spawnTok||0)+n);MGX.spawnTokT=Math.max(5,Math.min(600,num(p.t,60)));MGX.spawnTokG=me.g.id;genDone('You can spawn '+(MGX.spawnTok===1?'1 thing':MGX.spawnTok+' things')+' with chat. It lasts '+MGX.spawnTokT+'s',false);SFX.play('uiClick',.6);break}
    case'launch':{let x=num(p.x,0),y=num(p.y,16),z=num(p.z,0);if(p.rel){const fx=-Math.sin(yaw),fz=-Math.cos(yaw);const X=fx*z+(-fz)*x,Z=fz*z+fx*x;x=X;z=Z}P.vel.x+=x;P.vel.y=Math.max(P.vel.y,0)+y;P.vel.z+=z;P.ground=false;break}
    case'teleport':{const ab=p.mode==='absolute';const x=ab?num(p.x,0):T.pos.x+num(p.x,0),y=ab?num(p.y,10):T.pos.y+num(p.y,2),z=ab?num(p.z,0):T.pos.z+num(p.z,0);if(x>1&&z>1&&x<W-1&&z<D-1){puff(P.pos.x,P.pos.y+1,P.pos.z,1,'#c88aff');P.pos.set(x,Math.max(y,groundAt(Math.floor(x),Math.floor(z))),z);P.vel.set(0,0,0);puff(P.pos.x,P.pos.y+1,P.pos.z,1,'#c88aff')}break}
@@ -15589,6 +15589,12 @@ function roleWho(pid){const i=(MP.idents||{})[pid]||{};return i.id?'a:'+i.id:i.d
 function roleStore(){try{return JSON.parse(localStorage.getItem(ROLE_KEY())||'{}')||{}}catch(e){return{}}}
 function roleKeep(pid,r){const k=roleWho(pid);if(!k)return;const s=roleStore();if(r==='player')delete s[k];else s[k]=r;try{localStorage.setItem(ROLE_KEY(),JSON.stringify(s))}catch(e){}}
 function roleRestore(pid){const k=roleWho(pid),r=k&&roleStore()[k];if(r==='admin'||r==='super'){MG.roles[pid]=r;MG.rev++}}
+// minigame owners are player ids too, so remember who made each one the same way
+const OWNR_KEY=()=>MG_KEY()+'-owners';
+function ownerStore(){try{return JSON.parse(localStorage.getItem(OWNR_KEY())||'{}')||{}}catch(e){return{}}}
+function ownerKeep(gid,pid){const s=ownerStore(),k=pid!=='h'&&roleWho(pid);if(k)s[gid]=k;else delete s[gid];try{localStorage.setItem(OWNR_KEY(),JSON.stringify(s))}catch(e){}}
+function ownerRestore(pid){const k=roleWho(pid);if(!k)return;const s=ownerStore();for(const g of Object.values(MG.games))if(s[g.id]===k){g.owner=pid;MG.rev++}}
+function ownersReset(){for(const g of Object.values(MG.games))if(g.owner!=='h')g.owner='gone'} // old ids will be handed to other people
 const mgAdmin=pid=>mgRole(pid)!=='player';
 function pname(pid){if(isBot(pid)){for(const g of Object.values(MG.games))if(g.bn&&g.bn[pid])return g.bn[pid]+' [BOT]';return'Bot'}if(pid===myId())return MP.name||'You';const r=MP.players&&MP.players.get(pid);return r?r.name:(pid==='h'?'Host':'Player')}
 function allPids(){const s=[myId()];if(MP.players)for(const r of MP.players.values())if(!s.includes(r.id))s.push(r.id);return s}
@@ -15604,7 +15610,7 @@ function mgCleanTeam(t){const c=mgCol(t.c)?t.c:mgHexOk(t.c)?String(t.c).toLowerC
 function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.games[op.id];let ch=true;
   switch(op.op){
     case'create':{if(MG.rights==='admins'&&!mgAdmin(pid))return mgTell(pid,'Only admins can make minigames here');{const cap=MG.cap==null?3:MG.cap;if(Object.values(MG.games).filter(q=>q.owner===pid).length>=cap&&!mgAdmin(pid))return mgTell(pid,cap<1?'Only admins can make minigames here':'You can run up to '+cap+' minigame'+(cap>1?'s':'')+' at a time')}{const T=MG_TPL[op.tpl];if(op.tpl==='cartel'&&MG.adult===false)return mgTell(pid,'Adult themes are turned off on this server');if(T&&T.admin&&!mgAdmin(pid))return mgTell(pid,'Only admins can make a '+T.n+' minigame');if(T&&T.city&&!isCityMode())return mgTell(pid,T.n+' is played on the City map. Switch the world type to City first')}const tp=MG_TPL[op.tpl]?op.tpl:'custom',id='g'+Date.now().toString(36)+Math.floor(Math.random()*99);
-      MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,ownerKey:(pid===myId()?bankWho():bankKeyFor(pid)),pvp:true,ff:false,chat:true,ded:false,max:8,bots:false,skill:'normal',tlim:180,rs:Date.now(),goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);if(MG_TPL[tp].pvp===false)MG.games[id].pvp=false;if(MG_TPL[tp].chat===false)MG.games[id].chat=false;MG.games[id].cash=MG_TPL[tp].cash||0;
+      ownerKeep(id,pid);MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,ownerName:pname(pid),ownerKey:(pid===myId()?bankWho():bankKeyFor(pid)),pvp:true,ff:false,chat:true,ded:false,max:8,bots:false,skill:'normal',tlim:180,rs:Date.now(),goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);if(MG_TPL[tp].pvp===false)MG.games[id].pvp=false;if(MG_TPL[tp].chat===false)MG.games[id].chat=false;MG.games[id].cash=MG_TPL[tp].cash||0;
       {const cur=gameOf(pid);if(cur&&!mgExitOk(cur,pid)){delete MG.games[id];return mgTell(pid,mgExitNo(cur))}}for(const g2 of Object.values(MG.games))delete g2.pl[pid];MG.games[id].pl[pid]=0;break}
     case'edit':{if(!mgCanEdit(g,pid))return;const p=op.p||{};if('n'in p)g.n=String(p.n).slice(0,28)||g.n;for(const k of['pvp','ff','chat','ded'])if(k in p)g[k]=!!p[k];if('cash'in p&&mgRole(pid)==='super')g.cash=Math.max(0,Math.min(1000000000,Math.round(+p.cash||0)));if('wallet'in p&&mgRole(pid)==='super')g.wallet=String(p.wallet||'').replace(/[<>&`\u0000-\u001f]/g,'').trim().slice(0,24);if('hunger'in p)g.hunger=['slow','normal','fast'].includes(p.hunger)?p.hunger:'';if('goal'in p)g.goal=Math.max(0,Math.min(200,+p.goal||0));if('tlim'in p){g.tlim=Math.max(30,Math.min(900,+p.tlim||180));g.rs=Date.now()}if('max'in p)g.max=Math.max(2,Math.min(24,+p.max||8));if('bots'in p)g.bots=!!p.bots;if('lives'in p)g.lives=Math.max(0,Math.min(99,Math.round(+p.lives||0)));if('rd'in p)g.rd=Math.max(0,Math.min(60,Math.round((+p.rd||0)*2)/2));if('exit'in p)g.exit=MG_EXIT[p.exit]?p.exit:'any';if('skill'in p)g.skill=BOT_SKILL[p.skill]?p.skill:'normal';
       if(Array.isArray(p.teams)&&p.teams.length>=1&&p.teams.length<=6){g.teams=p.teams.map(mgCleanTeam);if(g.teams.every(t=>t.dm!=null))delete g.dm;g.score=g.teams.map((_,i)=>g.score[i]||0);for(const k in g.pl)if(g.pl[k]>=g.teams.length)g.pl[k]=mgBalance(g)}break}
@@ -15653,7 +15659,7 @@ function mgOnJoin(pid){if(MG.def&&MG.games[MG.def]&&!gameOf(pid)&&mgHumans(MG.ga
 function mgOnLeave(pid){let ch=false;for(const g of Object.values(MG.games))if(g.pl[pid]!=null){delete g.pl[pid];ch=true}if(ch){mgPrune();try{ecTrack()}catch(e){}MG.rev++;mgBroadcast()}}
 const MG_KEY=()=>'vv-mg-'+seed+'-'+(worldMode||'');
 function mgSave(){if(MP.role&&MP.role!=='host')return;try{const s=JSON.parse(JSON.stringify(MG));for(const g of Object.values(s.games))if(!g.ded)delete s.games[g.id];if(s.def&&!s.games[s.def])s.def=null;for(const g of Object.values(s.games)){g.pl={};g.score=g.teams.map(()=>0);g.kills={}}localStorage.setItem(MG_KEY(),JSON.stringify(s))}catch(e){}}
-function mgLoad(){try{const s=JSON.parse(localStorage.getItem(MG_KEY())||'null');MG=s&&s.games?s:{games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}catch(e){MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}MG.roles={};for(const q of(MP.role==='host'?MP.conns.keys():[]))roleRestore(q);try{bansSync()}catch(e){}MGX.key='';mgApplySelf();try{ownLoad()}catch(e){}}
+function mgLoad(){try{const s=JSON.parse(localStorage.getItem(MG_KEY())||'null');MG=s&&s.games?s:{games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}catch(e){MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}MG.roles={};ownersReset();for(const q of(MP.role==='host'?MP.conns.keys():[])){roleRestore(q);ownerRestore(q)}try{bansSync()}catch(e){}MGX.key='';mgApplySelf();try{ownLoad()}catch(e){}}
 // ---- what a minigame does to me ----
 function mgMe(){const g=gameOf(myId());return g?{g,t:g.teams[g.pl[myId()]]||g.teams[0],ti:g.pl[myId()]}:null}
 function mgApplySelf(){timeLock=!!MG.freeze;if(MG.blood===false)bloodClear();if(MG.limit&&!MP.applying)SPAWN_LIMIT=MG.limit;const me=mgMe(),key=me?me.g.id+':'+me.ti+':'+JSON.stringify(me.t)+':'+(me.g.round||0):'';if(key===MGX.key){mgHud();return}const was=MGX.key;MGX.key=key;
@@ -17017,7 +17023,7 @@ function mgPage(){const root0=$('mgBody');if(!root0)return;root0.textContent='';
   else mgEl('div','hsnote',Object.keys(MG.games).length?'Not in a minigame. Join one below.':'No minigames yet. Make one below.',s1);
   // list
   const s2=mgEl('div','mpsec',null,root);mgEl('b',null,'Minigames on this server',mgEl('div','mphead',null,s2));
-  for(const g of Object.values(MG.games)){const row=mgEl('div','mgrow',null,s2);const n=mgHumans(g).length,nb=Object.keys(g.pl).length-n;const info=mgEl('div','mginfo',null,row);mgEl('span','mgname',g.n,info);mgEl('small',null,(MG_TPL[g.tpl]||MG_TPL.custom).n+' · '+n+'/'+mgMax(g)+' players'+(nb?' + '+nb+' bot'+(nb>1?'s':''):'')+' · by '+pname(g.owner)+(MG.def===g.id?' · ★ default':''),info);const act=mgEl('div','mgact',null,row);
+  for(const g of Object.values(MG.games)){const row=mgEl('div','mgrow',null,s2);const n=mgHumans(g).length,nb=Object.keys(g.pl).length-n;const info=mgEl('div','mginfo',null,row);mgEl('span','mgname',g.n,info);mgEl('small',null,(MG_TPL[g.tpl]||MG_TPL.custom).n+' · '+n+'/'+mgMax(g)+' players'+(nb?' + '+nb+' bot'+(nb>1?'s':''):'')+' · by '+(g.ownerName&&g.owner!==myId()&&g.owner!=='h'&&!(MP.players&&MP.players.has(g.owner))?g.ownerName:pname(g.owner))+(MG.def===g.id?' · ★ default':''),info);const act=mgEl('div','mgact',null,row);
     if(g!==mine)mgBtn(act,'Join','go sm',()=>mgSend({op:'join',id:g.id}));if(mgCanEdit(g,me))mgBtn(act,MGX.edit===g.id?'Done':'Settings','sm',()=>{MGX.edit=MGX.edit===g.id?null:g.id;mgPage()});
     if(admin)mgBtn(act,MG.def===g.id?'★':'☆','sm',()=>mgSend({op:'setdef',id:MG.def===g.id?null:g.id})).title='Players who join the server go straight into the default minigame';
     if(mgCanEdit(g,me)){const d=mgBtn(act,'Delete','sm danger',()=>{if(d.dataset.arm){mgSend({op:'del',id:g.id})}else{d.dataset.arm=1;d.textContent='Sure?';setTimeout(()=>{d.dataset.arm='';d.textContent='Delete'},2500)}})}
@@ -19301,7 +19307,7 @@ function hostGame(tries=0,want,gen){
   leave(true);MP.code=want||genCode();mpStatus(want?'Restoring your server…':'Starting…');
   let peer;try{peer=new Peer(PREFIX+MP.code)}catch(e){noMP();return}
   MP.peer=peer;
-  peer.on('open',()=>{if(MP.peer!==peer)return;MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();for(const[k,v]of EDITS)MP.log.set(k,v); /* always: joiners need changes made (or loaded) before hosting */ MP.seq=0;MG.roles={};rehostMark();if(want)log('Server restored. Code '+MP.code+' is live again','ok');else try{sysChat('Hosting started. Invite code: '+MP.code+'. Share it so friends can join.')}catch(e){}mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
+  peer.on('open',()=>{if(MP.peer!==peer)return;MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();for(const[k,v]of EDITS)MP.log.set(k,v); /* always: joiners need changes made (or loaded) before hosting */ MP.seq=0;MG.roles={};ownersReset();rehostMark();if(want)log('Server restored. Code '+MP.code+' is live again','ok');else try{sysChat('Hosting started. Invite code: '+MP.code+'. Share it so friends can join.')}catch(e){}mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
   peer.on('error',e=>{if(MP.peer!==peer)return;if(e.type==='unavailable-id'&&want&&tries<8){leave(true);setTimeout(()=>hostGame(tries+1,want,gen),2500);return}if(e.type==='unavailable-id'&&tries<4){leave(true);hostGame(tries+1,undefined,gen);return}if(!MP.role){leave(true);e.type==='browser-incompatible'?noMP():mpStatus("Couldn't start hosting ("+e.type+')')}});
   hostWire(peer);
 }
@@ -19462,7 +19468,7 @@ function acceptJoin(conn,d,ident){{
     const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);(MP.idents||(MP.idents={}))[id]=ident;
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
     conn.send({t:'w',sid:ABSID,seed,sz:W,mode:worldMode,wx:WX.k,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
-    MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{roleRestore(id)}catch(e){}try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
+    MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{roleRestore(id);ownerRestore(id)}catch(e){}try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
     log(name+' joined');mpUI();hostUI();try{conn.send({t:'you',n:name,aid:ident.id||null,k:gangKey(id)})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=true;try{trustSync()}catch(e){}return;
   }}
 function hostRecv2(conn,d,id){

@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.565</div>
+<div class="lver">v1.566</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -12027,7 +12027,7 @@ function bwClear(){bw=null;bwGizmo.visible=false}
 // click a block and drag along an arrow to stretch it into a row; drag the row again along another arrow for a wall, then a box (hold Shift). Ctrl+drag moves the block instead.
 function buildWandDown(){
   if(bw&&bw.drag)return; // held click repeats: never restart a stretch that's in progress
-  if(bw&&bw.hover>=0){bw.drag=true;bw.acc=[0,0];bw.axis=bw.hover%3;bw.moved=0;bw.mode=keys.ControlLeft||keys.ControlRight?'move':'stretch';bw.base=keys.ShiftLeft||keys.ShiftRight?bwRow(bw.axis):[[bw.x,bw.y,bw.z]];bw.group=bw.base.slice();bw.added=[];bw.ox=bw.x;bw.oy=bw.y;bw.oz=bw.z;bw.t0=[0,1,2].map(a=>bwAxisT(a));bw.cont=null;bw.reanchor=false;bw.lastT=0;for(let i=0;i<6;i++)bwArrowState(i,i%3===bw.axis?'active':'dim');SFX.play('uiClick',.4);return}
+  if(bw&&bw.hover>=0){bw.drag=true;bw.acc=[0,0];bw.axis=bw.hover%3;bw.moved=0;bw.mode='stretch';bw.row=false;bw.base=[[bw.x,bw.y,bw.z]];bw.group=bw.base.slice();bw.added=[];bw.ox=bw.x;bw.oy=bw.y;bw.oz=bw.z;bw.t0=[0,1,2].map(a=>bwAxisT(a));bw.cont=null;bw.reanchor=false;bw.lastT=0;bwKeys();for(let i=0;i<6;i++)bwArrowState(i,i%3===bw.axis?'active':'dim');SFX.play('uiClick',.4);return}
   if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){bwClear();repairVehicle(aim.e);return}
   if(!aim.hit){bwClear();return}const h=aim.hit;if(!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone('Only works on blocks you placed',true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
   if(!bw||!inGroup){bwSelect(h.x,h.y,h.z);if(!bwSelect.tip){bwSelect.tip=1;genDone('Drag an arrow to stretch · Shift: whole row · Ctrl: move block',false)}}else{bw.x=h.x;bw.y=h.y;bw.z=h.z;bwGizmo.position.set(h.x+.5,h.y+.5,h.z+.5)}}
@@ -12040,6 +12040,12 @@ function bwRow(ax){const mine=c=>inB(c[0],c[1],c[2])&&MINE.has(I(c[0],c[1],c[2])
     if(!f||n+f.length>4096||a===1&&!onFlat&&f.every(flat))break; // a column or wall stops where it meets a floor
     n+=f.length;if(d<0)lo[a]=v;else hi[a]=v}
   const out=[];for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)out.push([x,y,z]);return out}
+// Shift (whole row) and Ctrl (move) count whether held at the click or pressed during the drag; once on, they stay on until the mouse is let go
+function bwKeys(){if(bw.mode==='move')return;const move=keys.ControlLeft||keys.ControlRight;if(!move&&(bw.row||!(keys.ShiftLeft||keys.ShiftRight)))return;
+  for(const q of bw.added)setV(q.n[0],q.n[1],q.n[2],0); // start this drag over the new way; the next tick catches up to where you're looking
+  bw.added=[];bw.moved=0;bw.x=bw.ox;bw.y=bw.oy;bw.z=bw.oz;bwGizmo.position.set(bw.x+.5,bw.y+.5,bw.z+.5);
+  if(move){bw.mode='move';bw.id=getRaw(bw.x,bw.y,bw.z);bw.rot=furnRot.get(I(bw.x,bw.y,bw.z))}else bw.row=true;
+  bw.base=move?[[bw.x,bw.y,bw.z]]:bwRow(bw.axis);bw.group=bw.base.slice()}
 // where along an axis through the grabbed block the crosshair is pointing: look where you want the block to go
 function bwAxisT(a){const O=new THREE.Vector3(bw.ox+.5,bw.oy+.5,bw.oz+.5),u=new THREE.Vector3(a===0?1:0,a===1?1:0,a===2?1:0),C=raycaster.ray.origin,d=raycaster.ray.direction,w0=O.clone().sub(C),b=u.dot(d),den=1-b*b;if(den<.02)return null;const dd=u.dot(w0),e=d.dot(w0);return(b*e-dd)/den}
 function bwTick(){if(!bw)return;if(!bw.drag){bwHover();return}if(bw.axis==null)return;const ax=bw.axis,now=performance.now(),el=Math.min(.1,(now-(bw.lastT||now))/1000);bw.lastT=now;
@@ -12047,7 +12053,7 @@ function bwTick(){if(!bw)return;if(!bw.drag){bwHover();return}if(bw.axis==null)r
   // looking (almost) straight along the arrow: keep extending for as long as you hold, faster the longer you hold
   if(t==null||Math.abs(dc)>.97){if(bw.cont==null){bw.cont=bw.moved;bw.contT=0}bw.contT+=el;bw.cont+=Math.sign(dc)*el*Math.min(40,8+bw.contT*10);want=Math.round(bw.cont);bw.reanchor=true}
   else{if(bw.reanchor||bw.t0[ax]==null){bw.t0[ax]=t-bw.moved;bw.reanchor=false}bw.cont=null;want=Math.round(t-bw.t0[ax])}
-  want=Math.max(-256,Math.min(256,want));
+  want=Math.max(-256,Math.min(256,want));bwKeys();
   let n=0;while(bw.moved!==want&&n++<24){const st=Math.sign(want-bw.moved);if(!bwStep(st)){bw.cont=bw.moved;break}bw.moved+=st;bwGizmo.position.set(bw.x+.5,bw.y+.5,bw.z+.5);if(n%3===1)SFX.play('place',.2)}
 }
 function bwScreenDir(axis){const c=new THREE.Vector3(bw.x+.5,bw.y+.5,bw.z+.5),e=c.clone();e.setComponent(axis,e.getComponent(axis)+1);const a=c.project(camera),b=e.project(camera);return[(b.x-a.x)*innerWidth/2,-(b.y-a.y)*innerHeight/2]}

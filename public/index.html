@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.574</div>
+<div class="lver">v1.575</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -13137,19 +13137,30 @@ function snapshotWorld(name){
   const life=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto'||m.cmd.type==='fight')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));
   const progs={};for(const k in PROGS)if(!k.startsWith('e'))progs[k]=PROGS[k];
   const strip=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined});
-  return{v:1,name,time:Date.now(),seed,mode:worldMode,sz:W,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,bodies:bodiesList(),dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId},inv:inv.map(strip),bag:bag.map(strip),ammo:Object.assign({},AMMO)};
+  const worn={};for(const k in equip)worn[k]=strip(equip[k])||null;
+  const veh=[];for(const e of dyn){if(!e.veh||!e.vst||e.veh.dead||e.traffic||e.temp||!e.m||!e.m.parent)continue;try{const p=e.b.position;veh.push({st:JSON.parse(JSON.stringify(e.vst)),vid:e.vid,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:+vehHeading(e.b).toFixed(3),hp:e.veh.hp,paint:e.paint||null,parked:!!e.parked,display:!!e.display,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}catch(er){console.error(er)}}
+  const vdone=[];((cityInfo&&cityInfo.vspawns)||[]).forEach((s,i)=>{if(s.done)vdone.push(i)});
+  return{v:1,equip:worn,veh,vdone,name,time:Date.now(),seed,mode:worldMode,sz:W,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,bodies:bodiesList(),dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId},inv:inv.map(strip),bag:bag.map(strip),ammo:Object.assign({},AMMO)};
 }
 async function saveWorld(name){if(MP.role==='client'){genDone('Only the host can save this world',true);return null}try{const id='w'+Date.now().toString(36);const snap=snapshotWorld(name||('World '+new Date().toLocaleString()));await IDB.put(id,snap);try{localStorage.setItem('vv-lastsave',id)}catch(e){}genDone('World saved: '+snap.name+' ('+snap.edits.length+' changed blocks)');return id}catch(e){console.error(e);genDone('Could not save: '+(e.message||e),true)}}
+// what a snapshot holds besides blocks: your items, props and vehicles. loadWorld and rehostApply BOTH use these, so add new things here
+function restoreGear(s){const back=(to,from)=>{if(!Array.isArray(from))return;from.forEach((it,i)=>{if(i>=to.length)return;if(!it)to[i]=null;else if(it.model){to[i]=it;try{it.icon=makeIcon(it.model)}catch(e){}}})};
+  ammoLoad(s.ammo);back(inv,s.inv);back(bag,s.bag);if(s.equip)for(const k in equip){const it=s.equip[k];equip[k]=it||null;if(it&&it.model)try{it.icon=makeIcon(it.model)}catch(e){}}
+  renderBar();updateHand();try{updateEquip()}catch(e){}}
+function restoreEnts(s){const V=(cityInfo&&cityInfo.vspawns)||[];for(const i of s.vdone||[])if(V[i])V[i].done=true; // map vehicles already in the save must not spawn twice
+  const prog=(e,p)=>{if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}};
+  setTimeout(()=>{for(const p of s.props||[]){try{const e=p.net?spawnFromNet(Object.assign({},p.net,{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid:p.pid||p.net.pid})):spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;if(!e.net)e.net={t:'pf',text:p.t,fixed:!!p.fixed,pid:e.pid};e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);prog(e,p)}catch(e){console.error(e)}}
+    const cs=curSpawn;curSpawn=null;for(const v of s.veh||[]){try{const e=spawnVehicle(v.st,{x:v.x,y:v.y,z:v.z,f:v.f,vid:v.vid});if(!e)continue;if(v.hp>0)e.veh.hp=v.hp;if(v.paint&&paintObject(e.m,v.paint))e.paint=v.paint;e.parked=v.parked;if(v.display){e.display=true;e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}prog(e,v)}catch(e){console.error(e)}}curSpawn=cs},900)}
 async function loadWorld(id){if(MP.role==='client'){genDone('Only the host can load a world while you\'re in their game',true);return}const s=await IDB.get(id);if(!s){genDone('Save not found',true);return}
   loadingOn();
   setTimeout(async()=>{try{
     seed=s.seed;forcedModeOnce=s.mode;forcedSize=s.sz||512;try{localStorage.setItem('vv-seed',seed);localStorage.setItem(LIFE_KEY0(s.seed,s.mode),JSON.stringify(s.life||[]));localStorage.setItem(BODY_KEY0(s.seed,s.mode),JSON.stringify(s.bodies||[]));localStorage.setItem('vv-prog-'+s.seed+'-'+s.mode,JSON.stringify(s.progs||{}))}catch(e){}
     buildWorld();forcedModeOnce=null;forcedSize=null;applyEdits(s.edits||[]);for(const[k,v]of s.edits||[])EDITS.set(k,v);try{ABIL=new Set((s.abil||[]).filter(k=>ABIL_DEF[k]));saveAbil()}catch(e){}try{setSpecies(s.species&&AN[s.species.a]?s.species:null,true)}catch(e){}MINE.clear();for(const k of(Array.isArray(s.mine)?s.mine:(s.edits||[]).filter(e=>decV(e[1])).map(e=>e[0])))MINE.add(k);if(MP.role==='host'){MP.log.clear();for(const[k,v]of s.edits||[])MP.log.set(k,v)}
-    makeStarter();ammoLoad(s.ammo);if(Array.isArray(s.inv))s.inv.forEach((it,i)=>{if(it&&it.model){inv[i]=it;it.icon=makeIcon(it.model)}});if(Array.isArray(s.bag))s.bag.forEach((it,i)=>{if(it&&it.model){bag[i]=it;it.icon=makeIcon(it.model)}});renderBar();updateHand();select(0);
+    makeStarter();restoreGear(s);select(0);
     if(s.player){P.pos.set(s.player.x,s.player.y+.05,s.player.z);yaw=s.player.yaw||0;setHP(s.player.hp||100);if(s.player.avatar)try{applyAvatar(s.player.avatar)}catch(e){}}
     if(s.dayT!=null)dayT=s.dayT;
-    setTimeout(()=>{for(const p of s.props||[]){try{const e=p.net?spawnFromNet(Object.assign({},p.net,{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid:p.pid||p.net.pid})):spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;if(!e.net)e.net={t:'pf',text:p.t,fixed:!!p.fixed,pid:e.pid};e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}}catch(e){}}},900);
-    if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid}))}bcast({t:'world',seed,sz:s.sz||512,mode:s.mode,edits:s.edits||[],progs:pg,props:pl})}
+    restoreEnts(s);
+    if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid}))}bcast({t:'world',seed,sz:s.sz||512,mode:s.mode,edits:s.edits||[],progs:pg,props:pl,vdone:s.vdone});for(const v of s.veh||[])bcast({t:'veh',st:v.st,vid:v.vid,x:v.x,y:v.y,z:v.z,f:v.f})}
     LOAD_P=0;await prewarmAsync();genDone('Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}loadingOff();closeMenu()},40)}
 const LIFE_KEY0=(sd,md)=>'vv-life-'+sd+'-'+md;
 let forcedModeOnce=null;forcedSize=null;
@@ -13166,6 +13177,7 @@ const SAVES=(()=>{const el=document.createElement('div');el.id='saves';el.style.
       if(MP.role==='client')r.querySelector('[data-ld]').remove();else r.querySelector('[data-ld]').onclick=()=>{close();loadWorld(k)};r.querySelector('[data-dl]').onclick=async()=>{if(r.dataset.arm){await IDB.del(k);list()}else{r.dataset.arm=1;r.querySelector('[data-dl]').textContent='Sure?'}};L.appendChild(r)}}
   function open(){el.style.display='flex';q('[data-n]').value='';const cl=MP.role==='client';q('[data-s]').disabled=cl;q('[data-row]').style.display=cl?'none':'flex';q('[data-cn]').style.display=cl?'block':'none';list()}
   function close(){el.style.display='none'}
+  addEventListener('keydown',e=>{if(el.style.display!=='none'&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close()}},true); // Esc closes this window only, not the menu behind it
   q('[data-x]').onclick=close;q('[data-s]').onclick=async()=>{await saveWorld(q('[data-n]').value.trim());list()};q('[data-n]').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')q('[data-s]').click()});
   return{open,close}})();
 
@@ -14696,7 +14708,7 @@ function incStage(J,now){const I=J.inc;
     I.crowd=incPeople(8,b.x+b.w/2,b.z+b.d/2,Math.max(b.w,b.d)/2+5,Math.max(b.w,b.d)/2+18);I.total0=Math.max(1,incCount(J));
     genDone('The building\'s alight on '+fl.length+' floors. '+(I.trapped.length?I.trapped.length+' people are trapped on the '+fr+' floor. Take the lift up, reach them, and put the fires out.':'Put the fires out.'),false)}
   else{const s=I.spot,cs=curSpawn;
-    try{for(let k=0;k<2;k++){const tx=k?' a white van ':' a red car ',v=detectVehicle(tx)||{type:'car',variant:'sedan'},st=vehStyle(v,tx);const yaw=(s.ax==='V'?0:Math.PI/2)+(k?2.2:.4);const e=spawnVehicle(st,{x:s.x+(k?2.6:-1.2),y:groundAt(Math.floor(s.x),Math.floor(s.z))+1.5,z:s.z+(k?1.6:-.8)});if(e&&MP.role&&!MP.applying){const p=e.b.position;sendUp({t:'veh',st,vid:e.vid,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:yaw})}if(e){try{e.b.quaternion.setFromEuler(0,yaw,0);e.veh.hd=yaw}catch(er){}try{damageVehicle(e,(e.veh.hpMax||100)*.85)}catch(er){}I.cars.push(e)}}}catch(e){}
+    try{for(let k=0;k<2;k++){const tx=k?' a white van ':' a red car ',v=detectVehicle(tx)||{type:'car',variant:'sedan'},st=vehStyle(v,tx);const yaw=(s.ax==='V'?0:Math.PI/2)+(k?2.2:.4);const e=spawnVehicle(st,{x:s.x+(k?2.6:-1.2),y:groundAt(Math.floor(s.x),Math.floor(s.z))+1.5,z:s.z+(k?1.6:-.8)});if(e&&MP.role&&!MP.applying){const p=e.b.position;sendUp({t:'veh',st,vid:e.vid,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:yaw})}if(e){e.temp=true;try{e.b.quaternion.setFromEuler(0,yaw,0);e.veh.hd=yaw}catch(er){}try{damageVehicle(e,(e.veh.hpMax||100)*.85)}catch(er){}I.cars.push(e)}}}catch(e){}
     const c0=I.cars[0];if(c0){const p=c0.b.position;for(let i=0;i<4;i++)fireIgnite(p.x+(Math.random()-.5)*1.6,p.y+.2,p.z+(Math.random()-.5)*1.6,.6,1,1e6)}
     try{curSpawn=null;for(let k=0;k<3;k++){const a=Math.random()*6.283,x=s.x+Math.cos(a)*(3+Math.random()*2.5),z=s.z+Math.sin(a)*(3+Math.random()*2.5);const m=spawnMob({k:'person',t:lcPickRole(),seed:Math.floor(Math.random()*9999)},{x,z,f:0});if(!m)continue;m.ambient=false;m.routine=false;m.cmd={type:'stay'};netClaim(m);
       try{if(knockMob(m,{x:0,y:.3,z:0},6)){const kk=KNOCK[KNOCK.length-1];if(kk)kk.dur=1e5}}catch(er){}I.hurt.push({m,care:0,ok:false})}}finally{curSpawn=cs}
@@ -19192,7 +19204,7 @@ function mpUI(){try{mpTabs()}catch(e){}
   const btn=(txt,fn,cls,par)=>{const b=add('button',txt,'btn sm'+(cls?' '+cls:''),par);b.type='button';b.onclick=fn;return b};
   const H=MP.role==='host',C=MP.role==='client';
   $('mpHost').hidden=!!MP.role;{const ha=document.querySelector('.hsact');if(ha)ha.hidden=MP.role==='client'};$('mpHost').disabled=!!MP.role;$('mpJoin').disabled=!!MP.role;$('mpCode').disabled=!!MP.role;$('mpLive').hidden=!H;{const nt=$('mpNote');if(nt){const st=!MP.role&&MP.status?String(MP.status):'';nt.textContent=st;nt.title=st;nt.hidden=!st}}
-  {const tr=$('mpTopRow');if(tr)tr.textContent='';const tp=$('mpTop');if(tp)tp.hidden=!H;if(H&&tr){const c=add('span',MP.code,'code',tr);c.title='Invite code';const cp=btn('Copy',()=>copyText(MP.code,cp,c),null,tr);btn('New code',()=>hostNewCode(),null,tr);btn('Stop hosting',()=>{leave();mpStatus('Stopped hosting')},'danger',tr)}}
+  {const tr=$('mpTopRow');if(tr)tr.textContent='';const tp=$('mpTop');if(tp)tp.hidden=!H;if(H&&tr){const c=add('span',MP.code,'code',tr);c.title='Invite code';const cp=btn('Copy',()=>copyText(MP.code,cp,c),null,tr);btn('New code',()=>hostNewCode(),null,tr);btn('Stop hosting',()=>{leave();mpStatus('Stopped hosting. Autosave kept in Saved worlds')},'danger',tr)}}
   if(C){const row=add('div',null,'mpcode');add('span','Connected to game',null,row).style.color='#9fb0d6';add('span',MP.code,'code',row);add('span',null,'grow',row);btn('Leave',()=>{leave();mpStatus('Left the game')},null,row)}
   const plw=$('mpPlist');if(plw)plw.textContent='';
   if(MP.role){const box=plw||el;add('h4','Players ('+(MP.players.size+1)+')',null,box);const pl=add('div',null,'plist',box);const me=add('span',null,null,pl);const d0=document.createElement('i');d0.style.background=MP.color;me.append(d0,MP.name+(H?' (host, you)':' (you)'));
@@ -19235,7 +19247,7 @@ async function joinGame(raw,pw){
   peer.on('error',e=>{if(MP.peer!==peer)return;leave(true);mpStatus(e.type==='peer-unavailable'?'No game found with code '+code:e.type==='browser-incompatible'?"This browser can't do peer-to-peer":'Connection error ('+e.type+')')});
 }
 function rejoinTry(){const r=MP.rejoin;if(!r)return;if(MP.role==='client'){MP.rejoin=null;log('Reconnected to '+r.code,'ok');return}if(Date.now()>r.until){MP.rejoin=null;mpStatus('Disconnected from the host');return}if(!MP.peer)joinGame(r.code,r.pw).catch(()=>{});setTimeout(()=>{if(MP.rejoin){if(MP.role!=='client')mpStatus('Host restarting… reconnecting');rejoinTry()}},5000)}
-function leave(silent){if(!silent){MP.rejoin=null;NETGEN++}if(!silent&&MP.role==='host')rehostClear();if(MP.role==='client'){try{setWeather(SRV.cfg.weather)}catch(e){}setTimeout(()=>{try{mgLoad()}catch(e){}},50)}
+function leave(silent){if(!silent){MP.rejoin=null;NETGEN++}if(!silent&&MP.role==='host'){rehostSnap();rehostClear()} // one last autosave, then drop the re-host markerif(MP.role==='client'){try{setWeather(SRV.cfg.weather)}catch(e){}setTimeout(()=>{try{mgLoad()}catch(e){}},50)}
   srvUnpublish();MP.kicked=false;
   if(MP.role==='client'&&MP.hostConn&&MP.hostConn.open){try{MP.hostConn.send({t:'bye'})}catch(e){}}
   if(MP.peer){try{MP.peer.destroy()}catch(e){}}for(const o of MP.oldPeers||[])try{o.destroy()}catch(e){}MP.oldPeers=[];
@@ -19269,7 +19281,7 @@ const REHOST_KEY='vv-rehost',REHOST_WINDOW=90000;
 const rhStore=()=>{try{return window.sessionStorage}catch(e){return null}};
 const rhSnapKey=c=>'__rehost-'+c;
 function rehostMark(){if(MP.role!=='host')return;try{const s=rhStore();if(s)s.setItem(REHOST_KEY,JSON.stringify({code:MP.code,sid:ABSID,t:Date.now()}))}catch(e){}}
-function rehostClear(){const c=MP.code;try{const s=rhStore();if(s)s.removeItem(REHOST_KEY)}catch(e){}try{localStorage.removeItem(REHOST_KEY)}catch(e){}try{if(c)IDB.del(rhSnapKey(c))}catch(e){}}
+function rehostClear(){try{const s=rhStore();if(s)s.removeItem(REHOST_KEY)}catch(e){}try{localStorage.removeItem(REHOST_KEY)}catch(e){}} // the autosave itself stays in Saved worlds
 async function rehostSnap(){if(MP.role!=='host')return;rehostMark();try{const sn=snapshotWorld('__rehost');sn.code=MP.code;await IDB.put(rhSnapKey(MP.code),sn)}catch(e){}}
 setInterval(()=>{if(MP.role==='host')rehostMark()},3000);setInterval(()=>{if(MP.role==='host')rehostSnap()},15000);
 addEventListener('pagehide',()=>{if(MP.role==='host')rehostSnap()});
@@ -19279,7 +19291,7 @@ function rehostRead(){let r=null;try{const s=rhStore();r=JSON.parse((s&&s.getIte
 async function rehostLoad(r){let snap=null;try{snap=await IDB.get(rhSnapKey(r.code))}catch(e){}
   if(snap)snap.mode=modeNow(snap.mode);return snap&&WT_SET.has(snap.mode)&&Number.isFinite(+snap.seed)&&(!snap.code||snap.code===r.code)?snap:null}
 // puts a refreshed host back into the world it was hosting (same seed, type and size are rebuilt first), then its edits and where the player stood
-function rehostApply(snap){try{applyEdits(snap.edits||[]);for(const[k,v]of snap.edits||[])EDITS.set(k,v);MINE.clear();for(const k of snap.mine||[])MINE.add(k);for(const k in snap.progs||{})PROGS[k]=snap.progs[k];if(snap.player)P.pos.set(snap.player.x,snap.player.y+.05,snap.player.z);if(snap.dayT!=null)dayT=snap.dayT}catch(e){console.error(e)}
+function rehostApply(snap){try{applyEdits(snap.edits||[]);for(const[k,v]of snap.edits||[])EDITS.set(k,v);MINE.clear();for(const k of snap.mine||[])MINE.add(k);for(const k in snap.progs||{})PROGS[k]=snap.progs[k];if(snap.player){P.pos.set(snap.player.x,snap.player.y+.05,snap.player.z);yaw=snap.player.yaw||0;if(snap.player.hp>0)setHP(snap.player.hp)}if(snap.dayT!=null)dayT=snap.dayT;restoreGear(snap);restoreEnts(snap)}catch(e){console.error(e)}
   const progs=snap.progs||{};setTimeout(()=>{try{for(const k in progs)if(!PROGS[k]){PROGS[k]=progs[k];ptRuntime(k).started=false}saveProgs()}catch(e){}},1500)}
 // build the nearest chunks while the loading screen is still up, so the first frames are not a pile of pop-in and hitches
 function prewarmChunks(ms){streamKey=-1;const t0=performance.now();streamChunks(1);while(streamQueue.length&&performance.now()-t0<ms){const ci=streamQueue.pop()[1];if(!loaded.has(ci))buildChunk(ci)}}
@@ -19453,7 +19465,7 @@ function clientRecv(d){
   switch(d.t){
     case'w':useSid(d.sid);try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
       rebuildFor(d.seed,()=>{setWeather(d.wx,false);applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}for(const m of[...mobs])if(!m.guide&&!m.ambient)mobGone(m);for(const q of Array.isArray(d.ents)?d.ents.slice(0,300):[])applyEnt(q);dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok');if(!MP.rejoin&&menuOpen)try{closeMenu(true);resumeLock()}catch(e){}},d.mode,d.sz);break;
-    case'world':resetPerks();useSid(d.sid);MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}makeStarter();select(0)},d.mode,d.sz);break;
+    case'world':resetPerks();useSid(d.sid);MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}for(const i of Array.isArray(d.vdone)?d.vdone:[]){const s2=cityInfo&&cityInfo.vspawns&&cityInfo.vspawns[i];if(s2)s2.done=true}makeStarter();select(0)},d.mode,d.sz);break;
     case'wx':setWeather(d.k,true);break;
     case'e':if(Array.isArray(d.e))applyEdits(d.e);break;
     case's':if(d.i!==MP.id)updRemote(d);break;

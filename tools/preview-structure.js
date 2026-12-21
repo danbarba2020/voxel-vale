@@ -1,19 +1,23 @@
 #!/usr/bin/env node
 // Previews a building/structure generator without loading the game: lifts the palette, G()/GB(), packMapC, rotateMd and the
 // real block-shape geometry (shBoxes, rotB, shConn) straight out of public/index.html and paints every box isometrically.
-// usage: node tools/preview-structure.js <generatorName> [out-prefix] [angles e.g. 0,1,2,3] [text passed to the generator]
+// usage: node tools/preview-structure.js <generatorName> [out-prefix] [angles e.g. 0,1,2,3] [text passed to the generator] [cutaway]
+//   cutaway looks inside: comma-separated limits on the model's own coordinates, e.g. ymax=8,z=44-81,x=8-24 (drops the roof and crops to one wing)
 //   e.g. node tools/preview-structure.js genBazaar /tmp/bazaar 0,2
 // Writes <prefix>_<angle>.png (needs python3 playwright with chromium) and prints the model size and any md.vend spots.
 const fs=require('fs'),path=require('path'),cp=require('child_process');
 const html=fs.readFileSync(path.join(__dirname,'..','public','index.html'),'utf8');
-const name=process.argv[2]||'genBazaar',prefix=process.argv[3]||'/tmp/struct_'+name,angles=(process.argv[4]||'0,2').split(',').map(Number),text=process.argv[5]||'';
+const name=process.argv[2]||'genBazaar',prefix=process.argv[3]||'/tmp/struct_'+name,angles=(process.argv[4]||'0,2').split(',').map(Number),text=process.argv[5]||'',cutaway=Object.fromEntries((process.argv[6]||'').split(',').filter(Boolean).map(q=>{const[k,v]=q.split('=');return[k,v.split('-').map(Number)]}));
 const cut=(a,b,keepEnd)=>{const i=html.indexOf(a);if(i<0)throw new Error('missing start: '+a);const j=html.indexOf(b,i+a.length);if(j<0)throw new Error('missing end: '+b);return html.slice(i,keepEnd?html.indexOf('\n',j):j)};
-const fn=n=>{const s=html.indexOf('function '+n+'(');if(s<0)throw new Error('no function '+n);let i=html.indexOf('{',s),d=0;for(;i<html.length;i++){if(html[i]==='{')d++;else if(html[i]==='}'){d--;if(!d)break}}return html.slice(s,i+1)};
-const game=[
-  cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),
-  cut('const SH={SLAB:1','// work out the shape code for a placement'),
-  fn('G'),fn('packMapC'),fn('GB'),fn('rotateMd'),fn('boxer'),fn(name)
-].join('\n');
+const fn=n=>{const s=html.indexOf('function '+n+'(');if(s<0)throw new Error('no function '+n);let i=html.indexOf('(',s),pd=0;for(;i<html.length;i++){if(html[i]==='(')pd++;else if(html[i]===')'&&!--pd)break}i=html.indexOf('{',i);let d=0;for(;i<html.length;i++){if(html[i]==='{')d++;else if(html[i]==='}'){d--;if(!d)break}}return html.slice(s,i+1)}; // (skips a parameter list that itself has braces)
+const head=[cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),cut('const SH={SLAB:1','// work out the shape code for a placement')];
+// pull in the top-level helpers the generator calls (e.g. lux(), venueFence()), a few levels deep and only at real call sites, so any generator previews
+const allFns=new Set([...html.matchAll(/^function (\w+)\(/gm)].map(m=>m[1])),have=new Set(['G','packMapC','GB','rotateMd','boxer']),order=['G','packMapC','GB','rotateMd','boxer'].map(fn),todo=[[name,0]];
+const stubbed=new Set(['tone','partColors','bodyColorWords','inB','get','getRaw','shGet','boxesOf','render','gcol','gglow','I']); // defined by the harness below
+while(todo.length){const[n,dep]=todo.shift();if(have.has(n)||stubbed.has(n)||!allFns.has(n)||head.some(h=>h.includes('function '+n+'(')))continue;have.add(n);const src=fn(n);order.push(src);
+  const local=w=>new RegExp('(?:^|[\\s,;({])'+w+'\\s*=\\s*(?:\\(|[A-Za-z_$][\\w$]*\\s*=>|function)').test(src)||new RegExp('(?:const|let|var)\\s+'+w+'\\b').test(src); // a helper the generator defines itself (e.g. its own rail()) shadows the game's
+  if(dep<3)for(const m of src.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)){const w=m[1];if(allFns.has(w)&&!have.has(w)&&!local(w))todo.push([w,dep+1])}}
+const game=head.concat(order).join('\n');
 const stubs=`
 const CARVE=255,gcol=h=>colorId(h),glassCol=h=>colorId(h),gglow=h=>colorIdGlow(h),tone=(h,f)=>{const n=parseInt(String(h).slice(1),16);let r=n>>16&255,g=n>>8&255,b=n&255;const k=v=>Math.round(Math.max(0,Math.min(255,f>1?v+(255-v)*Math.min(1,f-1):v*f)));return'#'+[r,g,b].map(k).map(v=>v.toString(16).padStart(2,'0')).join('')};
 const partColors=()=>({}),bodyColorWords=()=>[],W=4096,D=4096,H=256,CS=16,NCX=256,I=(x,y,z)=>0,inB=()=>true,LEAF=new Set(),NONSOLID=new Set([38]),HLEAF=new Map(),DECOR=103,DECOR_T=104,undoRec=null,MP={},editsOn=false;
@@ -41,7 +45,7 @@ function render(md,ang){const c=document.createElement('canvas');c.width=1400;c.
   const rm=rotateMd(md,ang);for(const v of rm.vend||[]){const p=P(v.x,1,v.z);x.fillStyle={food:'#ff5a5a',trade:'#5ab8ff',buy:'#ffd23f'}[v.kind]||'#fff';x.beginPath();x.arc(ox+p[0]*k,oy+p[1]*k,7,0,7);x.fill();
     const q=P(v.x+v.dx*1.2,1,v.z+v.dz*1.2);x.strokeStyle=x.fillStyle;x.lineWidth=3;x.beginPath();x.moveTo(ox+p[0]*k,oy+p[1]*k);x.lineTo(ox+q[0]*k,oy+q[1]*k);x.stroke()}
   return c.toDataURL()}
-const MD=${name}(${JSON.stringify(text)});window.__info={nx:MD.nx,ny:MD.ny,nz:MD.nz,n:MD.list.length,vend:MD.vend||null};window.__shots={};for(const a of ${JSON.stringify(angles)})window.__shots[a]=render(MD,a);window.__ok=true;
+const MD=${name}(${JSON.stringify(text)});{const Q=${JSON.stringify(cutaway)};MD.list=MD.list.filter(v=>(!Q.ymax||v[1]<=Q.ymax[0])&&(!Q.z||v[2]>=Q.z[0]&&v[2]<=Q.z[1])&&(!Q.x||v[0]>=Q.x[0]&&v[0]<=Q.x[1]))}window.__info={nx:MD.nx,ny:MD.ny,nz:MD.nz,n:MD.list.length,vend:MD.vend||null};window.__shots={};for(const a of ${JSON.stringify(angles)})window.__shots[a]=render(MD,a);window.__ok=true;
 `;
 const page=`<!doctype html><meta charset="utf-8"><body style="margin:0;background:#1b2232"><script>${stubs}\n${game}\n${tail}</script>`;
 fs.writeFileSync(prefix+'.html',page);

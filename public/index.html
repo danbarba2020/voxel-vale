@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.563</div>
+<div class="lver">v1.564</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -12027,10 +12027,19 @@ function bwClear(){bw=null;bwGizmo.visible=false}
 // click a block and drag along an arrow to stretch it into a row; drag the row again along another arrow for a wall, then a box (hold Shift). Ctrl+drag moves the block instead.
 function buildWandDown(){
   if(bw&&bw.drag)return; // held click repeats: never restart a stretch that's in progress
-  if(bw&&bw.hover>=0){bw.drag=true;bw.acc=[0,0];bw.axis=bw.hover%3;bw.moved=0;bw.mode=keys.ControlLeft||keys.ControlRight?'move':'stretch';bw.base=(keys.ShiftLeft||keys.ShiftRight)&&bw.group.length>1?bw.group.map(c=>c.slice()):[[bw.x,bw.y,bw.z]];if(bw.base.length===1)bw.group=[[bw.x,bw.y,bw.z]];bw.added=[];bw.ox=bw.x;bw.oy=bw.y;bw.oz=bw.z;bw.t0=[0,1,2].map(a=>bwAxisT(a));bw.cont=null;bw.reanchor=false;bw.lastT=0;for(let i=0;i<6;i++)bwArrowState(i,i%3===bw.axis?'active':'dim');SFX.play('uiClick',.4);return}
+  if(bw&&bw.hover>=0){bw.drag=true;bw.acc=[0,0];bw.axis=bw.hover%3;bw.moved=0;bw.mode=keys.ControlLeft||keys.ControlRight?'move':'stretch';bw.base=keys.ShiftLeft||keys.ShiftRight?bwRow(bw.axis):[[bw.x,bw.y,bw.z]];bw.group=bw.base.slice();bw.added=[];bw.ox=bw.x;bw.oy=bw.y;bw.oz=bw.z;bw.t0=[0,1,2].map(a=>bwAxisT(a));bw.cont=null;bw.reanchor=false;bw.lastT=0;for(let i=0;i<6;i++)bwArrowState(i,i%3===bw.axis?'active':'dim');SFX.play('uiClick',.4);return}
   if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){bwClear();repairVehicle(aim.e);return}
   if(!aim.hit){bwClear();return}const h=aim.hit;if(!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone('Only works on blocks you placed',true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
   if(!bw||!inGroup){bwSelect(h.x,h.y,h.z);if(!bwSelect.tip){bwSelect.tip=1;genDone('Drag an arrow to stretch · Shift: whole row · Ctrl: move block',false)}}else{bw.x=h.x;bw.y=h.y;bw.z=h.z;bwGizmo.position.set(h.x+.5,h.y+.5,h.z+.5)}}
+// Shift: the whole row, column, wall or box of your blocks around the selected one, however it was built. Lines across the drag are followed first
+function bwRow(ax){const mine=c=>inB(c[0],c[1],c[2])&&MINE.has(I(c[0],c[1],c[2]))&&getRaw(c[0],c[1],c[2])!==38,at=[bw.x,bw.y,bw.z],lo=at.slice(),hi=at.slice();
+  const flat=([x,y,z])=>(mine([x-1,y,z])||mine([x+1,y,z]))&&(mine([x,y,z-1])||mine([x,y,z+1])),onFlat=flat(at); // flat = part of a floor or roof
+  const run=a=>{let n=1;for(const d of[-1,1]){const c=at.slice();for(c[a]+=d;n<256&&mine(c);c[a]+=d)n++}return n},len=[run(0),run(1),run(2)];
+  const face=(a,v)=>{const out=[],b=(a+1)%3,c=(a+2)%3;for(let i=lo[b];i<=hi[b];i++)for(let j=lo[c];j<=hi[c];j++){const q=[0,0,0];q[a]=v;q[b]=i;q[c]=j;if(!mine(q))return null;out.push(q)}return out};
+  let n=1;for(const a of[0,1,2].sort((a,b)=>(a===ax)-(b===ax)||len[b]-len[a]))for(const d of[-1,1])for(;;){const v=(d<0?lo[a]:hi[a])+d,f=face(a,v);
+    if(!f||n+f.length>4096||a===1&&!onFlat&&f.every(flat))break; // a column or wall stops where it meets a floor
+    n+=f.length;if(d<0)lo[a]=v;else hi[a]=v}
+  const out=[];for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)out.push([x,y,z]);return out}
 // where along an axis through the grabbed block the crosshair is pointing: look where you want the block to go
 function bwAxisT(a){const O=new THREE.Vector3(bw.ox+.5,bw.oy+.5,bw.oz+.5),u=new THREE.Vector3(a===0?1:0,a===1?1:0,a===2?1:0),C=raycaster.ray.origin,d=raycaster.ray.direction,w0=O.clone().sub(C),b=u.dot(d),den=1-b*b;if(den<.02)return null;const dd=u.dot(w0),e=d.dot(w0);return(b*e-dd)/den}
 function bwTick(){if(!bw)return;if(!bw.drag){bwHover();return}if(bw.axis==null)return;const ax=bw.axis,now=performance.now(),el=Math.min(.1,(now-(bw.lastT||now))/1000);bw.lastT=now;

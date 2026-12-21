@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.589</div>
+<div class="lver">v1.590</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -15583,6 +15583,12 @@ let MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0};
 const MGX={mine:null,stash:null,giving:false,key:'',edit:null,ui:null};
 const myId=()=>MP.role?MP.id:'h';
 const mgRole=pid=>pid==='h'?'super':(MG.roles[pid]||'player');
+// player ids are handed out afresh on every join, so roles are remembered against the account (or the browser, for guests). Host only: never put this in MG, which is sent to everyone.
+const ROLE_KEY=()=>MG_KEY()+'-roles';
+function roleWho(pid){const i=(MP.idents||{})[pid]||{};return i.id?'a:'+i.id:i.dev?'d:'+i.dev:null}
+function roleStore(){try{return JSON.parse(localStorage.getItem(ROLE_KEY())||'{}')||{}}catch(e){return{}}}
+function roleKeep(pid,r){const k=roleWho(pid);if(!k)return;const s=roleStore();if(r==='player')delete s[k];else s[k]=r;try{localStorage.setItem(ROLE_KEY(),JSON.stringify(s))}catch(e){}}
+function roleRestore(pid){const k=roleWho(pid),r=k&&roleStore()[k];if(r==='admin'||r==='super'){MG.roles[pid]=r;MG.rev++}}
 const mgAdmin=pid=>mgRole(pid)!=='player';
 function pname(pid){if(isBot(pid)){for(const g of Object.values(MG.games))if(g.bn&&g.bn[pid])return g.bn[pid]+' [BOT]';return'Bot'}if(pid===myId())return MP.name||'You';const r=MP.players&&MP.players.get(pid);return r?r.name:(pid==='h'?'Host':'Player')}
 function allPids(){const s=[myId()];if(MP.players)for(const r of MP.players.values())if(!s.includes(r.id))s.push(r.id);return s}
@@ -15607,7 +15613,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'leave':{{const cur=gameOf(pid);if(cur&&!mgExitOk(cur,pid))return mgTell(pid,mgExitNo(cur))}for(const g2 of Object.values(MG.games))delete g2.pl[pid];break}
     case'move':{if(!mgAdmin(pid))return;let was=false;for(const g2 of Object.values(MG.games)){if(op.who in g2.pl)was=true;delete g2.pl[op.who]}if(g){g.pl[op.who]=Number.isInteger(op.team)&&op.team>=0&&op.team<g.teams.length?op.team:mgBalance(g);mgTell(op.who,pname(pid)+' moved you to '+g.n)}else if(was)mgTell(op.who,pname(pid)+' took you out of the minigame');break}
     case'setdef':{if(!mgAdmin(pid))return;MG.def=op.id&&MG.games[op.id]?op.id:null;break}
-    case'role':{if(mgRole(pid)!=='super'||op.who==='h')return;const r=['player','admin','super'].includes(op.r)?op.r:'player';if(r===(MG.roles[op.who]||'player'))return;if(r==='player')delete MG.roles[op.who];else MG.roles[op.who]=r;sysChat(pname(op.who)+' is now '+(r==='super'?'a Super Admin':r==='admin'?'an Admin':'a Player'),true);break}
+    case'role':{if(mgRole(pid)!=='super'||op.who==='h')return;const r=['player','admin','super'].includes(op.r)?op.r:'player';if(r===(MG.roles[op.who]||'player'))return;if(r==='player')delete MG.roles[op.who];else MG.roles[op.who]=r;roleKeep(op.who,r);sysChat(pname(op.who)+' is now '+(r==='super'?'a Super Admin':r==='admin'?'an Admin':'a Player'),true);break}
     case'rights':{if(!mgAdmin(pid))return;MG.rights=op.v==='admins'?'admins':'all';break}
     case'limit':{if(!mgAdmin(pid))return;MG.limit=Math.max(1,Math.min(100,+op.n||3));break}
     case'cap':{if(!mgAdmin(pid))return;MG.cap=Math.max(0,Math.min(20,isFinite(+op.n)?Math.round(+op.n):3));break}
@@ -15647,7 +15653,7 @@ function mgOnJoin(pid){if(MG.def&&MG.games[MG.def]&&!gameOf(pid)&&mgHumans(MG.ga
 function mgOnLeave(pid){let ch=false;for(const g of Object.values(MG.games))if(g.pl[pid]!=null){delete g.pl[pid];ch=true}if(ch){mgPrune();try{ecTrack()}catch(e){}MG.rev++;mgBroadcast()}}
 const MG_KEY=()=>'vv-mg-'+seed+'-'+(worldMode||'');
 function mgSave(){if(MP.role&&MP.role!=='host')return;try{const s=JSON.parse(JSON.stringify(MG));for(const g of Object.values(s.games))if(!g.ded)delete s.games[g.id];if(s.def&&!s.games[s.def])s.def=null;for(const g of Object.values(s.games)){g.pl={};g.score=g.teams.map(()=>0);g.kills={}}localStorage.setItem(MG_KEY(),JSON.stringify(s))}catch(e){}}
-function mgLoad(){try{const s=JSON.parse(localStorage.getItem(MG_KEY())||'null');MG=s&&s.games?s:{games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}catch(e){MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}try{bansSync()}catch(e){}MGX.key='';mgApplySelf();try{ownLoad()}catch(e){}}
+function mgLoad(){try{const s=JSON.parse(localStorage.getItem(MG_KEY())||'null');MG=s&&s.games?s:{games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}catch(e){MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}MG.roles={};for(const q of(MP.role==='host'?MP.conns.keys():[]))roleRestore(q);try{bansSync()}catch(e){}MGX.key='';mgApplySelf();try{ownLoad()}catch(e){}}
 // ---- what a minigame does to me ----
 function mgMe(){const g=gameOf(myId());return g?{g,t:g.teams[g.pl[myId()]]||g.teams[0],ti:g.pl[myId()]}:null}
 function mgApplySelf(){timeLock=!!MG.freeze;if(MG.blood===false)bloodClear();if(MG.limit&&!MP.applying)SPAWN_LIMIT=MG.limit;const me=mgMe(),key=me?me.g.id+':'+me.ti+':'+JSON.stringify(me.t)+':'+(me.g.round||0):'';if(key===MGX.key){mgHud();return}const was=MGX.key;MGX.key=key;
@@ -17350,7 +17356,7 @@ function modBan(who,by){if(MP.role!=='host'||who==='h'||who===MP.id)return;const
   const keep=f=>{const v=i[f];if(!v)return null;if(f==='id'&&ACCT.tok&&ACCT.id===v)return null;if(f==='dev'&&ACCT.dev===v)return null;if(f==='hip'&&HOSTNET.has(v))return null;return v};
   const e={id:keep('id'),iph:keep('iph'),hip:keep('hip'),dev:keep('dev')||'',name:r.name,at:Date.now(),by:pname(by)};
   const sticks=!!(e.id||e.iph||e.hip||e.dev);
-  if(sticks){HOSTBANS.push(e);bansSave();sysChat(r.name+' was banned'+(by?' by '+pname(by):''),true)}
+  if(sticks){roleKeep(who,'player');delete MG.roles[who];HOSTBANS.push(e);bansSave();sysChat(r.name+' was banned'+(by?' by '+pname(by):''),true)}
   else{sysChat(r.name+' was kicked'+(by?' by '+pname(by):''),true);try{mgTell(by,'That player is on your own account or device, so a ban could not be saved. They were kicked instead.')}catch(x){}}
   const c=MP.conns.get(who);if(c){try{c.send({t:'deny',why:sticks?'You are banned from this server.':'You were kicked from the server.'})}catch(x){}}setTimeout(()=>hostKick(who),200)}
 (()=>{const b=document.getElementById('bar');if(!b||!window.ResizeObserver)return;const set=()=>{const r=b.getBoundingClientRect();if(r.width>40){document.documentElement.style.setProperty('--barw',Math.round(r.width-16)+'px');if(r.height>20&&!document.body.classList.contains('holster')){document.documentElement.style.setProperty('--barh',Math.round(r.height)+'px');document.documentElement.style.setProperty('--barb',Math.max(0,Math.round(innerHeight-r.bottom))+'px')}if(!document.body.classList.contains('holster'))document.documentElement.style.setProperty('--hpb',Math.round(innerHeight-r.top+10)+'px')}};new ResizeObserver(set).observe(b);addEventListener('resize',set);setTimeout(set,500)})();
@@ -19293,7 +19299,7 @@ function hostGame(tries=0,want,gen){
   leave(true);MP.code=want||genCode();mpStatus(want?'Restoring your server…':'Starting…');
   let peer;try{peer=new Peer(PREFIX+MP.code)}catch(e){noMP();return}
   MP.peer=peer;
-  peer.on('open',()=>{if(MP.peer!==peer)return;MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();for(const[k,v]of EDITS)MP.log.set(k,v); /* always: joiners need changes made (or loaded) before hosting */ MP.seq=0;rehostMark();if(want)log('Server restored. Code '+MP.code+' is live again','ok');else try{sysChat('Hosting started. Invite code: '+MP.code+'. Share it so friends can join.')}catch(e){}mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
+  peer.on('open',()=>{if(MP.peer!==peer)return;MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();for(const[k,v]of EDITS)MP.log.set(k,v); /* always: joiners need changes made (or loaded) before hosting */ MP.seq=0;MG.roles={};rehostMark();if(want)log('Server restored. Code '+MP.code+' is live again','ok');else try{sysChat('Hosting started. Invite code: '+MP.code+'. Share it so friends can join.')}catch(e){}mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
   peer.on('error',e=>{if(MP.peer!==peer)return;if(e.type==='unavailable-id'&&want&&tries<8){leave(true);setTimeout(()=>hostGame(tries+1,want,gen),2500);return}if(e.type==='unavailable-id'&&tries<4){leave(true);hostGame(tries+1,undefined,gen);return}if(!MP.role){leave(true);e.type==='browser-incompatible'?noMP():mpStatus("Couldn't start hosting ("+e.type+')')}});
   hostWire(peer);
 }
@@ -19454,7 +19460,7 @@ function acceptJoin(conn,d,ident){{
     const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);(MP.idents||(MP.idents={}))[id]=ident;
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
     conn.send({t:'w',sid:ABSID,seed,sz:W,mode:worldMode,wx:WX.k,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
-    MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
+    MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{roleRestore(id)}catch(e){}try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
     log(name+' joined');mpUI();hostUI();try{conn.send({t:'you',n:name,aid:ident.id||null,k:gangKey(id)})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=true;try{trustSync()}catch(e){}return;
   }}
 function hostRecv2(conn,d,id){

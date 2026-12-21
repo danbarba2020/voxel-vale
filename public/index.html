@@ -879,7 +879,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.327. -->
-<div class="lver">v1.528</div>
+<div class="lver">v1.529</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5130,6 +5130,16 @@ function teleportCmd(arg){
   P.pos.set(cx,cy,cz);P.vel.set(0,0,0);
   puff(P.pos.x,P.pos.y+1,P.pos.z,1,'#c88aff');SFX.play('magic',.5);
   log('Teleported to '+(label?label+' ':'')+'('+Math.round(cx)+' '+Math.round(cy)+' '+Math.round(cz)+')'+(!label&&(cx!==x||cz!==z||cy!==Math.max(1,Math.min(H-2,y))||y>H-2||y<1)?' (kept inside the world)':''),'chat')}
+// "random", "a random gun", "surprise me", "random animal": picks something from the same library the phone Spawner lists, then spawns it like any typed name
+const RND_CAT=[[/^(?:weapons?|guns?|blasters?|swords?|knives|knife|blades?)$/,'Weapons'],[/^(?:animals?|creatures?|beasts?|pets?|fish|birds?|monsters?)$/,'Animals'],[/^(?:vehicles?|cars?|trucks?|bikes?|planes?|boats?|ships?|helicopters?|trains?)$/,'Vehicles'],[/^(?:buildings?|houses?|structures?|castles?|shops?)$/,'Buildings'],[/^(?:people|persons?|npcs?|humans?|characters?|folks?)$/,'People'],[/^(?:items?|tools?)$/,'Items'],[/^(?:props?|objects?|things?|decorations?|furniture)$/,'Props'],[/^(?:wearables?|clothes|clothing|hats?|armou?r|outfits?)$/,'Wearables']];
+function randomSpawnPick(text){const m=String(text).trim().match(/^(?:spawn\s+)?(?:me\s+)?(?:an?\s+|some\s+)?(?:random|surprise me|anything)(?:\s+(?:thing|one))?(?:\s+(.+?))?\s*[.!]?$/i);if(!m)return null;
+  const what=(m[1]||'').toLowerCase().replace(/^(?:kind of|type of|sort of)\s+/,'').trim();let pool;
+  try{pool=encyBuild().filter(e=>e&&e.name)}catch(e){return null}
+  if(!cartelOn())pool=pool.filter(e=>{try{return!adultText(' '+e.name+' ')}catch(er){return true}});
+  if(what){const c=RND_CAT.find(r=>r[0].test(what));if(c)pool=pool.filter(e=>e.cat===c[1]);else{const w=what.replace(/s$/,'');pool=pool.filter(e=>e.name.includes(w))}}
+  if(!pool.length)return{err:'Nothing random to pick for "'+what+'". Try random gun, random animal, random vehicle, random building or random person'};
+  const e=pool[Math.floor(Math.random()*pool.length)],n=e.name;
+  return{name:n,text:/^(an?|the|\d+) /.test(n)?n:(/^[aeiou]/.test(n)?'an ':'a ')+n}}
 async function handleChat(text){
   text=text.trim();if(!text)return;
   if(/^\/respawn ?mobs\s*$/i.test(text)){if(mgBlockSpawn&&mgBlockSpawn()){genDone('Spawning is turned off in this minigame',true);return}respawnMobs();return}
@@ -5142,6 +5152,7 @@ async function handleChat(text){
      hostSetWeather(w);log('Weather set to '+wxLabel(w).toLowerCase(),'chat');return}}
    {const tp=text.match(/^\/(?:teleport|tp)(?:\s+(.*))?$/i);if(tp){if(MP.role&&!mgAdmin(myId())){log('Only admins can use /teleport on a server','err');return}teleportCmd((tp[1]||'').trim());return}}
    if(/^\//.test(text)){log('Unknown command. Try /limit 10, /weather rain, /teleport temple, /clearmobs, /clearbots or /clearall','chat');return}}
+  {const rp=randomSpawnPick(text);if(rp){if(rp.err){log(rp.err,'err');return}text=rp.text;log('🎲 Random: '+rp.name,'chat')}}
   {const tg=npcForText(text);if(tg){if(tg.m)talkToNPC(tg.m,tg.msg);return}}
   if(!srvFree()&&MG.cd){const left=MG.cd-(performance.now()-SRVG.last)/1000;if(left>0){genDone('Wait '+Math.ceil(left)+'s before spawning again',true);return}}
   if(MP.role)sendUp({t:'chat',n:MP.name,text:text.slice(0,200)});SRVG.last=performance.now();

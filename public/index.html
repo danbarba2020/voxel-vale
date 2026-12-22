@@ -11,7 +11,8 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js">
 <style>
 /* VOICE: cheerful, chunky, sunlit toybox adventure
    IDEA: a bright voxel diorama; everything else lives in a pause menu like a game cartridge insert
@@ -880,7 +881,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.623</div>
+<div class="lver">v1.624</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1086,7 +1087,11 @@ const get=(x,y,z)=>{if(y<0)return 3;if(x<0||z<0||x>=W||z>=D)return y<4?3:0;if(y>
 const getRaw=(x,y,z)=>(x<0||z<0||x>=W||z>=D||y<0||y>=H)?0:vox[I(x,y,z)];
 // cells anyone has changed since the world was made (by hand, over the network, by fire): late local fill-ins like interiors and lifts leave them alone, so every screen agrees
 const EDITK=new Set();
-const put=(x,y,z,v)=>{if(inB(x,y,z)){const k=I(x,y,z);if(!EDITK.has(k))vox[k]=v}};
+const put=(x,y,z,v)=>{if(inB(x,y,z)){const k=I(x,y,z);if(!EDITK.has(k)){vox[k]=v;if(TOPM&&v&&y>TOPM[x+W*z])TOPM[x+W*z]=y}}};
+// highest block of every column, found by walking the layers in memory order. Scanning down column by column jumps a whole layer per
+// step, which misses the CPU cache every time: it was half of the load time. While TOPM is set, put() keeps it from going too low
+let TOPM=null;function topSweep(water){const n=W*D,T=new Uint8Array(n),u=new Uint32Array(vox.buffer,vox.byteOffset,vox.length>>2),q=n>>2;
+  for(let y=1;y<H;y++){const b=y*q,o=y*n;for(let i=0;i<q;i++){const w=u[b+i];if(!w)continue;const c=i<<2;for(let j=0;j<4;j++){const v=vox[o+c+j];if(v&&(water||v!==38))T[c+j]=y}}}return T}
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const hash2=(x,z,s)=>{let h=(x*374761393+z*668265263+s*1442695041)|0;h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
 const sm=t=>t*t*(3-2*t);
@@ -1149,7 +1154,10 @@ function clearDoorways(X0,Z0,X1,Z1){
     for(let a=-3;a<=3;a++)for(let c=-3;c<=3;c++)for(let y=b+1;y<=b+9;y++){const v=getRaw(tx+a,y,tz+c);if(v===7||v===15)put(tx+a,y,tz+c,0)}};
   const nearTrunk=(x,y,z)=>{for(let r=0;r<=4;r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(c))!==r)continue;for(let yy=y+3;yy>=y-5;yy--)if(getRaw(x+a,yy,z+c)===6)return[x+a,yy,z+c]}return null};
   const yTop=Math.min(H-4,80);
-  for(let z=Math.max(3,Z0);z<Math.min(D-3,Z1);z++)for(let x=Math.max(3,X0);x<Math.min(W-3,X1);x++)for(let y=2;y<yTop;y++){
+  const DL=new Uint8Array(256);for(let v=0;v<256;v++)DL[v]=isDoorId(v)?1:0;
+  // find the doors layer by layer (memory order), then go through them column by column
+  const zA=Math.max(3,Z0),zB=Math.min(D-3,Z1),xA=Math.max(3,X0),xB=Math.min(W-3,X1),doors=[];for(let y=2;y<yTop;y++)for(let z=zA;z<zB;z++)for(let x=xA,k=I(xA,y,z);x<xB;x++,k++)if(DL[vox[k]])doors.push((z*W+x)*H+y);doors.sort((a,b)=>a-b);
+  for(const q of doors){const y=q%H,c=(q-y)/H,x=c%W,z=(c-x)/W;
     if(!isDoorId(getRaw(x,y,z))||isDoorId(getRaw(x,y-1,z)))continue;
     for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){
       const ix=x-dx,iz=z-dz;if(sol(ix,y,iz)||sol(ix,y+1,iz))continue;
@@ -2325,7 +2333,9 @@ function* genCityLayoutG(hm,reserved,T,S){
 // half a block above a pillar counts as a gap) is either closed up (the shaped block at the gap becomes a full one) or taken away.
 // Works tile by tile so it needs no world-sized scratch memory.
 function cityPruneFloat(hm){const T=64,M=28,WW=T+2*M,vis=new Uint8Array(WW*WW*H),FULL=[[0,0,0,16,16,16]],mark=/[?&]prunemark/.test(location.search),out=[];
-  const bx=k=>{const c=SHP.get(k);if(c===undefined)return FULL;const y=Math.floor(k/(W*D)),r=k-y*W*D,z=Math.floor(r/W),o=shBoxes(c,r-z*W,y,z,false);return o.length?o:null};
+  // one bit per block that has a shape: nearly every block asked about has none, and a bit is far cheaper to read than a map of every shape in the city
+  const SB=new Uint8Array((W*D*H>>3)+1);for(const k of SHP.keys())SB[k>>3]|=1<<(k&7);
+  const bx=k=>{if(!(SB[k>>3]&(1<<(k&7))))return FULL;const c=SHP.get(k);if(c===undefined)return FULL;const y=Math.floor(k/(W*D)),r=k-y*W*D,z=Math.floor(r/W),o=shBoxes(c,r-z*W,y,z,false);return o.length?o:null};
   const touch=(A,B,dx,dy,dz)=>{if(A===FULL&&B===FULL)return true;if(!A||!B)return false;for(const a of A)for(const b0 of B){let ok=true;for(let i=0;i<3;i++){const sh=(i===0?dx:i===1?dy:dz)*16,lo=Math.max(a[i],b0[i]+sh),hi=Math.min(a[i+3],b0[i+3]+sh);if((i===0&&dx)||(i===1&&dy)||(i===2&&dz)?hi<lo-.01:hi-lo<.01){ok=false;break}}if(ok)return true}return false};
   const NB=[[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0]];for(const a of[-1,1])for(const b of[-1,1])NB.push([a,b,0],[0,b,a],[a,0,b]); // faces, then edges: a stepped roof rests on its wall along an edge
   const unshape=(k,x,z)=>{if(SHP.has(k)){SHP.delete(k);const ci=shCi(x,z);shpChunk[ci]=Math.max(0,shpChunk[ci]-1)}};
@@ -2477,7 +2487,7 @@ function openTarns(hm,mt,reserved,S){const R0=8;
 // ---- the building kit every land is made with: helpers, huts, ruins and the paths that join places up ----
 function landKit(hm,reserved,foot,level,S){
   // a plain block put over a shaped one has to take the shape away too, or it would be drawn as the old shape
-  const put=(x,y,z,v)=>{if(!inB(x,y,z))return;const k=I(x,y,z);vox[k]=v;if(SHP.size&&SHP.has(k)){SHP.delete(k);const c=shCi(x,z);shpChunk[c]=Math.max(0,shpChunk[c]-1)}};
+  const put=(x,y,z,v)=>{if(!inB(x,y,z))return;const k=I(x,y,z);vox[k]=v;if(TOPM&&v&&y>TOPM[x+W*z])TOPM[x+W*z]=y;if(SHP.size&&SHP.has(k)){SHP.delete(k);const c=shCi(x,z);shpChunk[c]=Math.max(0,shpChunk[c]-1)}};
   const R=rand,pick=a=>a[Math.floor(R()*a.length)],gy=(x,z)=>hm[x+W*z],near2=(l,x,z,d)=>l.some(q=>Math.hypot(q.x-x,q.z-z)<d);
   const Sh=(x,y,z,id,t,rot=0,a=0,b=0)=>{if(!inB(x,y,z))return;put(x,y,z,id);const k=I(x,y,z);if(!SHP.has(k))shpChunk[shCi(x,z)]++;SHP.set(k,shCode(t,rot,a,b))},F=(x,y,z,id,rot=0)=>{put(x,y,z,id);if(inB(x,y,z))furnRot.set(I(x,y,z),rot&3)};
   const thatch=colorId('#c2a050'),thatchD=colorId('#957538'),daub=colorId('#b58a5c'),daubD=colorId('#8f6840'),hide=colorId('#b08a62'),hideD=colorId('#7a5436'),ochre=colorId('#b4472a'),bone=colorId('#e8dfc8'),char=colorId('#2c2622'),path2=colorId('#8a6a44'),ember=colorIdGlow('#ff8a3a'),glyph=colorIdGlow('#7affd0');
@@ -3352,7 +3362,7 @@ function* generateG(){for(const sg of stationSigns){scene.remove(sg);if(sg.mater
   const TK=NL?{put,gy:(x,z)=>hm[x+W*z],R:rand}:null,BAM=JUN2?colorId('#9ab34f'):0;
   // trees and rocks
   const tree=new Uint8Array(W*D);let treeId=0;
-  const topAt=(x,z)=>{let y=H-1;while(y>0&&!get(x,y,z))y--;return y};
+  TOPM=topSweep();const topAt=(x,z)=>{let y=TOPM[x+W*z];while(y>0&&!get(x,y,z))y--;return y};
   for(let x=3;x<W-3;x++)for(let z=3;z<D-3;z++){
     if(reserved[x+W*z])continue;
     if(villages.some(v=>Math.abs(v.x-x)<48&&Math.abs(v.z-z)<48&&Math.hypot(v.x-x,v.z-z)<48))continue;
@@ -3447,8 +3457,8 @@ function* generateG(){for(const sg of stationSigns){scene.remove(sg);if(sg.mater
       if(bigTree){for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(rand()<.6)tp(x+a,h+1,z+c,6)}
     }
   }
-  if(isCityMode()&&CT){yield .97;try{const t0=performance.now(),n=cityPruneFloat(hm);window.__prunems=[Math.round(performance.now()-t0),n]}catch(e){console.error(e)}}
-  decorSpots=decorSpots.map(s=>{if(s[0]==='mush'){const y=topAt(s[1],s[3]);if(get(s[1],y,s[3])!==1)return null;s[2]=y+1}return s}).filter(Boolean);
+  if(isCityMode()&&CT){TOPM=null;yield .97;try{const t0=performance.now(),n=cityPruneFloat(hm);window.__prunems=[Math.round(performance.now()-t0),n]}catch(e){console.error(e)}}
+  if(!TOPM)TOPM=topSweep();decorSpots=decorSpots.map(s=>{if(s[0]==='mush'){const y=topAt(s[1],s[3]);if(get(s[1],y,s[3])!==1)return null;s[2]=y+1}return s}).filter(Boolean);TOPM=null;
   decorByChunk=Array.from({length:NCX*NCZ},()=>[]);for(const sp of decorSpots)decorByChunk[Math.floor(sp[1]/CS)+NCX*Math.floor(sp[3]/CS)].push(sp);decorSpots=[];
 }
 
@@ -3457,37 +3467,40 @@ const DIRS=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],AOL=[.46,.66,.84
 const ORD_P=[[0,0],[1,0],[1,1],[0,1]],ORD_N=[[0,0],[0,1],[1,1],[1,0]];
 let MESH_WORLD=false;
 function generate(){const g=generateG();while(!g.next().done);}
+// Every cell the box needs (plus one all round, for hidden faces and corner shading) is read once into a scratch block, then the faces are
+// counted so the vertex arrays can be made the right size first time. It used to look each neighbour up through two closures up to 27 times a face
+let MSCR=new Int32Array(1);const VLUT=new Uint8Array(256);
+function meshRead(g,x0,x1,y0,y1,z0,z1){const nx=x1-x0+2,nz=z1-z0+2,ny=y1-y0+2,N=nx*ny*nz;if(MSCR.length<N)MSCR=new Int32Array(Math.ceil(N*1.3));const V=MSCR;let i=0;
+  if(g===getVis&&x0>0&&z0>0&&x1<W&&z1<D){for(let v=0;v<256;v++)VLUT[v]=v===38||FURN.has(v)||GLASS_IDS.has(v)?0:v;const shp=SHP.size>0;
+    for(let y=y0-1;y<=y1;y++)for(let z=z0-1;z<=z1;z++){if(y<0||y>=H){for(let k=0;k<nx;k++)V[i++]=y<0?VLUT[3]:0;continue}let k=I(x0-1,y,z);for(let x=x0-1;x<=x1;x++,k++){const v=VLUT[vox[k]];V[i++]=v&&shp&&shpChunk[shCi(x,z)]&&SHP.get(k)?0:v}}}
+  else for(let y=y0-1;y<=y1;y++)for(let z=z0-1;z<=z1;z++)for(let x=x0-1;x<=x1;x++)V[i++]=g(x,y,z)||0;
+  return V}
 function mesh(g,colour,x0,x1,y0,y1,z0,z1,kf=kindOf){
-  const pos=[],nor=[],clr=[],aos=[],kinds=[],edg=[],idx=[],skys=[],c=[0,0,0],v=[0,0,0],nb=[0,0,0],ao=[0,0,0,0],world=MESH_WORLD,tops=new Map();
+  const world=MESH_WORLD,V=meshRead(g,x0,x1,y0,y1,z0,z1),nx=x1-x0+2,nz=z1-z0+2,ny=y1-y0+2,ST=[1,nx*nz,nx],OFF=[1,-1,nx*nz,-nx*nz,nx,-nx];let F=0;
+  for(let y=1;y<ny-1;y++)for(let z=1;z<nz-1;z++){let i=1+nx*(z+nz*y);for(let x=1;x<nx-1;x++,i++)if(V[i])for(let f=0;f<6;f++)if(!V[i+OFF[f]])F++}
+  const n4=F*4,pos=new Float32Array(n4*3),nor=new Float32Array(n4*3),clr=new Float32Array(n4*3),aos=new Float32Array(n4),kinds=new Float32Array(n4),skys=new Float32Array(n4),edg=new Float32Array(n4*4),idx=n4>65535?new Uint32Array(F*6):new Uint16Array(F*6),c=[0,0,0],v=[0,0,0],ao=[0,0,0,0];
   // open to the sky: nothing above this block in its column (snow settles there, never on floors indoors)
-  const skyAt=(x,y,z)=>{if(!world)return 1;const k=x*8192+z;let t=tops.get(k);if(t===undefined){t=-1;for(let yy=H-1;yy>=0;yy--)if(get(x,yy,z)){t=yy;break}tops.set(k,t)}return y>=t?1:0};
-  for(let y=y0;y<y1;y++)for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++){
-    const id=g(x,y,z);if(!id)continue;
-    colour(id,x,y,z,c);const kd=kf(id);
+  const tops=world?new Int16Array(nx*nz).fill(-2):null,skyAt=(x,y,z)=>{if(!world)return 1;const k=x-x0+nx*(z-z0);let t=tops[k];if(t===-2){t=-1;for(let yy=H-1;yy>=0;yy--)if(get(x,yy,z)){t=yy;break}tops[k]=t}return y>=t?1:0};
+  let b=0,q=0;
+  for(let y=y0;y<y1;y++)for(let z=z0;z<z1;z++){let i=1+nx*(z-z0+1+nz*(y-y0+1));for(let x=x0;x<x1;x++,i++){
+    const id=V[i];if(!id)continue;let kd=-1;
     for(let f=0;f<6;f++){
-      const n=DIRS[f];if(g(x+n[0],y+n[1],z+n[2]))continue;
-      const d=f>>1,s=n[d],u=(d+1)%3,w=(d+2)%3,base=pos.length/3,ord=s>0?ORD_P:ORD_N;
-      const q=[x,y,z];q[u]--;const eum=g(q[0],q[1],q[2])?0:1;q[u]+=2;const eup=g(q[0],q[1],q[2])?0:1;q[u]--;q[w]--;const ewm=g(q[0],q[1],q[2])?0:1;q[w]+=2;const ewp=g(q[0],q[1],q[2])?0:1;
-      nb[0]=x+n[0];nb[1]=y+n[1];nb[2]=z+n[2];const sk=f===2?skyAt(x,y,z):0;
-      for(let k=0;k<4;k++){edg.push(eum,eup,ewm,ewp);skys.push(sk);
-        const cu=ord[k][0],cv=ord[k][1];
+      const m=i+OFF[f];if(V[m])continue;
+      if(kd<0){colour(id,x,y,z,c);kd=kf(id)}
+      const n=DIRS[f],d=f>>1,s=n[d],u=(d+1)%3,w=(d+2)%3,su=ST[u],sw=ST[w],ord=s>0?ORD_P:ORD_N;
+      const eum=V[i-su]?0:1,eup=V[i+su]?0:1,ewm=V[i-sw]?0:1,ewp=V[i+sw]?0:1,sk=f===2?skyAt(x,y,z):0;
+      for(let k=0;k<4;k++){const p=b+k,p3=p*3,p4=p*4,cu=ord[k][0],cv=ord[k][1];
+        edg[p4]=eum;edg[p4+1]=eup;edg[p4+2]=ewm;edg[p4+3]=ewp;skys[p]=sk;
         v[0]=x;v[1]=y;v[2]=z;if(s>0)v[d]+=1;v[u]+=cu;v[w]+=cv;
-        pos.push(v[0],v[1],v[2]);nor.push(n[0],n[1],n[2]);
-        const a=cu?1:-1,b=cv?1:-1;
-        nb[u]+=a;const o1=g(nb[0],nb[1],nb[2])?1:0;nb[w]+=b;const o3=g(nb[0],nb[1],nb[2])?1:0;nb[u]-=a;const o2=g(nb[0],nb[1],nb[2])?1:0;nb[w]-=b;
-        const lv=o1&&o2?0:3-(o1+o2+o3);ao[k]=lv;
-        clr.push(c[0],c[1],c[2]);aos.push(AOL[lv]);kinds.push(kd);
-      }
-      if(ao[0]+ao[2]<=ao[1]+ao[3])idx.push(base,base+1,base+2,base,base+2,base+3);
-      else idx.push(base+1,base+2,base+3,base+1,base+3,base);
-    }
-  }
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
-  geo.setAttribute('color',new THREE.Float32BufferAttribute(clr,3));
-  geo.setAttribute('ao',new THREE.Float32BufferAttribute(aos,1));geo.setAttribute('kind',new THREE.Float32BufferAttribute(kinds,1));geo.setAttribute('sky',new THREE.Float32BufferAttribute(skys,1));geo.setAttribute('edg',new THREE.Float32BufferAttribute(edg,4));
-  geo.setIndex(idx);geo.computeBoundingSphere();
+        pos[p3]=v[0];pos[p3+1]=v[1];pos[p3+2]=v[2];nor[p3]=n[0];nor[p3+1]=n[1];nor[p3+2]=n[2];
+        const a=cu?su:-su,e=cv?sw:-sw,o1=V[m+a]?1:0,o2=V[m+e]?1:0,lv=o1&&o2?0:3-(o1+o2+(V[m+a+e]?1:0));ao[k]=lv;
+        clr[p3]=c[0];clr[p3+1]=c[1];clr[p3+2]=c[2];aos[p]=AOL[lv];kinds[p]=kd}
+      if(ao[0]+ao[2]<=ao[1]+ao[3]){idx[q]=b;idx[q+1]=b+1;idx[q+2]=b+2;idx[q+3]=b;idx[q+4]=b+2;idx[q+5]=b+3}
+      else{idx[q]=b+1;idx[q+1]=b+2;idx[q+2]=b+3;idx[q+3]=b+1;idx[q+4]=b+3;idx[q+5]=b}
+      b+=4;q+=6}}}
+  const geo=new THREE.BufferGeometry(),A=(k,a,z)=>geo.setAttribute(k,new THREE.BufferAttribute(a,z));
+  A('position',pos,3);A('normal',nor,3);A('color',clr,3);A('ao',aos,1);A('kind',kinds,1);A('sky',skys,1);A('edg',edg,4);
+  geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeBoundingSphere();
   return geo;
 }
 function terrainColour(id,x,y,z,out){
@@ -3862,7 +3875,7 @@ let chunkMeshes=new Array(NCX*NCZ).fill(null),chunkDecor=new Array(NCX*NCZ).fill
 let worldGroup=new THREE.Group();worldGroup.matrixAutoUpdate=false;scene.add(worldGroup);
 let VIEW=9;
 const waterChunks=new Set();let chunkWater=new Array(NCX*NCZ).fill(null),chunkTop=new Uint8Array(NCX*NCZ);
-function computeChunkTops(){for(let ci=0;ci<NCX*NCZ;ci++){const cx=ci%NCX,cz=Math.floor(ci/NCX);let top=0;for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++){for(let y=H-1;y>0;y--){const v=vox[I(x,y,z)];if(v){if(v===38&&y>WL)waterChunks.add(ci);if(y>top)top=y;break}}}chunkTop[ci]=Math.min(H-1,top+1)}
+function computeChunkTops(){const T=topSweep(true);for(let ci=0;ci<NCX*NCZ;ci++){const cx=ci%NCX,cz=Math.floor(ci/NCX);let top=0;for(let z=cz*CS;z<cz*CS+CS;z++)for(let x=cx*CS;x<cx*CS+CS;x++){const y=T[x+W*z];if(!y)continue;if(y>WL&&vox[I(x,y,z)]===38)waterChunks.add(ci);if(y>top)top=y}chunkTop[ci]=Math.min(H-1,top+1)}
   // water under a roof (an indoor pool) is never the top block of its column, so look through every cell above the sea
   for(let k=W*D*(WL+1),n=Math.min(vox.length,W*D*H);k<n;k++)if(vox[k]===38)waterChunks.add(Math.floor((k%W)/CS)+NCX*Math.floor((Math.floor(k/W)%D)/CS))}
 const waterMat=voxelMaterial({transparent:true,opacity:.72,depthWrite:false});
@@ -4114,9 +4127,9 @@ function furnishInterior(A,b,kind,seed){
 }
 
 // the same on a packed building model (list of [x,y,z,id,rot]): rot carries the decor variant above its low two bits
-function furnishMd(md,kind,seed){if(!md||!md.list)return md;const m=new Map();for(const v of md.list)m.set(v[0]+','+v[1]+','+v[2],v);
-  const A={get:(x,y,z)=>{const v=m.get(x+','+y+','+z);return!v||v[3]===CARVE?0:v[3]},shaped:(x,y,z)=>{const v=m.get(x+','+y+','+z);return!!(v&&v[5])},shp:(x,y,z)=>{const v=m.get(x+','+y+','+z);return v&&v[5]||0},wall:(x,y,z,id,r)=>{if(x>=0&&z>=0&&y>=0&&x<md.nx&&z<md.nz&&y<md.ny){const v=[x,y,z,id];v[5]=shCode(SH.VSLAB,r,0,0);m.set(x+','+y+','+z,v)}},put:(x,y,z,id,r=0,vv=null)=>{if(x<0||z<0||y<0||x>=md.nx||z>=md.nz||y>=md.ny+2)return;m.set(x+','+y+','+z,[x,y,z,id,(r&3)+4*(vv||0)])},
-    clear:(x,y,z)=>{const k=x+','+y+','+z;if(m.has(k))m.set(k,[x,y,z,CARVE])}};
+function furnishMd(md,kind,seed){if(!md||!md.list)return md;const m=new Map(),K=(x,y,z)=>((y+64)*1024+z+64)*1024+x+64;for(const v of md.list)m.set(K(v[0],v[1],v[2]),v);
+  const A={get:(x,y,z)=>{const v=m.get(K(x,y,z));return!v||v[3]===CARVE?0:v[3]},shaped:(x,y,z)=>{const v=m.get(K(x,y,z));return!!(v&&v[5])},shp:(x,y,z)=>{const v=m.get(K(x,y,z));return v&&v[5]||0},wall:(x,y,z,id,r)=>{if(x>=0&&z>=0&&y>=0&&x<md.nx&&z<md.nz&&y<md.ny){const v=[x,y,z,id];v[5]=shCode(SH.VSLAB,r,0,0);m.set(K(x,y,z),v)}},put:(x,y,z,id,r=0,vv=null)=>{if(x<0||z<0||y<0||x>=md.nx||z>=md.nz||y>=md.ny+2)return;m.set(K(x,y,z),[x,y,z,id,(r&3)+4*(vv||0)])},
+    clear:(x,y,z)=>{const k=K(x,y,z);if(m.has(k))m.set(k,[x,y,z,CARVE])}};
   try{furnishInterior(A,{x0:0,y0:0,z0:0,x1:md.nx-1,y1:md.ny-1,z1:md.nz-1},kind,seed)}catch(e){console.error(e)}
   return Object.assign({},md,{list:[...m.values()]})}
 const hashStr=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
@@ -4529,7 +4542,7 @@ function buildChunkShapes(ci){if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);c
 // generator form: yields once per column of blocks so a chunk can be built a slice at a time; returns the mesh (not yet added to the scene)
 function* buildChunkShapesGen(ci){if(!shpChunk[ci])return null;
   const cx=ci%NCX,cz=Math.floor(ci/NCX),A=shArrays();
-  for(let x=cx*CS;x<cx*CS+CS;x++){yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=0;y<H;y++){const code=shGet(x,y,z);if(!code)continue;const id=vox[I(x,y,z)];if(!id)continue;
+  for(let x=cx*CS;x<cx*CS+CS;x++){yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=0,k=I(x,0,z),top=Math.min(H,chunkTop[ci]+2);y<top;y++,k+=W*D){const id=vox[k];if(!id)continue;const code=SHP.get(k);if(!code)continue;
     shEmit(A,x,y,z,code,id)}}
   return A.idx.length?shGeoMesh(A):null}
 const shArrays=()=>({pos:[],nor:[],clr:[],aos:[],kinds:[],edg:[],idx:[]});
@@ -21294,7 +21307,7 @@ function* buildWorldG(){
     cm.userData.speed=1+rand()*1.5;worldGroup.add(cm);clouds.push(cm);
   }
   spawn();
-  yield .78;streamKey=-1;streamChunks(400);
+  yield .78;streamKey=-1;if(!WBUSY)streamChunks(400);
 }
 function buildWorld(){const g=buildWorldG();while(!g.next().done);}
 // the loading screen shows real progress: the build stops at each stage so the page can draw the bar
@@ -21315,8 +21328,16 @@ function warmShaders(){
   }catch(e){console.error(e)}finally{renderer.debug.checkShaderErrors=chk}
 }
 const nextPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-let WBUSY=false;async function buildWorldAsync(){WBUSY=true;try{LOAD_P=0;loadSet(.02);await nextPaint();const g=buildWorldG();let r;while(!(r=g.next()).done){if(typeof r.value==='number'){loadSet(r.value);await nextPaint()}}}finally{WBUSY=false}}
-let PREWARM=0;async function prewarmAsync(ms=60000){PREWARM++;try{streamKey=-1;streamChunks(1);const total=streamQueue.length||1,t0=performance.now();while(streamQueue.length&&performance.now()-t0<ms){const s0=performance.now();while(streamQueue.length&&performance.now()-s0<70){const ci=streamQueue.pop()[1];if(!loaded.has(ci))buildChunk(ci)}loadSet(.8+.2*(1-streamQueue.length/total));await nextPaint()}loadSet(1)}finally{PREWARM--}}
+let WBUSY=false;async function buildWorldAsync(){WBUSY=true;try{LOAD_P=0;loadSet(.02);await nextPaint();const g=buildWorldG();let r,t=performance.now();while(!(r=g.next()).done){if(typeof r.value==='number'){loadSet(r.value);if(performance.now()-t>60){await nextPaint();t=performance.now()}}}}finally{WBUSY=false}} // waiting for a screen refresh after every small step added up to seconds
+// near: only build this many chunks out and leave the rest to menuFill, which finishes them behind the title menu
+let PREWARM=0;async function prewarmAsync(ms=60000,near=0){PREWARM++;try{streamKey=-1;streamChunks(1);const lim=near?near*near:1e9,Q=streamQueue,left=()=>Q.length&&Q[Q.length-1][0]<=lim,total=Q.filter(q=>q[0]<=lim).length||1,t0=performance.now();let n=0;
+    while(left()&&performance.now()-t0<ms){const s0=performance.now();while(left()&&performance.now()-s0<70){const ci=Q.pop()[1];n++;if(!loaded.has(ci))buildChunk(ci)}loadSet(.8+.17*n/total);await nextPaint()}
+    // merge the chunks and hand them to the graphics card while the loading screen is still up, instead of a couple a frame once you're playing
+    BAT_FORCE=true;try{while(performance.now()-t0<ms&&!batTick(70))await nextPaint()}finally{BAT_FORCE=false}
+    warmDraw();loadSet(1)}finally{PREWARM--}}
+function warmDraw(){const F=[];try{scene.traverseVisible(o=>{if(o.isMesh&&o.frustumCulled&&o.parent===worldGroup){o.frustumCulled=false;F.push(o)}});renderer.render(scene,camera)}catch(e){console.error(e)}finally{for(const o of F)o.frustumCulled=true}}
+// while a menu covers the game nobody minds the frame rate, so the rest of the world is built then
+let MF_T=0;function menuFill(){if(!menuOpen||!streamQueue.length)return;const t0=performance.now(),ms=Math.min(150,Math.max(26,(t0-MF_T)*.5));MF_T=t0;while(streamQueue.length&&performance.now()-t0<ms){const ci=streamQueue.pop()[1];if(!loaded.has(ci))buildChunk(ci)}}
 
 // ---------- multiplayer: host / join with a 6-character code (WebRTC via PeerJS) ----------
 const MP={peer:null,role:null,code:'',conns:new Map(),hostConn:null,id:'h',name:'',color:'#f0902c',players:new Map(),out:[],log:new Map(),applying:false,allSleep:false,st:0,tt:0,seq:0};
@@ -21981,7 +22002,7 @@ function batGroups(b,mask){const g=b.geometry,R=b.userData.rng;g.clearGroups();l
 // Shaped blocks (trims, fences, panes) and street furniture are batched the same way: in the city they were ~100 more draws a frame. Each kind
 // keeps its own tiles, so furniture growing back doesn't break up the merged buildings. Glass is left out on purpose: see-through glass from
 // different chunks has to blend in the right order, and merging it changed how overlapping glass looks from up high.
-let BAT_NOW=0;const BAT_KINDS=[ci=>chunkMeshes[ci],ci=>chunkShp[ci],ci=>chunkFurn[ci]],BAT_LIVE=new Set(),_batTodo=new Set();
+let BAT_NOW=0,BAT_FORCE=false,BAT_IDLE=false,BAT_PEND=false;const BAT_KINDS=[ci=>chunkMeshes[ci],ci=>chunkShp[ci],ci=>chunkFurn[ci]],BAT_LIVE=new Set(),_batTodo=new Set();
 function batBuild(t){for(const b of t.batches){for(const m of b.userData.ms){m.userData.inBat=false;m.visible=m.userData.cv!==false}if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches.length=0;
   const by=new Map();for(const m of t.sig)if(m){m.userData.inBat=false;const key=batKey(m);if(!by.has(key))by.set(key,[]);by.get(key).push(m)}
   for(const ms of by.values()){if(ms.length<2){for(const m of ms)m.visible=m.userData.cv!==false;continue}const b=batMerge(ms);worldGroup.add(b);t.batches.push(b);
@@ -21997,7 +22018,7 @@ function batTile(k,tx,tz,kd,n,budget){const src=BAT_KINDS[kd],t=BAT.tiles[k]||(B
   // batch up and showed the originals again, which had to be re-sent to the graphics card, then merged and sent again 20 frames later: while
   // travelling that was millions of vertices a second, and it got worse the higher the frame rate
   if(changed)t.at=BAT_NOW;
-  if(BAT_NOW-t.at>=700&&budget>0){let grew=!t.built&&any;if(t.built)for(let j=0;j<t.sig.length;j++)if(t.sig[j]&&t.sig[j]!==t.msig[j]){grew=true;break}if(grew){budget--;batBuild(t)}}
+  if(BAT_FORCE||BAT_NOW-t.at>=700){let grew=!t.built&&any;if(t.built)for(let j=0;j<t.sig.length;j++)if(t.sig[j]&&t.sig[j]!==t.msig[j]){grew=true;break}if(grew){if(budget>0){budget--;batBuild(t)}else BAT_PEND=true}}else if(changed||!t.built&&any)BAT_PEND=true;
   // A batch leaves out chunks that are gone or past their draw distance, exactly as the separate meshes were hidden before (so nothing past the
   // distance shows and nothing out there casts a shadow). It's skipped only when the occlusion test has hidden every chunk in it
   for(let bi=t.batches.length-1;bi>=0;bi--){const b=t.batches[bi],ms=b.userData.ms;let occ=true,mask=0,live=0;
@@ -22007,13 +22028,15 @@ function batTile(k,tx,tz,kd,n,budget){const src=BAT_KINDS[kd],t=BAT.tiles[k]||(B
   if(!t.batches.length&&!any)t.built=false;
   if(any||t.batches.length)BAT_LIVE.add(k);else BAT_LIVE.delete(k);
   return budget}
-function batTick(){
-  if(!BAT.on)return;const n=BAT.size,across=Math.ceil(NCX/n),NK=BAT_KINDS.length;
+// ms: how long it may spend merging. In play that's one merge a frame, two if the first was quick. Returns true when nothing is left to merge
+function batTick(ms=menuOpen?12:2){
+  if(!BAT.on)return true;const n=BAT.size,across=Math.ceil(NCX/n),NK=BAT_KINDS.length;
   if(BAT.wg!==worldGroup){for(const t of BAT.tiles)if(t)batDrop(t);BAT.tiles=[];BAT_LIVE.clear();BAT.wg=worldGroup}
   // only tiles round loaded chunks (and ones still holding something) are looked at: a 1,328-block city is ~800 tiles, most of them empty
   const todo=_batTodo;todo.clear();for(const ci of loaded){const k=(Math.floor(Math.floor(ci/NCX)/n)*across+Math.floor(ci%NCX/n))*NK;for(let kd=0;kd<NK;kd++)todo.add(k+kd)}for(const k of BAT_LIVE)todo.add(k);
-  let budget=2;BAT_NOW=performance.now();
-  for(const k of todo){const kd=k%NK,tk=(k-kd)/NK;budget=batTile(k,tk%across,Math.floor(tk/across),kd,n,budget)}
+  BAT_NOW=performance.now();BAT_PEND=false;
+  for(const k of todo){const kd=k%NK,tk=(k-kd)/NK,b=performance.now()-BAT_NOW<ms?1:0;batTile(k,tk%across,Math.floor(tk/across),kd,n,b)}
+  return BAT_IDLE=!BAT_PEND
 }
 const FPSM={el:null,n:0,t:0,worst:0,last:0};
 // add ?perf=1 to the address and the FPS meter also shows where each frame goes: update = all the game logic, render = CPU time spent handing the scene to the GPU.
@@ -22293,7 +22316,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   }
   if(tick%30===0)for(const[k,c]of colliders)if(tick-c.t>60){world.removeBody(c.b);colliders.delete(k)}
   try{colTick(dt)}catch(e){frameErr(e)}
-  streamChunks(3);
+  streamChunks(3);menuFill();
   if(tick%60===0)try{for(const s of STATIONS){const o=s.userData.owner;if(!o||o.dead||!mobs.includes(o)){STATIONS.delete(s);scene.remove(s)}}}catch(e){}
   // sun follows player
   mpTick(dt,inWater);try{paxTick()}catch(e){frameErr(e)}updateWaterFx(dt);updateSky(dt);try{disTick(dt)}catch(e){frameErr(e)}try{wxTick(dt)}catch(e){frameErr(e)}shadowFollow();
@@ -22331,7 +22354,7 @@ function updateWaterFx(dt){
   for(const m of rings)if(m.visible){const u=m.userData;u.life+=dt;m.scale.setScalar((1+u.life*3.2)*u.s);{const f=1-u.life/1.1;m.material.opacity=Math.max(0,.3*f*f)}if(u.life>1.1)m.visible=false}
 }
 // dynamic resolution: drop render scale when frames run long, creep back up when there's headroom
-var DYN={on:true,lvl:0,vk:1,noUp:0,k:1,f:[],t:0,good:0,bad:0,last:0,baseR:Math.min(devicePixelRatio,1.5),apply(){this.last=performance.now();renderer.setPixelRatio(this.baseR*this.k)}};
+var DYN={on:true,t0:1e12,lvl:0,vk:1,noUp:0,k:1,f:[],t:0,good:0,bad:0,last:0,baseR:Math.min(devicePixelRatio,1.5),apply(){this.last=performance.now();renderer.setPixelRatio(this.baseR*this.k)}};
 // judged on the median frame over 2s, so streaming hitches don't trigger it; changes at most every 6s to avoid resize stutter
 // dynamic resolution holds 60fps: if frames run long it lowers the render scale a step, and creeps back up once the game has been steady for a while
 // holding 60fps without blurring: if frames run long, halve the shadow map; bring it back once it's been steady
@@ -22343,9 +22366,12 @@ function fxLevel(l){l=Math.max(0,Math.min(7,l));DYN.lvl=l;{const vk=l>=7?.72:l>=
   const want=l>=1?1024:Math.min(2048,renderer.capabilities.maxTextureSize||2048);if(sun.shadow.mapSize.x!==want){sun.shadow.mapSize.set(want,want);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}renderer.shadowMap.needsUpdate=true}
   const h=l>=5?50:l>=2?62:SHHALF;if(h!==SHH){SHH=h;const c=sun.shadow.camera;c.left=-h;c.right=h;c.top=h;c.bottom=-h;c.updateProjectionMatrix();sun.shadow.normalBias=.04*h/70;SHFADE.f.value.set(h*.615,h*.9);_shInit=false;renderer.shadowMap.needsUpdate=true}
   const pr=l>=4?Math.min(DYN.baseR,1):l>=3?Math.min(DYN.baseR,1.25):DYN.baseR;if(Math.abs(renderer.getPixelRatio()-pr)>.01)renderer.setPixelRatio(pr);
-  cullT=0;DYN.last=performance.now()}
-function dynRes(raw){if(!DYN.on||document.hidden||menuOpen)return;DYN.f.push(raw);DYN.t+=raw;if(DYN.t<1)return;const a=DYN.f.sort((x,y)=>x-y),med=a[a.length>>1],p90=a[Math.floor(a.length*.9)];DYN.f=[];DYN.t=0;const now=performance.now();
-  if(med>1/56||p90>1/42){DYN.good=0;if(++DYN.bad>=2&&now-DYN.last>2500&&DYN.lvl<7){DYN.bad=0;if(DYN.lastUp&&now-DYN.lastUp<20000)DYN.noUp=now+120000;fxLevel(DYN.lvl+1)}}
+  cullT=0;DYN.last=performance.now();try{localStorage.setItem('vv-fxlvl',l)}catch(e){}}
+// start at the level this computer settled on last time instead of working down to it again every visit (never lower than 5, so the view distance starts full)
+function fxRestore(){let l=0;try{l=+localStorage.getItem('vv-fxlvl')||0}catch(e){}if(DYN.on&&l>0)fxLevel(Math.min(5,l))}
+// while the title menu is up it can settle as well, once the world behind it is finished. Work still going on isn't held against the computer
+function dynRes(raw){if(!DYN.on||document.hidden||menuOpen&&started)return;if(streamQueue.length>12||!BAT_IDLE){DYN.f=[];DYN.t=0;return}const early=!DYN.lastUp&&performance.now()<DYN.t0+25000;DYN.f.push(raw);DYN.t+=raw;if(DYN.t<1)return;const a=DYN.f.sort((x,y)=>x-y),med=a[a.length>>1],p90=a[Math.floor(a.length*.9)];DYN.f=[];DYN.t=0;const now=performance.now();
+  if(med>1/56||p90>1/42){DYN.good=0;if(++DYN.bad>=(early?1:2)&&now-DYN.last>(early?1100:2500)&&DYN.lvl<7){DYN.bad=0;if(DYN.lastUp&&now-DYN.lastUp<20000)DYN.noUp=now+120000;fxLevel(DYN.lvl+(early&&med>1/36?2:1))}}
   else if(p90<1/57.5){DYN.bad=0;if(++DYN.good>=10&&now>DYN.noUp&&now-DYN.last>8000&&DYN.lvl>0){DYN.good=0;DYN.lastUp=now;fxLevel(DYN.lvl-1)}}else{DYN.good=0;DYN.bad=Math.max(0,DYN.bad-1)}}
 let shadowTick=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;FRAME_TS=0;clock.getDelta();DYN.f=[];DYN.t=0;DYN.bad=DYN.good=0;DYN.last=performance.now()});
@@ -23682,8 +23708,8 @@ loadingOn();
     try{await buildWorldAsync()}catch(e){console.error(e)}forcedModeOnce=null;forcedSize=null;makeStarter(true);select(0);
     if(snap)rehostApply(snap);
     CAM_SNAP=true;CAM_DD=0;
-    try{await prewarmAsync()}catch(e){console.error(e)}
-    loadingOff();frame();detectAI();
+    try{await prewarmAsync(60000,5);fxRestore()}catch(e){console.error(e)}
+    DYN.t0=performance.now();loadingOff();frame();detectAI();
     // the saved page has the title menu baked in as hidden, so open it here: this is what shows the Play button
     try{if(!started)openMenu()}catch(e){console.error(e)}
     setTimeout(fillStarterIcons,0);

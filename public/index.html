@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.610</div>
+<div class="lver">v1.611</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4830,27 +4830,6 @@ const SFX=(()=>{
   let out=null,bus=null;
   function getBus(){if(!bus){bus=ctx.createDynamicsCompressor();bus.threshold.value=-16;bus.knee.value=6;bus.ratio.value=6;bus.attack.value=.004;bus.release.value=.18;bus.connect(master)}return bus}
   function heavy(fn){getBus();out=bus;try{fn()}finally{out=null}}
-  // GUNSHOTS: a hard transient (the crack), a mid 'bang', a low boom and a pitch-dropping thump, pushed through soft saturation and the compressor so they hit,
-  // then a short room tail from a shared reverb. Each shot is nudged a little in pitch so a burst of them never sounds like one sample repeated
-  let vbN=null,satC=null;
-  function verb(){if(!vbN){const sr=ctx.sampleRate,len=Math.floor(sr*.9),b=ctx.createBuffer(2,len,sr);for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<len;i++){lp=lp*.6+(Math.random()*2-1)*.4;const k=1-i/len;d[i]=lp*Math.pow(k,6)*(i<sr*.008?i/(sr*.008):1)}}const cv=ctx.createConvolver();cv.buffer=b;const g=ctx.createGain();g.gain.value=1;cv.connect(g).connect(master);vbN=cv}return vbN}
-  function sat(){if(!satC){const n=1024,c=new Float32Array(n),dr=1.7,m=Math.tanh(dr);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(x*dr)/m}satC=c}return satC}
-  // Gun level is fixed BEFORE the saturator (so every gun hits it at the same level whoever fires it, which is what lets each one keep its own character);
-  // the shooter's volume only scales the result AFTER it. Guns get their own gentler compressor with a slower attack so the crack gets through
-  let gbus=null;
-  function gunBus(){if(!gbus){gbus=ctx.createDynamicsCompressor();gbus.threshold.value=-10;gbus.knee.value=10;gbus.ratio.value=3;gbus.attack.value=.012;gbus.release.value=.15;gbus.connect(master)}return gbus}
-  function gunShot(P,v){const r=1+(Math.random()-.5)*.1,t=ctx.currentTime,pre=ctx.createGain(),sh=ctx.createWaveShaper(),pg=ctx.createGain();sh.curve=sat();pg.gain.value=Math.pow(Math.max(.05,v)/.45,.6);pre.connect(sh);sh.connect(pg);pg.connect(gunBus());
-    const snd=ctx.createGain();snd.gain.setValueAtTime(P.wet*.35,t);snd.gain.exponentialRampToValueAtTime(.0001,t+P.tail*.55);pre.connect(snd);snd.connect(verb());
-    const k=.18,prev=out;out=pre;
-    try{nz(P.cd,P.cf0*r,P.cf1,1.2,P.cg*k,'highpass',0,false,.0008);nz(P.md,P.mf0*r,P.mf1,.9,P.mg*k,'bandpass',0,false,.001);nz(P.bd,P.bf0,P.bf1,.7,P.bg*k,'lowpass',0,false,.002);tn(P.td,P.tf0*r,P.tf1,P.tg*k,'sine',0,.002);tn(.014,2000*r,500,.22*k,'triangle',0,.0006);if(P.ring)nz(.9,1800,900,6,.06*k,'bandpass',.05)}finally{out=prev}}
-  const GUNP={
-    pistol:{cd:.02,cf0:6000,cf1:3000,cg:.6,md:.05,mf0:2600,mf1:900,mg:.8,bd:.14,bf0:3200,bf1:300,bg:.55,td:.11,tf0:210,tf1:55,tg:.75,wet:.5,tail:.45},
-    rifle:{cd:.025,cf0:7000,cf1:3500,cg:.65,md:.06,mf0:2200,mf1:700,mg:.85,bd:.22,bf0:2800,bf1:200,bg:.65,td:.16,tf0:150,tf1:40,tg:.85,wet:.6,tail:.7},
-    shotgun:{cd:.03,cf0:6000,cf1:2500,cg:.6,md:.09,mf0:1800,mf1:500,mg:1,bd:.4,bf0:2400,bf1:120,bg:.95,td:.3,tf0:100,tf1:28,tg:1,wet:.7,tail:.9},
-    sniper:{cd:.03,cf0:9000,cf1:3500,cg:.8,md:.1,mf0:2400,mf1:500,mg:1,bd:.5,bf0:2600,bf1:100,bg:1,td:.4,tf0:85,tf1:25,tg:1.05,wet:.85,tail:1.5},
-    smg:{cd:.015,cf0:7500,cf1:3500,cg:.5,md:.035,mf0:2800,mf1:1000,mg:.7,bd:.08,bf0:3000,bf1:500,bg:.45,td:.06,tf0:230,tf1:80,tg:.5,wet:.25,tail:.22},
-    minigun:{cd:.012,cf0:8000,cf1:4000,cg:.4,md:.03,mf0:2600,mf1:1100,mg:.5,bd:.05,bf0:2600,bf1:900,bg:.35,td:.04,tf0:260,tf1:110,tg:.3,wet:.1,tail:.12},
-    revolver:{cd:.03,cf0:8000,cf1:3000,cg:.75,md:.08,mf0:2000,mf1:500,mg:1,bd:.3,bf0:2600,bf1:150,bg:.9,td:.24,tf0:135,tf1:32,tg:1,wet:.75,tail:1.1,ring:1}};
   // A flame is one unbroken roar, not a sound per puff: a flamethrower sends out 16 puffs a second, and a tick for each of them sounded like pellets.
   // This keeps a single loop of burning noise going (a low rumble that gutters, some hiss, the odd crackle). Every puff just holds it open a moment
   // longer, and it dies away when they stop
@@ -4887,14 +4866,17 @@ const SFX=(()=>{
     if(st!==RAD.st){RAD.st=st;RAD.step=0;RAD.next=ctx.currentTime+.1}if(st&&!RAD.iv)RAD.iv=setInterval(()=>{if(!RAD.st||!ctx||document.hidden)return;const beat=60/BPM[RAD.st]/4;if(RAD.next<ctx.currentTime)RAD.next=ctx.currentTime+.05;while(RAD.next<ctx.currentTime+.3){radioStep(RAD.next,RAD.st,RAD.step++);RAD.next+=beat}},90);if(!st&&RAD.iv){clearInterval(RAD.iv);RAD.iv=null}}
   function setRain(l){if(!ctx||vol<=0)return;if(!rainG){const b=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=2600;f.Q.value=.35;const g=ctx.createGain();g.gain.value=0;s.connect(f).connect(g).connect(master);s.start();rainG=g}rainG.gain.setTargetAtTime(Math.max(0,l)*.16,ctx.currentTime,.4)}
   const S={
-    gunPistol:(v=1)=>gunShot(GUNP.pistol,v),
-    gunRifle:(v=1)=>gunShot(GUNP.rifle,v),
-    gunShotgun:(v=1)=>gunShot(GUNP.shotgun,v),
-    gunSniper:(v=1)=>gunShot(GUNP.sniper,v),
-    gunSmg:(v=1)=>gunShot(GUNP.smg,v),
-    gunMinigun:(v=1)=>gunShot(GUNP.minigun,v),
-    gunRevolver:(v=1)=>gunShot(GUNP.revolver,v),
-    rocket:(v=1)=>{nz(.6,600,2400,.5,.35*v,'bandpass');tn(.25,70,30,.6*v);nz(.4,300,80,.6,.4*v,'lowpass',.02)},
+    gunPistol:(v=1,b=1)=>WSND.gun('pistol',v,b),
+    gunRifle:(v=1,b=1)=>WSND.gun('rifle',v,b),
+    gunMg:(v=1,b=1)=>WSND.gun('mg',v,b),
+    gunSupp:(v=1,b=1)=>WSND.gun('supp',v,b),
+    gunLauncher:(v=1,b=1)=>WSND.gun('launcher',v,b),
+    gunShotgun:(v=1,b=1)=>WSND.gun('shotgun',v,b),
+    gunSniper:(v=1,b=1)=>WSND.gun('sniper',v,b),
+    gunSmg:(v=1,b=1)=>WSND.gun('smg',v,b),
+    gunMinigun:(v=1,b=1)=>WSND.gun('minigun',v,b),
+    gunRevolver:(v=1,b=1)=>WSND.gun('revolver',v,b),
+    rocket:(v=1)=>{WSND.gun('launcher',v*.8);nz(.6,600,2400,.5,.35*v,'bandpass');tn(.25,70,30,.6*v);nz(.4,300,80,.6,.4*v,'lowpass',.02)},
     // fireworks: a mortar thump and a rising hiss on launch, a deep boom with a rolling echo, crackle, whistles and small pops
     fwLaunch:(v=1)=>{heavy(()=>{tn(.14,170,52,.75*v);nz(.07,5000,1600,.8,.45*v,'highpass');nz(.18,1400,200,.7,.5*v,'lowpass')});nz(.95,600,3400,1.3,.3*v,'bandpass',.03);nz(1.2,3500,7000,.6,.07*v,'highpass',.06)},
     fwWhistle:(v=1)=>{tn(1.25,1100,3000,.07*v,'sine');tn(1.25,1112,3030,.04*v,'triangle');nz(1.2,2000,5000,4,.05*v,'bandpass')},
@@ -4909,7 +4891,7 @@ const SFX=(()=>{
     foam:(v=1)=>{nz(.06,1400,600,1,.3*v,'lowpass');tn(.05,320,180,.12*v)},
     rail:(v=1)=>{tn(.35,300,2400,.12*v,'sawtooth');nz(.3,8000,2000,1,.3*v,'highpass',.12);tn(.4,90,30,.5*v,'sine',.12)},
     zap:(v=1)=>{nz(.18,6000,1500,4,.3*v,'bandpass');tn(.16,900,140,.1*v,'square')},
-    gunHeavy:(v=1)=>{nz(.5,900,70,.7,.8*v,'lowpass');tn(.35,85,26,.75*v);nz(.9,2400,300,.5,.25*v,'bandpass',.02)},
+    gunHeavy:(v=1)=>WSND.gun('cannon',v),
     flame:(v=1)=>flame(v),
     fuse:(v=1)=>{nz(2.4,5200,3800,.95,.12*v,'highpass');nz(2.4,2600,2200,.9,.06*v,'bandpass')},
     gulp:(v=1)=>{tn(.09,420,260,.18*v,'sine');tn(.09,380,240,.16*v,'sine',.16);tn(.1,350,220,.14*v,'sine',.32)},
@@ -4919,9 +4901,15 @@ const SFX=(()=>{
     magic:(v=1)=>{tn(.25,600,1400,.12*v,'triangle');tn(.25,900,2000,.08*v,'sine',.03)},
     uiHover:(v=1)=>{tn(.06,1300,1500,.035*v,'sine')},
     uiClick:(v=1)=>{tn(.09,700,1100,.07*v,'triangle');nz(.04,5000,3000,1,.05*v,'highpass')},
-    slash:(v=1)=>{nz(.2,600,4200,.9,.32*v,'bandpass')},
-    heavySlash:(v=1)=>{nz(.32,300,2600,.7,.4*v,'bandpass');tn(.2,120,60,.15*v)},
-    stab:(v=1)=>{nz(.12,1800,5200,1.6,.3*v,'bandpass')},
+    slash:(v=1)=>WSND.h('sw0',v),
+    heavySlash:(v=1)=>WSND.h('sw2',v),
+    stab:(v=1)=>WSND.h('sw0',v*.9),
+    hitCut:(v=1)=>WSND.h('cut',v),
+    hitStab:(v=1)=>WSND.h('stab',v),
+    hitBlunt:(v=1)=>WSND.h('blunt',v),
+    hitCrush:(v=1)=>WSND.h('crush',v),
+    hitMetal:(v=1)=>WSND.h('metal',v),
+    hitStone:(v=1)=>WSND.h('stone',v),
     hit:(v=1)=>{tn(.09,160,60,.4*v);nz(.06,1200,400,1,.25*v)},
     // vehicle impacts: a sharp slam, a heavy body hit and a sub-bass drop, then metal and (when it's fast) glass. v is loudness, h is how hard (0..1)
     crash:(v=1,h=.5)=>heavy(()=>{nz(.05,5200,1800,.7,.9*v,'highpass');nz(.3+.3*h,2400,110,.7,1.5*v,'lowpass');tn(.35+.4*h,105,30,1.4*v);tn(.12,190,60,.7*v,'triangle');
@@ -4931,7 +4919,7 @@ const SFX=(()=>{
     draw:(v=1)=>{nz(.85,240,520,9,.05*v,'bandpass')},
     twang:(v=1)=>{tn(.3,240,190,.28*v,'triangle');nz(.06,3500,1500,1,.15*v);nz(.25,800,2500,.8,.12*v,'bandpass',.02)},
     toss:(v=1)=>{nz(.28,300,1400,.8,.22*v,'bandpass')},
-    boom:(v=1)=>{nz(1.3,500,40,.6,.9*v,'lowpass');tn(.7,75,28,.7*v);nz(.2,3000,600,.7,.3*v,'lowpass')},
+    boom:(v=1)=>{WSND.gun('cannon',Math.min(1,v));nz(1.3,500,40,.6,.35*v,'lowpass')},
     nukeFlash:(v=1)=>{nz(.09,7500,2800,.7,.8*v,'highpass');nz(.8,4200,900,.9,.3*v,'bandpass');tn(.45,1400,260,.14*v,'sawtooth')},
     nukeWave:(v=1)=>heavy(()=>{nz(1.2,900,120,.6,.8*v,'lowpass');nz(4,240,35,.6,1.4*v,'lowpass',.03,true);nz(3,130,30,.8,.9*v,'lowpass',.6,true);tn(3,52,22,1.2*v,'sine');tn(2.2,38,20,.8*v,'sine',.7)}),
     crunch:(v=1)=>{nz(.1,1100,300,1,.28*v,'bandpass');nz(.06,300,120,1,.2*v,'lowpass')},
@@ -4979,12 +4967,84 @@ const shellGeo=new THREE.BoxGeometry(.05,.05,.12),shellMat=new THREE.MeshLambert
 for(let i=0;i<40;i++){const m=new THREE.Mesh(shellGeo,shellMat);m.visible=false;m.userData={v:new THREE.Vector3(),life:0,bounced:0};scene.add(m);shells.push(m)}
 function ejectShell(x,y,z){const m=shells.find(o=>!o.visible);if(!m)return;const rx=Math.cos(yaw),rz=-Math.sin(yaw);m.visible=true;m.position.set(x,y,z);m.userData.v.set(rx*(2+Math.random())+P.vel.x*.5,2.5+Math.random()*1.5,rz*(2+Math.random())+P.vel.z*.5);m.userData.life=1.6;m.userData.bounced=0;m.scale.setScalar(1)}
 let spread=0,hitmT=0,pitchRec=0;
-function hitMarker(){hitmT=.14;document.body.classList.add('hitm');SFX.play('hit',.8)}
+// ================= WEAPON SOUND =================
+// Every weapon sound is worked out once as a real waveform, a few takes of each, then played back. A gunshot is built the way one happens: the pressure spike of the muzzle blast and its
+// bounce off the ground, the crack of a supersonic bullet, burning gas, the thump you feel in your chest, the action cycling, and then the place you're standing in answering back:
+// slapback off buildings in the street, a long roll in the open, a hard ring indoors. Distance takes the top off and leaves the boom
+const WSND=(()=>{
+  const cache=new Map(),R=()=>Math.random()*2-1;let bus=null,tailG=null,lastTail=0,lastMech=0;
+  const bq=(type,sr,f,q)=>{const w=2*Math.PI*Math.min(f,sr*.45)/sr,c=Math.cos(w),a=Math.sin(w)/(2*q);let b0,b1,b2,a0=1+a,a1=-2*c,a2=1-a;if(type==='lp'){b0=b2=(1-c)/2;b1=1-c}else if(type==='hp'){b0=b2=(1+c)/2;b1=-(1+c)}else{b0=a;b1=0;b2=-a}let x1=0,x2=0,y1=0,y2=0;return x=>{const y=(b0*x+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x;y2=y1;y1=y;return y}};
+  // T blast length (s), bl blast level, ref ground bounce (s), n: gas noise [centre Hz, Q, level, decay s, delay s], th: thump [from Hz, to Hz, sweep s, level, decay s], cr: supersonic crack level, dr drive, len
+  const G={
+    pistol:{T:.00042,bl:1.5,ref:.0031,n:[[3400,.7,1,.011,0],[1500,.8,1.05,.026,0],[620,.8,.7,.05,.001],[6800,.8,.45,.006,0]],th:[190,74,.03,.95,.055],cr:.25,dr:2.6,len:.36,lv:.8,sz:1},
+    revolver:{T:.00062,bl:1.7,ref:.0034,n:[[2700,.7,1,.016,0],[1150,.8,1.15,.042,0],[460,.8,.95,.085,.001],[6200,.8,.5,.009,0]],th:[150,54,.045,1.25,.095],cr:.45,dr:3,len:.5,lv:.95,sz:2},
+    smg:{T:.00036,bl:1.3,ref:.0028,n:[[3700,.7,.9,.008,0],[1700,.8,1,.018,0],[720,.8,.6,.032,0]],th:[200,92,.022,.75,.036],cr:.15,dr:2.4,len:.24,lv:.68,sz:1},
+    rifle:{T:.0005,bl:1.8,ref:.0036,n:[[4300,.6,1.05,.012,0],[1900,.8,1.1,.03,0],[640,.8,.85,.065,.001],[8200,.7,.6,.007,0]],th:[165,60,.035,1.1,.075],cr:1,dr:3.2,len:.46,lv:.88,sz:2},
+    mg:{T:.0006,bl:1.8,ref:.0036,n:[[3600,.6,1,.013,0],[1500,.8,1.15,.034,0],[520,.8,1,.075,.001]],th:[145,50,.04,1.3,.085],cr:.85,dr:3.2,len:.44,lv:.86,sz:2},
+    sniper:{T:.00095,bl:2.2,ref:.0042,n:[[3300,.6,1.1,.02,0],[1250,.8,1.25,.06,0],[430,.8,1.25,.15,.001],[7600,.7,.75,.011,0]],th:[120,38,.07,1.6,.17],cr:1.3,dr:3.8,len:.95,lv:1,sz:3},
+    shotgun:{T:.0009,bl:2,ref:.0038,n:[[2300,.6,1.15,.022,0],[900,.8,1.35,.062,0],[330,.8,1.3,.13,.001],[5200,.8,.45,.012,0]],th:[118,40,.06,1.6,.14],cr:.2,dr:3.6,len:.8,lv:.98,sz:3},
+    minigun:{T:.0004,bl:1.4,ref:.0028,n:[[3400,.7,.9,.009,0],[1400,.8,1.05,.022,0],[560,.8,.8,.04,0]],th:[165,80,.02,.9,.034],cr:.45,dr:2.8,len:.2,lv:.62,sz:2},
+    supp:{T:.0002,bl:.25,ref:.003,n:[[2100,1,.55,.012,0],[950,1.1,.7,.022,.001],[4300,1,.22,.02,.003]],th:[170,95,.02,.5,.03],cr:0,dr:1.4,len:.18,lv:.4,sz:0},
+    launcher:{T:.0014,bl:1.1,ref:.004,n:[[700,.7,1.2,.05,0],[260,.8,1.4,.12,0],[2200,.7,.6,.035,.004]],th:[125,42,.06,1.7,.15],cr:0,dr:2.6,len:.7,lv:.9,sz:2},
+    cannon:{T:.0022,bl:2.4,ref:.005,n:[[1500,.6,1.2,.045,0],[520,.7,1.5,.16,0],[170,.8,1.7,.34,.002],[4200,.7,.6,.018,0]],th:[82,26,.12,2,.38],cr:.3,dr:4,len:1.8,lv:1,sz:3}};
+  function norm(d,lv,fade=.02,sr=44100){let p=0;for(let i=0;i<d.length;i++)p=Math.max(p,Math.abs(d[i]));const k=p?lv/p:1,f=Math.floor(fade*sr),n=d.length;for(let i=0;i<n;i++)d[i]*=k*(i>n-f?(n-i)/f:1);return d}
+  function shot(P,sr){const v=.94+Math.random()*.12,n=Math.floor(sr*P.len),d=new Float32Array(n),T=P.T*v;
+    for(let i=0;i<Math.min(n,T*8*sr);i++){const t=i/sr;d[i]+=P.bl*(1-t/T)*Math.exp(-1.6*t/T)}
+    const rf=Math.floor(P.ref*sr*(.9+Math.random()*.2));for(let i=n-1;i>=rf;i--)d[i]+=d[i-rf]*.42;
+    if(P.cr){const w=Math.floor(sr*.00034),o=Math.floor(sr*.0009*Math.random());for(let k=0;k<2;k++)for(let i=0;i<w;i++)d[o+i+k*Math.floor(sr*.0021)]+=P.cr*(k?-.3:1)*(1-2*i/w)}
+    for(const[f,q,g,tau,dl]of P.n){const F=bq('bp',sr,f*v,q),o=Math.floor(dl*sr),m=Math.min(n-o,Math.floor(tau*9*sr));let fl=1;for(let i=0;i<m;i++){const t=i/sr;if(i%64===0)fl=.75+Math.random()*.5;d[o+i]+=F(R())*2.1*g*fl*Math.exp(-t/tau)*Math.min(1,t/.0003)}}
+    let ph=0;const[a,b,sw,g,dc]=P.th;for(let i=0;i<n;i++){const t=i/sr,f=b+(a-b)*Math.exp(-t/sw);ph+=2*Math.PI*f*v/sr;const s=Math.sin(ph);d[i]+=(s+.28*Math.sin(ph*2)+.12*Math.sin(ph*3))*g*.55*Math.exp(-t/dc)*Math.min(1,t/.0012)}
+    const hp=bq('hp',sr,32,.7),dr=P.dr,m=Math.tanh(dr*.7);for(let i=0;i<n;i++){const x=hp(d[i]);d[i]=Math.tanh(x*dr*.55)/m}
+    return norm(d,P.lv,.03,sr)}
+  // where you are: 0 street (hard slaps off walls, then a rumble between the buildings), 1 open ground, 2 indoors. sz: how big the gun is
+  function tail(env,sz,sr){const len=env===2?.7+sz*.12:env===0?1.5+sz*.35:1.7+sz*.45,n=Math.floor(sr*len),d=new Float32Array(n),lo=[1.1,1,.82,.66][sz];
+    const add=(at,g,dur,fc)=>{const F=bq('lp',sr,fc,.7),H=bq('hp',sr,90,.7),o=Math.floor(at*sr),m=Math.floor(dur*6*sr);for(let i=0;i<m&&o+i<n;i++){const t=i/sr;d[o+i]+=H(F(R()))*g*Math.exp(-t/dur)*Math.min(1,t/.0015)}};
+    if(env===2){for(let i=0;i<16;i++)add(.004+Math.random()*.055+i*.0022,.75*Math.exp(-i*.11),.012,5200*lo);const F=bq('lp',sr,3600*lo,.6),B=bq('bp',sr,(170+Math.random()*80)*lo,3);for(let i=0;i<n;i++){const t=i/sr,x=R();d[i]+=(F(x)*.55+B(x)*1.2)*Math.exp(-t/(.13+sz*.03))*Math.min(1,t/.01)}}
+    else if(env===0){const L=[.062,.094,.128,.171,.205,.262,.33,.41,.52,.66];L.forEach((t,i)=>add(t*(.92+Math.random()*.16),(1.05-.02*i)*Math.exp(-t/.27)*(.7+Math.random()*.6),.016+t*.05,(4600-i*330)*lo));let F=bq('lp',sr,1100*lo,.6),F2=bq('lp',sr,340*lo,.6);for(let i=0;i<n;i++){const t=i/sr,x=R();d[i]+=F(x)*.5*Math.exp(-t/(.26+sz*.05))*Math.min(1,t/.03)+F2(x)*(.7+sz*.25)*Math.exp(-t/(.5+sz*.14))*Math.min(1,t/.08)}}
+    else{add(.18+Math.random()*.05,.35,.05,1500*lo);add(.46+Math.random()*.08,.3,.09,900*lo);add(.82+Math.random()*.1,.2,.12,620*lo);const F=bq('lp',sr,900*lo,.6),F2=bq('lp',sr,260*lo,.7);let w=1,wt=1;for(let i=0;i<n;i++){const t=i/sr,x=R();if(i%2200===0)wt=.55+Math.random()*.9;w+=(wt-w)*.0006;d[i]+=F(x)*.42*Math.exp(-t/.16)*Math.min(1,t/.01)+F2(x)*(1+sz*.35)*w*Math.exp(-t/(.62+sz*.18))*Math.min(1,t/.06)}}
+    return norm(d,.55+sz*.13,.25,sr)}
+  // metal on metal: a handful of ringing modes struck by a couple of milliseconds of noise, over a knock from the frame
+  function clank(d,sr,at,o){const n=d.length,i0=Math.floor(at*sr),{f=2600,g=1,ring=.012,modes=6,knock=.5,kf=420,scrape=0}=o,M=[];for(let k=0;k<modes;k++)M.push([f*(.55+k*.47+Math.random()*.25),Math.random()*6.28,ring*(1.2-.12*k)*(.8+Math.random()*.4),(.9-.1*k)]);
+    const F=bq('bp',sr,f*1.3,.7);for(let i=0;i<sr*Math.max(.05,ring*8)&&i0+i<n;i++){const t=i/sr;let s=F(R())*2.4*Math.exp(-t/.0016);for(const m of M)s+=Math.sin(6.2832*m[0]*t+m[1])*m[3]*.24*Math.exp(-t/m[2]);s+=Math.sin(6.2832*kf*t*(1-.8*t))*knock*Math.exp(-t/.016);d[i0+i]+=s*g*Math.min(1,t/.0002)}
+    if(scrape){const Q=bq('bp',sr,f*.8,1.1);for(let i=0;i<scrape*sr&&i0-i>0;i++){const t=i/sr;d[Math.max(0,i0-i)]+=Q(R())*.35*g*(1-t/scrape)}}}
+  const MECH={pistol:[[.022,{f:3300,g:.55}],[.062,{f:2500,g:.8,kf:360}]],revolver:[[.0,{f:2100,g:.4,kf:300}]],smg:[[.016,{f:3000,g:.5}],[.044,{f:2300,g:.7,kf:340}]],rifle:[[.02,{f:2700,g:.5,kf:300}],[.056,{f:2050,g:.85,kf:260,ring:.016}]],mg:[[.024,{f:2200,g:.6,kf:240}],[.066,{f:1700,g:.9,kf:210,ring:.02}]],minigun:[[.012,{f:2600,g:.5,kf:300}]],
+    magOut:[[.02,{f:2500,g:.5}],[.1,{f:1700,g:.45,kf:260,scrape:.07}]],magIn:[[.09,{f:1800,g:.5,kf:300,scrape:.08}],[.15,{f:2300,g:1,kf:220,ring:.016}]],bolt:[[.07,{f:2600,g:.7,scrape:.06}],[.19,{f:2000,g:1,kf:230,ring:.018}]],pump:[[.06,{f:1700,g:.8,kf:210,scrape:.05,ring:.015}],[.2,{f:2000,g:1,kf:180,scrape:.05,ring:.018}]],shellIn:[[.05,{f:2300,g:.55,scrape:.045,kf:320}],[.085,{f:2900,g:.45,ring:.007}]],
+    cylOpen:[[.02,{f:2900,g:.6}],[.07,{f:2100,g:.6,kf:330}]],cylShut:[[.05,{f:2300,g:1,kf:270,ring:.02}]],dry:[[.004,{f:3600,g:.6,ring:.006,knock:.3}]],draw:[[.03,{f:2400,g:.35,scrape:.03,kf:300}],[.11,{f:2900,g:.3}]],casing:[[0,{f:5200,g:.5,ring:.03,knock:0,modes:4}],[.09,{f:5600,g:.28,ring:.025,knock:0,modes:4}],[.15,{f:5400,g:.15,ring:.02,knock:0,modes:4}]],rocketIn:[[.12,{f:900,g:.8,kf:150,scrape:.11,ring:.02}],[.26,{f:1700,g:.9,kf:200}]]};
+  function mech(k,sr){const E=MECH[k],d=new Float32Array(Math.floor(sr*(E[E.length-1][0]+.22)));for(const[t,o]of E)clank(d,sr,t*(.95+Math.random()*.1),Object.assign({},o,{f:o.f*(.95+Math.random()*.1)}));return norm(d,.62,.02,sr)}
+  // hand weapons. w: 0 light and fast .. 1 heavy and slow
+  function whoosh(w,sr){const len=.2+w*.24,n=Math.floor(sr*len),d=new Float32Array(n);let a=0,b=0,c=0,e=0;const pk=.52+w*.08,q=.5-w*.2;for(let i=0;i<n;i++){const t=i/n,sp=Math.pow(Math.sin(Math.PI*Math.min(1,t/(pk*2))),2)*(t>pk?Math.max(0,1-(t-pk)/(1-pk)):1),fc=(520-w*330)+sp*(3600-w*2700),g=2*Math.sin(Math.PI*Math.min(.24,fc/sr)),x=R();a+=g*b;c=x-a-q*b;b+=g*c;e+=((sp*(w>.4?1:.35)*Math.sin(i/sr*6.2832*(70+40*sp)))-e)*.05;d[i]=b*sp*sp+e*.16*w}return norm(d,.32+w*.34,.02,sr)}
+  function flesh(k,w,sr){const len=k==='crush'?.5:.34,n=Math.floor(sr*len),d=new Float32Array(n),big=k==='crush'?1:k==='blunt'?.65:.4;
+    let ph=0;const f0=(k==='crush'?105:k==='blunt'?140:165)*(1-.25*w),f1=(k==='crush'?38:52);for(let i=0;i<n;i++){const t=i/sr;ph+=6.2832*(f1+(f0-f1)*Math.exp(-t/.03))/sr;d[i]+=Math.sin(ph)*(.55+big*.5)*Math.exp(-t/(.035+big*.05))*Math.min(1,t/.001)} // the body takes it
+    const slap=bq('lp',sr,k==='cut'?2600:1500,.8);for(let i=0;i<n;i++){const t=i/sr;d[i]+=slap(R())*1.5*Math.exp(-t/.014)}
+    if(k==='cut'){const F=bq('bp',sr,4300,.9),W=bq('bp',sr,1300,1.4);for(let i=0;i<n;i++){const t=i/sr;d[i]+=F(R())*1.5*Math.exp(-Math.pow((t-.03)/.026,2))+W(R())*1.3*Math.exp(-Math.pow((t-.085)/.045,2))*(.6+.4*Math.sin(t*520+Math.sin(t*90)*4))}}
+    if(k==='stab'){const F=bq('bp',sr,2300,1.2),W=bq('bp',sr,760,1.8);for(let i=0;i<n;i++){const t=i/sr;d[i]+=F(R())*1.2*Math.exp(-t/.012)+W(R())*2*Math.exp(-Math.pow((t-.11)/.05,2))*(.5+.5*Math.sin(t*380))}}
+    if(k==='blunt'||k==='crush'){const c=k==='crush'?4+Math.floor(Math.random()*3):1;for(let j=0;j<c;j++){const at=Math.floor((k==='crush'?.012+Math.random()*.07:.006)*sr),f=700+Math.random()*1300,F=bq('bp',sr,f*1.6,1.5);for(let i=0;i<sr*.03&&at+i<n;i++){const t=i/sr;d[at+i]+=(Math.sin(6.2832*f*t)*.55+F(R())*1.3)*Math.exp(-t/.0055)*(k==='crush'?.95:.5)}}}
+    const dr=k==='crush'?2.4:1.7;for(let i=0;i<n;i++)d[i]=Math.tanh(d[i]*dr*.6);return norm(d,.6+.3*Math.max(big,w)*.9,.04,sr)}
+  function metal(sr){const d=new Float32Array(Math.floor(sr*.7));clank(d,sr,.002,{f:1900,g:1,ring:.09,modes:8,knock:1.1,kf:190});clank(d,sr,.03,{f:3100,g:.25,ring:.04});return norm(d,.75,.1,sr)}
+  function stone(sr){const n=Math.floor(sr*.3),d=new Float32Array(n),F=bq('bp',sr,1900,.7),L=bq('lp',sr,500,.7);for(let i=0;i<n;i++){const t=i/sr,x=R();d[i]=F(x)*1.6*Math.exp(-t/.01)+L(x)*1.8*Math.exp(-t/.04)+Math.sin(6.2832*140*t*(1-t))*Math.exp(-t/.03)+(Math.random()<.004?R()*.5:0)*Math.exp(-t/.09)}return norm(d,.6,.03,sr)}
+  const GEN={cut:s=>flesh('cut',.4,s),stab:s=>flesh('stab',.3,s),blunt:s=>flesh('blunt',.4,s),crush:s=>flesh('crush',.9,s),metal,stone,sw0:s=>whoosh(0,s),sw1:s=>whoosh(.35,s),sw2:s=>whoosh(.7,s),sw3:s=>whoosh(1,s)};
+  const takes=k=>k[0]==='g'?4:k[0]==='t'?2:3;
+  function get(k,fresh){const a=SFX.ac();if(!a)return null;let L=cache.get(k);if(!L)cache.set(k,L=[]);const N=takes(k);if(L.length<N&&(fresh||!L.length||Math.random()<.6)){const sr=a.ctx.sampleRate,p=k.split(':'),d=p[0]==='g'?shot(G[p[1]],sr):p[0]==='t'?tail(+p[1],+p[2],sr):p[0]==='m'?mech(p[1],sr):GEN[p[1]](sr),b=a.ctx.createBuffer(1,d.length,sr);b.getChannelData(0).set(d);L.push(b);return b}return L[Math.floor(Math.random()*L.length)]}
+  function out(a){if(!bus||bus.context!==a.ctx){const c=a.ctx,cp=c.createDynamicsCompressor();cp.threshold.value=-9;cp.knee.value=8;cp.ratio.value=3.2;cp.attack.value=.006;cp.release.value=.14;const g=c.createGain();g.gain.value=.92;cp.connect(g).connect(a.master);bus=cp}return bus}
+  function play(k,g,o={}){const a=SFX.ac();if(!a||g<.004)return null;const b=get(k);if(!b)return null;const c=a.ctx,t=c.currentTime+(o.at||0),s=c.createBufferSource(),gn=c.createGain();s.buffer=b;s.playbackRate.value=(o.rate||1)*(1+(Math.random()-.5)*(o.jit==null?.05:o.jit));gn.gain.value=g;let n=s;if(o.lp&&o.lp<17000){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=o.lp;f.Q.value=.4;s.connect(f);n=f}n.connect(gn);
+    if(c.createStereoPanner&&o.pan){const p=c.createStereoPanner();p.pan.value=o.pan;gn.connect(p);p.connect(out(a))}else gn.connect(out(a));s.start(t);return gn}
+  const env=()=>{try{if(typeof underRoof==='function'&&P.pos&&underRoof(P))return 2;return typeof worldMode!=='undefined'&&(worldMode==='city'||worldMode==='disaster')?0:1}catch(e){return 1}};
+  // v: how loud it reaches you (1 = in your own hands). big: how powerful this particular gun is next to others of its kind
+  function gun(k,v=1,big=1){const P0=G[k]||G.rifle,own=v>.86,rate=Math.max(.78,Math.min(1.16,1.06-.06*big)),a=SFX.ac();if(!a)return;const near=Math.pow(Math.min(1,v),1.35),t=a.ctx.currentTime,e=k==='supp'?-1:env();
+    play('g:'+k,(own?1:.95)*near,{rate,lp:own?0:700+16000*Math.pow(v,1.8),at:own?0:(1-v)*.11});
+    const mk=MECH[k]?k:null;if(own&&mk&&t-lastMech>.05){lastMech=t;play('m:'+mk,.34,{rate})}
+    if(e>=0){const gap=t-lastTail,g=(own?.62:.5+.4*v)*Math.pow(v,.7)*(gap<.18?.42:1);if(gap>.075){lastTail=t;const q=play('t:'+e+':'+P0.sz,g,{rate:rate*(.95+Math.random()*.1),lp:own?0:900+7000*v,at:own?.004:(1-v)*.11});if(tailG&&own&&gap<.3)try{tailG.gain.setTargetAtTime(.0001,t+.02,.07)}catch(x){}if(own)tailG=q}}}
+  const swing=(kg=1,v=1)=>play('h:'+(kg<.7?'sw0':kg<1.7?'sw1':kg<3?'sw2':'sw3'),.8*v,{rate:1.08-Math.min(.25,kg*.045),jit:.12});
+  const warm=ks=>{let i=0;const f=()=>{if(i>=ks.length)return;try{get(ks[i++],true)}catch(e){}setTimeout(f,30)};setTimeout(f,60)};
+  return{G,gun,play,swing,warm,env,m:(k,v=1)=>play('m:'+k,.55*v),h:(k,v=1)=>play('h:'+k,.95*v,{jit:.1}),raw:{shot,tail,mech,GEN}}})();
+function hitMarker(q){hitmT=.14;document.body.classList.add('hitm');if(!q)SFX.play('hit',.5)}
+let WS_WARM=false; // the waveforms get worked out in the background once sound is on, so the first shot never hitches
 function updateFx(dt){
   for(const m of sparks)if(m.visible){const u=m.userData;u.life-=dt;u.v.y-=18*dt;m.position.addScaledVector(u.v,dt);if(u.life<=0)m.visible=false}
   for(const m of shells)if(m.visible){const u=m.userData;u.life-=dt;u.v.y-=22*dt;m.position.addScaledVector(u.v,dt);m.rotation.x+=dt*14;m.rotation.y+=dt*9;
-    if(get(Math.floor(m.position.x),Math.floor(m.position.y),Math.floor(m.position.z))&&u.v.y<0){m.position.y=Math.floor(m.position.y)+1.03;u.v.y*=-.3;u.v.x*=.45;u.v.z*=.45;u.bounced++}
+    if(get(Math.floor(m.position.x),Math.floor(m.position.y),Math.floor(m.position.z))&&u.v.y<0){m.position.y=Math.floor(m.position.y)+1.03;u.v.y*=-.3;u.v.x*=.45;u.v.z*=.45;if(u.bounced++===0)WSND.m('casing',.35)}
     if(u.life<.3)m.scale.setScalar(Math.max(.01,u.life/.3));if(u.life<=0)m.visible=false}
+  if(!WS_WARM&&SFX.ac()){WS_WARM=true;const q=[];for(const g in WSND.G)q.push('g:'+g);for(const e of[0,1,2])for(const z of[1,2,3])q.push('t:'+e+':'+z);WSND.warm(q.concat(['h:sw0','h:sw1','h:sw2','h:sw3','h:cut','h:stab','h:blunt','h:crush','h:metal','m:rifle','m:pistol','m:magOut','m:magIn','m:bolt','m:pump','m:shellIn','m:casing']))}
   if(muzzleT>0){muzzleT-=dt;muzzle.material.opacity=Math.max(0,muzzleT/.045)*.45;if(muzzleT<=0)muzzle.visible=false}
   spread=Math.max(0,spread-dt*2.2);{const bowTight=charging&&chargeKind==='bow'?charge:0;$('cross').style.setProperty('--g',(6+spread*16-bowTight*3).toFixed(1)+'px')}
   if(hitmT>0){hitmT-=dt;if(hitmT<=0)document.body.classList.remove('hitm')}
@@ -5444,13 +5504,14 @@ function ammoItemModel(k){const g=G(),col=AMMO_KINDS[k][1],c=pc_(col),dk=sh_(col
   return g}
 function giveAmmoItems(k,n){n=Math.max(0,Math.floor(n));if(!AMMO_KINDS[k]||!n)return 0;const md=ammoItemModel(k).pack(),nm=AMMO_KINDS[k][0];let left=n;while(left>0){const q=Math.min(64,left);if(addItem({name:nm,type:'ammo',ak:k,count:q,power:0,model:md,sc:1/16})===false)break;left-=q}return n-left}
 let _ammoMsgT=-1e9;function ammoMsg(t){const n=performance.now();if(n-_ammoMsgT<1500)return;_ammoMsgT=n;try{genDone(t,true)}catch(e){}}
-function ammoDry(sp){gunCd=.35;SFX.play('click',.5);ammoMsg('Out of '+AMMO_KINDS[sp.k][0].toLowerCase())}
+function ammoDry(sp){gunCd=.35;WSND.m('dry',1);ammoMsg('Out of '+AMMO_KINDS[sp.k][0].toLowerCase())}
 function startReload(it,quiet){const sp=gunPrep(it);if(!sp||!sp.mag||sp.inf||RL.it)return false;if(it.mag>=sp.mag)return false;
   if(ammoHave(sp.k)<=0){if(!quiet)ammoMsg('No '+AMMO_KINDS[sp.k][0].toLowerCase()+' left');return false}
-  RL.it=it;RL.t=0;RL.dur=Math.max(.2,sp.rl);RL.style=reloadStyle(it,sp);RL.snd=0;ads=false;SFX.play('click',.5);return true}
+  RL.it=it;RL.t=0;RL.dur=Math.max(.2,sp.rl);RL.style=reloadStyle(it,sp);RL.snd=0;ads=false;return true}
 // how each kind of gun reloads: magazine swap, revolver cylinder, shell by shell, bolt action, a rocket, a fuel tank or an ammo box
 function reloadStyle(it,sp){const g=it.gclass||'rifle';return sp.shell?'shell':g==='revolver'?'revolver':g==='sniper'?'bolt':/launcher|missile|mortar/.test(g)?'rocket':g==='flamethrower'?'tank':g==='minigun'||g==='mg'?'box':/laser|blaster|wand/.test(g)?'cell':g==='pistol'?'pistol':'mag'}
 const sm2=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+const RL_SND={mag:['magOut','magIn','bolt'],pistol:['magOut','magIn','bolt'],box:['magOut','magIn','bolt'],bolt:['magOut','magIn','bolt'],cell:['magOut','magIn',null],revolver:['cylOpen','shellIn','cylShut'],rocket:[null,'rocketIn',null],tank:['magOut','rocketIn',null]};
 function reloadPose(it,F){const st=RL.it===it?RL.style:'pump',k=RL.it===it?Math.min(1,RL.t/RL.dur):1-Math.max(0,RL.pump)/.42,two=TWO_HANDED.has(it.gclass||'rifle');
   // tilt: roll and dip of the gun; hand: where the off hand is (0 on the gun, 1 down at the belt / back of the gun); rack: a pull on the slide, bolt, pump or handle
   let tilt=0,dip=0,hand=0,rack=0,lift=0,mag=0;const io=sm2(0,.14,k)*(1-sm2(.86,1,k));
@@ -5463,7 +5524,7 @@ function reloadPose(it,F){const st=RL.it===it?RL.style:'pump',k=RL.it===it?Math.
     case'rocket':dip=1.1*io;tilt=.2*io;hand=sm2(.1,.35,k)*(1-sm2(.55,.8,k));mag=k>.3&&k<.75?1:0;lift=k>.7&&k<.82?.6:0;break;
     case'tank':dip=.9*io;tilt=.5*io;hand=sm2(.12,.35,k)*(1-sm2(.6,.82,k));break}
   // sounds at the beats: mag out, mag in, rack
-  const beats=st==='shell'||st==='pump'?[]:[.3,.68,.82];for(let i=0;i<beats.length;i++)if(RL.it===it&&k>=beats[i]&&!(RL.snd&1<<i)){RL.snd|=1<<i;SFX.play('click',i===2?.75:.5)}
+  const beats=st==='shell'||st==='pump'?[]:[.3,.68,.82];for(let i=0;i<beats.length;i++)if(RL.it===it&&k>=beats[i]&&!(RL.snd&1<<i)){RL.snd|=1<<i;const Q=RL_SND[st]||RL_SND.mag;if(Q[i])WSND.m(Q[i],i===2?1.1:.9)}
   // third person (pre-mirror values, same as the gun hold): gun drops and rolls, off hand to the belt and back up to the magwell
   armR.rotation.set(-1.35+dip*.55,-.12-tilt*.25,0);
   armL.rotation.set(-1.3+dip*.4+hand*1.05-rack*.25,(two?.7:.4)-hand*.55-rack*.2,.05+hand*.12);
@@ -5489,10 +5550,10 @@ function ammoTick(dt){
   if(RL.it){const it=RL.it,sp=ammoSpec(it);
     if(!sp||inv[sel]!==it||P.dead||P.drive||sleep)RL.it=null;
     else{RL.t+=dt;if(RL.t>=RL.dur){
-      if(sp.shell){if(ammoHave(sp.k)>0&&it.mag<sp.mag){it.mag+=ammoTake(sp.k,1);SFX.play('click',.45);kick=Math.min(1,kick+.25);RL.t=0}
-        if(it.mag>=sp.mag||ammoHave(sp.k)<=0){RL.it=null;RL.pump=.42;RL.pumpIt=it;SFX.play('click',.7)}}
-      else{const take=ammoTake(sp.k,sp.mag-it.mag);it.mag+=take;RL.it=null;SFX.play('click',.7);kick=Math.min(1,kick+.15)}}}}
-  if(RL.pump>0){RL.pump-=dt;if(RL.pump<=.2&&RL.pump+dt>.2)SFX.play('click',.6)}
+      if(sp.shell){if(ammoHave(sp.k)>0&&it.mag<sp.mag){it.mag+=ammoTake(sp.k,1);WSND.m('shellIn',1);kick=Math.min(1,kick+.25);RL.t=0}
+        if(it.mag>=sp.mag||ammoHave(sp.k)<=0){RL.it=null;RL.pump=.42;RL.pumpIt=it;WSND.m('pump',1.2)}}
+      else{const take=ammoTake(sp.k,sp.mag-it.mag);it.mag+=take;RL.it=null;kick=Math.min(1,kick+.15)}}}}
+  if(RL.pump>0){RL.pump-=dt}
   ammoHud()}
 let _ahKey='';
 function ammoHud(){const el=$('ammo');if(!el)return;const it=inv[sel],sp=it&&!P.dead&&(it.type==='gun'||it.type==='bow')?gunPrep(it):null;
@@ -7397,6 +7458,7 @@ function personMotion(m,rig,sp,p,dt,near,hostile,dpl){
   else if(m.punchT>0){eR=-.1;eL=-1.4}else if(hostile&&dpl<4&&!(m.held&&m.held.type==='gun')){eL=eR=-1.1}
   else if(m._aimPose||m.hose)eL=eR=0;
   if(m.disSafe&&m.disSafe.climb)eL=eR=-.5;if(m.atWork&&!act&&sp===0)eR=-.55;
+  if(m.wd&&!sleeping&&!m.rise&&!m.swim){const J={kL,kR,eL,eR,ln,rl,bob};woundPose(m,rig,sp,J);({kL,kR,eL,eR,ln,rl,bob}=J)}
   if(jn){const J=rig.jt,k=Math.min(1,dt*18),fast=sp>0;const go=(j,v)=>j&&jointSet(j,fast?v:j.v+(v-j.v)*Math.min(1,dt*9));go(J.kL,kL);go(J.kR,kR);go(J.eL,eL);go(J.eR,eR);if(J.eR)handBend(rig,J.eR.v)}
   if(rig.torso)rig.torso.rotation.y=busy?0:tw;const az=busy?0:.40625*Math.sin(tw);rig.armL.position.z=az*-Math.sign(rig.armL.position.x);rig.armR.position.z=az*-Math.sign(rig.armR.position.x);
   if(!sleeping&&!m.rise){m._bob=(m._bob||0)+(bob-(m._bob||0))*Math.min(1,dt*22);g.position.y+=m._bob*(g.scale.y||1)}
@@ -8136,7 +8198,9 @@ function bloodTick(dt){bleedTick(dt);for(const o of BLOOD.d){if(!o.m.visible)con
   BLOOD.chk=(BLOOD.chk||0)-dt;const chk=BLOOD.chk<=0;if(chk)BLOOD.chk=.4;
   for(const o of BLOOD.s){if(!o.m.visible)continue;if(chk){const q=o.m.position;if(!bloodSolid(Math.floor(q.x),Math.floor(q.y-.05),Math.floor(q.z))){o.m.visible=false;continue}}o.t+=dt;let k=Math.min(1,o.t/o.grow)*Math.max(0,Math.min(1,(45-o.t)/5));o.m.scale.set(o.size*k*(o.sx||1),1,o.size*k*(o.sz||.8));if(o.t>45)o.m.visible=false}}
 function bloodClear(){for(const o of BLOOD.d.concat(BLOOD.s))o.m.visible=false}
-{const _h=hurtMob;hurtMob=function(m,n,from,...a){if(m&&!m.dead&&!m.guide&&!m.vend&&n>=3&&!bloodless(m)){let dx=from?m.pos.x-from.x:0,dz=from?m.pos.z-from.z:0;const L=Math.hypot(dx,dz)||1;bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,Math.min(24,4+Math.round(n/4)),dx/L,dz/L)}return _h.call(this,m,n,from,...a)};
+{const _h=hurtMob;hurtMob=function(m,n,from,...a){if(m&&!m.dead&&!m.guide&&!m.vend&&n>=3&&!bloodless(m)){let dx=from?m.pos.x-from.x:0,dz=from?m.pos.z-from.z:0;const L=Math.hypot(dx,dz)||1,w=HITW,hp=a[0]&&a[0].p,k=w?w.k:hp?'bullet':'';let cnt=Math.min(24,4+Math.round(n/4)),by=w&&w.y||(hp?hp[1]:m.pos.y+1);if(k==='blunt'&&!(w.part==='head'))cnt=0;else if(k==='crush'&&w.part!=='head')cnt=Math.round(cnt*.4);else if(k==='cut'||k==='stab')cnt=Math.round(cnt*1.5);
+  if(cnt)bloodBurst(hp?hp[0]:m.pos.x-dx/L*.2,by,hp?hp[2]:m.pos.z-dz/L*.2,cnt,dx/L*(k==='stab'?.4:1),dz/L*(k==='stab'?.4:1))}
+  const live=m&&!m.dead&&m.spec&&m.spec.k==='person',wi=HITW||(a[0]&&a[0].p?{k:'bullet',p:a[0].p}:null),out=_h.call(this,m,n,from,...a);if(live&&wi&&!m.dead&&n>=3)try{woundAdd(m,n,from,wi)}catch(e){console.error(e)}return out};
 const _k=killMob;killMob=function(m,...a){const live=m&&!m.dead&&!bloodless(m),down=m&&m.knock,res=_k.call(this,m,...a);if(live&&bloodOn()){const r=down||[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec){bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,18);
   r.bleed={rest:0,n:0};BLEED.add(r)}}return res}}
 const KNOCK=[]; // people knocked flat by a vehicle: a live ragdoll for a moment (out of `mobs` meanwhile), then they get back up. Not corpses: no `born` stamp
@@ -8202,6 +8266,63 @@ world.addEventListener('postStep',()=>{if(!RAGS.size)return;for(const r of RAGS)
 const _twA=new CANNON.Quaternion(),_twR=new CANNON.Quaternion(),_twD=new CANNON.Quaternion(),_twC=new CANNON.Quaternion();
 function ragFixAllUnused(){for(const r of RAGS)for(const j of r.joints){j.A.pointToWorldFrame(j.pa,_rwa);j.B.pointToWorldFrame(j.pb,_rwb);const dx=_rwa.x-_rwb.x,dy=_rwa.y-_rwb.y,dz=_rwa.z-_rwb.z,d2=dx*dx+dy*dy+dz*dz;if(d2>.0036){const k=d2>.09?1:.6;j.B.position.x+=dx*k;j.B.position.y+=dy*k;j.B.position.z+=dz*k;j.B.velocity.x=j.B.velocity.x*.6+j.A.velocity.x*.4;j.B.velocity.y=j.B.velocity.y*.6+j.A.velocity.y*.4;j.B.velocity.z=j.B.velocity.z*.6+j.A.velocity.z*.4}}}
 function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConstraint(c);for(const e of r.bodies){const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);world.removeBody(e.b);scene.remove(e.m)}}
+// ================= MELEE WEIGHT AND WOUNDS =================
+// What a hand weapon does comes from what it really is: its weight sets the damage and how slowly it swings, its edge decides whether it cuts, stabs or crushes, and heavy or pointed weapons get through armour.
+// [what it's called, kg, how it hurts, damage, share of armour it ignores]
+const MELEE_W=[[/sledge ?hammer/,6,'crush',72,.6],[/war ?hammer|\bmaul\b|thor/,4.6,'crush',62,.55],[/great ?sword|claymore|zweihander|buster/,3,'cut',52,.25],[/battle ?axe|great ?axe/,3.2,'cut',56,.35],[/halberd|pole ?axe|glaive/,3.4,'cut',54,.35],[/chain ?saw/,5,'cut',60,.3],
+  [/pickaxe/,3.4,'stab',46,.55],[/scythe/,2.6,'cut',46,.15],[/\bflail\b|morning ?star/,2.4,'crush',47,.45],[/\bmace\b/,2.2,'crush',44,.45],[/\bpike\b|lance/,3.4,'stab',42,.4],[/trident|pitch ?fork/,2.4,'stab',38,.3],[/tomahawk|hatchet|\baxe\b/,1.7,'cut',40,.3],
+  [/shovel|spade/,2.2,'crush',32,.2],[/crowbar|\bpipe\b|tyre iron|tire iron/,2,'crush',34,.3],[/cricket bat|baseball bat|\bbat\b/,1.1,'blunt',30,.15],[/\bclub\b(?!.*golf)|cudgel/,2.6,'crush',34,.25],[/guitar|chair|stop ?sign|\bsign\b/,3,'blunt',26,.1],
+  [/katana|ninjato/,1.3,'cut',34,.1],[/machete|cutlass|sabre|saber|scimitar/,1,'cut',30,.08],[/rapier|foil/,1,'stab',28,.3],[/light ?saber|laser sword|energy sword/,1,'cut',58,.7],[/spear|javelin/,1.9,'stab',35,.3],[/quarter ?staff|\bstaff\b|\bbo\b/,1.8,'blunt',24,.1],
+  [/wrench|spanner/,1.3,'crush',26,.2],[/hammer/,.9,'crush',27,.25],[/frying ?pan|\bpan\b|skillet/,1.5,'blunt',24,.1],[/golf club|putter|hockey stick/,.6,'blunt',22,.05],[/nunchuck|nunchaku|tonfa/,.8,'blunt',23,.05],[/baton|nightstick|truncheon|rolling pin/,.7,'blunt',21,.05],[/knuckle/,.3,'blunt',17,.05],
+  [/whip/,.6,'cut',14,0],[/cleaver/,.7,'cut',24,.05],[/screwdriver|\bsai\b|ice ?pick/,.3,'stab',18,.2],[/knife|dagger|kunai|kris|shank|scalpel|razor/,.35,'stab',20,.08],[/\brake\b|\bhoe\b|broom|\bmop\b/,1.4,'blunt',17,.05],[/trowel|\bsaw\b/,.5,'cut',16,.03],[/tennis racket/,.35,'blunt',11,0],[/sword|blade/,1.4,'cut',36,.15]];
+const MELEE_KIND={dagger:[.35,'stab',20,.08],sword:[1.4,'cut',36,.15],heavy:[3,'crush',50,.4],spear:[1.9,'stab',35,.3],staff:[1.8,'blunt',24,.1],whip:[.6,'cut',14,0]};
+function meleeInfo(it,kind){if(it&&it._mw&&it._mw.n===it.name)return it._mw;const n=String(it&&it.name||'').toLowerCase()+' '+(it&&it.mclass||''),r=MELEE_W.find(q=>q[0].test(n)),k=r?r.slice(1):MELEE_KIND[kind]||[1,'blunt',16,.05];
+  let kg=k[0],d=k[2];if(/\b(giant|huge|massive|big)\b/.test(n)){kg*=1.7;d*=1.3}if(/\b(tiny|mini|small|toy|foam|plastic|inflatable)\b/.test(n)){kg*=.5;d*=/toy|foam|plastic|inflatable/.test(n)?.15:.7}if(/\b(gold|golden|lead|obsidian|stone)\b/.test(n)){kg*=1.35;d*=1.1}if(/\b(wooden|bamboo)\b/.test(n))d*=.75;if(/\b(diamond|steel|titanium|damascus)\b/.test(n))d*=1.12;
+  const o={n:it&&it.name,kg,how:k[1],d,pen:k[3]};if(it)Object.defineProperty(it,'_mw',{value:o,configurable:true,writable:true,enumerable:false});return o}
+// light things are quick, heavy things take their time
+const meleePace=w=>Math.max(.82,Math.min(1.65,.78+Math.sqrt(w.kg)*.34));
+const MOVE_K={slam:1.35,spin:1.15,chop:1.1,chopL:1.1,lunge:1.25,stab:1.05,over:1.1,sweep:.95,slashR:.95,slashL:.95};
+// where a swing lands: the height you're looking at decides, and each kind of move leans towards the part it naturally catches
+function meleeSpot(m,a,dl){const hh=(m.rig&&m.rig.height||1.9)*(m.g.scale.y||1),o=raycaster.ray.origin,d=raycaster.ray.direction,L=Math.hypot(d.x,d.z)||.001,y=o.y+d.y/L*Math.hypot(m.pos.x-o.x,m.pos.z-o.z)-m.pos.y;let r=Math.max(.08,Math.min(.97,y/hh));if(Math.abs(d.y)<.22)r=r*.35+.65*({slam:.88,over:.86,chop:.74,chopL:.7,sweep:.42,spin:.52,lunge:.6,stab:.58,slashR:.64,slashL:.6}[a.type]||.6);r+=(fxr()-.5)*.14;
+  const side=a.type==='slashR'||a.type==='chop'?1:a.type==='slashL'||a.type==='chopL'?-1:fxr()<.5?-1:1,part=r>.8?'head':r>.5?(fxr()<.4?'arm':'torso'):r>.42?'torso':'leg';return{part,side,y:m.pos.y+Math.min(.95,r)*hh}}
+let HITW=null; // the blow being struck right now: {k:'cut'|'stab'|'blunt'|'crush'|'bullet', part, side, y, kg}
+const WOUND_SAY={cut:{arm:['My arm! You cut my arm!','Aagh, my arm!'],leg:['My leg!','I can\'t... my leg...'],head:['My face!','I can\'t see, there\'s blood...'],torso:['You cut me!','I\'m bleeding...','It\'s deep, it\'s really deep.']},stab:{arm:['Right through my arm!'],leg:['You stabbed my leg!','I can\'t put weight on it...'],head:['Aagh!'],torso:['You... you stabbed me.','Somebody help, I\'ve been stabbed!','Oh god. Oh god.']},
+  blunt:{arm:['Ow! My elbow!','My hand!'],leg:['My knee!','Aah, my shin!'],head:['Everything\'s spinning...','My head...'],torso:['Oof... can\'t breathe...','My ribs!']},crush:{arm:['It\'s broken. My arm\'s broken!'],leg:['You broke my leg!'],head:['...where am I?','I can\'t... stand up...'],torso:['*wheezes*','Something cracked...']},bullet:{arm:['I\'m hit! My arm!'],leg:['I\'m hit in the leg!','I can\'t walk!'],head:['Aagh!'],torso:['I\'ve been shot!','Call an ambulance!']}};
+const WOUND_BEG=['Please, no more!','I\'ve got a family!','Take my wallet, just stop!','I\'m done, I\'m done!','Please... please don\'t.'];
+const woundGeo=new THREE.BoxGeometry(1,1,1),woundMat=new THREE.MeshLambertMaterial({color:0x8a0f14}),bruiseMat=new THREE.MeshLambertMaterial({color:0x5a3450});
+function woundOn(m){return m&&m.wd&&!m.dead?m.wd:null}
+// the mark a hit leaves, on the limb it landed on, so it moves with the body
+function woundMark(m,w,cut){const g=m.rig,wd=m.wd,side=w.side,p={head:g.head,torso:g.torso,arm:side>0?g.armR:g.armL,leg:side>0?g.legR:g.legL}[w.part];if(!p||wd.marks.length>=5)return;const h=new THREE.Group(),n=cut?3:2,j=g.jt&&{arm:side>0?g.jt.eR:g.jt.eL,leg:side>0?g.jt.kR:g.jt.kL}[w.part];
+  for(let i=0;i<n;i++){const b=new THREE.Mesh(woundGeo,cut?woundMat:bruiseMat),s=V*(cut?.9:1.5);b.scale.set(s*(cut?1.1:1.3),s*(cut?1.6:1.1),V*.4);b.position.set((i-(n-1)/2)*V*.95,-(i-(n-1)/2)*V*(cut?1.1:.3)*side,0);h.add(b)}
+  if(w.part==='head')h.position.set(V*(5.5+side*2.4),V*6.6,V*9.05);else if(w.part==='torso')h.position.set(V*side*1.6,V*(3+fxr()*2.5),V*4.2);else if(w.part==='arm')h.position.set(0,-V*3.4,V*2.1);else h.position.set(0,-V*3.6,V*2.6);
+  h.userData.wound=1;p.add(h);wd.marks.push(h)}
+function woundClear(m){const w=m.wd;if(!w)return;for(const h of w.marks)if(h.parent)h.parent.remove(h);m.wd=null}
+function woundAdd(m,n,from,w){if(!m||m.dead||m.guide||m.vend||!m.rig||!m.rig.armL||!m.rig.legL)return;const k=w.k,sharp=k==='cut'||k==='stab'||k==='bullet',bare=bloodless(m),sev=Math.min(1,n/45);
+  let part=w.part,side=w.side||1;if(!part){const hh=(m.rig.height||1.9)*(m.g.scale.y||1),r=w.p?(w.p[1]-m.pos.y)/hh:.6,ry=m.g.rotation.y,lx=w.p?(w.p[0]-m.pos.x)*Math.cos(ry)-(w.p[2]-m.pos.z)*Math.sin(ry):0;part=r>.8?'head':r<.43?'leg':Math.abs(lx)>.27?'arm':'torso';side=lx>=0?1:-1}
+  const W=m.wd||(m.wd={leg:0,arm:0,torso:0,head:0,side:{},bleed:0,t:0,wind:0,diz:0,drip:0,marks:[],hold:null,slow:1});W[part]=Math.min(1,W[part]+.25+sev*.75);W.side[part]=side;W.t=35+sev*35;W.hold={part,side,t:9+sev*16};
+  if(!bare&&bloodOn()){if(sharp)W.bleed=Math.min(22,W.bleed+4+sev*13);else if(part==='head')W.bleed=Math.min(8,W.bleed+3);if(sharp||k==='crush'||part==='head')woundMark(m,{part,side},sharp)}
+  if(k==='blunt'||k==='crush'){if(part==='torso')W.wind=Math.max(W.wind,k==='crush'?2.6:1.5);if(part==='head'){W.diz=Math.max(W.diz,k==='crush'?9:5);m.stunT=Math.max(m.stunT||0,k==='crush'?1.6:.8)}else m.stunT=Math.max(m.stunT||0,k==='crush'?.7:.35)}
+  const hp=m.hp/(mobMaxHp(m)||60);W.slow=1-Math.min(.62,W.leg*.5+W.torso*.16+(hp<.35?.12:0));
+  const brave=m.angry>0||m.mood==='aggressive'||npcBrave(m);
+  // a bad hit to the arm that's holding something: it goes
+  if(part==='arm'&&side>0&&sev>.3&&(m.held||m.look&&m.look.held)&&fxr()<(k==='crush'?.75:.45)){try{npcDropHeld(m)}catch(e){}}
+  if(!brave&&hp<.3&&hp>0){m.fear=m.fear||{t:0};m.fear.t=7;m.fear.cower=true;m.fear.crouch=true;m.fear.x=from&&from.x||m.pos.x;m.fear.z=from&&from.z||m.pos.z;m.flee=0;if(m.lines)setTimeout(()=>{if(!m.dead)mobSay(m,WOUND_BEG[Math.floor(Math.random()*WOUND_BEG.length)])},900)}
+  else if(m.lines&&Math.random()<.75){const L=(WOUND_SAY[k]||WOUND_SAY.blunt)[part];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
+// bleeding, limping and getting better
+function woundTick(m,dt){const W=m.wd;if(!W)return;W.t-=dt;W.wind=Math.max(0,W.wind-dt);W.diz=Math.max(0,W.diz-dt);if(W.hold&&(W.hold.t-=dt)<=0)W.hold=null;
+  if(W.bleed>0){W.bleed-=dt;W.drip-=dt;if(W.drip<=0&&bloodOn()&&m.pos.distanceTo(P.pos)<45){W.drip=(m.walk?.38:.75)+Math.random()*.4;const h=W.marks[W.marks.length-1],q=new THREE.Vector3(m.pos.x,m.pos.y+1,m.pos.z);if(h&&h.parent)h.getWorldPosition(q);bloodDrop(q.x,q.y,q.z)}}
+  if(W.t<=0){for(const k of['leg','arm','torso','head'])W[k]=Math.max(0,W[k]-.34);W.slow=1-W.leg*.5;if(W.leg+W.arm+W.torso+W.head<=0)woundClear(m);else W.t=9}}
+function bloodDrop(x,y,z){let o=BLOOD.d[BLOOD.di];if(!o){o=BLOOD.d[BLOOD.di]={m:new THREE.Mesh(BLOOD.geo,BLOOD.mat),v:new THREE.Vector3()};scene.add(o.m)}BLOOD.di=(BLOOD.di+1)%200;o.m.position.set(x+(Math.random()-.5)*.06,y,z+(Math.random()-.5)*.06);o.m.visible=true;o.m.scale.setScalar(.45+Math.random()*.3);o.t=0;o.v.set(0,-.4,0)}
+// how a hurt person carries themselves. Returns changes to the pose worked out so far
+function woundPose(m,rig,sp,J){const W=m.wd,T=clock.elapsedTime,s=Math.sin(m.phase),mix=(o,x,y,z,a)=>{o.rotation.x+=(x-o.rotation.x)*a;o.rotation.y+=(y-o.rotation.y)*a;o.rotation.z+=(z-o.rotation.z)*a};W.a=Math.min(1,(W.a||0)+.08);
+  if(W.leg>.2){const R=W.side.leg>0,bad=R?rig.legR:rig.legL,k=W.leg;if(sp>0){bad.rotation.x=bad.rotation.x*(1-.55*k)-.05;if(R)J.kR=.1+J.kR*(1-.8*k);else J.kL=.1+J.kL*(1-.8*k);const on=Math.max(0,R?-s:s);J.bob-=on*.05*k;J.rl+=(R?-1:1)*(.05+on*.1)*k;J.ln+=.05*k}else{bad.rotation.x=-.16*k;if(R)J.kR=.3*k;else J.kL=.3*k;J.rl+=(R?1:-1)*.05*k}}
+  if(W.wind>0){const a=Math.min(1,W.wind);J.ln+=.55*a;J.kL+=.45*a;J.kR+=.45*a;J.bob-=.06*a;mix(rig.armL,-.62,.8,0,a);mix(rig.armR,-.62,-.8,0,a);J.eL+=(-1.15-J.eL)*a;J.eR+=(-1.15-J.eR)*a;if(rig.head)rig.head.rotation.x=.25*a;return}
+  if(W.diz>0){const a=Math.min(1,W.diz*.5);J.rl+=Math.sin(T*2.6)*.1*a;J.ln+=Math.sin(T*1.7)*.07*a;if(rig.head)rig.head.rotation.x=(.18+Math.sin(T*2.1)*.12)*a}
+  const H=W.hold;if(H&&!(m.punchT>0)&&!m._aimPose){const a=W.a*Math.min(1,H.t),q=Math.sin(T*6)*.02;
+    if(H.part==='torso'){const L=H.side<0&&!(m.look&&m.look.held&&0);mix(L?rig.armL:rig.armR,-.55+q,L?.85:-.85,0,a);if(L)J.eL+=(-1.25-J.eL)*a;else J.eR+=(-1.25-J.eR)*a;J.ln+=.2*a*W.torso}
+    else if(H.part==='arm'){const hurtR=H.side>0,o=hurtR?rig.armL:rig.armR,b=hurtR?rig.armR:rig.armL;mix(o,-.7+q,hurtR?1.05:-1.05,0,a);if(hurtR)J.eL+=(-1.2-J.eL)*a;else J.eR+=(-1.2-J.eR)*a;mix(b,-.12,hurtR?-.5:.5,0,a);if(hurtR)J.eR+=(-.95-J.eR)*a;else J.eL+=(-.95-J.eL)*a;J.ln+=.07*a}
+    else if(H.part==='head'){const L=H.side<0;mix(L?rig.armL:rig.armR,-2.15+q,L?.35:-.35,0,a);if(L)J.eL+=(-1.65-J.eL)*a;else J.eR+=(-1.65-J.eR)*a}
+    else if(sp<=0||W.leg>.7){const L=H.side<0;J.ln+=.34*a;J.kL+=.22*a;J.kR+=.22*a;J.bob-=.02*a;mix(L?rig.armL:rig.armR,-.5+q,0,L?.05:-.05,a);if(L)J.eL+=(-.12-J.eL)*a;else J.eR+=(-.12-J.eR)*a}}}
 // hurtMob has a parameter called `hit` (the weapon's knockback info) that hides the global hit() solid-block check, so use this alias inside it
 const hitSolid=(x,y,z)=>hit(x,y,z);
 function hurtMob(m,n,from,hit){
@@ -8209,7 +8330,7 @@ function hurtMob(m,n,from,hit){
   if(m.dead)return;const ff=isLaw(m)&&isLaw(m.lastAttacker);if(ff){m.lastAttacker=null;HIT_BY_PLAYER=false;m.hitByPlayer=false;if(m.cmd&&m.cmd.type==='fight'&&isLaw(m.cmd.target)){m.cmd={type:'wander'};m.path=null}}if(!ff){try{policeNote(m,from)}catch(e){}try{if(from&&m.spec&&m.spec.k==='person')npcAlarm(m.pos.x,m.pos.z,16,6,m)}catch(e){}}if(m.guide){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Hey! I\'m here to help!','Careful there!','Ow, that\'s no way to treat a guide!'][Math.floor(Math.random()*3)]);return}m.hp-=n;m.walk=false;m.t=1.2;if(!ff&&m.spec&&m.spec.k==='person'&&from&&!P.dead&&Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<2.5&&!(m.grudge&&performance.now()-m.grudge.t<20000)&&m.mood!=='aggressive')npcGrudge(m,'attacked me for no reason');if(ff){}else if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=Math.max(m.angry||0,npcWeapon(m).kind==='gun'?25:15)}
   else if(!ff&&m.spec&&m.spec.k==='person'&&m.hp>0&&!m.alive&&(!isCop(m)||m.hitByPlayer)&&(npcWeapon(m).kind==='gun'||FEAR_BRAVE.test((m.look&&m.look.role)||''))){const was=m.angry>0;m.flee=0;m.angry=Math.max(m.angry||0,25);if(m.fear)m.fear.t=0;if(!was){const L=npcWeapon(m).kind==='gun'?['Big mistake.','You just made this personal.','Nobody does that to me.','Now you\'re gonna get it!']:['Right, that\'s it!','You asked for it!','Bad idea, pal.'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
   const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;const kk=(hit&&hit.kb)||1;{const nx=m.pos.x+dx/dl*.2*kk,nz=m.pos.z+dz/dl*.2*kk;if(!hitSolid(nx,m.pos.y+.1,nz)&&!hitSolid(nx,m.pos.y+1.1,nz)&&!hitSolid(nx,m.pos.y+1.7,nz)){m.pos.x=nx;m.pos.z=nz}}if(n>=30)m.vy=Math.max(m.vy||0,2*kk);if(m.hp>0){const away=Math.atan2(dx,dz);m.turnTo=away+Math.PI;m.turnT=.5;try{mobFlinch(m,n,from,hit)}catch(e){}}
-  sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.lines&&m.hp>0)mobSay(m,['Ouch!','Hey!','Stop that!','Ow!'][Math.floor(Math.random()*4)]);
+  if(!HITW||HITW.k==='bullet')sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.lines&&m.hp>0&&!HITW&&!(hit&&hit.p))mobSay(m,['Ouch!','Hey!','Stop that!','Ow!'][Math.floor(Math.random()*4)]);
   if(m.hp<=0)killMob(m,from);
 }
 const FALLEN=[];
@@ -8589,7 +8710,8 @@ function updateMobs(dt){
     // the railway: ordinary wanderers keep off the tracks, and anyone who ends up on them walks straight off
     let railBlk=false;if(railZone.size&&m!==P.mount&&!hostile&&!m.chase&&!m.disNav&&!(m.flee>0)&&!m.talking&&!m.conv&&!m.sit&&!(m.sleepT>0)&&!(m.cmd&&m.cmd.type!=='wander'&&m.cmd.type!=='stay')){const ex=railZone.get(Math.floor(p.x)+W*Math.floor(p.z));if(ex!==undefined){m.yaw=ex;m.walk=true;m.t=Math.max(m.t,.5)}else railBlk=true}
     if(rig.bat&&!(m.sleepT>0)){if(!(m.netOwner&&m.netOwner!==MP.myNet))sp=batFly(m,dt,hostile)}else{
-    sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.smart&&m.hurry)||m.disNav?1.9:1):0;
+    if(m.wd)try{woundTick(m,dt)}catch(e){m.wd=null}
+    sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.smart&&m.hurry)||m.disNav?1.9:1)*(m.wd?m.wd.slow:1):0;
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
     if(rig.frog){m.hop-=dt;if(m.walk&&m.hop<=0&&m.vy===0){m.hop=.9;m.vy=4.5}sp=m.vy!==0?m.speed*1.6:0}
     if(sp>0&&TL.near.length&&m.spec.k==='person'&&!m.noWarp&&!(m.flee>0)&&!hostile&&!m.chase&&m!==P.mount&&m.vy===0&&tlPedHold(m,p))sp=0; // waiting to cross
@@ -16135,12 +16257,13 @@ function netMobRm(m){if(m&&m.nid&&MP.role&&!MP.applying)sendUp({t:'mobrm',nid:m.
 function mobEnt(m){const r=v=>+v.toFixed(2);return{t:'mob',hp:m.hp,nid:m.nid,spec:m.spec,x:r(m.pos.x),z:r(m.pos.z),f:r(m.yaw),paint:m.paint,name:m.name}}
 function mobGone(m){const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);scene.remove(m.g)}
 {const _km=killMob;killMob=function(m){if(m&&!m.dead&&netMob(m)){DEAD_NET.push(Object.assign(mobEnt(m),{dead:true}));if(DEAD_NET.length>24)DEAD_NET.shift();if(MP.role&&!MP.applying){const sd=fxSeed();sendUp({t:'mobdie',nid:m.nid,sd});return withFx(sd,()=>_km.apply(this,arguments))}}return _km.apply(this,arguments)}}
-{const _hm=hurtMob;hurtMob=function(m,n,from){const was=m&&m.hp,net=m&&MP.role&&!MP.applying&&netMob(m),sd=net?fxSeed():null,out=net?withFx(sd,()=>_hm.apply(this,arguments)):_hm.apply(this,arguments);if(net&&!m.dead&&m.hp<was)sendUp({t:'hurt',nid:m.nid,n:was-m.hp,sd,f:from&&Number.isFinite(from.x)?[+from.x.toFixed(2),+from.z.toFixed(2)]:null});return out}}
+{const _hm=hurtMob;hurtMob=function(m,n,from){const was=m&&m.hp,net=m&&MP.role&&!MP.applying&&netMob(m),sd=net?fxSeed():null,out=net?withFx(sd,()=>_hm.apply(this,arguments)):_hm.apply(this,arguments);if(net&&!m.dead&&m.hp<was)sendUp({t:'hurt',nid:m.nid,n:was-m.hp,sd,f:from&&Number.isFinite(from.x)?[+from.x.toFixed(2),+from.z.toFixed(2)]:null,w:HITW?[HITW.k,HITW.part,HITW.side,+(HITW.y-m.pos.y).toFixed(2)]:arguments[3]&&arguments[3].p?['bullet',0,0,+(arguments[3].p[1]-m.pos.y).toFixed(2)]:undefined});return out}}
 // damage from every player adds up; the host decides when the total is fatal
 function applyHurt(d){const m=mobById(d.nid),n=+d.n;if(!m||m.dead||!(n>0))return;
   // the same hit, seen here: blood, sparks and the flinch, drawn from the hitter's seed
   try{const f=Array.isArray(d.f)&&d.f.every(Number.isFinite)?{x:d.f[0],z:d.f[1]}:null;withFx(+d.sd||undefined,()=>{if(n>=3&&!m.guide&&!m.vend&&!bloodless(m)){let dx=f?m.pos.x-f.x:0,dz=f?m.pos.z-f.z:0;const L=Math.hypot(dx,dz)||1;bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,Math.min(24,4+Math.round(n/4)),dx/L,dz/L)}sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.hp-n>0&&f)try{mobFlinch(m,n,f)}catch(e){}})}catch(e){}
-  m.hp-=n;if(m.hp<=0){if(MP.role==='host')killMob(m,m.pos);else m.hp=.01}}
+  m.hp-=n;if(m.hp>0&&Array.isArray(d.w)&&/^(cut|stab|blunt|crush|bullet)$/.test(d.w[0])&&m.spec&&m.spec.k==='person')try{const y=m.pos.y+(+d.w[3]||1),pt=/^(head|torso|arm|leg)$/.test(d.w[1])?d.w[1]:null;woundAdd(m,n,Array.isArray(d.f)?{x:d.f[0],z:d.f[1]}:m.pos,pt?{k:d.w[0],part:pt,side:+d.w[2]<0?-1:1,y}:{k:'bullet',p:[m.pos.x,y,m.pos.z]})}catch(e){}
+  if(m.hp<=0){if(MP.role==='host')killMob(m,m.pos);else m.hp=.01}}
 function applyDie(d){const m=mobById(d.nid);if(!m)return;const was=MP.applying;MP.applying=true;try{const e=mobEnt(m);withFx(+d.sd||undefined,()=>killMob(m,m.pos));DEAD_NET.push(Object.assign(e,{dead:true}))}catch(x){console.error(x)}finally{MP.applying=was}}
 const lcCentres=()=>[P.pos,...(MP.role==='host'?[...MP.players.values()].map(q=>q.target):[])];
 const lcFar=p=>Math.min(...lcCentres().map(q=>Math.hypot(p.x-q.x,p.z-q.z)));
@@ -19662,7 +19785,7 @@ function sawTick(dt){
   SAW.hit-=dt;if(SAW.hit>0)return;SAW.hit=.1;SAW.bk++;SAW.fb-=.1;SAW.tip-=.1;
   const d=raycaster.ray.direction,fx=d.x,fz=d.z,L=Math.hypot(fx,fz)||1,reach=2.9;let any=false;
   for(const m of mobs.slice()){if(m.dead)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+m.r||Math.abs(m.pos.y-P.pos.y)>2.5)continue;if((dx*fx+dz*fz)/(dl*L+.001)<.5&&dl>.8)continue;
-    hurtMob(m,6,P.pos);sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#b3202a',3,4);any=true}
+    HITW={k:'cut',part:['torso','arm','leg'][SAW.bk%3],side:SAW.bk%2?1:-1,y:m.pos.y+1,kg:5};try{hurtMob(m,9,P.pos)}finally{HITW=null}any=true}
   for(const e of dyn){if(e.kind==='debris')continue;const p=e.b.position,dx=p.x-P.pos.x,dy=p.y-(P.pos.y+1),dz=p.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+1||Math.abs(dy)>2.5)continue;if((dx*fx+dz*fz)/(dl*L+.001)<.5&&dl>.8)continue;
     if(e.veh){damageVehicle(e,1.5);if(SAW.fb<=0){SAW.fb=1;try{lcFightBack(e)}catch(er){}}}
     const f=e.b.mass*1.2+1;e.b.wakeUp();e.b.applyImpulse(new CANNON.Vec3(fx/L*f,f*.15,fz/L*f),new CANNON.Vec3(0,.3,0));sparkBurst(p.x,p.y,p.z,e.veh?'#ffd27a':'#d9b27a',3,5);any=true}
@@ -19677,7 +19800,7 @@ function melee(kind,it){faceAim();
   const now=clock.elapsedTime;combo=(now-lastAtk<(kind==='heavy'?1.1:.8))?(combo+1)%3:0;lastAtk=now;
   // bigger weapons swing slower and reach further
   const md=it&&it.model,mx=md?Math.max(md.nx,md.ny,md.nz):24,size=Math.max(.8,Math.min(1.4,.7+mx/80));
-  const m=MELEE[kind][combo];act={kind,type:m.type,t:0,d:m.d*(kind==='dagger'?1:size),hit:false,size,it};
+  const m=MELEE[kind][combo];act={kind,type:m.type,t:0,d:m.d*(kind==='dagger'?1:size)*meleePace(meleeInfo(it,kind))/(kind==='heavy'?1.2:1),hit:false,size,it,w:meleeInfo(it,kind)};
   if((m.type==='stab'||m.type==='lunge')&&P.ground){const f=m.type==='lunge'?14:9;P.vel.x+=-Math.sin(yaw)*f;P.vel.z+=-Math.cos(yaw)*f}
   if(m.type==='slam'&&P.ground)P.vel.y=Math.max(P.vel.y,4);
 }
@@ -19688,21 +19811,33 @@ function meleeFloor(m,a,ux,uz){if(!m||m.dead||m.mount||!mobs.includes(m))return;
   const k=/glove|knuckle/i.test(n)?5.5:7.5;try{if(knockMob(m,{x:ux*k,y:2.4,z:uz*k},8)){const kk=KNOCK[KNOCK.length-1];if(kk)kk.dur=Math.max(kk.dur||0,3.5+Math.random()*2.5)}}catch(e){}}
 function meleeStrike(){
   const a=act,spin=a.type==='spin',d=raycaster.ray.direction,fx=d.x,fz=d.z,L=Math.hypot(fx,fz)||1,reach={dagger:2.5,sword:3.5,heavy:3.8,spear:4.4,staff:3.7,whip:5.5}[a.kind]*(a.size||1);
-  SFX.play(a.type==='stab'||a.type==='lunge'?'stab':a.kind==='dagger'?'slash':'heavySlash',a.kind==='heavy'?1:.85);showTrail(a);
+  WSND.swing((a.w||meleeInfo(a.it,a.kind)).kg,1);showTrail(a);
   if(a.type==='slam'){const cx=P.pos.x+fx/L*2.2,cz=P.pos.z+fz/L*2.2,cy=Math.floor(P.pos.y);shake=Math.max(shake,.4);sparkBurst(cx,cy+.2,cz,'#d8c8a8',22,7);for(const e of dyn){if(e.kind==='debris'||e.veh)continue;const p=e.b.position,dl=Math.hypot(p.x-cx,p.z-cz);if(dl<4&&Math.abs(p.y-cy)<3){e.b.wakeUp();e.b.applyImpulse(new CANNON.Vec3((p.x-cx)/(dl+.1)*e.b.mass*5,e.b.mass*7,(p.z-cz)/(dl+.1)*e.b.mass*5),new CANNON.Vec3(0,0,0))}}for(const[a1,b1]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]])if(get(Math.floor(cx)+a1,cy-1,Math.floor(cz)+b1)&&!get(Math.floor(cx)+a1,cy,Math.floor(cz)+b1))breakAt(Math.floor(cx)+a1,cy-1,Math.floor(cz)+b1,0)}
   let hitAny=false;const hitMobs=[];
   for(const e of dyn){if(e.kind==='debris')continue;const p=e.b.position,dx=p.x-P.pos.x,dy=p.y-(P.pos.y+1),dz=p.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+1||Math.abs(dy)>2.5)continue;if(!spin&&(dx*fx+dz*fz)/(dl*L+.001)<.35&&dl>.8)continue;
-    if(e.veh){damageVehicle(e,{dagger:8,sword:14,heavy:24,spear:14,staff:10,whip:6}[a.kind]||10);try{lcFightBack(e)}catch(er){console.error(er)}}
+    if(e.veh){WSND.h('metal',.8);damageVehicle(e,Math.round((a.w||meleeInfo(a.it,a.kind)).d*(a.w&&a.w.how==='crush'?.75:.4)));try{lcFightBack(e)}catch(er){console.error(er)}}
     const f=e.b.mass*({dagger:4,sword:7,heavy:11,spear:8,staff:6,whip:5}[a.kind]+(spin?2:0))+2,ux=spin?dx/(dl+.01):fx/L,uz=spin?dz/(dl+.01):fz/L;e.b.wakeUp();e.b.applyImpulse(new CANNON.Vec3(ux*f,f*.45,uz*f),new CANNON.Vec3(0,.3,0));hitAny=true;sparkBurst(p.x,p.y,p.z,'#ffffff',6,5)}
-  for(const m of mobs.slice()){const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+m.r||Math.abs(m.pos.y-P.pos.y)>2.5)continue;if(!spin&&(dx*fx+dz*fz)/(dl*L+.001)<.35&&dl>.8)continue;hurtMob(m,{dagger:14,sword:22,heavy:34,spear:24,staff:16,whip:15}[a.kind]*(a.type==='spin'||a.type==='slam'?1.3:1),P.pos);hitAny=true;hitMobs.push(m);meleeFloor(m,a,dx/(dl||1),dz/(dl||1))}
+  for(const m of mobs.slice()){const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+m.r||Math.abs(m.pos.y-P.pos.y)>2.5)continue;if(!spin&&(dx*fx+dz*fz)/(dl*L+.001)<.35&&dl>.8)continue;const w=a.w||meleeInfo(a.it,a.kind),person=m.spec&&m.spec.k==='person',sp=meleeSpot(m,a,dl);HITW={k:w.how,part:sp.part,side:sp.side,y:sp.y,kg:w.kg};
+    try{hurtMob(m,Math.round(w.d*(MOVE_K[a.type]||1)*(person?{head:1.4,torso:1,arm:.75,leg:.8}[sp.part]:1)*(.93+Math.random()*.14)),P.pos,{kb:1+w.kg*.5})}finally{HITW=null}
+    hitAny=true;hitMobs.push(m);meleeImpactSnd(w,m);if(w.kg>=2.4){shake=Math.max(shake,.2+w.kg*.05);HITSTOP=Math.max(HITSTOP,.03+w.kg*.012)}
+    // a heavy weapon doesn't just hurt: it takes them off their feet
+    if(!m.dead&&person&&w.kg>=2.2&&w.how!=='stab'&&Math.random()<.18+w.kg*.09+(a.type==='slam'?.3:0)){const k=3+w.kg*1.3,ux=dx/(dl||1),uz=dz/(dl||1);try{if(knockMob(m,{x:ux*k,y:1.6+w.kg*.35,z:uz*k},8)){const kk=KNOCK[KNOCK.length-1];if(kk)kk.dur=Math.max(kk.dur||0,2.6+w.kg*.45+Math.random()*1.5)}}catch(e){}}
+    else meleeFloor(m,a,dx/(dl||1),dz/(dl||1))}
   // riders on bikes and in open-top cars take the hit themselves and come off
   if(typeof LC!=='undefined')for(const c of LC.cars.slice()){if(!c.drv||!c.drv.visible||!c.drv.parent||!c.drv.children.length)continue;const wp=new THREE.Vector3();c.drv.getWorldPosition(wp);const dx=wp.x-P.pos.x,dz=wp.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+.6||Math.abs(wp.y-(P.pos.y+1))>2.2)continue;if(!spin&&(dx*fx+dz*fz)/(dl*L+.001)<.3&&dl>.8)continue;
     try{lcDriverEject(c,a.kind==='heavy'||a.kind==='spear',{x:fx/L*2.5,y:1.6,z:fz/L*2.5},Math.abs(c.v||0))}catch(e){console.error(e)}try{lcCarRemove(c,true)}catch(e){}hitAny=true;sparkBurst(wp.x,wp.y+.6,wp.z,'#ff6b5b',8,4)}
-  if(mgPvpHit(P.pos,reach,{dagger:14,sword:22,heavy:34,spear:24,staff:16,whip:15}[a.kind]||14,8,spin?null:[fx/L,fz/L],.35))hitAny=true;
+  if(mgPvpHit(P.pos,reach,Math.round((a.w||meleeInfo(a.it,a.kind)).d*(MOVE_K[a.type]||1)*.8),6+(a.w||{kg:1}).kg*1.6,spin?null:[fx/L,fz/L],.35))hitAny=true;
   if(a.it&&a.it.fx)try{swingFx(a.it,a,hitMobs)}catch(e){}
-  if(hitAny){hitMarker();shake=Math.max(shake,.18)}
+  if(hitAny){hitMarker(hitMobs.length>0);shake=Math.max(shake,.18)}
   if(!spin&&aim.hit){const hp=new THREE.Vector3(aim.hit.x+.5,aim.hit.y+.5,aim.hit.z+.5);if(hp.distanceTo(new THREE.Vector3(P.pos.x,P.pos.y+1.4,P.pos.z))<reach+.8&&canBreakWith(inv[sel],get(aim.hit.x,aim.hit.y,aim.hit.z)))breakAt(aim.hit.x,aim.hit.y,aim.hit.z,0,true)}
 }
+let HITSTOP=0; // a heavy blow landing holds the swing for a few hundredths of a second
+function meleeImpactSnd(w,m){const v=Math.min(1,.55+w.kg*.1);SFX.play(w.how==='cut'?'hitCut':w.how==='stab'?'hitStab':w.how==='crush'?'hitCrush':'hitBlunt',v)}
+// tools and other things in your hand work as weapons too, when someone is within arm's reach; so do bare fists
+let fistT=0;
+function handyMelee(it){const d=raycaster.ray.direction,L=Math.hypot(d.x,d.z)||1;let near=null;for(const m of mobs){if(m.dead||m===P.mount||m.guide)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl<2.9+(m.r||.4)&&Math.abs(m.pos.y-P.pos.y)<2&&(dx*d.x+dz*d.z)/(dl*L+.001)>.6){near=m;break}}if(!near)return false;
+  if(it){if(it.type==='block'||!MELEE_W.some(q=>q[0].test(String(it.name||'').toLowerCase())))return false;const w=meleeInfo(it);melee(w.kg>=1.9?'heavy':w.how==='stab'?'dagger':w.kg>=1.3?'staff':'sword',it);return true}
+  if(performance.now()-fistT<330)return true;fistT=performance.now();swingT=.25;const dx=near.pos.x-P.pos.x,dz=near.pos.z-P.pos.z,dl=Math.hypot(dx,dz)||1,sp=meleeSpot(near,{type:Math.random()<.55?'over':'stab'},dl);HITW={k:'blunt',part:sp.part,side:sp.side,y:sp.y,kg:.5};try{hurtMob(near,8+Math.round(Math.random()*4),P.pos)}finally{HITW=null}meleeImpactSnd({how:'blunt',kg:.5},near);hitMarker(true);shake=Math.max(shake,.1);return true}
 // guns: AI-defined projectiles
 const orbs=[],orbGeo=new THREE.BoxGeometry(1,1,1),orbMats=new Map();
 const orbMat=c=>{if(!orbMats.has(c)){const col=new THREE.Color(c);orbMats.set(c,new THREE.MeshBasicMaterial({color:col.clone().multiplyScalar(1.8)}))}return orbMats.get(c)};
@@ -19744,7 +19879,7 @@ function projAnim(o,dt){const u=o.m.userData;if(u.pulse)u.pulse.scale.setScalar(
   if(u.smoke&&Math.random()<dt*25)puff(o.pos.x,o.pos.y,o.pos.z,.4,'#bdb8b0');
   if(u.style==='rocket'&&Math.random()<dt*40)puff(o.pos.x-o.vel.x*.01,o.pos.y-o.vel.y*.01,o.pos.z-o.vel.z*.01,.45,'#cfcac0')}
 // real gun classes pick their own shot sound FIRST. The 'laser' test below (flat and fast, speed 60+) matches almost every bullet, so before this every gun played the laser zap
-const GUN_SND={sniper:'gunSniper',shotgun:'gunShotgun',revolver:'gunRevolver',pistol:'gunPistol',smg:'gunSmg',minigun:'gunMinigun',rifle:'gunRifle',mg:'gunRifle'};
+const GUN_SND={sniper:'gunSniper',shotgun:'gunShotgun',revolver:'gunRevolver',pistol:'gunPistol',smg:'gunSmg',minigun:'gunMinigun',rifle:'gunRifle',mg:'gunMg'};
 const PROJ_SND={cannonball:'gunHeavy',bullet:null,sniper:'gunSniper',pellet:'gunShotgun',rocket:'rocket',flame:'flame',beam:'laser',plasma:'plasma',magic:'magic',water:'squirt',bubble:'bubble',ice:'freeze',foam:'foam',dart:'gunRifle',rail:'rail',zap:'zap'};
 let gunCd=0;
 function faceAim(){if(P.drive||P.mount||P.dead)return;const f=Math.atan2(-Math.sin(yaw),-Math.cos(yaw));let d=f-(P.face||0);d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>.05){P.face=f;player.rotation.y=f;player.updateMatrixWorld(true)}}
@@ -19863,7 +19998,7 @@ function fireGun(it){faceAim();
   muzzle.position.copy(mz);muzzle.material.color.set(q.color).lerp(new THREE.Color(0xfff2d0),.65);muzzle.scale.setScalar(.15+q.size*.3);muzzle.material.opacity=.85;muzzle.material.rotation=Math.random()*6.28;muzzle.visible=true;muzzleT=.045;
   flash.position.copy(mz);flash.color.set(q.color).lerp(new THREE.Color(0xffe0b0),.5);flash.intensity=Math.max(flash.intensity,q.explode?.9:.18);
   const heavy=q.explode>0||q.size>.6,laser=q.gravity===0&&q.speed>=60,magic=/wand|staff|magic/i.test(it.name);
-  const gc=it.gclass||'',pst=projStyle(it,q);if(!q.thrown&&q.shot!=='bolt'&&!q.ammo&&PROJ_SND[pst])SFX.play(PROJ_SND[pst],q.lighter?.25:1);else SFX.play(/bow|crossbow/.test(gc)?'twang':/sling|javelin|boomerang/.test(gc)?'toss':GUN_SND[gc]?GUN_SND[gc]:heavy?'gunHeavy':magic||gc==='blaster'||gc==='wand'?'magic':laser||gc==='laser'?'laser':gc==='sniper'?'gunSniper':gc==='shotgun'?'gunShotgun':/revolver/.test(gc)?'gunRevolver':/pistol/.test(gc)?'gunPistol':gc==='flamethrower'?'flame':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':gc==='revolver'?'gunRevolver':'gunRifle',1);
+  const gc=it.gclass||'',pst=projStyle(it,q);if(!q.thrown&&q.shot!=='bolt'&&!q.ammo&&PROJ_SND[pst])SFX.play(PROJ_SND[pst],q.lighter?.25:1);else SFX.play(/bow|crossbow/.test(gc)?'twang':/sling|javelin|boomerang/.test(gc)?'toss':/silenc|suppress/i.test(it.name)?'gunSupp':/grenade launcher|bazooka|mortar/i.test(it.name)?'gunLauncher':GUN_SND[gc]?GUN_SND[gc]:heavy?'gunHeavy':magic||gc==='blaster'||gc==='wand'?'magic':laser||gc==='laser'?'laser':gc==='sniper'?'gunSniper':gc==='shotgun'?'gunShotgun':/revolver/.test(gc)?'gunRevolver':/pistol/.test(gc)?'gunPistol':gc==='flamethrower'?'flame':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':gc==='revolver'?'gunRevolver':'gunRifle',1,/desert eagle|\.50|magnum|anti.?materi|elephant|barrett/i.test(it.name)?3:/derringer|\.22|tiny|mini(?!gun)/i.test(it.name)?-.4:1);
   // only guns that fire cartridges throw out a spent case. It goes by what actually leaves the barrel: bullets, sniper rounds and shotgun pellets
   // do, while flames, beams, plasma, water, rockets and the like don't. (It used to skip anything fast, taking pistols and rifles for lasers)
   if(BRASS_SHOTS.has(pst)&&!NO_BRASS.has(gc)&&!heavy&&!q.thrown&&q.shot!=='bolt'&&!q.ammo)ejectShell(mz.x,mz.y,mz.z);
@@ -20056,6 +20191,7 @@ function primary(){
   if(isSaw(it)){SAW.last=performance.now();return} // a chainsaw runs while you hold the button (sawTick), it isn't a swing
   if(it&&(it.type==='sword'||it.type==='dagger')){melee(MCLASS_ANIM[it.mclass]||it.type,it);return}
   if(!it&&martialOn()&&martialAttack())return;
+  if(handyMelee(it))return;
   swingT=.25;
   const power=it&&(it.type==='tool'||it.type==='weapon')?it.power:0;
   const d=raycaster.ray.direction;
@@ -21070,7 +21206,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   const emCr=!P.emote&&P.crouching&&!P.dead&&hs<.5?{k:'crouch',t0:0}:null,emN=P.emote||emCr; // crouched and standing still: the crouch pose; walking crouched just leans forward and drops
   if(emN&&!act&&!charging){const r=emotePose(emN.k,{legL,legR,armL,armR},clock.elapsedTime-emN.t0);twist=r.twist;if(r.rx!=null&&!r.stoop)lean=r.rx;if(!emCr)P.emoteDy=P.seat&&!P.seat.train?-.53*(P.sizeK||1):r.dy}
   else if(act){
-    act.t+=dt;const k=Math.min(1,act.t/act.d),PZ=POSE[act.type],h=act.kind==='spear'?.5:.62; // h: where the swing starts settling back (thrusts get longer to draw back)
+    if(HITSTOP>0)HITSTOP-=dt;else act.t+=dt;const k=Math.min(1,act.t/act.d),PZ=POSE[act.type],h=act.kind==='spear'?.5:.62; // h: where the swing starts settling back (thrusts get longer to draw back)
     // rest = how the weapon is held when not attacking (same numbers as the idle hold below), so there is no snap at either end of the swing
     const pole=itH&&((itH.mclass&&TWO_MELEE.has(itH.mclass)&&itH.type!=='gun')||itH.pole)&&!(inWater&&!P.ground),sw3=P.ground?Math.sin(P.phase)*Math.min(1,hs/5)*.12:0;
     const restR=pole?[-.55+sw3,-.2,0]:[armR.rotation.x,0,0],restL=pole?[-1.05+sw3,.75,.12]:[armL.rotation.x,0,0];

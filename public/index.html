@@ -881,7 +881,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.631</div>
+<div class="lver">v1.632</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -8802,7 +8802,7 @@ function vehRunOver(e,sv,hd,mine){
         if(knockMob(m,imp,spd)){} // flattened: a real ragdoll that gets back up after a moment
         else if(spd>=8)vehToss(m,mx,mz,sx,sz,spd);
         else{const nx=m.pos.x+sx*h.clear+mx*.4,nz=m.pos.z+sz*h.clear+mz*.4;if(!hit(nx,m.pos.y+.05,nz)){m.pos.x=nx;m.pos.z=nz}m.vy=Math.max(m.vy||0,2+spd*.2)}}}}
-  const roof=vb+(v.half.y||1)*2-.4; // standing on top of a car isn't being hit by it
+  if(P.vehOn&&P.vehOn.e===e&&performance.now()-P.vehOn.t<300)return;const roof=vb+(v.half.y||1)*2-.4; // standing on top of a car isn't being hit by it
   // people already down (knocked flat, still alive): rolling over them hurts badly even at a crawl, and kills most in a pass or two
   if(spd>=3)for(const k of KNOCK.slice()){const m=k.m,T=k.r.torso;if(!T||m.dead||k.t<.3||(m._roT&&now-m._roT<1000)||(k.rt&&now-k.rt<350))continue;
     const q=T.position,h=touch({x:q.x,y:q.y,z:q.z},.3,top);if(!h)continue;
@@ -8983,6 +8983,7 @@ function updateMobs(dt){
     }
     try{mobBlockPlayer(m,p)}catch(e){}
     if(!m.sit&&!m.ride&&!m.flying&&(m.bkT=(m.bkT||0)-dt)<=0){m.bkT=.3;if(m.spec.k==='person'&&inBulk(p.x,p.y,p.z)){const X=Math.floor(p.x),Z=Math.floor(p.z);let b=null,bd=9;for(let r=1;r<=3&&!b;r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(c))!==r)continue;const f=floorAt(X+a,Z+c,p.y);if(f==null||Math.abs(f-p.y)>1.1)continue;const d=Math.hypot(X+a+.5-p.x,Z+c+.5-p.z);if(d<bd){bd=d;b=[X+a+.5,f,Z+c+.5]}}if(b){p.x=b[0];p.y=b[1];p.z=b[2];m.path=null}}}
+    if(m.netP&&MP.role&&m.netP.x!=null){const N=m.netP;p.x=N.x+N.ex;p.z=N.z+N.ez;m.yaw=N.f;m.walk=N.v>.2;sp=m.walk?N.v:0}
     m.g.position.copy(p);if(m.sit&&!m.walk)m.g.position.y-=.5*(m.g.scale.y||1);{let d=m.yaw-m.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.g.rotation.y+=Math.abs(d)<.02?d:d*Math.min(1,dt*11)}
     mobAnim(m,rig,sp,p,dt,near,hostile,dpl);if(m.outA)try{outStep(m,dt)}catch(e){m.outA=null}if(m.fl)mobFlinchStep(m,dt);if(rig.head)headPivotFix(rig.head);
   }
@@ -15633,7 +15634,7 @@ function paxAlight(){const st=P.seat;if(!st||!st.pax)return;P.seat=null;P.emote=
 function npcOut(m){const R=m.ride;if(!R)return;m.ride=null;m.g.visible=true;m.path=null;m.vy=0;if(!R.net&&dyn.includes(R.e)){const q=paxKerb(R.e,R.i);m.pos.set(q.x,q.y,q.z);m.g.position.copy(m.pos)}}
 function paxTick(){const now=performance.now(),car=P.drive||P.seat&&P.seat.pax||null;
   // cars another player is driving go back to normal physics once their updates stop
-  for(const e of dyn)if(e.pdKin&&!remoteDriven(e)){e.pdKin=false;if(e!==P.drive){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties();e.b.velocity.set(0,0,0);e.b.wakeUp()}}
+  for(const e of dyn)if(e.pdKin&&!remoteDriven(e)&&!e.nb){e.pdKin=false;if(e!==P.drive){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties();e.b.velocity.set(0,0,0);e.b.wakeUp()}}
   if(MP.role)for(const r of MP.players.values()){
     for(const[nid,vid,i]of r.nr||[]){const m=mobById(nid),e=dyn.find(e=>e.vid===vid);if(m&&e&&e.veh&&(!m.ride||m.ride.net))m.ride={e,i,net:r.id,at:now}}
     const e=r.ps&&dyn.find(e=>e.vid===r.ps[0]),q=e&&e.veh&&paxPos(e,r.ps[1]),hide=!!q&&!e.veh.show;
@@ -17154,25 +17155,36 @@ function lcCentre(list,n){let best=null,least=0;for(const q of lcCentres()){cons
 // open-top traffic shows its driver (closed cars hide theirs on every screen)
 function netDriver(e,seed){const g=new THREE.Group(),L=personLook(LC_ROLES[seed%LC_ROLES.length],seed);L.held=null;const rig=buildPerson(g,L);if(rig.legL){rig.legL.rotation.x=-1.4;rig.legR.rotation.x=-1.4}if(rig.armL){rig.armL.rotation.x=-1;rig.armR.rotation.x=-1}g.position.set(e.veh.seat.x,e.veh.seat.y-.55,e.veh.seat.z);e.m.add(g);e.netDrv=g}
 const carWant=new Map();
-function applyMobs(d){if(!Array.isArray(d.l))return;const now=performance.now(),ask=[],cars=[];
-  for(const[id,x,z,f,w,own]of d.l){const m=mobById(id);if(m){m.hosted={x,z,f,w,at:now};m.netOwner=m.keepOwn?MP.id:(own||null)}else if(now-(mobWant.get(id)||0)>3000&&ask.length<40&&!DEAD_NET.some(q=>q.nid===id)){mobWant.set(id,now);ask.push(id)}}
-  for(const v of Array.isArray(d.c)?d.c:[]){const e=dyn.find(e=>e.vid===v[0]);if(e){e.hostCar=now;applyVehPose(v)}else if(now-(carWant.get(v[0])||0)>3000){carWant.set(v[0],now);cars.push(v[0])}}
+function applyMobs(d){if(!Array.isArray(d.l))return;const now=performance.now(),ask=[],cars=[],ck=nck('h'),T=netClock(ck,+d.ts);
+  for(const[id,x,z,f,w,own]of d.l){const m=mobById(id);if(m){if([x,z,f].every(Number.isFinite))netPush(m,T,{x,z,f},ck);m.hosted={x,z,f,w,at:now};m.netOwner=m.keepOwn?MP.id:(own||null)}else if(now-(mobWant.get(id)||0)>3000&&ask.length<40&&!DEAD_NET.some(q=>q.nid===id)){mobWant.set(id,now);ask.push(id)}}
+  for(const v of Array.isArray(d.c)?d.c:[]){const e=dyn.find(e=>e.vid===v[0]);if(e){e.hostCar=now;if(e!==P.drive&&!(e.pd&&now-e.pd<700))netCarPush(e,v,T,ck)}else if(now-(carWant.get(v[0])||0)>3000){carWant.set(v[0],now);cars.push(v[0])}}
   if(ask.length||cars.length)sendUp({t:'mobq',ids:ask,cars:cars.slice(0,40)})}
 function netReply(d){const l=(Array.isArray(d.ids)?d.ids:[]).slice(0,40).map(mobById).filter(m=>m&&netMob(m)).map(mobEnt);
   for(const id of(Array.isArray(d.cars)?d.cars:[]).slice(0,40)){const e=dyn.find(e=>e.vid===id);if(e&&e.vst){const q=e.b.position;l.push({t:'veh',st:e.vst,vid:id,x:q.x,y:q.y,z:q.z,f:vehHeading(e.b),traffic:1,drv:e.ai&&e.vst.variant==='convertible'?1+e.ai.id%900:0})}}
   return l}
-function applyClaims(d,id){const now=performance.now();for(const[nid,x,z,f,w]of Array.isArray(d.l)?d.l.slice(0,60):[]){const m=mobById(nid);if(m&&[x,z,f].every(Number.isFinite)&&(!m.claim||m.claim.id===id||now-m.claim.at>1000))m.claim={id,x,z,f,w,at:now}}}
+function applyClaims(d,id){const now=performance.now(),ck=nck(id),T=netClock(ck,+d.ts);for(const[nid,x,z,f,w]of Array.isArray(d.l)?d.l.slice(0,60):[]){const m=mobById(nid);if(m&&[x,z,f].every(Number.isFinite)&&(!m.claim||m.claim.id===id||now-m.claim.at>1000)){netPush(m,T,{x,z,f},ck);m.claim={id,x,z,f,w,at:now}}}}
+// copies of people, animals and cars run by someone else glide between that player's updates, on the same clock as the player
+const NCK=new Map(),nck=id=>{let o=NCK.get(id);if(!o)NCK.set(id,o={});return o};
+function netPush(o,T,q,ck){const B=o.nb||(o.nb=[]),L=B[B.length-1];if(o.nck!==ck){o.nck=ck;B.length=0}else if(L&&T<=L.t){if(L.t-T<5000)return;B.length=0}else if(L&&(Math.hypot(q.x-L.x,q.z-L.z)>8||T-L.t>1500))B.length=0;q.t=T;B.push(q);if(B.length>12)B.shift()}
+function netAt(o,dly){const B=o.nb,n=B&&B.length;if(!n)return null;const rt=netNow()-dly,L=B[n-1];if(n===1||rt<=B[0].t)return{a:B[0],b:B[0],u:0,v:0};let i=n-2;while(i>0&&B[i].t>rt)i--;const a=B[i],b=B[i+1],h=Math.max(1,b.t-a.t);return{a,b,u:Math.min((rt-a.t)/h,1+120/h),v:rt>L.t+120?0:Math.hypot(b.x-a.x,b.z-a.z)/h*1000}}
+function mobGlide(m,dt,dly){const q=netAt(m,dly);if(!q){m.netP=null;return}const{a,b,u,v}=q,df=Math.atan2(Math.sin(b.f-a.f),Math.cos(b.f-a.f)),x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u,N=m.netP||(m.netP={ex:m.pos.x-x,ez:m.pos.z-z});
+  const jx=N.x==null?0:N.x-x,jz=N.x==null?0:N.z-z,lim=Math.max(.25,v*dt*3);if(Math.hypot(jx,jz)>lim){N.ex+=jx;N.ez+=jz}if(Math.hypot(N.ex,N.ez)>5)N.ex=N.ez=0;const k=Math.exp(-dt*7);N.ex*=k;N.ez*=k;N.x=x;N.z=z;N.f=a.f+df*Math.min(1,u);N.v=v;m.walk=v>.2;m.t=1}
+const _nq=new THREE.Quaternion(),_nq2=new THREE.Quaternion();
+function netCars(){for(const e of dyn){if(!e.nb)continue;if(e===P.drive||e.nb.length&&netNow()-e.nb[e.nb.length-1].t>(e.pd?700:1500)){e.nb=null;e.hs=null;continue}const q=netAt(e,e.nck.dlyF);if(!q)continue;const{a,b,u}=q,h=Math.max(1,b.t-a.t)/1000,H=e.hs||(e.hs={p:new THREE.Vector3(),q:new THREE.Quaternion()}),B=e.b;
+  H.p.set(a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u,a.z+(b.z-a.z)*u);_nq.set(a.q[0],a.q[1],a.q[2],a.q[3]);_nq2.set(b.q[0],b.q[1],b.q[2],b.q[3]);H.q.copy(_nq).slerp(_nq2,Math.min(1,u));
+  B.position.set(H.p.x,H.p.y,H.p.z);B.quaternion.set(H.q.x,H.q.y,H.q.z,H.q.w);if(e.pdKin&&a!==b)B.velocity.set((b.x-a.x)/h,(b.y-a.y)/h,(b.z-a.z)/h);else B.velocity.set(0,0,0);B.angularVelocity.set(0,0,0)}}
+function netCarPush(e,v,T,ck){if(v.length!==8||!v.slice(1).every(Number.isFinite))return;if(e.ai&&MP.role==='host')lcHijack(e);if(e.b.type!==CANNON.Body.KINEMATIC){e.b.type=CANNON.Body.KINEMATIC;e.pdKin=true}e.b.wakeUp();netPush(e,T,{x:v[1],y:v[2],z:v[3],q:v.slice(4)},ck)}
 // walk a copy towards where whoever is driving its AI says it is
 function mobFollow(m,h,dt){const k=Math.hypot(h.x-m.pos.x,h.z-m.pos.z)>6?1:Math.min(1,dt*8);m.pos.x+=(h.x-m.pos.x)*k;m.pos.z+=(h.z-m.pos.z)*k;m.yaw+=Math.atan2(Math.sin(h.f-m.yaw),Math.cos(h.f-m.yaw))*k;m.walk=!!h.w;m.t=1}
-function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;const now=performance.now(),r=v=>+v.toFixed(2);mobSendT-=dt;const send=mobSendT<=0;if(send)mobSendT=.12;
+function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;const now=performance.now(),r=v=>+v.toFixed(2);mobSendT-=dt;const send=mobSendT<=0;if(send)mobSendT=.12;for(const o of NCK.values())o.dlyF=netDelay(o);for(const p of MP.players.values())if(p.ck&&p.ck.dly!=null)p.ck.dlyF=p.ck.dly;else if(p.ck)p.ck.dlyF=120;netCars();
   if(MP.role==='host'){const at=[['h',P.pos],...[...MP.players.values()].map(p=>[p.id,p.target])];
     for(const m of mobs){if(!netMob(m))continue;const c=m.claim&&now-m.claim.at<1000?m.claim:null;let own=c?c.id:null;
       if(!own&&m.wantFor&&m.wantFor!=='h'&&!m.wantedGo){const q=MP.players.get(m.wantFor);own=q&&q.target&&Math.hypot(q.target.x-m.pos.x,q.target.z-m.pos.z)<26?m.wantFor:'h'} // never handed to a bystander
       if(!own&&(m.angry>0||m.flee>0))own='h';
       else if(!own&&m.mood==='aggressive'){let best=30;for(const[id,q]of at){const dist=Math.hypot(q.x-m.pos.x,q.z-m.pos.z);if(dist<best){best=dist;own=id}}}
-      m.netOwner=own;if(c&&c.id!=='h'&&!m.ride)mobFollow(m,c,dt)}
+      m.netOwner=own;if(c&&c.id!=='h'&&!m.ride&&!(m.knock||m.throwT>0||m.rise))mobGlide(m,dt,nck(c.id).dlyF||200);else m.netP=null}
     if(!send)return;
-    bcast({t:'mobs',l:mobs.filter(m=>netMob(m)&&at.some(([,q])=>Math.abs(q.x-m.pos.x)<70&&Math.abs(q.z-m.pos.z)<70)).slice(0,200).map(m=>[m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0,m.netOwner]),
+    bcast({t:'mobs',ts:+netNow().toFixed(1),l:mobs.filter(m=>netMob(m)&&at.some(([,q])=>Math.abs(q.x-m.pos.x)<70&&Math.abs(q.z-m.pos.z)<70)).slice(0,200).map(m=>[m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0,m.netOwner]),
       c:dyn.filter(e=>e.traffic&&e.vid&&e!==P.drive).slice(0,100).map(e=>{const q=e.b.position,o=e.b.quaternion;return[e.vid,...[q.x,q.y,q.z,o.x,o.y,o.z,o.w].map(r)]})});return}
   for(const c of[...LC.cars])lcCarRemove(c);for(const m of[...LC.peds])lcPedRemove(m);
   if(P.drive&&P.drive.netDrv){P.drive.m.remove(P.drive.netDrv);P.drive.netDrv=null}
@@ -17180,9 +17192,9 @@ function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;c
   const mine=[];
   for(const m of[...mobs]){const h=m.hosted;if(!h&&!m.keepOwn)continue;if(h&&now-h.at>3000&&!m.keepOwn){mobGone(m);continue}
     // the player a creature is fighting or fleeing runs it, and reports back so everyone else sees the same fight
-    if(m.netOwner===MP.id||!m.netOwner&&(m.angry>0||m.flee>0)||m===P.mount){mine.push([m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0]);continue}
-    if(!(m.knock||m.throwT>0||m.rise||m.ride))mobFollow(m,h,dt)}
-  if(send&&mine.length)sendUp({t:'mobown',l:mine})}
+    if(m.netOwner===MP.id||!m.netOwner&&(m.angry>0||m.flee>0)||m===P.mount){m.netP=null;mine.push([m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0]);continue}
+    if(!(m.knock||m.throwT>0||m.rise||m.ride)&&h)mobGlide(m,dt,nck('h').dlyF||200);else m.netP=null}
+  if(send&&mine.length)sendUp({t:'mobown',ts:+netNow().toFixed(1),l:mine})}
 // ---- dropped items: everyone sees them, and one pickup removes them for all ----
 const newDid=()=>Math.random().toString(36).slice(2,10);
 function dropMsg(did,it,n,q){try{return{t:'drop',did,item:JSON.parse(JSON.stringify(Object.assign({},it,{model:undefined,count:n}))),md:it.model?mdToNet(it.model):null,x:+q.x.toFixed(2),y:+q.y.toFixed(2),z:+q.z.toFixed(2)}}catch(e){console.error(e);return null}}
@@ -17195,7 +17207,8 @@ function applyTake(d){for(let i=BDROPS.length-1;i>=0;i--)if(BDROPS[i].did===d.di
 function vehPose(){const e=P.drive;if(!e||!e.vid)return;const p=e.b.position,q=e.b.quaternion;return[e.vid,...[p.x,p.y,p.z,q.x,q.y,q.z,q.w].map(v=>+v.toFixed(3))]}
 function applyVehPose(v){if(v.length!==8||!v.slice(1).every(Number.isFinite))return;for(const e of dyn)if(e.vid===v[0]){if(e===P.drive)return;if(e.ai&&MP.role==='host')lcHijack(e);const b=e.b;b.position.set(v[1],v[2],v[3]);b.quaternion.set(v[4],v[5],v[6],v[7]);b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.wakeUp();return}}
 // another player's car: keep it gliding between their updates so passengers get a smooth ride
-function netDriven(v){const e=dyn.find(e=>e.vid===v[0]);if(!e||!e.veh||e===P.drive){applyVehPose(v);return}
+function netDriven(v,T,ck){const e=dyn.find(e=>e.vid===v[0]);if(!e||!e.veh||e===P.drive){applyVehPose(v);return}
+  if(ck){netCarPush(e,v,T,ck);e.pd=performance.now();return}
   const b=e.b,x=b.position.x,y=b.position.y,z=b.position.z,now=performance.now(),t=Math.max(.04,Math.min(.2,(now-(e.pd||0))/1000));applyVehPose(v);e.pd=now;
   if(b.type!==CANNON.Body.KINEMATIC){b.type=CANNON.Body.KINEMATIC;e.pdKin=true}
   const dx=b.position.x-x,dy=b.position.y-y,dz=b.position.z-z;if(Math.hypot(dx,dy,dz)<8)b.velocity.set(dx/t,dy/t,dz/t)}
@@ -18995,21 +19008,24 @@ function botPuppet(id,g,ti,w){const t=g.teams[ti]||g.teams[0],col=mgCol(t.c)||'#
 // ---- puppet animation (shared with remote players) ----
 // Remote players: positions arrive as timestamped snapshots (~20/s). Instead of chasing the latest one (which stutters and
 // rubber-bands whenever a packet is late), the puppet is drawn slightly in the past and glides between the two snapshots around that moment.
-const PUP_DELAY=110;
+// One clock per sender: works out when each update really happened, how uneven the connection is, and draws just far enough in the past to hide it
+const netNow=()=>{const n=performance.now();return FRAME_TS&&n-FRAME_TS<60&&n>=FRAME_TS?FRAME_TS:n}; // the frame's own time, so a slow bit of code doesn't shift where people are drawn
+function netClock(o,ts){const now=performance.now();if(!(ts>0)){ts=now}const sm=now-ts;if(o.off!=null&&Math.abs(sm-o.off)>5000)o.off=null;o.off=o.off==null||sm<o.off?sm:o.off+(sm-o.off)*.005;const T=ts+o.off,late=Math.min(350,now-T);
+  o.jit=o.jit==null?20:late>o.jit?o.jit+(late-o.jit)*.5:o.jit+(late-o.jit)*.01;const g=o.lT==null?0:T-o.lT;if(g>0&&g<400)o.gap=o.gap==null?g:o.gap+(g-o.gap)*(g>o.gap?.25:.03);if(o.lT==null||T>o.lT||o.lT-T>5000)o.lT=T;return T}
+function netDelay(o,extra=0){const now=netNow(),want=Math.max(110,Math.min(420,(o.gap||50)*1.1+(o.jit||0)*1.15+12))+extra;if(o.dly==null){o.dly=want;o.dAt=now;return want}const st=Math.max(0,Math.min(100,now-o.dAt));o.dAt=now;if(want>o.dly+6||want<o.dly-30)o.dly+=Math.max(-st*.02,Math.min(st*.1,want-o.dly));return o.dly} // changes slowly, so nobody visibly speeds up or slows down
 function puppetPush(r,d){
   const now=performance.now(),x=+d.p[0],y=+d.p[1],z=+d.p[2];if(!isFinite(x+y+z))return;
-  let T=now;const ts=+d.ts;
-  if(isFinite(ts)&&ts>0){const sm=now-ts;r.off=r.off==null?sm:(sm<r.off?sm:r.off+(sm-r.off)*.005);T=ts+r.off} // sender clock -> our clock, locked to the fastest packets so jitter cancels out
+  const T=r.nT!=null?r.nT:now;
   const B=r.buf||(r.buf=[]);
   if(B.length){const L=B[B.length-1];if(T<=L.t)return; /* stale or duplicate packet */ if(Math.hypot(x-L.x,y-L.y,z-L.z)>8)B.length=0}
   B.push({t:T,x,y,z,f:+d.f||0});if(B.length>16)B.shift();
 }
 function puppetSample(r){
   const B=r.buf,n=B.length;if(n===1)return B[0];
-  const fly=!!(r.flags&2),dl=PUP_DELAY+(fly?60:0);r.dly=r.dly==null?dl:r.dly+(dl-r.dly)*.04; // flying players are drawn a little further back, so a late packet never starves the glide
-  const rt=performance.now()-r.dly,L=B[n-1];
+  const fly=!!(r.flags&2),dl=netDelay(r.ck||(r.ck={}),fly?50:0); // flying players are drawn a little further back, so a late packet never starves the glide
+  const rt=netNow()-dl,L=B[n-1];r.dry=rt>L.t+4;
   if(rt>=L.t){ // starved (late packets): keep gliding along the last velocity for a moment, then hold
-    const A=B[n-2],span=Math.max(1,L.t-A.t),k=Math.min(rt-L.t,120)/span;
+    const A=B[n-2],span=Math.max(1,L.t-A.t),k=Math.min(rt-L.t,180)/span;
     return{x:L.x+(L.x-A.x)*k,y:L.y+(L.y-A.y)*k*(fly?1:.5),z:L.z+(L.z-A.z)*k,f:L.f}}
   if(rt<=B[0].t)return B[0];
   let i=n-2;while(i>0&&B[i].t>rt)i--;
@@ -19037,7 +19053,9 @@ function animPuppet(r,dt){
 }
 function animPuppet0(r,dt){
   const prev=r.g.position.clone();
-  if(r.buf&&r.buf.length&&!r.fresh){const s=puppetSample(r);r.g.position.set(s.x,s.y,s.z);r.face=s.f}
+  if(r.buf&&r.buf.length&&!r.fresh){const dry0=r.dry,s=puppetSample(r),E=r.err||(r.err={x:0,y:0,z:0});
+    if(dry0&&!r.dry){E.x=prev.x-s.x;E.y=prev.y-s.y;E.z=prev.z-s.z;if(Math.hypot(E.x,E.y,E.z)>3)E.x=E.y=E.z=0} // updates are back after a gap: ease onto the real path instead of snapping to it
+    const k=Math.exp(-dt*9);E.x*=k;E.y*=k;E.z*=k;r.g.position.set(s.x+E.x,s.y+E.y,s.z+E.z);r.face=s.f}
   else if(r.fresh||prev.distanceTo(r.target)>8){r.g.position.copy(r.target);r.fresh=false}else r.g.position.lerp(r.target,Math.min(1,dt*12));
   let da=r.face-r.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));r.g.rotation.y+=da*Math.min(1,dt*12);
   const sp=prev.distanceTo(r.g.position)/Math.max(dt,1e-3);r.spS=(r.spS||0)+(sp-(r.spS||0))*Math.min(1,dt*6);r.phase+=dt*Math.min(sp,12)*1.6;
@@ -20517,8 +20535,18 @@ function propExtents(b){const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];b.shapes.forE
 // model voxel -> the body's own space, scaled to however big this particular one is
 const seatMap=(S,X)=>(v,i)=>X.lo[i]+(v-S.ref[i])/(S.ref[i+3]-S.ref[i])*(X.hi[i]-X.lo[i]);
 function propBoxes(e){const X=propExtents(e.b),S=SEATS[seatKind(e)];if(!S)return[[...X.lo,...X.hi]];const m=seatMap(S,X);return S.b.map(q=>q.map((v,i)=>m(v,i%3)))}
+// how high a vehicle really is under your feet: the top of its bodywork column by column, so you stand on the bonnet or in an open cabin rather than on a box as tall as the windscreen
+function vehTopAt(e,lx,lz){const v=e.veh,md=v.md,sc=v.sc;let T=v.tops;if(!T){T=v.tops=new Float32Array(md.nx*md.nz).fill(-99);for(const q of md.list){const X=q[0],Z=q[2],k=X+md.nx*Z,y=(q[1]+1-md.ny/2)*sc;if(X>=0&&Z>=0&&X<md.nx&&Z<md.nz&&y>T[k])T[k]=y}}
+  const r=PW*.8,x0=Math.max(0,Math.floor((lx-r)/sc+md.nx/2)),x1=Math.min(md.nx-1,Math.floor((lx+r)/sc+md.nx/2)),z0=Math.max(0,Math.floor((lz-r)/sc+md.nz/2)),z1=Math.min(md.nz-1,Math.floor((lz+r)/sc+md.nz/2));let t=-99;for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)t=Math.max(t,T[x+md.nx*z]);return t}
+function vehPush(e){const b=e.b,yw=propYaw(e),c=Math.cos(yw),s=Math.sin(yw),dx=P.pos.x-b.position.x,dz=P.pos.z-b.position.z,lx=dx*c-dz*s,lz=dx*s+dz*c,t=vehTopAt(e,lx,lz);if(t<-50)return true;const hi=b.position.y+t,now=performance.now(),on=P.vehOn&&P.vehOn.e===e&&now-P.vehOn.t<250;
+  if(P.pos.y>=hi){if(P.pos.y-hi<.02||on&&P.vel.y<=0&&P.pos.y-hi<.3){P.pos.y=hi;P.vel.y=0;P.ground=true}else return true}
+  else if(P.vel.y<=.5&&hi-P.pos.y<.7){if(hit(P.pos.x,hi,P.pos.z))return true;P.pos.y=hi;P.vel.y=0;P.ground=true}
+  else if(on){const x=P.vehOn.lx,z=P.vehOn.lz;P.pos.x=b.position.x+x*c+z*s;P.pos.z=b.position.z-x*s+z*c;P.vehOn.t=now;return true} // walked into something too tall to step onto: stop there instead of being thrown off the side
+  else return false;
+  P.vehOn={e,lx,lz,t:now};P.onDyn={e,bx:b.position.x,by:b.position.y,bz:b.position.z,yw};P.onDynT=now;return true}
 // push the player out of an upright prop, in the prop's own turned space so a diagonal chair isn't a fat square
 function propPush(e){
+  if(e.veh&&e.veh.md&&e.veh.md.list&&e.veh.sc&&vehPush(e))return;
   const b=e.b,yw=propYaw(e),c=Math.cos(yw),s=Math.sin(yw),seat=!!seatKind(e);
   for(const[x0,y0,z0,x1,y1,z1]of propBoxes(e)){
     const lo=b.position.y+y0,hi=b.position.y+y1;if(P.pos.y+PH<=lo||P.pos.y>=hi)continue;
@@ -21201,7 +21229,7 @@ function projAnim(o,dt){const u=o.m.userData;if(u.pulse)u.pulse.scale.setScalar(
 const GUN_SND={sniper:'gunSniper',shotgun:'gunShotgun',revolver:'gunRevolver',pistol:'gunPistol',smg:'gunSmg',minigun:'gunMinigun',rifle:'gunRifle',mg:'gunMg'};
 const PROJ_SND={cannonball:'gunHeavy',bullet:null,sniper:'gunSniper',pellet:'gunShotgun',rocket:'rocket',flame:'flame',beam:'laser',plasma:'plasma',magic:'magic',water:'squirt',bubble:'bubble',ice:'freeze',foam:'foam',dart:'gunRifle',rail:'rail',zap:'zap'};
 let gunCd=0;
-function faceAim(){if(P.drive||P.mount||P.dead)return;const f=Math.atan2(-Math.sin(yaw),-Math.cos(yaw));let d=f-(P.face||0);d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>.05){P.face=f;player.rotation.y=f;player.updateMatrixWorld(true)}}
+function faceAim(){if(P.drive||P.mount||P.dead||sleep)return;const f=Math.atan2(-Math.sin(yaw),-Math.cos(yaw));let d=f-(P.face||0);d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>.05){P.face=f;player.rotation.y=f;player.updateMatrixWorld(true)}}
 // ---- bullets fired by other players: visual only, the shooter's own game decides who got hit ----
 const RBUL=[],RB_STYLES=new Set(Object.keys(PROJ_SND)),_rbd=new THREE.Vector3();
 function shotSend(it,q,pst,mz,dirs){if(!MP.role||!dirs.length)return;try{const st=(q.thrown||q.ammo||q.shot==='bolt')?'plasma':(RB_STYLES.has(pst)?pst:'bullet');
@@ -21729,6 +21757,12 @@ const cleanName=n=>String(n||'').replace(/[^\w \-.]/g,'').trim().slice(0,16);
 MP.name='Guest';setTimeout(()=>{try{acctRefresh()}catch(e){}},0);
 function bcast(msg,except){for(const c of MP.conns.values())if(c!==except&&c.open)c.send(msg)}
 function sendUp(msg){if(MP.role==='host')bcast(msg);else if(MP.hostConn&&MP.hostConn.open)MP.hostConn.send(msg)}
+// Positions go on a lane of their own: unordered and never resent, so a lost or late one is skipped instead of holding up every one behind it. Used once both ends have heard each other on it
+function netFast(conn){try{const pc=conn.peerConnection;if(!pc||conn.fast)return;const ch=pc.createDataChannel('vvpos',{negotiated:true,id:77,ordered:false,maxRetransmits:0});conn.fast=ch;
+  ch.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||typeof d!=='object')return;conn.fastAt=performance.now();if(d.t!=='s')return;if(MP.role==='host')hostRecv(conn,d);else if(MP.hostConn===conn&&!MP.building)clientRecv(d)}}catch(e){}}
+const fastOK=c=>c.fast&&c.fast.readyState==='open';
+function sendPos(msg,except,sure){const L=MP.role==='host'?[...MP.conns.values()]:MP.hostConn?[MP.hostConn]:[],now=performance.now();let j=null;for(const c of L){if(c===except||!c.open)continue;if(!sure&&fastOK(c)&&now-(c.fastAt||-1e9)<3000&&c.fast.bufferedAmount<16000){if(j===null)j=JSON.stringify(msg);if(j.length<1150){try{c.fast.send(j);continue}catch(e){}}}c.send(msg)}}
+let fastT=0;function fastTick(dt){fastT-=dt;if(fastT>0)return;fastT=.8;for(const c of MP.role==='host'?MP.conns.values():MP.hostConn?[MP.hostConn]:[])if(fastOK(c))try{c.fast.send('{"t":"hi"}')}catch(e){}}
 function mpStatus(t){MP.status=t;mpUI()}
 function mpUI(){try{mpTabs()}catch(e){}
   const el=$('mpInfo');el.textContent='';const add=(tag,txt,cls,par)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;(par||el).appendChild(e);return e};
@@ -21770,7 +21804,7 @@ async function joinGame(raw,pw){
   peer.on('open',()=>{
     if(MP.peer!==peer)return;
     const conn=peer.connect(PREFIX+code,{reliable:true});MP.hostConn=conn;
-    conn.on('open',()=>conn.send({t:'hello',n:MP.name,pw:pw?String(pw).slice(0,32):undefined,tk:tk||undefined,dev:ACCT.dev,aid:ACCT.tok?ACCT.id:undefined}));
+    conn.on('open',()=>netFast(conn));conn.on('open',()=>conn.send({t:'hello',n:MP.name,pw:pw?String(pw).slice(0,32):undefined,tk:tk||undefined,dev:ACCT.dev,aid:ACCT.tok?ACCT.id:undefined}));
     conn.on('data',clientRecv);
     conn.on('close',()=>{if(MP.hostConn!==conn)return;if(MP.role&&!MP.kicked){const code0=MP.code,pw0=MP.lastPw;leave(true);MP.rejoin={code:code0,pw:pw0,until:Date.now()+90000};log('Lost the host. Reconnecting…','err');mpStatus('Host restarting… reconnecting');rejoinTry()}});
     setTimeout(()=>{if(MP.peer===peer&&!MP.role){leave(true);mpStatus("Couldn't reach game "+code)}},15000);
@@ -21783,7 +21817,7 @@ function leave(silent){if(!silent){MP.rejoin=null;NETGEN++}if(!silent&&MP.role==
   if(MP.role==='client'&&MP.hostConn&&MP.hostConn.open){try{MP.hostConn.send({t:'bye'})}catch(e){}}
   if(MP.peer){try{MP.peer.destroy()}catch(e){}}for(const o of MP.oldPeers||[])try{o.destroy()}catch(e){}MP.oldPeers=[];
   for(const id of[...MP.players.keys()])removeRemote(id);
-  MP.peer=null;MP.role=null;MP.conns.clear();MP.players.clear();MP.hostConn=null;MP.out=[];MP.allSleep=false;MP.color='#f0902c';
+  NCK.clear();for(const m of mobs){m.nb=null;m.netP=null}MP.peer=null;MP.role=null;MP.conns.clear();MP.players.clear();MP.hostConn=null;MP.out=[];MP.allSleep=false;MP.color='#f0902c';
   if(!silent)MP.status='';mpUI();
 }
 // ================= SERVERS: public list, passwords, player limit, host settings =================
@@ -21918,7 +21952,7 @@ function hostRecv(conn,d){
   const id=conn.pid;if(!id||!MP.conns.has(id))return;
   hostRecv2(conn,d,id)}
 function acceptJoin(conn,d,ident){{
-    const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);(MP.idents||(MP.idents={}))[id]=ident;
+    const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);netFast(conn);(MP.idents||(MP.idents={}))[id]=ident;
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
     conn.send({t:'w',sid:ABSID,seed,sz:W,mode:worldMode,wx:WX.k,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
     MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{roleRestore(id);ownerRestore(id)}catch(e){}try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
@@ -21928,7 +21962,7 @@ function hostRecv2(conn,d,id){
   if(d.t==='pg'){try{conn.send({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){const r=performance.now()-(+d.k||0);if(r>=0&&r<60000){conn.rtt=conn.rtt==null?r:conn.rtt*.7+r*.3}return}
   if(d.t==='bye'){dropConn(conn);try{conn.close()}catch(e){}return}
   if(d.t==='e'&&Array.isArray(d.e)){const f=trustFilter(id,d.e);nukeEdits(id,f);if(f.bad.length){try{conn.send({t:'e',e:f.bad.map(k=>[k,encEdit(k,vox[k])])})}catch(e){}trustDenied(id,f.why)}if(f.ok.length){ownTrack(id,f.ok);d.e=f.ok;applyEdits(d.e);for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}}
-  else if(d.t==='s'){d.i=id;updRemote(d);bcast(d,conn)}
+  else if(d.t==='s'){d.i=id;updRemote(d);sendPos(d,conn,!!(d.fl||d.avl))}
   else if(d.t==='g'){d.i=id;updRemoteGear(d);bcast(d,conn)}
   else if(d.t==='chat'){const n=pname(conn.pid);log(n+': '+String(d.text).slice(0,200),'chat');bcast({t:'chat',n,text:String(d.text).slice(0,200)},conn)}
   else if(d.t==='prop'){remoteProp(d);bcast(d,conn)}
@@ -22082,7 +22116,9 @@ function makeRemote(id,name,c){
 function updRemote(d){
   let r=MP.players.get(d.i);
   if(!r){if(MP.role!=='host')return;r=makeRemote(d.i,cleanName(d.n)||'Monk',d.c);MP.players.set(d.i,r)}
-  if(Array.isArray(d.vp))netDriven(d.vp);
+  const ts=+d.ts;if(ts>0&&r.lts&&ts<=r.lts&&r.lts-ts<5000){if(d.fl&&typeof d.fl==='object'&&d.fl.f!==r.lastFid){r.lastFid=d.fl.f;try{puppetFlinch(r,+d.fl.n||10,d.fl)}catch(e){}}if(d.avl)try{remoteAvatar(r,d)}catch(e){}return} // overtaken by a newer update
+  if(ts>0)r.lts=ts;r.nT=netClock(r.ck||(r.ck={}),ts);
+  if(Array.isArray(d.vp))netDriven(d.vp,r.nT,r.ck);
   r.ps=Array.isArray(d.ps)?d.ps:null;r.drv=Array.isArray(d.vp)?d.vp[0]:null;r.nr=Array.isArray(d.nr)?d.nr.filter(Array.isArray).slice(0,8):null;
   if(Array.isArray(d.p)){r.target.set(+d.p[0],+d.p[1],+d.p[2]);puppetPush(r,d)}r.face=+d.f||0;if(d.k&&Math.abs(r.g.scale.x-d.k)>.01)r.g.scale.setScalar(Math.max(.2,Math.min(4,+d.k)));r.flags=d.a|0;if(r.flags&64)r.flags|=8;r.aimPt=(r.flags&32)&&isFinite(+d.pt)?Math.max(-1.4,Math.min(1.4,+d.pt)):0;r.seen=performance.now();{const em=typeof d.em==='string'&&(d.em==='roll'||EMOTES.some(q=>q[0]===d.em))?d.em:null;if(em!==r.em){r.em=em;r.emT=clock.elapsedTime}}
   if(r.fresh){r.g.position.copy(r.target);r.fresh=false}
@@ -22226,8 +22262,8 @@ function applyRemoteGear(r){
 function mpTick(dt,inWater){
   if(!MP.role)return;
   if(MP.out.length){const e=MP.out;MP.out=[];sendUp({t:'e',e})}
-  MP.st+=dt;if(MP.st>=1/20-.002){MP.st=Math.min(MP.st-1/20,1/20);const _fl=P.flOut;P.flOut=null;sendUp({t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:Math.round(performance.now()),fl:_fl||undefined,i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),av:avatarId,avm:avatarId==='custom'?CUSTOM_MIX:undefined,avl:avatarId==='custom'&&CUSTOM_LOOK&&((MP.avlN=(MP.avlN||0)+1)%40===1)?CUSTOM_LOOK:undefined,dy:Object.keys(dyeOf(avatarId)).length?dyeOf(avatarId):undefined,a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined})}
-  mpGearTick(dt);
+  MP.st+=dt;if(MP.st>=1/20-.002){MP.st=Math.min(MP.st-1/20,1/20);const _fl=P.flOut;P.flOut=null;const _s={t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:+netNow().toFixed(1),fl:_fl||undefined,i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),av:avatarId,avm:avatarId==='custom'?CUSTOM_MIX:undefined,avl:avatarId==='custom'&&CUSTOM_LOOK&&((MP.avlN=(MP.avlN||0)+1)%40===1)?CUSTOM_LOOK:undefined,dy:Object.keys(dyeOf(avatarId)).length?dyeOf(avatarId):undefined,a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined};sendPos(_s,null,!!(_s.fl||_s.avl))}
+  fastTick(dt);mpGearTick(dt);
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
   for(const r of MP.players.values())animPuppet(r,dt);
 }
@@ -22512,6 +22548,8 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   if(!fp&&hs>1.2&&performance.now()-lastLook>450&&!charging&&!hook&&!act&&!(inv[sel]&&inv[sel].type==='gun'&&clock.elapsedTime-lastShot<1.4)){const tg=P.face+Math.PI,dd=Math.atan2(Math.sin(tg-yaw),Math.cos(tg-yaw));if(Math.abs(dd)<2.3)yaw+=dd*Math.min(1,dt*(P.fly?1.8:.8)*Math.min(1,hs/7))}
   const gunUp=inv[sel]&&(inv[sel].type==='gun'||(inv[sel].type==='grapple'&&(fp||holdBtn===0)))&&(fp||clock.elapsedTime-lastShot<Math.max(1.4,1/((inv[sel].proj&&inv[sel].proj.rate)||1)+.6)||holdBtn===0||ads)&&!(P.fly&&!ads&&!fp);P.aimOut=!!(gunUp&&inv[sel]&&inv[sel].type==='gun'&&!P.dead&&!P.drive);
   if(P.seat)P.face=P.seat.yaw;
+  else if(sleep)P.face=sleep.face;
+  else if(P.emote&&/^(lie|sit|meditate|pushups)$/.test(P.emote.k)){} // on the floor: looking round turns the camera, not the body
   else if(fp||charging||act||throwT>0||pointT>0||swingT>0||gunUp)P.face=Math.atan2(fx,fz);
   else if(hs>.3&&!(P.kbT>0)){const f=Math.atan2(P.vel.x,P.vel.z);let d=f-P.face;d=Math.atan2(Math.sin(d),Math.cos(d));P.face+=d*Math.min(1,dt*12)}
   if(P.kbT>0)P.kbT-=dt; // knockback: the body is shoved, it doesn't turn to face the way it's sliding
@@ -22681,7 +22719,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   {const dd=P.drive;if(dd&&dd.b.type===CANNON.Body.KINEMATIC&&dd.b.interpolatedPosition){dd.b.interpolatedPosition.copy(dd.b.position);dd.b.interpolatedQuaternion.copy(dd.b.quaternion)}}
   try{vehTick(dt)}catch(e){}try{ENG.tick(dt)}catch(e){if(!ENG.err){ENG.err=1;console.error(e)}}
   for(const e of dyn.slice()){
-    e.t+=dt;if(e.kind==='rag'){const ip=e.rag&&e.rag.frozen?e.b.position:e.b.interpolatedPosition,iq=e.rag&&e.rag.frozen?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq)}else if(e.veh&&e.b.interpolatedPosition&&(e.b.type===CANNON.Body.DYNAMIC||e===P.drive)){e.m.position.copy(e.b.interpolatedPosition);e.m.quaternion.copy(e.b.interpolatedQuaternion)}else{e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}
+    e.t+=dt;if(e.kind==='rag'){const ip=e.rag&&e.rag.frozen?e.b.position:e.b.interpolatedPosition,iq=e.rag&&e.rag.frozen?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq)}else if(e.veh&&e.b.interpolatedPosition&&(e.b.type===CANNON.Body.DYNAMIC||e===P.drive)){e.m.position.copy(e.b.interpolatedPosition);e.m.quaternion.copy(e.b.interpolatedQuaternion)}else{if(e.hs&&e.nb&&e!==P.drive){e.b.position.copy(e.hs.p);e.b.quaternion.copy(e.hs.q)}e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}
     if(e.b.position.y<-20){removeDyn(e);continue}
     if(e.kind==='rag'){const R2=e.rag;if(R2&&!R2.frozen){const b=e.b,av=b.angularVelocity,al=av.length();if(al>7)av.scale(7/al,av);
         if(e.t>1.3){const k=Math.exp(-dt*Math.min(5,(e.t-1.3)*1.1));av.scale(k,av);b.velocity.x*=k;b.velocity.z*=k;if(b.velocity.y>0)b.velocity.y*=k}

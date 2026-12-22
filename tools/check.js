@@ -1,0 +1,43 @@
+// Run before every push:  node tools/check.js          (about 10 seconds: syntax, names that don't exist, dead branches, version bump)
+//                         node tools/check.js --boot   (also starts the game headless and does a full save and restore, about a minute)
+// Installs what it needs into ~/.cache/blockwise-check the first time. Exits 1 if anything is wrong.
+const fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process'),http=require('http');
+const ROOT=path.join(__dirname,'..'),PAGE=path.join(ROOT,'public/index.html'),DIR=path.join(os.homedir(),'.cache/blockwise-check'),boot=process.argv.includes('--boot');
+fs.mkdirSync(DIR,{recursive:true});
+const has=m=>fs.existsSync(path.join(DIR,'node_modules',m)),need=['eslint@8',...(boot?['three@0.128.0','cannon-es@0.20.0','peerjs@1.5.5','playwright-core']:[])].filter(p=>!has(p.replace(/@[\d.]+$/,'')));
+if(need.length){console.log('installing '+need.join(' '));if(!fs.existsSync(DIR+'/package.json'))fs.writeFileSync(DIR+'/package.json','{"private":true}');cp.execSync('npm i --no-audit --no-fund '+need.join(' '),{cwd:DIR,stdio:'pipe'})}
+const req=m=>require(path.join(DIR,'node_modules',m)),errs=[],html=fs.readFileSync(PAGE,'utf8');
+
+// 1. syntax and scope
+const {ESLint}=req('eslint'),rules={'no-undef':2,'no-const-assign':2,'no-dupe-args':2,'no-dupe-else-if':2,'no-duplicate-case':2,'use-isnan':2,'valid-typeof':2,'no-unsafe-negation':2};
+const lint=es=>new ESLint({useEslintrc:false,cwd:DIR,allowInlineConfig:false,overrideConfig:{env:{browser:true,es2022:true,node:es},globals:{THREE:'readonly',Peer:'readonly'},parserOptions:{ecmaVersion:2022,sourceType:'module'},rules}});
+async function code(name,src,line,node){for(const r of await lint(node).lintText(src))for(const m of r.messages)if(m.severity===2)errs.push(name+':'+(m.line+line)+' '+m.message)}
+async function statics(){
+  const re=/<script([^>]*)>([\s\S]*?)<\/script>/g;let m;while(m=re.exec(html))if(m[2].trim())await code('public/index.html',m[2],html.slice(0,m.index+m[0].indexOf('>')+1).split('\n').length-1,false);
+  const api=path.join(ROOT,'functions/api');for(const f of fs.readdirSync(api))if(f.endsWith('.js'))await code('functions/api/'+f,fs.readFileSync(path.join(api,f),'utf8'),0,true);
+  // 2. version bump
+  const v=t=>+(/class="lver">v1\.(\d+)/.exec(t)||[])[1];if(!v(html))errs.push('no version number in public/index.html');
+  try{const old=cp.execSync('git show origin/main:public/index.html',{cwd:ROOT,maxBuffer:5e7,stdio:['ignore','pipe','ignore']}).toString();if(old!==html&&v(html)<=v(old))errs.push('version not bumped: still v1.'+v(html))}catch(e){}}
+
+// 3. start it, then save and restore
+async function run(){
+  const lib=f=>fs.readFileSync(path.join(DIR,'node_modules',f)),MAP={'three.min.js':'three/build/three.min.js','cannon-es.js':'cannon-es/dist/cannon-es.js','peerjs.min.js':'peerjs/dist/peerjs.min.js','CSS3DRenderer.js':'three/examples/js/renderers/CSS3DRenderer.js'};
+  const a="\nloadingOn();\n(async()=>{",b='let seed=Math.floor(Math.random()*1e9),forcedMode=null';
+  if(!html.includes(a)||!html.includes(b)){errs.push('boot test: start-up code has moved, update tools/check.js');return}
+  const page=html.replace(b,'let seed=4242,forcedMode="plains"').replace(a,'\nwindow.__dbg=s=>eval(s);'+a);
+  const srv=http.createServer((q,r)=>{r.writeHead(200,{'content-type':'text/html'});r.end(page)}).listen(0,'127.0.0.1');await new Promise(r=>srv.once('listening',r));
+  const pw='/opt/pw-browsers/chromium',exe=process.env.CHROME||(fs.existsSync(pw)&&fs.statSync(pw).isFile()?pw:undefined),br=await req('playwright-core').chromium.launch({executablePath:exe,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+  try{const pg=await br.newPage({viewport:{width:480,height:270}}),url='http://127.0.0.1:'+srv.address().port+'/';
+    pg.on('pageerror',e=>errs.push('boot: '+String(e.message).slice(0,200)));
+    pg.on('console',m=>{const t=m.text();if(m.type()==='error'&&/(Reference|Type|Range|Syntax)Error/.test(t))errs.push('boot: '+t.slice(0,240))});
+    await pg.route('**/*',r=>{const u=r.request().url().split('?')[0];if(u===url)return r.continue();for(const k in MAP)if(u.endsWith(k))return r.fulfill({contentType:'application/javascript',body:lib(MAP[k])});return r.abort()});
+    const D=s=>pg.evaluate(s=>window.__dbg(s),s);
+    await pg.goto(url);await pg.waitForFunction('typeof window.__dbg==="function"',null,{timeout:60000});
+    await pg.waitForFunction('window.__dbg("typeof menuOpen!==\'undefined\'&&!WBUSY&&!PREWARM")',null,{timeout:240000});await D('closeMenu();1');await pg.waitForTimeout(4000);
+    const r=await D(`(()=>{addItem({name:'Trophy',type:'misc',count:1,model:IT.trophy('').g.pack()});spawnPropFromText('a chair',P.pos.x+3,P.pos.y,P.pos.z,true);spawnVehicle(detectVehicle('tank'));
+      const cnt=()=>[inv.filter(Boolean).length,dyn.filter(e=>!e.veh&&e.saveT).length,dyn.filter(e=>e.veh).length].join(),s=structuredClone(snapshotWorld('check')),was=cnt();
+      inv.fill(null);for(const e of[...dyn]){if(e.m)scene.remove(e.m);try{world.removeBody(e.b)}catch(x){}}dyn.length=0;restoreGear(s);restoreEnts(s);window.__cnt=cnt;return was})()`);
+    let now='';for(let i=0;i<10&&now!==r;i++){await pg.waitForTimeout(1500);now=await D('window.__cnt()')}
+    if(now!==r)errs.push('save and restore: had items,props,vehicles '+r+' but got back '+now)
+  }catch(e){errs.push('boot: '+String(e.message||e).slice(0,400))}finally{await br.close().catch(()=>{});srv.close()}}
+(async()=>{await statics();if(boot&&!errs.length)await run();if(errs.length){console.log([...new Set(errs)].slice(0,40).join('\n'));console.log('\nNOT OK: '+errs.length+' problem'+(errs.length>1?'s':''));process.exit(1)}console.log('OK')})();

@@ -883,7 +883,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.640</div>
+<div class="lver">v1.641</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1179,6 +1179,17 @@ function clearDoorways(X0,Z0,X1,Z1){DOORFIX.n=0;
       let sky=false;for(let k=3;k<=5&&!sky;k++){let o=true;for(let t=y+6;t<y+20;t++)if(sol(x+dx*k,t,z+dz*k)){o=false;break}if(o)sky=true}if(!sky)continue;
       for(let k=1;k<=6;k++)for(let l=-1;l<=1;l++){const X=x+dx*k+Math.abs(dz)*l,Z=z+dz*k+Math.abs(dx)*l;
         for(let yy=y;yy<=y+2;yy++){const v=getRaw(X,yy,Z);if(!LV(v))continue;const t=nearTrunk(X,yy,Z);if(t)dropTree(t[0],t[1],t[2]);else if(v!==6)put(X,yy,Z,0)}}}}}
+// front doors that still open onto something: a post or crate one block thick goes, and a double door's leaf that faces a neighbour's wall is walled up, leaving a single door
+function frontDoorsClear(){let n=0;const D4=[[0,-1],[1,0],[0,1],[-1,0]],sol=(x,y,z)=>{const v=getRaw(x,y,z);return !!v&&!NONSOLID.has(v)&&!isDoorId(v)};
+  const stand=(x,y,z)=>[y,y-1,y+1].some(q=>!sol(x,q,z)&&!sol(x,q+1,z)&&sol(x,q-1,z)),wipe=(x,y,z)=>{const i=I(x,y,z);SHP.delete(i);furnRot.delete(i);furnVar.delete(i);put(x,y,z,0)};
+  for(const[x,z,w,d,front,g]of cityInfo.doors||[]){const L=front%2?d:w,[dx,dz]=D4[front],leaf=[];
+    for(let u=0;u<L;u++){const cx=front===0||front===2?x+u:front===1?x+w-1:x,cz=front===1||front===3?z+u:front===0?z:z+d-1;for(let y=g+1;y<=g+3;y++)if(isDoorId(getRaw(cx,y,cz))){leaf.push([cx,y,cz,stand(cx+dx,y,cz+dz)]);break}}
+    for(const q of leaf){if(q[3])continue;const[cx,y,cz]=q,ox=cx+dx,oz=cz+dz,bx=ox+dx,bz=oz+dz;
+      const junk=h=>!sol(bx,y+h,bz)||FURN.has(getRaw(bx,y+h,bz));
+      if(junk(0)&&junk(1)&&sol(bx,y-1,bz)){for(let h=0;h<2;h++){if(sol(ox,y+h,oz))wipe(ox,y+h,oz);if(sol(bx,y+h,bz))wipe(bx,y+h,bz)}q[3]=stand(ox,y,oz);n++;continue}
+      if(!leaf.some(o=>o[3]&&Math.abs(o[0]-cx)+Math.abs(o[2]-cz)===1))continue;
+      for(const s of[-1,1]){const v=getRaw(cx+Math.abs(dz)*s,y,cz+Math.abs(dx)*s);if(!v||isDoorId(v)||FURN.has(v))continue;for(let h=0;h<2;h++){wipe(cx,y+h,cz);put(cx,y+h,cz,v)}n++;break}}}
+  return n}
 function cityTerrain(hm,S){
   const R=mulberry(S*31+7),seaDir=Math.floor(R()*4),M=118;
   const sea=new Uint8Array(W*D),rv=new Uint8Array(W*D),beach=new Uint8Array(W*D),kc=seaDir%2?(W>>1):(D>>1);
@@ -2245,7 +2256,7 @@ function* genCityLayoutG(hm,reserved,T,S){
   // countryside beyond the grid keeps its trees
   yield .85;
   for(let x=0;x<W;x++)for(let z=0;z<D;z++){if(x<gridX0-6||z<gridZ0-6||x>gridX1+6||z>gridZ1+6)reserved[x+W*z]=0}
-  try{clearDoorways(gridX0,gridZ0,gridX1,gridZ1)}catch(e){console.error(e)}
+  try{clearDoorways(gridX0,gridZ0,gridX1,gridZ1);frontDoorsClear()}catch(e){console.error(e)}
 
   // ---------- AIRPORT: out beyond the grid on one side, levelled out of the hills: runway, taxiway, apron, terminal, control tower, hangars ----------
   try{const side=(seaDir+1)%4,vc=side%2?cx:cz,uG=side===0?gridX0:side===1?gridZ0:side===2?W-1-gridX1:D-1-gridZ1;
@@ -16888,7 +16899,7 @@ SJOBS.push(
     if(loud){await clearG();await bars(tend);await drill(24*B.drill,'Force the vault')}}
   // in the vault
   bkVault(true);SFX.play('crash',.6);mate({gun:'Look at that. Look at THAT.',hack:'We are going to need bigger pockets.'}[c]||'Is it open? Tell me it\u2019s open!');const L=bkPts('loot'),Ts=L.map((p,i)=>({x:p.x,y:y+.9,z:p.z,r:1.9,hit:false,i,gold:i<B.gold,left:6}));SJ.targets.push(...Ts);setWaypoint(IN.x,IN.z,'The vault',{col:'#e0a33a',keep:true,r:.1});let full=0;const each=T=>sjMoney((T.gold?B.g:B.c)*(.85+Math.random()*.3)),wt=()=>{(W2==='quiet'?patrol:W2==='inside'?act2:tend)();if(S.vt&&!loud&&clock.elapsedTime>S.vt)goLoud('The timer\u2019s run out');S.sub=fmtGBP(Math.round(take)*100)+' in the bag'+(alarm&&copT>clock.elapsedTime?'   Police: '+Math.ceil(copT-clock.elapsedTime)+' s':'');sjHud()};
-  S.goal('Fill your bag, then get out');for(;;){const T=await S.until(()=>{wt();const h=Ts.find(q=>q.hit);if(h){h.hit=false;return h}return take>0&&(P.pos.x-E.x)*(O.x-E.x)+(P.pos.z-E.z)*(O.z-E.z)>0&&Math.hypot(P.pos.x-IN.x,P.pos.z-IN.z)>9?'out':undefined});if(T==='out')break;const top=y+(T.gold?1.5:1),items=[];for(let i=0;i<T.left;i++)items.push({kind:T.gold?'bar':'cash',x:-1.5+(i%3)*1.5,z:-.9+(Math.floor(i/3)%2)*.95,y:0,val:each(T)});let v0=0;const jobs=await S.hands(()=>SJG.grab(items,{title:T.gold?'Gold':'Cash',by:0,bz:2.75,bx:1.2,got:v=>{v0+=v;take+=v;T.left--;SJ.speed=Math.max(.72,1-(full+=.012))}}),floorAtHands(T.x,top,T.z,.13,{eye:[.4,7.4,7.8]}),wt);if(v0>0){bags++;S.item(moneyBagItem(Math.round(v0)*100))}if(T.left<=0){T.r=0;SJ.targets=SJ.targets.filter(q=>q!==T);try{setV(Math.floor(T.x),Math.floor(y),Math.floor(T.z),0);if(T.gold)setV(Math.floor(T.x),Math.floor(y)+1,Math.floor(T.z),0)}catch(e){}}if(bags===B.piles-2)mate('That\u2019s enough! Come on!')}SJ.targets=[];
+  S.goal('Fill your bag, then get out');for(;;){const T=await S.until(()=>{wt();for(const q of Ts)if(q.left<=0)q.hit=false;const h=Ts.find(q=>q.hit);if(h){h.hit=false;return h}return take>0&&(P.pos.x-E.x)*(O.x-E.x)+(P.pos.z-E.z)*(O.z-E.z)>0&&Math.hypot(P.pos.x-IN.x,P.pos.z-IN.z)>9?'out':undefined});if(T==='out')break;const top=y+(T.gold?1.5:1),items=[];for(let i=0;i<T.left;i++)items.push({kind:T.gold?'bar':'cash',x:-1.5+(i%3)*1.5,z:-.9+(Math.floor(i/3)%2)*.95,y:0,val:each(T)});let v0=0;const jobs=await S.hands(()=>SJG.grab(items,{title:T.gold?'Gold':'Cash',by:0,bz:2.75,bx:1.2,got:v=>{v0+=v;take+=v;T.left--;SJ.speed=Math.max(.72,1-(full+=.012))}}),floorAtHands(T.x,top,T.z,.13,{eye:[.4,7.4,7.8]}),wt);if(v0>0){bags++;S.item(moneyBagItem(Math.round(v0)*100))}if(T.left<=0){T.r=0;SJ.targets=SJ.targets.filter(q=>q!==T);try{setV(Math.floor(T.x),Math.floor(y),Math.floor(T.z),0);if(T.gold)setV(Math.floor(T.x),Math.floor(y)+1,Math.floor(T.z),0)}catch(e){}}if(bags===B.piles-2)mate('That\u2019s enough! Come on!')}SJ.targets=[];
   // getting away
   const cs=S.carSpot(O.x,O.z);S.car(c==='drive'?'black sports car':'grey van',cs.x,cs.z,cs.f);if(loud)S.heat((c==='drive'?6:14)*B.heat);await S.go(cs.x,cs.z,loud?'Get to the car':'Walk to the car',{r:6,watch:tend});mate({gun:'Drive! DRIVE!',hack:'Oh God oh God oh God.',drive:'Second left, then floor it.'}[c]);const safe=sjPlace(/warehouse|docks|station|park|petrol/,170,900,P.pos);if(MG.wanted!==false&&WANT.stars){S.goal('Lose the police');await S.until(()=>{alarm=false;tend();S.sub=WANT.stars+' star'+(WANT.stars===1?'':'s');return WANT.stars===0?true:undefined})}alarm=false;loud=false;SJ.speed=1;
   // the split: hand it over, or don't
@@ -17116,6 +17127,7 @@ function phoneTick(){document.body.classList.toggle('camon',!!CAMM.on);if(tpPhon
 addEventListener('keydown',e=>{if(!PHONE.open)return;const inInput=e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();phoneClose();return}
   if(!inInput&&/^Digit[1-9]$/.test(e.code)){phoneClose();return}if(!inInput&&(e.code==='KeyE'||e.code==='Tab'||e.code==='KeyQ')){e.preventDefault();e.stopPropagation();const tb=e.code==='KeyE'&&!e.repeat&&PHONE.app==='trains';phoneClose();if(tb){try{const t=trainBoardTarget();if(t)t.run()}catch(er){console.error(er)}}}},true);
 addEventListener('mousedown',e=>{if(PHONE.open&&PHONE.el&&!PHONE.el.contains(e.target)&&!(e.target.closest&&e.target.closest('#scrPanel,#menu'))){e.preventDefault();e.stopPropagation();phoneClose()}},true);
+document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement&&PHONE.open)document.exitPointerLock()}); // a grab asked for just before the phone came out
 addEventListener('wheel',e=>{if(PHONE.open&&PHONE.el&&!PHONE.el.contains(e.target))phoneClose()},{capture:true,passive:true});
 // ================= TVs: any size, YouTube synced for everyone (control from the TV or the phone's TV app) =================
 const SCREENS=[];let cssR=null;

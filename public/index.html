@@ -881,7 +881,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.634</div>
+<div class="lver">v1.635</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -961,6 +961,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
       <div class="panel win optwin">
       <div class="mgtabs" id="optTabs"><button type="button" data-t="set" class="on">Settings</button><button type="button" data-t="ctl">Controls</button></div>
       <div class="optsec on" data-ot="set">
+        <div class="prow"><label for="gfxSel">Graphics</label><select id="gfxSel"><option value="0">Very Low</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></div>
         <div class="prow"><label for="rdSel">Render Distance</label><select id="rdSel"><option value="1">Short</option><option value="2">Normal</option><option value="3">Far</option><option value="4.4">Extreme</option></select></div>
         <div class="prow"><label for="chatSlider">Chat Size</label><input type="range" id="chatSlider" min="1" max="5" step="1" value="3"></div>
         <div class="prow"><label for="sensSlider">Mouse Sensitivity</label><input type="range" id="sensSlider" min="20" max="250" value="100"></div>
@@ -1070,6 +1071,9 @@ function renderKeys(){const dl=document.querySelector('#optCtl .keys');if(!dl)re
   let rs=document.getElementById('kbReset');if(!rs){rs=document.createElement('button');rs.id='kbReset';rs.type='button';rs.className='btn sm';rs.textContent='Reset to defaults';rs.onclick=()=>{for(const[id,,d]of KB_DEF)KB[id]=d;kbSave();renderKeys()};dl.parentNode.appendChild(rs)}
   rs.disabled=KB_DEF.every(([id,,d])=>KB[id]===d)}
 setTimeout(renderKeys,0);
+// the Graphics setting. pr: how sharply the picture is drawn. sh: shadow map size, 0 for none. lt: how many lamps light their surroundings at once. det: how far out furniture, trims and glass are drawn. aa: smooth edges
+const GQS=[{pr:.6,cap:1,sh:0,lt:2,det:.5,ped:12,car:7,aa:false},{pr:.8,cap:1,sh:0,lt:4,det:.65,ped:18,car:10,aa:false},{pr:1,cap:1,sh:1024,lt:7,det:.85,ped:26,car:14,aa:true},{pr:1,cap:1.5,sh:2048,lt:10,det:1,ped:36,car:18,aa:true}];
+let GQN=(()=>{try{const v=localStorage.getItem('vv-gfx');return v!=null&&GQS[+v]?+v:3}catch(e){return 3}})(),GQ=GQS[GQN];const gqRatio=()=>Math.min(devicePixelRatio||1,GQ.cap)*GQ.pr;
 let RDK=(()=>{try{const NEW=[1,2,3,4.4];let v=+localStorage.getItem('vv-rd4');if(!v){let i=[1.2,2.6,4.2,6.8].indexOf(+localStorage.getItem('vv-rd3'));if(i<0)i=[.8,1.6,2.4,3.4].indexOf(+localStorage.getItem('vv-rd2'));if(i>=0)v=NEW[i]}if(!NEW.includes(v))v=2;return v}catch(e){return 2}})(); // view distance (halved from the previous settings)
 let W=512,D=512,NCX=32,NCZ=32;const H=96,WL=9,CS=16;
 let seed=Math.floor(Math.random()*1e9),forcedMode=null,forcedSize=null;const NAT_W=1024; // Open World is bigger: OPEN_W
@@ -3569,8 +3573,8 @@ function packGeo(g){const A=g.attributes,P=A.position;if(!P||!P.count||g.userDat
   if(fs.indexOf(oldF)<0||vs.indexOf('vSunFront')<0)return;
   SC.lights_lambert_vertex=c;SL.vertexShader=vs;
   SL.fragmentShader=fs.replace(oldF,'reflectedLight.directDiffuse *= BRDF_Diffuse_Lambert( diffuseColor.rgb );\n\t#ifdef DOUBLE_SIDED\n\t\treflectedLight.directDiffuse += ( gl_FrontFacing ? vSunFront : vSunBack ) * BRDF_Diffuse_Lambert( diffuseColor.rgb ) * getShadowMask();\n\t#else\n\t\treflectedLight.directDiffuse += vSunFront * BRDF_Diffuse_Lambert( diffuseColor.rgb ) * getShadowMask();\n\t#endif')}catch(_){}})();
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);
+const renderer=new THREE.WebGLRenderer({antialias:GQ.aa,alpha:true});
+renderer.setPixelRatio(gqRatio());renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.setClearColor(0xcfe9fa,1);
 const cnv=renderer.domElement;cnv.id='game';cnv.tabIndex=0;document.body.prepend(cnv);
@@ -10694,9 +10698,9 @@ function updateTorchLights(dt){
   const want=new Map();
   if(held){const L=hi.light;let hx,hy,hz;if(fp){const d=raycaster.ray.direction;hx=camera.position.x+d.x*.9;hy=camera.position.y+d.y*.9-.2;hz=camera.position.z+d.z*.9}else{hx=P.pos.x+Math.sin(P.face)*.45;hy=P.pos.y+1.35;hz=P.pos.z+Math.cos(P.face)*.45}
     want.set('held',{x:hx,y:hy,z:hz,c:L?L.c:0xffa04a,I:(L?Math.min(2.2,L.i)*FIXTURE_SOFT:1.7)*HELD_LIGHT_SOFT,R:L?Math.min(16,L.r):12,t:9,steady:L&&L.steady})}
-  for(const a of torchNear){if(want.size>=torchLights.length)break;if(!want.has(a[9]))want.set(a[9],{x:a[1],y:a[2],z:a[3],c:a[4],I:a[5],R:a[6],t:a[7],steady:a[8]})}
+  for(const a of torchNear){if(want.size>=GQ.lt)break;if(!want.has(a[9]))want.set(a[9],{x:a[1],y:a[2],z:a[3],c:a[4],I:a[5],R:a[6],t:a[7],steady:a[8]})}
   for(const s of lightSlots){if(s.id===null)continue;const w=want.get(s.id);if(w){s.w=w;s.tgt=1;want.delete(s.id)}else s.tgt=0}
-  for(const[id,w]of want){const s=lightSlots.find(q=>q.id===null);if(!s)break;s.id=id;s.w=w;s.tgt=1;s.cur=0}
+  for(const[id,w]of want){const s=lightSlots.find((q,i)=>q.id===null&&i<GQ.lt);if(!s)break;s.id=id;s.w=w;s.tgt=1;s.cur=0}
   for(let n=0;n<lightSlots.length;n++){const s=lightSlots[n],l=torchLights[n];
     if(s.id===null){l.intensity=0;continue}
     s.cur+=(s.tgt-s.cur)*(1-Math.exp(-dt*(s.tgt?4:7)));
@@ -20801,6 +20805,7 @@ menu.addEventListener('keydown',e=>{
 let sens=1;try{const v=+localStorage.getItem('vv-sens');if(v)sens=v}catch(e){}
 $('sensSlider').value=Math.round(sens*100);
 $('sensSlider').addEventListener('input',e=>{sens=e.target.value/100;try{localStorage.setItem('vv-sens',sens)}catch(_){}});
+{const gs=$('gfxSel');gs.value=String(GQN);gs.addEventListener('change',()=>gfxSet(+gs.value))}
 {const rs=$('rdSel');rs.value=String(RDK);if(!rs.value)rs.value='2';rs.addEventListener('change',()=>{RDK=+rs.value||2;streamKey=-1;try{localStorage.setItem('vv-rd4',RDK)}catch(e){}})}
 
 {const cs=$('chatSlider'),PX=[16.5,19,21,25,30],use=()=>document.documentElement.style.setProperty('--chatfs',PX[cs.value-1]+'px');let v=3;try{const o=+localStorage.getItem('vv-chatsize');if(o)v=o>5?PX.indexOf(o)+1||3:o}catch(e){}cs.value=v;use();cs.addEventListener('input',()=>{use();try{localStorage.setItem('vv-chatsize',cs.value)}catch(e){}})}
@@ -22286,7 +22291,7 @@ const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),want=new THREE.Vector3(
 // ================= PERFORMANCE: far furniture, trims and glass are hidden; the shadow map redraws every other frame =================
 // how far street furniture, trims and glass stay drawn, by render distance setting (Short, Normal, Far, Extreme)
 const cullR0=()=>RDK>=4?{furn:150,shp:280,glass:380}:RDK>=3?{furn:120,shp:200,glass:240}:RDK>=2?{furn:80,shp:140,glass:170}:{furn:56,shp:90,glass:110};
-const cullR=()=>{const r=cullR0();if(!(typeof DYN!=='undefined'&&DYN&&DYN.lvl>=5))return r;return{furn:Math.max(48,r.furn*.7),shp:Math.max(80,r.shp*.7),glass:Math.max(100,r.glass*.7)}};
+const cullR=()=>{const r=cullR0();if(GQ.det<1){const k=GQ.det*(DYN.lvl>=5?.85:1);return{furn:Math.max(34,r.furn*k),shp:Math.max(56,r.shp*k),glass:Math.max(70,r.glass*k)}}if(!(typeof DYN!=='undefined'&&DYN&&DYN.lvl>=5))return r;return{furn:Math.max(48,r.furn*.7),shp:Math.max(80,r.shp*.7),glass:Math.max(100,r.glass*.7)}};
 // chunk meshes never move, so their matrices are worked out once instead of every frame (three.js recomputed ~4,000 of them each frame)
 function batFreeze(m){m.updateMatrix();m.matrixAutoUpdate=false}
 function cullChunk(ci){if(!camera)return;const cx=(ci%NCX+.5)*CS,cz=(Math.floor(ci/NCX)+.5)*CS,d=Math.hypot(cx-camera.position.x,cz-camera.position.z);
@@ -22783,7 +22788,7 @@ function updateWaterFx(dt){
   for(const m of rings)if(m.visible){const u=m.userData;u.life+=dt;m.scale.setScalar((1+u.life*3.2)*u.s);{const f=1-u.life/1.1;m.material.opacity=Math.max(0,.3*f*f)}if(u.life>1.1)m.visible=false}
 }
 // dynamic resolution: drop render scale when frames run long, creep back up when there's headroom
-var DYN={on:true,t0:1e12,lvl:0,vk:1,noUp:0,k:1,f:[],t:0,good:0,bad:0,last:0,baseR:Math.min(devicePixelRatio,1.5),apply(){this.last=performance.now();renderer.setPixelRatio(this.baseR*this.k)}};
+var DYN={on:true,t0:1e12,lvl:0,vk:1,noUp:0,k:1,f:[],t:0,good:0,bad:0,last:0,baseR:gqRatio(),apply(){this.last=performance.now();renderer.setPixelRatio(this.baseR*this.k)}};
 // judged on the median frame over 2s, so streaming hitches don't trigger it; changes at most every 6s to avoid resize stutter
 // dynamic resolution holds 60fps: if frames run long it lowers the render scale a step, and creeps back up once the game has been steady for a while
 // holding 60fps without blurring: if frames run long, halve the shadow map; bring it back once it's been steady
@@ -22792,12 +22797,15 @@ var DYN={on:true,t0:1e12,lvl:0,vk:1,noUp:0,k:1,f:[],t:0,good:0,bad:0,last:0,base
 // 5: furniture, shaped blocks and glass are drawn out to a shorter distance, with an even smaller shadow box. 6-7: a shorter view distance.
 // From 2 the shadow pass is redrawn every other frame while walking (every frame still while driving), from 5 always every other frame.
 function fxLevel(l){l=Math.max(0,Math.min(7,l));DYN.lvl=l;{const vk=l>=7?.72:l>=6?.85:1;if(vk!==DYN.vk){DYN.vk=vk;streamKey=-1}}
-  const want=l>=1?1024:Math.min(2048,renderer.capabilities.maxTextureSize||2048);if(sun.shadow.mapSize.x!==want){sun.shadow.mapSize.set(want,want);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}renderer.shadowMap.needsUpdate=true}
+  const want=Math.min(l>=1?1024:2048,GQ.sh||512,renderer.capabilities.maxTextureSize||2048);if(sun.shadow.mapSize.x!==want){sun.shadow.mapSize.set(want,want);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}renderer.shadowMap.needsUpdate=true}
   const h=l>=5?50:l>=2?62:SHHALF;if(h!==SHH){SHH=h;const c=sun.shadow.camera;c.left=-h;c.right=h;c.top=h;c.bottom=-h;c.updateProjectionMatrix();sun.shadow.normalBias=.04*h/70;SHFADE.f.value.set(h*.615,h*.9);_shInit=false;renderer.shadowMap.needsUpdate=true}
   const pr=l>=4?Math.min(DYN.baseR,1):l>=3?Math.min(DYN.baseR,1.25):DYN.baseR;if(Math.abs(renderer.getPixelRatio()-pr)>.01)renderer.setPixelRatio(pr);
   cullT=0;DYN.last=performance.now();try{localStorage.setItem('vv-fxlvl',l)}catch(e){}}
+// picked in Settings. Lamps and shadows that are off are taken out of the scene's lighting altogether, so the graphics card does no work for them
+function gfxApply(){GQ=GQS[GQN];DYN.baseR=gqRatio();sun.castShadow=GQ.sh>0;torchLights.forEach((l,i)=>{l.visible=i<GQ.lt;if(i>=GQ.lt&&lightSlots[i])lightSlots[i].id=null});LC.pedN=GQ.ped;LC.carN=GQ.car;renderer.shadowMap.needsUpdate=true;fxLevel(DYN.lvl)}
+function gfxSet(n){GQN=Math.max(0,Math.min(3,n|0));try{localStorage.setItem('vv-gfx',GQN)}catch(e){}const q=$('gfxSel');if(q)q.value=String(GQN);DYN.f=[];DYN.t=DYN.bad=DYN.good=0;gfxApply()}
 // start at the level this computer settled on last time instead of working down to it again every visit (never lower than 5, so the view distance starts full)
-function fxRestore(){let l=0;try{l=+localStorage.getItem('vv-fxlvl')||0}catch(e){}if(DYN.on&&l>0)fxLevel(Math.min(5,l))}
+function fxRestore(){try{gfxApply()}catch(e){console.error(e)}let l=0;try{l=+localStorage.getItem('vv-fxlvl')||0}catch(e){}if(DYN.on&&l>0)fxLevel(Math.min(5,l))}
 // while the title menu is up it can settle as well, once the world behind it is finished. Work still going on isn't held against the computer
 function dynRes(raw){if(!DYN.on||document.hidden||menuOpen&&started)return;if(streamQueue.length>12||!BAT_IDLE){DYN.f=[];DYN.t=0;return}const early=!DYN.lastUp&&performance.now()<DYN.t0+25000;DYN.f.push(raw);DYN.t+=raw;if(DYN.t<1)return;const a=DYN.f.sort((x,y)=>x-y),med=a[a.length>>1],p90=a[Math.floor(a.length*.9)];DYN.f=[];DYN.t=0;const now=performance.now();
   if(med>1/56||p90>1/42){DYN.good=0;if(++DYN.bad>=(early?1:2)&&now-DYN.last>(early?1100:2500)&&DYN.lvl<7){DYN.bad=0;if(DYN.lastUp&&now-DYN.lastUp<20000)DYN.noUp=now+120000;fxLevel(DYN.lvl+(early&&med>1/36?2:1))}}
@@ -24137,8 +24145,8 @@ function memTick(dt){GM.now+=dt;GM.t-=dt;if(GM.t>0)return;GM.t=6;const G=new Set
   for(const[g,t]of GM.set)if(GM.now-t>12&&!G.has(g)){GM.set.delete(g);g.dispose();GM.freed++}
   for(const[x,t]of GM.tex)if(GM.now-t>12&&!T.has(x)){GM.tex.delete(x);x.dispose()}}
 // the graphics card gave up (usually out of memory): come back with a shorter view instead of freezing on a dead screen
-renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();GM.lost=performance.now();crumb('graphics card lost');if(CRASH.sentGpu++<2)try{crashSend(Object.assign(crashNote(),{kind:'gpu'}))}catch(_){}const L=[1,2,3,4.4],i=L.findIndex(v=>v>=RDK-.01);if(i>0){RDK=L[i-1];streamKey=-1;try{localStorage.setItem('vv-rd4',RDK)}catch(_){}const q=$('rdSel');if(q)q.value=String(RDK)}});
-renderer.domElement.addEventListener('webglcontextrestored',()=>{renderer.shadowMap.needsUpdate=true;genDone('Your graphics card ran out of memory, so render distance was lowered',true)});
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();GM.lost=performance.now();crumb('graphics card lost');if(CRASH.sentGpu++<2)try{crashSend(Object.assign(crashNote(),{kind:'gpu'}))}catch(_){}const L=[1,2,3,4.4],i=L.findIndex(v=>v>=RDK-.01);if(i>0){RDK=L[i-1];streamKey=-1;try{localStorage.setItem('vv-rd4',RDK)}catch(_){}const q=$('rdSel');if(q)q.value=String(RDK)}if(GQN>0){GQN--;try{localStorage.setItem('vv-gfx',GQN)}catch(_){}const q=$('gfxSel');if(q)q.value=String(GQN)}});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{gfxApply();genDone('Your graphics card ran out of memory, so graphics were lowered',true)});
 // ================= CRASH REPORTS: a tab that runs out of memory is killed on the spot and can't report anything. So a note of how it's doing is kept in the browser and wiped when the page closes normally;
 // a note still there next time means it crashed, and it's sent then. Technical details only: no names, chat or invite codes
 const CRASH={id:null,t0:Date.now(),err:[],crumb:[],hist:[],n:0,gpu:null,sentGpu:0};
@@ -24148,7 +24156,7 @@ addEventListener('error',e=>crashErr(e.error||e.message));addEventListener('unha
 function crashNote(){const M=v=>Math.round(v/1048576),pm=performance.memory,ls=document.querySelector('.lver');if(CRASH.gpu==null)try{const g=renderer.getContext(),x=g.getExtension('WEBGL_debug_renderer_info');CRASH.gpu=x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''}catch(e){CRASH.gpu=''}
   let gb=0;for(const g of GM.set.keys()){const S=new Set();for(const k in g.attributes){const a=g.attributes[k],r=a.array||a.data&&a.data.array;if(r&&!S.has(r)){S.add(r);gb+=r.byteLength}}if(g.index)gb+=g.index.array.byteLength}
   return{at:Date.now(),v:ls?ls.textContent.trim():'',min:+((Date.now()-CRASH.t0)/60000).toFixed(1),role:MP.role||'solo',players:MP.players.size+1,mode:worldMode,size:W,menu:!!menuOpen,hidden:document.hidden,building:!!(MP.building||WBUSY||PREWARM),fps:FPSM.fps||0,heap:pm?[M(pm.usedJSHeapSize),M(pm.totalJSHeapSize),M(pm.jsHeapSizeLimit)]:null,models:M(gb),geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures,freed:GM.freed,chunks:loaded.size,mobs:mobs.length,dyn:dyn.length,rags:RAGS.size,
-    rd:RDK,dl:DYN.lvl,screen:[innerWidth,innerHeight,+(devicePixelRatio||1).toFixed(2)],ram:navigator.deviceMemory||0,cores:navigator.hardwareConcurrency||0,gpu:CRASH.gpu,hist:CRASH.hist,crumb:CRASH.crumb,err:CRASH.err}}
+    rd:RDK,gfx:GQN,dl:DYN.lvl,screen:[innerWidth,innerHeight,+(devicePixelRatio||1).toFixed(2)],ram:navigator.deviceMemory||0,cores:navigator.hardwareConcurrency||0,gpu:CRASH.gpu,hist:CRASH.hist,crumb:CRASH.crumb,err:CRASH.err}}
 function crashSend(o){return fetch('/api/crash',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o).slice(0,8800),keepalive:true}).then(r=>r.ok).catch(()=>false)}
 {const K='vv-live-';try{CRASH.id=sessionStorage.getItem('vv-tab');const mine=CRASH.id;if(!CRASH.id){CRASH.id=Math.random().toString(36).slice(2,10);sessionStorage.setItem('vv-tab',CRASH.id)}
   for(const k of Object.keys(localStorage))if(k.startsWith(K)){let o=null;try{o=JSON.parse(localStorage.getItem(k))}catch(e){}if(!o){localStorage.removeItem(k);continue}if(k===K+mine||Date.now()-o.at>600000){localStorage.removeItem(k);if(Date.now()-o.at<7*86400000){o.kind='crash';o.after=Math.round((Date.now()-o.at)/1000);crashSend(o)}}}}catch(e){}

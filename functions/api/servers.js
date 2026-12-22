@@ -20,7 +20,7 @@ export async function onRequest({request,env}){
   if(b.op==='down'){await db.prepare('DELETE FROM servers WHERE id=? AND secret=?').bind(id,secret).run();return json({ok:true})}
   if(b.op!=='up')return json({error:'bad op'},400);
   const code=String(b.code||'').toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code))return json({error:'bad code'},400);
-  const max=Math.max(2,Math.min(16,b.max|0)),players=Math.max(1,Math.min(max,b.players|0));
+  const max=Math.max(2,Math.min(32,b.max|0)),players=Math.max(1,Math.min(max,b.players|0));
   const ex=await db.prepare('SELECT secret FROM servers WHERE id=?').bind(id).first();
   if(ex&&ex.secret!==secret)return json({error:'forbidden'},403);
   if(!ex){const c=await db.prepare('SELECT COUNT(*) AS n FROM servers WHERE updated>?').bind(now-LIVE).first();if(c&&c.n>=300)return json({error:'the server list is full'},429)}

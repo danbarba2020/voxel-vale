@@ -881,7 +881,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.628</div>
+<div class="lver">v1.629</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -15067,22 +15067,37 @@ function giveMoney(list){const names=[];let mg=null;try{const me=mgMe();mg=me&&m
 function moneyTotals(){const tot={};for(const it of[...inv,...bag])if(it&&it.type==='currency'){tot[it.cur]=(tot[it.cur]||0)+it.value*it.count}return Object.entries(tot).map(([c,v])=>c==='GOLD'?[(v>=100?Math.floor(v/100)+'g':''),(v%100>=10?Math.floor(v%100/10)+'s':''),(v%10?(v%10)+'c':'')].filter(Boolean).join(' '):(MONEY[c].sym+(v/100).toFixed(2))).join(' · ')}
 // ================= EMOTE WHEEL (hold H) and ABILITIES you ask for in chat =================
 const EMOTES=[['sit','Sit',''],['lie','Lie down',''],['wave','Wave',''],['dance','Dance',''],['cheer','Cheer',''],['bow','Bow',''],['clap','Clap',''],['salute','Salute',''],['shrug','Shrug',''],['meditate','Meditate',''],['pushups','Push-ups',''],['flex','Flex',''],['crouch','Crouch','']];
-function emotePose(k,R,t){const s=Math.sin,r={twist:0,rx:null,dy:0},A=(o,x,y,z)=>o&&o.rotation.set(x,y,z);
+// Poses are worked out on real joints: thigh .375, shin .3125, both halves of the arm .3125, hips .6875 off the ground. x swings a limb forward when negative, z takes the left arm out when positive and the
+// right arm out when negative. kL/kR bend the knees, eL/eR the elbows (negative), rx tips the whole body about the feet, dy lifts it and dz slides it along the way it faces. seat: sitting on something
+const EM_SM=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+function emArm(ty,tz){const d=Math.min(.622,Math.max(.1,Math.hypot(ty,tz))),b=Math.acos(d/.625);return[-(Math.atan2(tz,-ty)-b),-2*b]} // shoulder and elbow that put the hand at (up, forward) from the shoulder, elbow behind
+function emotePose(k,R,t,seat){const s=Math.sin,c=Math.cos,r={twist:0,rx:null,dy:0,dz:0,kL:0,kR:0,eL:0,eR:0},A=(o,x,y,z)=>o&&o.rotation.set(x,y,z),HP=.6875,squat=(a,b)=>{A(R.legL,-a,0,0);A(R.legR,-(b==null?a:b),0,0);r.kL=2*a;r.kR=2*(b==null?a:b);r.dy=-HP*(1-c(Math.min(a,b==null?a:b)))};
   switch(k){
-    case'sit':A(R.legL,-1.5,0,.08);A(R.legR,-1.5,0,-.08);A(R.armL,-.35,0,.12);A(R.armR,-.35,0,-.12);r.dy=-.62;break;
-    case'lie':A(R.legL,0,0,.05);A(R.legR,0,0,-.05);A(R.armL,-.15,0,.25);A(R.armR,-.15,0,-.25);r.rx=-Math.PI/2;r.dy=.22;break;
-    case'wave':A(R.armR,-2.75,0,-.35+.45*s(t*10));A(R.armL,0,0,0);A(R.legL,0,0,0);A(R.legR,0,0,0);break;
-    case'dance':{const b=s(t*8);A(R.armL,-2.6+.6*b,0,.4);A(R.armR,-2.6-.6*b,0,-.4);A(R.legL,.35*b,0,0);A(R.legR,-.35*b,0,0);r.twist=.45*s(t*4);r.dy=Math.abs(s(t*8))*.1;break}
-    case'cheer':A(R.armL,-3,0,.35+.15*s(t*14));A(R.armR,-3,0,-.35-.15*s(t*14));A(R.legL,0,0,0);A(R.legR,0,0,0);r.dy=Math.max(0,s(t*6))*.25;break;
-    case'bow':{const k2=Math.min(1,t*3);A(R.armL,.15,0,0);A(R.armR,.15,0,0);A(R.legL,0,0,0);A(R.legR,0,0,0);r.rx=.75*k2;break}
-    case'clap':{const c=Math.abs(s(t*9));A(R.armL,-1.35,-.2-.35*c,0);A(R.armR,-1.35,.2+.35*c,0);A(R.legL,0,0,0);A(R.legR,0,0,0);break}
-    case'salute':A(R.armR,-2.3,0,-1.05);A(R.armL,0,0,.05);A(R.legL,0,0,0);A(R.legR,0,0,0);break;
-    case'shrug':{const k2=Math.min(1,(t%1.6)*4)*(t%1.6<1.1?1:Math.max(0,1-(t%1.6-1.1)*4));A(R.armL,-.4*k2,0,.6*k2);A(R.armR,-.4*k2,0,-.6*k2);A(R.legL,0,0,0);A(R.legR,0,0,0);r.dy=.04*k2;break}
-    case'meditate':A(R.legL,-1.5,0,.7);A(R.legR,-1.5,0,-.7);A(R.armL,-.7,0,.35);A(R.armR,-.7,0,-.35);r.dy=-.6+.08+.05*s(t*1.6);break;
-    case'pushups':{const k2=(s(t*4)+1)/2;r.rx=Math.PI/2-.12;r.dy=.25+.18*k2;A(R.armL,-1.57-.5*(1-k2),0,.2);A(R.armR,-1.57-.5*(1-k2),0,-.2);A(R.legL,0,0,0);A(R.legR,0,0,0);break}
-    case'crouch':A(R.legL,0,0,.06);A(R.legR,0,0,-.06);A(R.armL,-.5,0,.12);A(R.armR,-.5,0,-.12);r.rx=.6;r.stoop=true;break; // bend at the waist: legs stay straight, the upper body tips forward (in the game the tilt happens around the hips, see the stoop block in the player update)
-    case'flex':A(R.armL,-.2,0,1.9+.08*s(t*6));A(R.armR,-.2,0,-1.9-.08*s(t*6));A(R.legL,0,0,.15);A(R.legR,0,0,-.15);break}
+    case'sit':if(seat){A(R.legL,-1.5,0,.06);A(R.legR,-1.5,0,-.06);r.kL=r.kR=1.45;A(R.armL,-.62,0,-.04);A(R.armR,-.62,0,.04);r.eL=r.eR=-.55;r.dy=-.62;break}
+      r.rx=-.24;r.dy=-.6;r.dz=.12;A(R.legL,-1.62,0,.1);A(R.legR,-1.5,0,-.1);r.kL=.75;r.kR=.42;A(R.armL,.72+.02*s(t*1.3),0,.2);A(R.armR,.72+.02*s(t*1.3),0,-.2);r.eL=r.eR=-.12;break;
+    case'lie':r.rx=-Math.PI/2;r.dy=.15;r.dz=.75;A(R.legL,-.78,0,.04);r.kL=1.5;A(R.legR,-.03,0,-.1);r.kR=.06;A(R.armL,-.3+.03*s(t*1.4),0,-.12);A(R.armR,-.26+.03*s(t*1.4),0,.12);r.eL=-1.2;r.eR=-1.3;break;
+    case'wave':{const w=s(t*8.5);A(R.armR,-1.57,0,-1.28);r.eR=-1.42+.42*w;A(R.armL,.05,0,.07);r.eL=-.14;A(R.legL,0,0,.04);A(R.legR,-.05,0,-.05);r.kR=.1;r.twist=.05*w;break}
+    case'dance':{const b=t*6.6,h=s(b/2),bn=Math.abs(s(b/2)),bar=Math.floor(b/(Math.PI*8))%3,L=Math.max(0,h),Q=Math.max(0,-h);squat(.14+.26*(1-bn));A(R.legL,R.legL.rotation.x-.75*L,0,.1);r.kL+=1.15*L;A(R.legR,R.legR.rotation.x-.75*Q,0,-.1);r.kR+=1.15*Q;r.twist=.42*s(b/4)*(bar===1?1.5:1);
+      if(bar===0){A(R.armL,-.95-.75*h,0,.22);A(R.armR,-.95+.75*h,0,-.22);r.eL=-1.55-.35*h;r.eR=-1.55+.35*h}
+      else if(bar===1){A(R.armL,-2.75,0,.32+.22*h);A(R.armR,-2.75,0,-.32+.22*h);r.eL=-.75-.55*bn;r.eR=-.75-.55*bn}
+      else{const p=Math.floor(b/Math.PI)%2;A(R.armL,p?-1.57:-.5,0,p?1.25:.25);A(R.armR,p?-.5:-1.57,0,p?-.25:-1.25);r.eL=p?-1.75+.3*bn:-1.7;r.eR=p?-1.7:-1.75+.3*bn}break}
+    case'cheer':{const u=(t%1.05)/1.05,dip=EM_SM(u/.14)*(1-EM_SM((u-.14)/.12))+.7*EM_SM((u-.62)/.08)*(1-EM_SM((u-.72)/.2)),j=u>.2&&u<.64?(u-.2)/.44:0,up=EM_SM((u-.12)/.16)*(1-EM_SM((u-.72)/.25));squat(.55*dip+.02);if(j)r.dy+=1.5*j*(1-j);A(R.legL,R.legL.rotation.x-(j?.35*s(j*3.14):0),0,.07);r.kL+=j?.9*s(j*3.14):0;r.kR+=j?.45*s(j*3.14):0;
+      A(R.armL,-.7-2.2*up,0,.12+.2*up);A(R.armR,-.7-2.2*up,0,-.12-.2*up);r.eL=r.eR=-1.7+1.45*up;break}
+    case'bow':{const u=t%3.4,k2=EM_SM(u/.6)*(1-EM_SM((u-1.7)/.7)),a=.95*k2;r.rx=a;A(R.legL,-a,0,.02);A(R.legR,-a,0,-.02);r.dy=HP*(1-c(a));r.dz=-HP*s(a);A(R.armR,-.42*k2-.03,0,.42*k2);r.eR=-1.75*k2-.1;A(R.armL,.5*k2,0,-.28*k2+.04);r.eL=-1.0*k2-.1;break}
+    case'clap':{const o=Math.abs(s(t*8)),z=.13+.3*(1-o);A(R.armL,-1.0-.05*o,0,.12-z);A(R.armR,-1.0-.05*o,0,-.12+z);r.eL=r.eR=-.95;A(R.legL,0,0,.04);A(R.legR,0,0,-.04);r.kL=r.kR=.04+.05*(1-o);r.dy=-.012*(1-o);break}
+    case'salute':{const k2=EM_SM(t/.3);A(R.armR,-1.57*k2,.1*k2,-1.12*k2);r.eR=-2.28*k2;A(R.armL,0,0,.02);A(R.legL,0,0,0);A(R.legR,0,0,0);break}
+    case'shrug':{const u=t%2.2,k2=EM_SM(u/.28)*(1-EM_SM((u-1.15)/.4));A(R.armL,-.28*k2,-.55*k2,.42*k2+.04);A(R.armR,-.28*k2,.55*k2,-.42*k2-.04);r.eL=r.eR=-1.5*k2-.08;A(R.legL,0,0,.03);A(R.legR,0,0,-.03);r.dy=.035*k2;r.twist=.09*s(u*5)*k2;break}
+    case'meditate':{const br=s(t*1.5);A(R.legL,-1.42,0,.62);A(R.legR,-1.42,0,-.62);r.kL=r.kR=2.25;A(R.armL,-.52,0,.2);A(R.armR,-.52,0,-.2);r.eL=r.eR=-.62;r.dy=-.56+.012*br;break}
+    case'pushups':{const u=(t%1.9)/1.9,dn=EM_SM(u/.42)*(1-EM_SM((u-.52)/.4)),S=1.32,h=.6-.41*dn,f=Math.asin(h/S),f0=Math.asin(.6/S),dy=.07;r.rx=Math.PI/2-f;r.dy=dy;r.dz=-.65;const dx=S*c(f0)-S*c(f),dw=-(h+dy-.05),[a,e]=emArm(dx*c(f)+dw*s(f),dx*s(f)-dw*c(f));A(R.armL,a,0,.1);A(R.armR,a,0,-.1);r.eL=r.eR=e;A(R.legL,0,0,.03);A(R.legR,0,0,-.03);break}
+    case'crouch':A(R.legL,0,0,.06);A(R.legR,0,0,-.06);A(R.armL,-.5,0,.12);A(R.armR,-.5,0,-.12);r.eL=r.eR=-.5;r.rx=.6;r.stoop=true;break; // bend at the waist: legs stay straight, the upper body tips forward (in the game the tilt happens around the hips, see the stoop block in the player update)
+    case'flex':{const u=t%5.2,q=EM_SM((u-2.4)/.35)*(1-EM_SM((u-4.8)/.35)),p=.5+.5*s(t*5),M=(x,y)=>x+(y-x)*q;A(R.armL,M(-1.57,-.75),0,M(1.32,-.18));A(R.armR,M(-1.57,-.75),0,M(-1.32,.18));r.eL=M(-1.75-.3*p,-1.35-.15*p);r.eR=M(-1.75-.3*(1-p),-1.35-.15*p);A(R.legL,-.04,0,.13);A(R.legR,-.04,0,-.13);r.kL=r.kR=.08;r.dy=-.01;r.twist=.12*s(t*1.2);break}}
+  // ease in from standing instead of snapping to the pose
+  if(k!=='crouch'&&!seat&&t<.4){const e=EM_SM(t/.4);for(const o of[R.legL,R.legR,R.armL,R.armR])if(o)o.rotation.set(o.rotation.x*e,o.rotation.y*e,o.rotation.z*e);for(const q of['dy','dz','kL','kR','eL','eR','twist'])r[q]*=e;if(r.rx!=null)r.rx*=e}
   return r}
+// bend the knees and elbows of whoever is doing it. The arm is split at the elbow the first time it's needed, and goes back to one piece afterwards
+function emoteJoints(H,R,q){const kl=kneeOf(R.legL),kr=kneeOf(R.legR);if(q){if(kl)setKnee(kl,q.kL);if(kr)setKnee(kr,q.kR)}
+  const src=o=>o&&o.children.find(c=>c.isMesh&&c.geometry&&c.geometry.index),a=src(R.armL),b=src(R.armR);if(!q&&!H._ej)return;if(!H._ej||H._ej.a!==a||H._ej.b!==b){if(!q){H._ej=null;return}H._ej={a,b,legL:kl?null:R.legL,legR:kr?null:R.legR,armL:R.armL,armR:R.armR,hand:R.hand||null}}
+  const J=H._ej;jointsOn(J,!!q);if(q&&J.jt){jointSet(J.jt.eL,q.eL);jointSet(J.jt.eR,q.eR);if(J.jt.kL)jointSet(J.jt.kL,q.kL);if(J.jt.kR)jointSet(J.jt.kR,q.kR);handBend(J,q.eR)}if(!q)H._ej=null}
 let EW=null,ewFp=null;
 function emoteWheel(){if(EW)return EW;const el=document.createElement('div');el.id='emoteWheel';el.innerHTML='<div class="ewc">Emotes</div>';document.body.appendChild(el);
   const st=document.createElement('style');st.textContent=`#emoteWheel{position:fixed;left:50%;top:50%;width:500px;height:500px;margin:-250px 0 0 -250px;border-radius:50%;background:radial-gradient(circle,rgba(10,14,30,.25) 0 20%,rgba(10,14,30,.8) 21% 70%,rgba(10,14,30,0) 71%);z-index:40;display:none;pointer-events:none;font-family:'Pixelify Sans',sans-serif}
@@ -15103,7 +15118,7 @@ function ewPreviewStart(){if(!EWP){const r=new THREE.WebGLRenderer({alpha:true,a
   for(const h of[hand,handL,back]){const ch=m.get(h);if(ch)for(const o of ch.children.slice())if(o!==m.get(eqOff))ch.remove(o)}c.position.set(0,0,0);c.rotation.set(0,0,0);c.scale.setScalar(1);c.visible=true;c.traverse(o=>{o.visible=o.visible!==false;if(o.isSprite)o.visible=false});
   const rag=src.userData.rag||{};const pick=k=>m.get(rag[k]||ME[k]);const rig={g:c,legL:pick('legL'),legR:pick('legR'),armL:pick('armL'),armR:pick('armR')};EWP.sc.add(c);EWP.rig=rig;
   const cv=[...EW.el.querySelectorAll('.ew canvas')];let f=0;const loop=()=>{if(!EW||!EW.open)return;requestAnimationFrame(loop);if(++f%2)return;const t=clock.elapsedTime;
-    EMOTES.forEach(([k],i)=>{for(const o of[rig.legL,rig.legR,rig.armL,rig.armR])if(o)o.rotation.set(0,0,0);for(const l of[rig.legL,rig.legR]){setKnee(kneeOf(l),0)}const q=emotePose(k,rig,t+i*.37);let cd=null;if(q.stoop){const kl=kneeOf(rig.legL),kr=kneeOf(rig.legR);cd=crouchSolve(1,0,0,!!(kl&&kr));rig.legL.rotation.x=cd.legs[0].r-cd.lean;rig.legR.rotation.x=cd.legs[1].r-cd.lean;setKnee(kl,cd.legs[0].k);setKnee(kr,cd.legs[1].k);for(const o of[rig.armL,rig.armR])if(o)o.rotation.x-=cd.lean} /* crouch: the same squat as in the game */const flat=q.rx&&Math.abs(q.rx)>1.2;rig.g.rotation.set(q.rx||0,(flat?1.45:.35)+(q.twist||0),0);rig.g.scale.setScalar(flat?.88:1);if(cd){const bk=CR_C*Math.sin(cd.lean)+cd.back,yw=.35+(q.twist||0);rig.g.position.set(-Math.sin(yw)*bk,-cd.drop+CR_C*(1-Math.cos(cd.lean)),-Math.cos(yw)*bk)}else rig.g.position.set(flat?(q.rx>0?-.7:.7):0,(q.dy||0)*(flat?.88:1)+(flat?.45:0),flat?-.1:0);EWP.r.render(EWP.sc,EWP.cam);const x=cv[i]&&cv[i].getContext('2d');if(x){x.clearRect(0,0,120,144);x.drawImage(EWP.r.domElement,0,0)}})};loop()}
+    EMOTES.forEach(([k],i)=>{for(const o of[rig.legL,rig.legR,rig.armL,rig.armR])if(o)o.rotation.set(0,0,0);for(const l of[rig.legL,rig.legR]){setKnee(kneeOf(l),0)}const q=emotePose(k,rig,t+i*.37+.5);try{emoteJoints(rig,rig,q.stoop?null:q)}catch(e){}let cd=null;if(q.stoop){const kl=kneeOf(rig.legL),kr=kneeOf(rig.legR);cd=crouchSolve(1,0,0,!!(kl&&kr));rig.legL.rotation.x=cd.legs[0].r-cd.lean;rig.legR.rotation.x=cd.legs[1].r-cd.lean;setKnee(kl,cd.legs[0].k);setKnee(kr,cd.legs[1].k);for(const o of[rig.armL,rig.armR])if(o)o.rotation.x-=cd.lean} /* crouch: the same squat as in the game */const flat=q.rx&&Math.abs(q.rx)>1.2;rig.g.rotation.set(q.rx||0,(flat?1.45:.35)+(q.twist||0),0);rig.g.scale.setScalar(flat?.88:1);if(cd){const bk=CR_C*Math.sin(cd.lean)+cd.back,yw=.35+(q.twist||0);rig.g.position.set(-Math.sin(yw)*bk,-cd.drop+CR_C*(1-Math.cos(cd.lean)),-Math.cos(yw)*bk)}else{const yw=(flat?1.45:.35)+(q.twist||0);rig.g.position.set(flat?(q.rx>0?-.7:.7):Math.sin(yw)*(q.dz||0),(q.dy||0)*(flat?.88:1)+(flat?.45:0),flat?-.1:Math.cos(yw)*(q.dz||0))}EWP.r.render(EWP.sc,EWP.cam);const x=cv[i]&&cv[i].getContext('2d');if(x){x.clearRect(0,0,120,144);x.drawImage(EWP.r.domElement,0,0)}})};loop()}
 function ewShow(){const w=EW;[...w.el.querySelectorAll('.ew')].forEach((d,i)=>{d.classList.toggle('on',i===w.pick);d.classList.toggle('cur',!!P.emote&&P.emote.k===d.dataset.k||d.dataset.k==='crouch'&&!!P.crouchLock)})}
 function ewMove(dx,dy){const w=EW;w.v[0]+=dx;w.v[1]+=dy;const L=Math.hypot(w.v[0],w.v[1]);if(L>140){w.v[0]*=140/L;w.v[1]*=140/L}if(L<28){w.pick=-1}else{let a=Math.atan2(w.v[1],w.v[0])+Math.PI/2;if(a<0)a+=Math.PI*2;w.pick=Math.round(a/(Math.PI*2)*EMOTES.length)%EMOTES.length}ewShow()}
 function ewClose(){const w=EW;if(!w||!w.open)return;w.open=false;w.el.classList.remove('on');if(w.pick>=0){const k=EMOTES[w.pick][0];if(P.emote&&P.emote.k===k)stopEmote();else startEmote(k)}}
@@ -19002,7 +19017,7 @@ function animPuppet0(r,dt){
     if(aL&&aR){const mn=aL.position.x<aR.position.x?aL:aR,of=mn===aL?aR:aL,ap=r.aimPt||0,sg=o=>o===aR?1:-1;
       mn.rotation.x=-1.55-ap*.6;mn.rotation.y=-.12*sg(mn);of.rotation.x=(r.hasHeld?-1.5-ap*.6:-.6);if(r.hasHeld){of.rotation.y=(r.heldTwo?.78:.42)*sg(of);of.rotation.z=.1*sg(of)}}}
   if(r.sg){remoteSpeciesTick(r,sp,dt);return}
-  if(r.em==='roll'){const k=((clock.elapsedTime-r.emT)%.5)/.5;r.g.rotation.x=k*Math.PI*2}else if(r.em){const q=emotePose(r.em,r,clock.elapsedTime-r.emT);if(q.rx!=null)r.g.rotation.x=q.rx;r.g.rotation.y+=q.twist*Math.min(1,dt*6)}}
+  if(r.em==='roll'){const k=((clock.elapsedTime-r.emT)%.5)/.5;r.g.rotation.x=k*Math.PI*2}else if(r.em){const q=emotePose(r.em,r,clock.elapsedTime-r.emT);if(q.rx!=null&&!q.stoop)r.g.rotation.x=q.rx;r.g.rotation.y+=q.twist*Math.min(1,dt*6);try{emoteJoints(r,r,q.stoop?null:q)}catch(e){}}else if(r._ej)try{emoteJoints(r,r,null)}catch(e){}}
 // ---- host simulation ----
 function botMake(id,g){const b={id,gid:g.id,ti:g.pl[id],key:'',pos:P.pos.clone(),vy:0,yaw:Math.random()*6.283,hp:100,max:100,dead:false,rt:0,cd:0,react:0,think:0,plan:null,st:'',stuck:0,detour:0,dyaw:0,round:-1,atkT:0,aimT:0,hitT:9,aggro:null,lastSeen:null,hide:null,way:null,countT:0,fleeT:0,strafe:1,strafeT:0,shots:[],ground:true};BOTS.set(id,b);return b}
 function botDrop(b){if(b.r){scene.remove(b.r.g);b.r=null}}
@@ -22475,8 +22490,8 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   armR.rotation.set(armR.rotation.x,0,0);armL.rotation.set(armL.rotation.x,0,0);
   let twist=0,lean=null,F=null;const itH=inv[sel];
   if(!charging&&!(throwT>0))hand.rotation.x=0;
-  const emCr=!P.emote&&P.crouching&&!P.dead&&hs<.5?{k:'crouch',t0:0}:null,emN=P.emote||emCr; // crouched and standing still: the crouch pose; walking crouched just leans forward and drops
-  if(emN&&!act&&!charging){const r=emotePose(emN.k,{legL,legR,armL,armR},clock.elapsedTime-emN.t0);twist=r.twist;if(r.rx!=null&&!r.stoop)lean=r.rx;if(!emCr)P.emoteDy=P.seat&&!P.seat.train?-.53*(P.sizeK||1):r.dy}
+  P.emQ=null;const emCr=!P.emote&&P.crouching&&!P.dead&&hs<.5?{k:'crouch',t0:0}:null,emN=P.emote||emCr; // crouched and standing still: the crouch pose; walking crouched just leans forward and drops
+  if(emN&&!act&&!charging){const r=emotePose(emN.k,{legL,legR,armL,armR},clock.elapsedTime-emN.t0,!!(P.seat&&!P.seat.train));for(const o of[armL,armR]){o.rotation.y*=-1;o.rotation.z*=-1}P.emQ=emCr?null:r;twist=-r.twist;if(r.rx!=null&&!r.stoop)lean=r.rx;if(!emCr)P.emoteDy=P.seat&&!P.seat.train?-.53*(P.sizeK||1):r.dy}
   else if(act){
     if(HITSTOP>0)HITSTOP-=dt;else act.t+=dt;const k=Math.min(1,act.t/act.d),PZ=POSE[act.type],h=act.kind==='spear'?.5:.62; // h: where the swing starts settling back (thrusts get longer to draw back)
     // rest = how the weapon is held when not attacking (same numbers as the idle hold below), so there is no snap at either end of the swing
@@ -22530,6 +22545,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
       player.position.y+=c*(1-Math.cos(a));player.position.x-=Math.sin(fy)*c*Math.sin(a);player.position.z-=Math.cos(fy)*c*Math.sin(a)} // tip about the hips, not the feet
     else{const wk=kL&&P.ground&&!P.dead&&!P.fly&&!P.drive&&!P.seat&&!P.emote&&!P.roll&&!sleep&&!P.mart&&!inWater&&hs>.4,rn=wk?Math.min(1,hs/9):0,K=.45+rn*.85,c=Math.cos(P.phase),d=Math.sign(legL.rotation.x*Math.sin(P.phase))||1; // walking and running fold the knee of whichever leg is swinging forward
       setKnee(kL,wk?.08+rn*.12+Math.max(0,-c*d)*K:0);setKnee(kR,wk?.08+rn*.12+Math.max(0,c*d)*K:0);if(P.stoopOn){headAbout(hd,0,player.userData.rag.neck,0);P.stoopOn=false}}}
+  emoteJoints(P,{legL,legR,armL,armR,hand},P.emQ);if(P.emQ&&P.emQ.dz&&!P.seat){const f=player.rotation.y;player.position.x+=Math.sin(f)*P.emQ.dz;player.position.z+=Math.cos(f)*P.emQ.dz}
   if(P.roll){const k=Math.min(1,P.roll.t/.55),e2=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=e2*Math.PI*2,c=.62*(P.sizeK||1);player.rotation.x=a;
     // tumble around the waist, not the feet: tucked into a ball, low to the ground
     player.position.y+=c-c*Math.cos(a)-.05*Math.sin(k*Math.PI);player.position.x+=Math.sin(P.face)*-c*Math.sin(a);player.position.z+=Math.cos(P.face)*-c*Math.sin(a);

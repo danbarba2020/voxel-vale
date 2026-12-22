@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.599</div>
+<div class="lver">v1.600</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1210,6 +1210,32 @@ function* genCityLayoutG(hm,reserved,T,S){
   // blocks: the 2x2 at the centre is the civic square, the rest are lots
   const blocks=[];for(let i=I0;i<I1;i++)for(let j=J0;j<J1;j++){const bx=LX(i)+lineW(i),bz=LZ(j)+lineW(j),ex=LX(i+1)-1,ez=LZ(j+1)-1;blocks.push({i,j,bx,bz,ex,ez})}
   const inSquare=(i,j)=>(i===ci-1||i===ci)&&(j===cj-1||j===cj);
+  // ---------- the town plan. Everything is worked out before a single block goes down:
+  // the city has a wandering outline that reaches down to the sea; countryside lies beyond it, crossed only by the main roads out to the stations, the airport and along the coast.
+  // Inside: the old town between the centre and the harbour, docks and a seafront, downtown on the inland side, then midtown, terraces, and suburbs round the outside.
+  // Neighbouring blocks are often merged into one (the street between them is closed), so streets stop, bend round and vary in length ----------
+  const SV=[[-1,0],[0,-1],[1,0],[0,1]][seaDir],airSide=(seaDir+1)%4,key=(i,j)=>i*1000+j,pr=mulberry(S*41+3);
+  const uv=(i,j)=>{const x=i+.5-ci,z=j+.5-cj;return{s:x*SV[0]+z*SV[1],p:SV[0]?z:x,r:Math.hypot(x,z),a:Math.atan2(z,x)}};
+  const oA=pr()*6.283,oB=pr()*6.283,edgeR=a=>Math.max(5.9,Math.min(8.8,7.2+.95*Math.sin(2*a+oA)+.75*Math.sin(3*a+oB)+(fbm(Math.cos(a)*2+9,Math.sin(a)*2+9,S+77)-.5)*2.4));
+  const BIGP=new Set([(ci+2)+','+(cj-2),(ci+3)+','+(cj-2),(ci+2)+','+(cj-1),(ci+3)+','+(cj-1)]); // the central park
+  const artV=i=>i===ci-2||i===ci+2||(seaDir===0&&i===I0)||(seaDir===2&&i===I1),artH=j=>j===cj-2||j===cj+2||(seaDir===1&&j===J0)||(seaDir===3&&j===J1); // main roads: they never close and carry on through the countryside
+  const airV=(i,z)=>i===ci&&(airSide===1&&z<cz||airSide===3&&z>cz),airH=(j,x)=>j===cj&&(airSide===0&&x<cx||airSide===2&&x>cx);
+  const BK=new Map(),DIST={};for(const b of blocks){b.ni=b.nj=1;BK.set(key(b.i,b.j),b);const{i,j}=b,q=uv(i,j);
+    b.t=inSquare(i,j)?'square':BIGP.has(i+','+j)?'bigpark':!(q.r<edgeR(q.a)||q.s>0&&Math.abs(q.p)<4.6)?'rural':q.s>4.9&&q.p<0&&q.p>-4?'docks':q.s>5.9&&Math.abs(q.p)<4.6?'sea':q.s>.9&&q.s<4.9&&Math.abs(q.p)<2.6?'old':q.r<3.3?'downtown':q.r<4.5?'mid':q.r<5.7?'terrace':'suburb'}
+  const at=(i,j)=>BK.get(key(i,j));
+  const merge=(b,ni,nj)=>{for(let a=0;a<ni;a++)for(let c=0;c<nj;c++)if(a||c){const o=at(b.i+a,b.j+c);blocks.splice(blocks.indexOf(o),1);BK.set(key(b.i+a,b.j+c),b)}b.ni=ni;b.nj=nj;b.mg=true;b.ex=LX(b.i+ni)-1;b.ez=LZ(b.j+nj)-1;return b};
+  const can=(i,j,ni,nj,ts)=>{for(let a=0;a<ni;a++)for(let c=0;c<nj;c++){const o=at(i+a,j+c);if(!o||o.mg||!ts.includes(o.t))return false}for(let a=1;a<ni;a++)if(artV(i+a))return false;for(let c=1;c<nj;c++)if(artH(j+c))return false;return true};
+  const quads=ts=>{const L=[];for(let i=I0;i<I1-1;i++)for(let j=J0;j<J1-1;j++)if(can(i,j,2,2,ts))L.push([i,j,uv(i+.5,j+.5)]);return L};
+  merge(at(ci-1,cj-1),2,2);
+  {const f=quads(['sea']).sort((a,b)=>Math.abs(a[2].p)-Math.abs(b[2].p))[0];if(f)merge(at(f[0],f[1]),2,2).t='fair';
+    const st=quads(['terrace','suburb','mid']).sort((a,b)=>Math.abs(a[2].r-5.4)-Math.abs(b[2].r-5.4)||a[2].p-b[2].p)[0];if(st)merge(at(st[0],st[1]),2,2).t='stadium';
+    for(const[i,j]of quads(['old']).sort((a,b)=>a[2].s-b[2].s))if(can(i,j,2,2,['old']))merge(at(i,j),2,2).t='quarter';
+    const es=quads(['suburb','terrace']).filter(q=>q[2].r>5).sort((a,b)=>b[2].r-a[2].r);for(const[i,j]of es)if(can(i,j,2,2,['suburb','terrace'])&&pr()<.93)merge(at(i,j),2,2).t='estate';
+    for(const b of blocks.slice()){if(b.mg||!blocks.includes(b)||!/^(mid|terrace|old|downtown|docks)$/.test(b.t)||pr()>.62)continue;const h=pr()<.5;for(const[ni,nj]of h?[[2,1],[1,2]]:[[1,2],[2,1]])if(can(b.i,b.j,ni,nj,[b.t])){merge(b,ni,nj);break}}}
+  // the block a cell belongs to, counting closed streets as part of the merged block they run through; null on a street
+  const cellB=(x,z)=>{const i=Math.floor((x-gx0)/Pt),j=Math.floor((z-gz0)/Pt),onX=x-LX(i)<lineW(i),onZ=z-LZ(j)<lineW(j),b=at(i,j);if(!onX&&!onZ)return b||null;if(!b||!b.mg)return null;return(!onX||at(i-1,j)===b)&&(!onZ||at(i,j-1)===b)&&(!onX||!onZ||at(i-1,j-1)===b)?b:null};
+  const ruralAt=(i,j)=>{const b=at(i,j);return!b||b.t==='rural'};
+  const openV=(i,j)=>{const a=at(i-1,j),b=at(i,j);if(a&&a===b)return false;return!(ruralAt(i-1,j)&&ruralAt(i,j))||artV(i)||airV(i,LZ(j)+Pt/2)},openH=(i,j)=>{const a=at(i,j-1),b=at(i,j);if(a&&a===b)return false;return!(ruralAt(i,j-1)&&ruralAt(i,j))||artH(j)||airH(j,LX(i)+Pt/2)};
   const SQ={x0:LX(ci-1)+lineW(ci-1),z0:LZ(cj-1)+lineW(cj-1),x1:LX(ci+1)-1,z1:LZ(cj+1)-1};
   const inSQ=(x,z)=>x>=SQ.x0-1&&x<=SQ.x1+1&&z>=SQ.z0-1&&z<=SQ.z1+1;
   const gridX0=LX(I0),gridX1=LX(I1)+lineW(I1),gridZ0=LZ(J0),gridZ1=LZ(J1)+lineW(J1);
@@ -1219,24 +1245,20 @@ function* genCityLayoutG(hm,reserved,T,S){
   for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++){const x=LX(i),z=LZ(j),dc=Math.hypot(x-cx,z-cz),A=13*Math.min(1,Math.max(0,(dc-100)/190))*Math.min(1,Math.max(0,(seaAlong(x,z)-150)/120));
     JHm.set(i*1000+j,CG+A*((fbm(x*.0065,z*.0065,S+321)-.5)*2.6+(fbm(x*.017,z*.017,S+322)-.5)*.9))}
   // keep every street a road you could drive up: no more than five blocks between neighbouring junctions
-  for(let it=0;it<6;it++)for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++)for(const[u,v]of[[1,0],[0,1]]){const a=JHm.get(i*1000+j),b=JHm.get((i+u)*1000+j+v);if(b==null)continue;const df=b-a;if(Math.abs(df)>4.5){const m=(Math.abs(df)-4.5)/2*Math.sign(df);JHm.set(i*1000+j,a+m);JHm.set((i+u)*1000+j+v,b-m)}}
+  for(let it=0;it<40;it++)for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++)for(const[u,v]of[[1,0],[0,1]]){const a=JHm.get(i*1000+j),b=JHm.get((i+u)*1000+j+v);if(b==null)continue;const lim=[[i,j],[i-1,j],[i,j-1],[i-1,j-1],[i+u,j+v]].some(q=>!ruralAt(q[0],q[1]))?.95:4.5,df=b-a;if(Math.abs(df)>lim){const m=(Math.abs(df)-lim)/2*Math.sign(df);JHm.set(i*1000+j,a+m);JHm.set((i+u)*1000+j+v,b-m)}}
   for(const[k,v]of JHm)JHm.set(k,Math.max(CG-3,Math.round(v)));
   const JH=(i,j)=>{const v=JHm.get(i*1000+j);return v==null?CG:v};
   const hf=(x,z)=>{const i=Math.floor((x-gx0)/Pt),j=Math.floor((z-gz0)/Pt),gx=x-LX(i),gz=z-LZ(j),wi=lineW(i),wj=lineW(j),u=Math.max(0,Math.min(1,(gx-wi+.5)/(Pt-wi))),v=Math.max(0,Math.min(1,(gz-wj+.5)/(Pt-wj)));
     const a=JH(i,j),b=JH(i+1,j),c=JH(i,j+1),d=JH(i+1,j+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
-  const hbOf=(i,j)=>Math.round((JH(i,j)+JH(i+1,j)+JH(i,j+1)+JH(i+1,j+1))/4);
+  const hbOf=(i,j)=>{const b=at(i,j)||{i,j,ni:1,nj:1};if(b.hb!=null)return b.hb;if(b.t==='square')return b.hb=CG;let q=0,n=0;for(let a=0;a<=b.ni;a++)for(let c=0;c<=b.nj;c++){q+=JH(b.i+a,b.j+c);n++}return b.hb=Math.round(q/n)};
   for(const g of TOWER_GLASS)if(g!==C.metal)GLASS_IDS.add(g);GLASS_IDS.add(C.glassD);GLASS_IDS.add(C.glassT);GLASS_IDS.add(C.glassG);
   cityInfo={boxes:[],ground:{x0:gridX0,z0:gridZ0,x1:gridX1,z1:gridZ1,Pt,ox:gx0,oz:gz0},roads:{gx0,gz0,Pt,AV,ST,I0,I1,J0,J1,ci,cj,G,h:(x,z)=>hf(x,z),ids:new Set([C.asphalt,C.asphalt2,C.yellow,C.white,C.dark])}};
-  // ---------- a ragged edge: round the outside (not the sea side) the town thins out into woods, meadows and fields to a depth that wanders along each side ----------
-  const RURAL=new Set(),inGridB=(i,j)=>i>=I0&&i<I1&&j>=J0&&j<J1,ruralB=(i,j)=>!inGridB(i,j)||RURAL.has(i*1000+j);
-  {const cutF=(a,sd)=>Math.max(0,.7*Math.min(3.7,(fbm(a*.21+sd*17.1,sd*5.3,S+640)-.36)*9.5+(fbm(a*.9,sd*2.1,S+641)-.5)*1.6));
-    for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j))continue;const dep=[i-I0,j-J0,I1-1-i,J1-1-j];
-      for(let sd=0;sd<4;sd++){if(sd===seaDir)continue;if(dep[sd]<Math.floor(cutF(sd%2?i:j,sd))){RURAL.add(i*1000+j);break}}}}
+  const RURAL=new Set(),ruralB=ruralAt;for(const b of blocks)if(b.t==='rural')RURAL.add(key(b.i,b.j));
   cityInfo.rural=RURAL;
   // ---------- planning on a slope: a block is only built on if it can sit level with all four of its streets (corners within 2 blocks of each other).
   // Anything steeper is left as wooded or meadow hillside that follows the lie of the land, the way a real city leaves its steep ground green, so no building ever
   // ends up cut off from the road by a wall or a climb ----------
-  const HILL=new Set();for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j)||RURAL.has(i*1000+j))continue;const c4=[JH(i,j),JH(i+1,j),JH(i,j+1),JH(i+1,j+1)];if(Math.max(...c4)-Math.min(...c4)>2)HILL.add(i*1000+j)}
+  const HILL=new Set();for(const bk of blocks){const{i,j}=bk;if(bk.mg||inSquare(i,j)||RURAL.has(i*1000+j))continue;const c4=[JH(i,j),JH(i+1,j),JH(i,j+1),JH(i+1,j+1)];if(Math.max(...c4)-Math.min(...c4)>2)HILL.add(i*1000+j)}
   cityInfo.hill=HILL;
   // ---------- roads and sidewalks ----------
   const SW=3; // sidewalk width inside each block
@@ -1244,37 +1266,38 @@ function* genCityLayoutG(hm,reserved,T,S){
     if(x<2||z<2||x>=W-2||z>=D-2||isSea(x,z))continue;
     const i=Math.floor((x-gx0)/Pt),j=Math.floor((z-gz0)/Pt),gx=x-LX(i),gz=z-LZ(j),wi=lineW(i),wj=lineW(j),onX=gx<wi,onZ=gz<wj;
     if(inSQ(x,z)&&!(onX&&(i===ci-1||i===ci+1))&&!(onZ&&(j===cj-1||j===cj+1))&&!(x<SQ.x0||x>SQ.x1||z<SQ.z0||z>SQ.z1)){continue}
-    if(onX&&onZ?ruralB(i-1,j-1)&&ruralB(i,j-1)&&ruralB(i-1,j)&&ruralB(i,j):onX?ruralB(i-1,j)&&ruralB(i,j):onZ?ruralB(i,j-1)&&ruralB(i,j):ruralB(i,j)){ground(x,z,(x*5+z*3)%17?C.grass:gcol('#5aa83c'),Math.round(hf(x,z)));continue} // countryside: no road, no kerb
-    if(onX||onZ){let top=C.asphalt;
+    const cb=cellB(x,z);
+    if(!cb&&(onX&&onZ?!openV(i,j)&&!openV(i,j-1)&&!openH(i,j)&&!openH(i-1,j):onX?!openV(i,j):onZ?!openH(i,j):true)||cb&&cb.t==='rural'){ground(x,z,(x*5+z*3)%17?C.grass:gcol('#5aa83c'),Math.round(hf(x,z)));continue} // countryside: no road, no kerb
+    if(!cb){let top=C.asphalt;
       if(onX&&onZ){/* intersection box: plain */if((gx+gz)%9===0&&gx>2&&gz>2&&gx<wi-3&&gz<wj-3&&(x*7+z*3)%11===0)top=C.dark}
       else{const w=onX?wi:wj,g=onX?gx:gz,along=onX?gz-wj:gx-wi,len=Pt-(onX?wj:wi),mid=w>>1;
-        const nearEnd=along<9||along>=len-9;
+        const jA=onX?openH(i-1,j)||openH(i,j):openV(i,j-1)||openV(i,j),jB=onX?openH(i-1,j+1)||openH(i,j+1):openV(i+1,j-1)||openV(i+1,j),nearEnd=jA&&along<9||jB&&along>=len-9; // no crossing where no street meets it
         if(w===AV){if(g===mid&&along%5<3&&!nearEnd)top=C.yellow;else if((g===3||g===w-4)&&along%8<4&&!nearEnd)top=C.white}
         else if(g===mid&&along%6<3&&!nearEnd)top=C.yellow;
-        if(along<5&&along>=1){if(g%2===0&&g>0&&g<w-1)top=C.white}else if(along>=len-5&&along<len-1){if(g%2===0&&g>0&&g<w-1)top=C.white}
-        if((along===7||along===len-8)&&(onX?(along===7?g<mid:g>=mid):(along===7?g>=mid:g<mid))&&g>0&&g<w-1)top=C.white; // stop line, set back from the crossing
+        if(jA&&along<5&&along>=1){if(g%2===0&&g>0&&g<w-1)top=C.white}else if(jB&&along>=len-5&&along<len-1){if(g%2===0&&g>0&&g<w-1)top=C.white}
+        if((jA&&along===7||jB&&along===len-8)&&(onX?(along===7?g<mid:g>=mid):(along===7?g>=mid:g<mid))&&g>0&&g<w-1)top=C.white; // stop line, set back from the crossing
         if(top===C.asphalt&&(x*13+z*7)%29===0)top=C.asphalt2}
       {const hh=hf(x,z),hi=Math.floor(hh);ground(x,z,top,hi);if(hh-hi>=.5)Sh(x,hi+1,z,top,SH.SLAB)}continue}
     // sidewalk ring
-    const sx=gx-wi,sz=gz-wj,ex=Pt-1-gx,ez=Pt-1-gz,inner=Math.min(sx,sz,ex,ez);
+    const inner=Math.min(x-cb.bx,z-cb.bz,cb.ex-x,cb.ez-z);
     if(inner<SW){ground(x,z,inner===0?C.curb:((x+z)&1?C.pave:C.pave2),Math.round(hf(x,z)+.25));continue}
     if(HILL.has(i*1000+j)){ground(x,z,(x*5+z*3)%17?C.grass:gcol('#5aa83c'),Math.round(hf(x,z)+.25));reserved[x+W*z]=1;continue}
-    {const hb=hbOf(i,j);if(inner===SW){ground(x,z,C.stone,hb);for(let y=hb-4;y<hb;y++)P(x,y,z,C.stone)}else ground(x,z,C.grass,hb)}reserved[x+W*z]=1} // the block's edge is a stone retaining wall where it sits above or below the street
+    {const hb=hbOf(cb.i,cb.j);if(inner===SW){ground(x,z,C.stone,hb);for(let y=hb-4;y<hb;y++)P(x,y,z,C.stone)}else ground(x,z,C.grass,hb)}reserved[x+W*z]=1} // the block's edge is a stone retaining wall where it sits above or below the street
   // ---------- street furniture ----------
-  for(const bk of blocks){const{bx,bz,ex,ez,i,j}=bk;if(inSquare(i,j)||RURAL.has(i*1000+j)||seaNear(bx+20,bz+20,24))continue;
+  for(const bk of blocks){const{bx,bz,ex,ez,i,j}=bk;if(inSquare(i,j)||RURAL.has(i*1000+j)||seaNear(bx+20,bz+20,24))continue;const iE=i+bk.ni,jE=j+bk.nj;
     // corner -> [lamp rot, signal rot, junction road lines]: each corner of a junction on an avenue gets a traffic light on the near-side kerb,
     // facing the traffic that arrives from that side (left-hand traffic), with its arm over that lane
-    const corners=[[bx,bz,0,1,i,j],[ex,bz,1,0,i+1,j],[ex,ez,2,3,i+1,j+1],[bx,ez,3,2,i,j+1]];
+    const corners=[[bx,bz,0,1,i,j],[ex,bz,1,0,iE,j],[ex,ez,2,3,iE,jE],[bx,ez,3,2,i,jE]];
     const avZ=j%4===0;for(const[x,z,k,sk,I2,J2]of corners){if(isSea(x,z))continue;const sig=I2%4===0||J2%4===0;F(x,TOP(x,z)+1,z,sig?64:63,sig?sk:k)}
-    const side=(t,fn)=>{for(let k=8;k<ex-bx-6;k+=t)fn(k)};
-    side(12,k=>{for(const[x,z,rot]of[[bx+k,bz,2],[bx+k,ez,0],[bx,bz+k,3],[ex,bz+k,1]]){if(isSea(x,z))continue;const xi=x+(rot===1?-1:rot===3?1:0),zi=z+(rot===0?-1:rot===2?1:0);
+    const side=(t,fn)=>{for(let k=8;k<Math.max(ex-bx,ez-bz)-6;k+=t)fn(k)};
+    side(12,k=>{for(const[x,z,rot]of[[bx+k,bz,2],[bx+k,ez,0],[bx,bz+k,3],[ex,bz+k,1]]){if(x>ex-(rot%2?0:7)||z>ez-(rot%2?7:0)||isSea(x,z))continue;const xi=x+(rot===1?-1:rot===3?1:0),zi=z+(rot===0?-1:rot===2?1:0);
       if(k%24===8){F(x,TOP(x,z)+1,z,63,rot)}else{const ty=TOP(xi,zi);P(xi,ty,zi,C.dirt);ctree(xi,ty+1,zi,false)}}});
     // street detail: stop signs at the unsignalled corners, name signs, speed limits, parking meters, drains along the kerb, manholes mid-road, the odd billboard and roadworks
-    {const SD=(x,z,v,rot)=>{if(!inB(x,1,z))return;const y=TOP(x,z)+1;if(getRaw(x,y,z))return;P(x,y,z,DECOR_T);furnRot.set(I(x,y,z),rot&3);furnVar.set(I(x,y,z),v)};
+    {const SD=(x,z,v,rot)=>{if(!inB(x,1,z))return;const y=TOP(x,z)+1;if((v===18||v>=23&&v<=25)&&!cityInfo.roads.ids.has(getRaw(x,y-1,z)))return;if(getRaw(x,y,z))return;P(x,y,z,DECOR_T);furnRot.set(I(x,y,z),rot&3);furnVar.set(I(x,y,z),v)};
       for(const[x,z,k,sk,I2,J2]of corners){if(isSea(x,z)||I2%4===0||J2%4===0)continue;const dx=x===bx?1:-1,dz=z===bz?1:-1;SD(x+dx*2,z,19,z===bz?2:0);if((I2+J2)%2===0)SD(x,z+dz*2,21,x===bx?3:1)}
       if(i%4===0)for(let k=20;k<ez-bz-10;k+=48)SD(bx,bz+k,20,1);if(j%4===0)for(let k=20;k<ex-bx-10;k+=48)SD(bx+k,bz,20,2);
       if((i+j)%3===1)for(let k=10;k<ex-bx-8;k+=9)if(k%24!==8)SD(bx+k,ez,26,0);
-      for(let k=6;k<ez-bz;k+=14){SD(bx-1,bz+k,25,1);SD(bx+k,bz-1,25,0)}
+      for(let k=6;k<ez-bz;k+=14){SD(bx-1,bz+k,25,1);if(bx+k<ex)SD(bx+k,bz-1,25,0)}
       {const mx=bx-((i%4===0?AV:ST)>>1)-1,mz=bz+((ez-bz)>>1);SD(mx,mz,18,0);const nx2=bx+((ex-bx)>>1),nz2=bz-((j%4===0?AV:ST)>>1)-1;SD(nx2,nz2,18,1)}
       if((i*7+j*13)%11===3&&!inSquare(i,j)){const x=bx+SW,z=bz+SW+((ez-bz)>>1);SD(x,z,27,3)}
       if((i*5+j*11)%17===4){const wi=i%4===0?AV:ST,xL=bx-wi+1,z0=bz+14;for(let k=0;k<5;k++)SD(xL+1,z0+k*3,23,0);SD(xL+1,z0-2,24,0);SD(xL+1,z0+15,24,0)}}
@@ -1301,8 +1324,8 @@ function* genCityLayoutG(hm,reserved,T,S){
     if(r()<.45&&w>8&&d>8){const tx=x+w-5,tz=z+2;for(const[a,b]of[[0,0],[2,0],[0,2],[2,2]])for(let k=0;k<2;k++)Sh(tx+a,y+k,tz+b,C.darkwood,SH.POST);for(let a=0;a<3;a++)for(let b=0;b<3;b++){for(let k=2;k<5;k++)P(tx+a,y+k,tz+b,C.darkwood);Sh(tx+a,y+5,tz+b,C.darkwood,SH.SLAB)}}
     else{B(x+1,y,z+1,3,3,3,C.stone);Sh(x+2,y+3,z+2,C.stone,SH.SLAB)}}
   // ---- entrances: a real door with glass either side, a canopy, and a path out to the pavement with steps cut into the terrace wall where the block sits above or below the street ----
-  const innerAt=(X,Z)=>{const i=Math.floor((X-gx0)/Pt),j=Math.floor((Z-gz0)/Pt),gx=X-LX(i),gz=Z-LZ(j),wi=lineW(i),wj=lineW(j);if(gx<wi||gz<wj)return -1;return Math.min(gx-wi,gz-wj,Pt-1-gx,Pt-1-gz)};
-  const walkOut=(ox,oz,side)=>{const[dx,dz]=DIRS[side];for(let t=0;t<26;t++){const X=ox+dx*t,Z=oz+dz*t;if(!inB(X,G,Z))return null;const n=innerAt(X,Z);if(n<0)return null;if(n<=SW-1)return null;if(n===SW){const X2=X+dx,Z2=Z+dz;if(!inB(X2,1,Z2))return null;return{e:t,hs:hm[X2+W*Z2]}}}return null};
+  let noWalk=false;const innerAt=(X,Z)=>{const b=cellB(X,Z);return b?Math.min(X-b.bx,Z-b.bz,b.ex-X,b.ez-Z):-1};
+  const walkOut=(ox,oz,side)=>{if(noWalk)return null;const[dx,dz]=DIRS[side];for(let t=0;t<26;t++){const X=ox+dx*t,Z=oz+dz*t;if(!inB(X,G,Z))return null;const n=innerAt(X,Z);if(n<0)return null;if(n<=SW-1)return null;if(n===SW){const X2=X+dx,Z2=Z+dz;if(!inB(X2,1,Z2))return null;return{e:t,hs:hm[X2+W*Z2]}}}return null};
   const bestFront=(x,z,w,d,pref)=>{let best=pref!=null?pref:2,bc=1e9;for(let s=0;s<4;s++){const L=s%2?d:w,[ox,oz]=outside(x,z,w,d,s,L>>1),q=walkOut(ox,oz,s);const c=q?Math.abs(q.hs-G)*1.5+q.e*.08+(s===pref?-.5:0):1e6;if(c<bc){bc=c;best=s}}return best};
   const CLEARABLE=id=>!id||id===6||id===7||id===15||id===C.hedge||FURN.has(id)||id===DECOR||id===DECOR_T;
   function entrance(x,z,w,d,front,o){o=o||{};(cityInfo.doors||(cityInfo.doors=[])).push([x,z,w,d,front,G,o.grand?1:o.wood?2:0]);const L=front%2?d:w,mid=L>>1,[dx,dz]=DIRS[front],[ax,az]=outside(x,z,w,d,front,mid),[bx2,bz2]=outside(x,z,w,d,front,mid+1),lx=bx2-ax,lz=bz2-az,wx=ax-dx,wz=az-dz,half=o.grand?2:1;
@@ -1432,8 +1455,8 @@ function* genCityLayoutG(hm,reserved,T,S){
   // Draws nothing from the layout's random stream, so the streets stay the same.
   let homeN=0;
   function homeInside(x,z,w,d,front,n){
-    const W=w-2,D=d-2,du=(w>>1)-1,R=mulberry(x*7919+z*104729+S),rnd=a=>a[Math.floor(R()*a.length)];
-    const XZ=(u,v)=>front===2?[x+w-2-u,z+d-2-v]:[x+1+u,z+1+v],turn=c=>(c+front)&3,K=(f,u,v)=>f+','+u+','+v;
+    const W=(front%2?d:w)-2,D=(front%2?w:d)-2,du=((front%2?d:w)>>1)-1,R=mulberry(x*7919+z*104729+S),rnd=a=>a[Math.floor(R()*a.length)];
+    const XZ=(u,v)=>front===2?[x+w-2-u,z+d-2-v]:front===1?[x+w-2-v,z+1+u]:front===3?[x+1+v,z+d-2-u]:[x+1+u,z+1+v],turn=c=>(c+front)&3,K=(f,u,v)=>f+','+u+','+v;
     const taken=new Set(),keep=new Set(),take=(f,u,v)=>taken.add(K(f,u,v)),hold=(f,u,v)=>keep.add(K(f,u,v));
     const free=(f,u,v)=>u>=0&&v>=0&&u<W&&v<D&&!taken.has(K(f,u,v))&&!keep.has(K(f,u,v));
     const block=(u,y,v,id)=>{const[X,Z]=XZ(u,v);P(X,y,Z,id)},shape=(u,y,v,id,t,rot=0)=>{const[X,Z]=XZ(u,v);Sh(X,y,Z,id,t,rot)};
@@ -1562,76 +1585,8 @@ function* genCityLayoutG(hm,reserved,T,S){
       for(let k=0;k<4;k++){const an=k/4*Math.PI*2+Math.PI/4,x=cx+Math.round(Math.sin(an)*13.9),z=cz+Math.round(Math.cos(an)*13.9);
         for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){P(x+a,G+1,z+b,mar);P(x+a,G+2,z+b,mar);P(x+a,G+3,z+b,a||b?mar2:mar)}
         for(let y=G+4;y<=G+9;y++)Sh(x,y,z,y===G+7?gold:mar,SH.PILLAR);Sh(x,G+10,z,gold,SH.PEDESTAL);P(x,G+11,z,lw);Sh(x,G+12,z,gold,SH.SLAB)}
-      // lamps, benches facing the water, and flower beds
-      for(let k=0;k<12;k++){const an=k/12*Math.PI*2+Math.PI/12;F(cx+Math.round(Math.sin(an)*25),G+1,cz+Math.round(Math.cos(an)*25),44,((Math.round((an+Math.PI)/(Math.PI/2))%4)+4)%4)}
-      for(let k=0;k<8;k++){const an=k/8*Math.PI*2+Math.PI/8+.13,bx_=cx+Math.round(Math.sin(an)*27.5),bz_=cz+Math.round(Math.cos(an)*27.5);
-        for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){const d=Math.hypot(a,b);if(d>3.2)continue;const x=bx_+a,z=bz_+b;if(d>2.3){P(x,G+1,z,mar);continue}P(x,G,z,soil);P(x,G+1,z,C.grass);if(d<1)P(x,G+2,z,C.hedge);else decorSpots.push(['flower',x,G+2,z,(k*3+a+b+9)%6])}}
-    }
-    // ---- the rest of the square: something to find in every corner ----
-    {const HX=Math.min(cx-X0,X1-cx),HZ=Math.min(cz-Z0,Z1-cz),U=(a,y,b,id)=>P(cx+a,G+y,cz+b,id),S=(a,y,b,id,t,r=0,h=0)=>Sh(cx+a,G+y,cz+b,id,t,r,h),Fu=(a,y,b,id,r=0)=>F(cx+a,G+y,cz+b,id,r),
-      Dd=(a,y,b,v,r=0)=>{const x=cx+a,z=cz+b;if(!inB(x,G+y,z)||getRaw(x,G+y,z))return;P(x,G+y,z,DECOR);furnRot.set(I(x,G+y,z),r&3);furnVar.set(I(x,G+y,z),v)},
-      mar=C.marble,mar2=C.plaza2,gran=C.stone,gold=gcol('#d4af37'),cop=gcol('#4a9a86'),cop2=gcol('#3a8270'),wood=C.darkwood,blk=gcol('#2a2d33'),wht=gcol('#ecebe4'),
-      clear=(a0,a1,b0,b1)=>{for(let a=a0;a<=a1;a++)for(let b=b0;b<=b1;b++)for(let y=1;y<=22;y++)U(a,y,b,0)},
-      tree=(a,b)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)U(a+i,1,b+j,i||j?gran:C.dirt);ctree(cx+a,G+2,cz+b,true)},
-      flowers=(a,b,w,d,k,ha,hb,hr)=>{for(let i=0;i<w;i++)for(let j=0;j<d;j++){U(a+i,0,b+j,C.dirt);U(a+i,1,b+j,C.grass);if(Math.abs(a+i-ha)<=hr&&Math.abs(b+j-hb)<=hr)continue;decorSpots.push(['flower',cx+a+i,G+2,cz+b+j,(k+i*2+j)%6])}};
-      // the way in from the south: a granite-edged avenue under a triumphal arch, trees in planters either side
-      const gb=HZ-6;clear(-10,10,25,HZ-1);
-      for(let b=25;b<=HZ-1;b++)for(let a=-5;a<=5;a++)U(a,0,b,Math.abs(a)===5?gran:Math.abs(a)===4?mar2:((a+b)%2?mar:mar2));
-      for(let b=31;b<=gb-5;b+=7)for(const s of[-1,1])tree(s*8,b);
-      for(const s of[-1,1]){const pa=s*7;for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let y=1;y<=10;y++)U(pa+i,y,gb+j,y===1?gran:y===6?gold:mar);
-        for(const j of[-2,2])for(let y=1;y<=9;y++)S(pa,y,gb+j,mar2,SH.PILASTER,j<0?2:0)}
-      for(let a=-8;a<=8;a++)for(let j=-1;j<=1;j++){U(a,11,gb+j,mar);U(a,12,gb+j,Math.abs(a)%3===1?gold:mar);U(a,13,gb+j,mar2)}
-      for(let a=-2;a<=2;a++)for(const j of[-2,2])U(a,12,gb+j,a?gold:mar2);
-      for(const s of[-1,1]){Fu(s*7,14,gb,48);Fu(s*4,1,gb-3,63,0)}
-      // south-east: a copper-roofed bandstand with a piano, and a café terrace under parasols round it
-      {const oa=Math.round(HX*.58)+2,ob=Math.round(HZ*.66);clear(oa-15,oa+15,ob-12,ob+12);
-        const oct=(i,j)=>Math.max(Math.abs(i),Math.abs(j))+Math.min(Math.abs(i),Math.abs(j))*.42;
-        for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){const d=oct(i,j);if(d>8.4)continue;if(d>7.4){S(oa+i,1,ob+j,mar,SH.SLAB);continue}U(oa+i,1,ob+j,d>6.6?gran:((i+j)%2?wood:C.planks));
-          if(d>6.6&&d<=7.4&&!(Math.abs(j)<=1&&i<0))S(oa+i,2,ob+j,gold,SH.FENCE)}
-        for(const[i,j]of[[6,3],[6,-3],[-6,3],[-6,-3],[3,6],[-3,6],[3,-6],[-3,-6]])for(let y=2;y<=6;y++)S(oa+i,y,ob+j,mar,SH.ROUND);
-        for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){const d=oct(i,j);if(d<=7.4)U(oa+i,7,ob+j,d>6.6?gold:cop);if(d<=5.6)U(oa+i,8,ob+j,cop2);if(d<=3.6)U(oa+i,9,ob+j,cop);if(d<=1.5)U(oa+i,10,ob+j,cop2)}
-        U(oa,11,ob,gold);S(oa,12,ob,gold,SH.PEDESTAL);S(oa,13,ob,gold,SH.POST);
-        Dd(oa+3,2,ob,DEC.piano,1);Dd(oa+1,2,ob,DEC.stool);for(const j of[-3,3])Fu(oa+2,2,ob+j,40,1);
-        const AW=C.awn;let n=0;for(const[i,j]of[[-12,-9],[-4,-11],[4,-11],[12,-9],[-12,9],[-4,11],[4,11],[12,9]]){const a=oa+i,b=ob+j,col=AW[(n++)%AW.length];
-          Fu(a,1,b,39);Fu(a-1,1,b,40,1);Fu(a+1,1,b,40,3);S(a,2,b,blk,SH.POST);S(a,3,b,blk,SH.POST);for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)S(a+u,4,b+v,(u+v)%2?wht:col,SH.SLAB)}
-        // the kiosk: ices and coffee, a counter under a striped awning
-        {const ka=oa+11,kb=ob-1;for(let i=-2;i<=2;i++)for(let j=-1;j<=2;j++)for(let y=1;y<=4;y++){const e=Math.abs(i)===2||j===2;U(ka+i,y,kb+j,y===4?wood:e?C.planks:0)}
-          for(let i=-1;i<=1;i++)Fu(ka+i,1,kb-1,41,2);for(let i=-2;i<=2;i++){S(ka+i,4,kb-2,i%2?wht:AW[0],SH.SLAB);U(ka+i,5,kb-1,wood)}Dd(ka,1,kb+1,DEC.drinksfridge,2);Dd(ka+1,1,kb+1,DEC.register,2)}
-        Fu(oa-9,1,ob,63);Fu(oa+9,1,ob+4,63)}
-      // south-west: a formal garden, clipped hedges round flower beds, a round pool with a statue in it
-      {const oa=-(Math.round(HX*.58)+2),ob=Math.round(HZ*.66);clear(oa-15,oa+15,ob-12,ob+12);
-        for(let i=-14;i<=14;i++)for(let j=-11;j<=11;j++){const ai=Math.abs(i),aj=Math.abs(j),a=oa+i,b=ob+j;U(a,0,b,(ai<=1||aj<=1||Math.abs(ai-aj)<=1)?C.pave:C.grass);
-          if((ai===14||aj===11)&&ai>1&&aj>1)U(a,1,b,C.hedge);
-          else if(ai>1&&aj>1&&Math.abs(ai-aj)>1&&Math.hypot(i,j)>6.5){if(ai===13||aj===10||Math.abs(ai-aj)===2)U(a,1,b,C.hedge);else{U(a,0,b,C.dirt);U(a,1,b,C.grass);decorSpots.push(['flower',cx+a,G+2,cz+b,(i*3+j*5+40)%6])}}}
-        for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){const d=Math.hypot(i,j),a=oa+i,b=ob+j;if(d>6.4)continue;if(d>5.2){U(a,0,b,C.pave);U(a,1,b,gran);S(a,2,b,mar,SH.SLAB);continue}U(a,-1,b,gran);U(a,0,b,C.water)}
-        for(let y=-1;y<=2;y++)U(oa,y,ob,gran);U(oa,3,ob,mar);S(oa,4,ob,mar,SH.PEDESTAL);for(let y=5;y<=7;y++)U(oa,y,ob,y===7?gold:wht);S(oa,8,ob,gold,SH.PEDESTAL);
-        for(const[i,j]of[[-11,-8],[11,-8],[-11,8],[11,8]]){U(oa+i,1,ob+j,gran);for(let y=2;y<=4;y++)U(oa+i,y,ob+j,C.hedge)}
-        for(const[i,j,r]of[[-4,-9,0],[4,-9,0],[-4,9,2],[4,9,2]])Fu(oa+i,1,ob+j,44,r);Fu(oa+8,1,ob-12,63);Fu(oa-8,1,ob-12,63)}
-      // north-west, beside city hall: a giant chess board, a game left half played
-      {const oa=-Math.round((22+HX)/2),ob=-Math.round((26+HZ)/2);clear(oa-11,oa+11,ob-11,ob+11);
-        for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++){const a=oa+i,b=ob+j;if(Math.abs(i)>8||Math.abs(j)>8){U(a,0,b,Math.abs(i)===9||Math.abs(j)===9?gold:gran);continue}
-          const q=Math.floor((i+8)/2)+Math.floor((j+8)/2);U(a,0,b,q%2?blk:wht)}
-        const pc=(fx,fz,kind,white)=>{const a=oa-8+fx*2,b=ob-8+fz*2,m=white?wht:blk,acc=white?gold:gcol('#8a96a4');
-          const h={p:1,r:2,n:2,b:2,q:3,k:3}[kind];for(let y=1;y<=h;y++)S(a,y,b,m,kind==='p'||y<h?SH.ROUND:SH.PILLAR);
-          if(kind==='k'){U(a,h+1,b,acc);S(a,h+2,b,acc,SH.POST)}else if(kind==='q')S(a,h+1,b,acc,SH.PEDESTAL);else if(kind==='r')U(a,h+1,b,m);else if(kind==='n')U(a,h+1,b,acc);else if(kind==='b')S(a,h+1,b,acc,SH.POST);else S(a,h+1,b,m,SH.SLAB)};
-        for(const[x,z,k]of[[0,7,'r'],[2,5,'n'],[4,7,'k'],[3,6,'q'],[5,6,'b'],[7,7,'r'],[0,6,'p'],[1,6,'p'],[2,6,'p'],[6,5,'p'],[7,6,'p']])pc(x,z,k,true);
-        for(const[x,z,k]of[[0,0,'r'],[3,0,'q'],[4,0,'k'],[2,2,'b'],[5,2,'n'],[7,0,'r'],[0,1,'p'],[1,1,'p'],[4,3,'p'],[5,1,'p'],[6,1,'p'],[7,2,'p']])pc(x,z,k,false);
-        for(const j of[-5,0,5]){Fu(oa-11,1,ob+j,44,1);Fu(oa+11,1,ob+j,44,3)}Fu(oa-11,1,ob-10,63);Fu(oa+11,1,ob+10,63)}
-      // north-east: an open-air theatre, a stage under a proscenium arch and curved stone seating facing it
-      {const oa=Math.round((22+HX)/2),ob=-Math.round((26+HZ)/2);clear(oa-13,oa+13,ob-12,ob+12);const sb=ob-6;
-        for(let i=-7;i<=7;i++)for(let j=-3;j<=2;j++){U(oa+i,1,sb+j,C.planks);if(j===-3)for(let y=2;y<=8;y++)U(oa+i,y,sb+j,Math.abs(i)<=4&&y<=6?gcol('#6a1a22'):y===8?gold:mar)}
-        for(let i=-7;i<=7;i++){U(oa+i,9,sb-3,mar);if(Math.abs(i)<=7-Math.max(0,0))U(oa+i,10,sb-3,Math.abs(i)%4===2?gold:mar2)}for(let k=1;k<=3;k++)for(let i=-7+2*k;i<=7-2*k;i++)U(oa+i,10+k,sb-3,k===3?gold:mar2);
-        for(const s of[-1,1]){for(let y=2;y<=7;y++)S(oa+s*7,y,sb+2,mar,SH.ROUND);U(oa+s*7,8,sb+2,gold);Fu(oa+s*6,2,sb+2,63)}
-        for(let i=-13;i<=13;i++)for(let j=0;j<=14;j++){const d=Math.hypot(i,j),a=oa+i,b=sb+3+j;if(d<6||d>13.5)continue;const k=Math.min(3,Math.floor((d-6)/2));
-          if(Math.abs(i)<=1){for(let y=1;y<=k;y++)S(a,y,b,gran,SH.STAIRS,2);continue} // an aisle up the middle
-          for(let y=1;y<=k;y++)U(a,y,b,gran);if((d-6)%2<1)S(a,k+1,b,wood,SH.SLAB)}
-        Fu(oa-12,1,ob+10,63)}
-      // east and west: an obelisk and a gilded armillary sphere, each in its own flower bed
-      {const oa=-(HX-9);clear(oa-5,oa+5,-6,6);flowers(oa-4,-5,9,11,1,oa,0,2);for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)U(oa+i,1,j,gran);
-        for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let y=2;y<=15;y++)U(oa+i,y,j,y===2||y===3?mar2:y===14?gold:mar);U(oa,16,0,mar);U(oa,17,0,gold);S(oa,18,0,gold,SH.POST)}
-      {const oa=HX-9;clear(oa-6,oa+6,-6,6);flowers(oa-4,-5,9,11,4,oa,0,1);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let y=1;y<=3;y++)U(oa+i,y,j,y===3?gold:mar);
-        const R=5,cy=9;for(let t=0;t<120;t++){const an=t/120*Math.PI*2,c=Math.cos(an),s2=Math.sin(an);U(oa+Math.round(c*R),cy+Math.round(s2*R),0,gold);U(oa,cy+Math.round(s2*R),Math.round(c*R),gcol('#b88a2a'))}
-        for(let i=-1;i<=1;i++)for(let y=-1;y<=1;y++)for(let j=-1;j<=1;j++)if(Math.abs(i)+Math.abs(y)+Math.abs(j)<3)U(oa+i,cy+y,j,gcol('#2f6f8c'));for(const y of[cy-4,cy-3,cy-2,cy+2,cy+3,cy+4])S(oa,y,0,gold,SH.POST)}
+      // benches facing the water
+      for(let k=0;k<12;k++){const an=k/12*Math.PI*2+Math.PI/12;F(cx+Math.round(Math.sin(an)*20.5),G+1,cz+Math.round(Math.cos(an)*20.5),44,((Math.round((an+Math.PI)/(Math.PI/2))%4)+4)%4)}
     }
     // city hall on the north side of the square: colonnade and pediment, a skylit atrium with galleries, stairs and a lift. Every block touches the building
     const hw=34,hd=14,hx=cx-(hw>>1),hz=Z0+2;
@@ -1708,9 +1663,11 @@ function* genCityLayoutG(hm,reserved,T,S){
     const gapN=bx.z0-lz,gapS=Z1-bx.z1,gapW=bx.x0-lx,gapE=X1-bx.x1;
     for(const o of[-4,4]){bench2(cx+o,lz+Math.max(3,gapN>>1),0);bench2(cx+o,Z1-Math.max(3,gapS>>1),2);bench2(lx+Math.max(3,gapW>>1),cz+o,1);bench2(X1-Math.max(3,gapE>>1),cz+o,3)}
     for(const[x,z]of[[cx-6,lz+Math.max(3,gapN>>1)],[cx+6,lz+Math.max(3,gapN>>1)],[cx-6,Z1-Math.max(3,gapS>>1)],[cx+6,Z1-Math.max(3,gapS>>1)],[lx+Math.max(3,gapW>>1),cz-6],[lx+Math.max(3,gapW>>1),cz+6],[X1-Math.max(3,gapE>>1),cz-6],[X1-Math.max(3,gapE>>1),cz+6]])if(!vox[I(x,y,z)])P(x,y,z,lam)};
-  const lmLeft=LM.slice();const parks=new Set();for(let k=0;k<11;k++)parks.add((ci+Math.round((r()-.5)*NI*.8))+','+(cj+Math.round((r()-.5)*NJ*.8)));
-  // the central park is four blocks merged into one (the streets between them become parkland)
-  const BIGP=new Set([(ci+2)+','+(cj-2),(ci+3)+','+(cj-2),(ci+2)+','+(cj-1),(ci+3)+','+(cj-1)]);for(const k of BIGP)parks.add(k);
+  // which special building stands where: each one goes to a district it belongs in, spread out from the others
+  const LMK=new Map();{const q=mulberry(S*59+7),WANT={downtown:['nybuilding','bank','hotel','courthouse'],old:['bazaar','cinema','pawn','arms','dojo','park'],mid:['nightclub','library','police','museum','hospital','supermarket','fire','holytemple','gym','dealer','park','nybuilding','clocktower'],
+      terrace:['petrol','school','mosque','playground','bball','greenhouse','pawn','arms','library','pool','park','tennis','postoffice','pagoda'],suburb:['mansion','school','football','petrol','observatory','supermarket','dealer','playground','park'],docks:['factory','warehouse','warehouse','yard'],sea:['pool','hotel','yard']};
+    for(const t in WANT){const all=blocks.filter(b=>b.t===t),pool=all.filter(b=>b.ni*b.nj===1),max=t==='docks'?99:Math.max(1,Math.floor(all.length*(t==='suburb'?.75:t==='mid'?.62:.5)));let n=0;const got=[];
+      for(const k of WANT[t]){if(!pool.length||n>=max)break;let best=null,bs=-1;for(const b of pool){const u=uv(b.i,b.j);let dd=6;for(const o of got)dd=Math.min(dd,Math.hypot(o.i-b.i,o.j-b.j));const v=dd*(.6+.4*q())-(/^(pawn|arms|bazaar|nightclub|petrol|mansion)$/.test(k)?u.r*.9:0);if(best===null||v>bs){bs=v;best=b}}pool.splice(pool.indexOf(best),1);got.push(best);LMK.set(best,k);n++}}}
   const LOT=SW+1;
   // a car dealership: a tall glass showroom behind a paved forecourt. Inside: cars on lit plinths with a hero car on a turntable by the door, a long
   // white reception desk, a lounge with leather sofas and a coffee bar, desks to sit down and buy at, and a wall of wheels, paints and leathers
@@ -1937,57 +1894,153 @@ function* genCityLayoutG(hm,reserved,T,S){
     (cityInfo.vendors||(cityInfo.vendors=[])).push({x:cxm+.5,z:bz1-1.5,y:G+1,f:Math.PI,kind,ki:0,n:(cityInfo.vendors||[]).length,seed:(lx*37+lz*23)>>>0});
     const nm=arms?'arms dealer':'pawn shop';addPlace(nm,cxm+.5,bz0-1,G+1,12);if(arms)addPlace('gun shop',cxm+.5,bz0-1,G+1,12)};
   // a countryside block: woods, a wildflower meadow with a few trees, or a ploughed field with hedgerows; it follows the lie of the land
-  const GR2=gcol('#5aa83c');const countryBlock=bk=>{const{i,j}=bk,x0=LX(i)-2,z0=LZ(j)-2,x1=LX(i+1)+lineW(i+1)+1,z1=LZ(j+1)+lineW(j+1)+1,rr=mulberry(S*977+i*131+j*7919),kind=(()=>{const q=rr();return q<.42?0:q<.74?1:2})();
+  const GR2=gcol('#5aa83c');const countryBlock=bk=>{const{i,j}=bk,x0=LX(i)-2,z0=LZ(j)-2,x1=LX(i+1)+lineW(i+1)+1,z1=LZ(j+1)+lineW(j+1)+1,rr=mulberry(S*977+i*131+j*7919),xm=(x0+x1)/2,zm=(z0+z1)/2,wd=fbm(xm*.0045,zm*.0045,S+555),kind=wd>.53?0:rr()<.3?2:1;
     const gy=(x,z)=>hm[x+W*z],own=(x,z)=>{const ii=Math.floor((x-gx0)/Pt),jj=Math.floor((z-gz0)/Pt);if(x<1||z<1||x>=W-1||z>=D-1)return false;const top=getRaw(x,gy(x,z),z);return(top===C.grass||top===GR2)&&!getRaw(x,gy(x,z)+1,z)};
     const flw=[gcol('#f4e04a'),gcol('#f4f4f4'),gcol('#e8508a'),gcol('#9a6ae0'),gcol('#ff7a3a')],tall=gcol('#6fae3c'),tall2=gcol('#8cbf4a');
     if(kind===2){const crop=[gcol('#d9b44a'),gcol('#7cc04a'),gcol('#5aa83c')][Math.floor(rr()*3)],furrow=gcol('#6b4a2e'),along=rr()<.5;
-      for(let x=x0+4;x<=x1-4;x++)for(let z=z0+4;z<=z1-4;z++){if(!own(x,z))continue;const y=gy(x,z),row=(along?x:z)%3;P(x,y,z,row===0?furrow:C.dirt);if(row!==0)Sh(x,y+1,z,crop,SH.CROSS)}
-      for(let x=x0+2;x<=x1-2;x++)for(let z=z0+2;z<=z1-2;z++){const e=x===x0+2||x===x1-2||z===z0+2||z===z1-2;if(!e||!own(x,z))continue;if(((x+z)%23)===0)continue;P(x,gy(x,z)+1,z,C.hedge);if(rr()<.05)ctree(x,gy(x,z)+1,z,false)}
+      const inF=(x,z)=>((x-xm)/27)**4+((z-zm)/27)**4+(fbm(x*.05,z*.05,S+556)-.5)*1.3<.62;
+      for(let x=x0+4;x<=x1-4;x++)for(let z=z0+4;z<=z1-4;z++){if(!own(x,z)||!inF(x,z))continue;const y=gy(x,z),row=(along?x:z)%3;P(x,y,z,row===0?furrow:C.dirt);if(row!==0)Sh(x,y+1,z,crop,SH.CROSS)}
+      for(let x=x0+2;x<=x1-2;x++)for(let z=z0+2;z<=z1-2;z++){const e=!inF(x,z)&&(inF(x+2,z)||inF(x-2,z)||inF(x,z+2)||inF(x,z-2));if(!e||!own(x,z))continue;if(((x+z)%23)===0)continue;P(x,gy(x,z)+1,z,C.hedge);if(rr()<.05)ctree(x,gy(x,z)+1,z,false)}
       return}
-    const sp=kind===0?3.4:9;const pts=[];for(let t=0;t<(kind===0?900:140);t++){const x=Math.floor(x0+3+rr()*(x1-x0-6)),z=Math.floor(z0+3+rr()*(z1-z0-6));if(!own(x,z))continue;if(pts.some(([a,b])=>(a-x)*(a-x)+(b-z)*(b-z)<sp*sp))continue;pts.push([x,z]);const y=gy(x,z)+1,q=rr();
-      if(kind===0&&q<.3){for(let k=0;k<7;k++)P(x,y+k,z,6);for(let L=0;L<6;L++){const r2=3-L*.46;for(let da=-3;da<=3;da++)for(let db=-3;db<=3;db++)if(Math.hypot(da,db)<=r2&&!(da===0&&db===0&&L<5)&&!getRaw(x+da,y+2+L,z+db))P(x+da,y+2+L,z+db,(da+db+L)%3?gcol('#2f6a3a'):C.hedge)}P(x,y+8,z,gcol('#2f6a3a'))}
+    const pts=[];for(let t=0;t<800;t++){const x=Math.floor(x0+3+rr()*(x1-x0-6)),z=Math.floor(z0+3+rr()*(z1-z0-6));if(!own(x,z))continue;const wood=fbm(x*.013,z*.013,S+557),sp=wood>.54?3.5:wood>.49?6:13;if(pts.some(([a,b])=>(a-x)*(a-x)+(b-z)*(b-z)<sp*sp))continue;pts.push([x,z]);const y=gy(x,z)+1,q=rr();
+      if(wood>.52&&q<.3){for(let k=0;k<7;k++)P(x,y+k,z,6);for(let L=0;L<6;L++){const r2=3-L*.46;for(let da=-3;da<=3;da++)for(let db=-3;db<=3;db++)if(Math.hypot(da,db)<=r2&&!(da===0&&db===0&&L<5)&&!getRaw(x+da,y+2+L,z+db))P(x+da,y+2+L,z+db,(da+db+L)%3?gcol('#2f6a3a'):C.hedge)}P(x,y+8,z,gcol('#2f6a3a'))}
       else ctree(x,y,z,q<.7)}
     for(let t=0;t<(kind===1?520:160);t++){const x=Math.floor(x0+2+rr()*(x1-x0-4)),z=Math.floor(z0+2+rr()*(z1-z0-4));if(!own(x,z))continue;const y=gy(x,z)+1,q=rr();
       if(q<(kind===1?.55:.3))Sh(x,y,z,q<.3?tall:tall2,SH.CROSS);else if(q<.85)Sh(x,y,z,flw[Math.floor(rr()*flw.length)],SH.CROSS);else P(x,y,z,C.hedge)}
     if(kind===1&&rr()<.35){const px=Math.round((x0+x1)/2+(rr()-.5)*14),pz=Math.round((z0+z1)/2+(rr()-.5)*14),py=gy(px,pz);for(let a=-5;a<=5;a++)for(let b=-4;b<=4;b++){const dd=Math.hypot(a/5.2,b/4.2);if(dd>1)continue;const X=px+a,Z=pz+b;if(!own(X,Z)&&getRaw(X,gy(X,Z),Z)!==C.water)continue;const y=gy(X,Z);if(Math.abs(y-py)>1)continue;for(let yy=y+1;yy<=y+3;yy++)if(getRaw(X,yy,Z)&&getRaw(X,yy,Z)!==6)P(X,yy,Z,0);if(dd>.78){P(X,py,Z,C.sand)}else{P(X,py-1,Z,C.sand);P(X,py,Z,C.water)}}}}
-  let lmElig=0;for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j))continue;const lx=bk.bx+LOT,lz=bk.bz+LOT,lw=bk.ex-bk.bx+1-2*LOT,ld=bk.ez-bk.bz+1-2*LOT;if(seaNear(lx+(lw>>1),lz+(ld>>1),lw>>1)||RURAL.has(i*1000+j)||HILL.has(i*1000+j)||BIGP.has(i+','+j)||parks.has(i+','+j))continue;const dc=Math.max(Math.abs(lx+lw/2-cx)/(W/2-M),Math.abs(lz+ld/2-cz)/(D/2-M));if(dc>.15&&dc<.8)lmElig++}
-  for(const bk of blocks){const{i,j}=bk;if(inSquare(i,j))continue;G=hbOf(i,j);const lx=bk.bx+LOT,lz=bk.bz+LOT,lw=bk.ex-bk.bx+1-2*LOT,ld=bk.ez-bk.bz+1-2*LOT;
+  // ---------- building the districts ----------
+  const MDC=new Map(),lib=(k,t='')=>{const h=k+'|'+t;if(!MDC.has(h)){let m=null;try{const g=BG(k);m=g&&g(t)}catch(e){console.error(e)}MDC.set(h,m)}return MDC.get(h)},FR=[2,1,0,3]; // library buildings face south; FR turns one to face any side
+  const deAt=cityInfo.de={},doorOut=(x,z,w,d,f,n=2)=>{const[ox,oz]=outside(x,z,w,d,f,(f%2?d:w)>>1),[dx,dz]=DIRS[f];return[ox+dx*n,oz+dz*n]};
+  const pot=(x,y,z,v,rot=0)=>{if(!inB(x,y,z)||getRaw(x,y,z)||!getRaw(x,y-1,z)||getRaw(x,y-1,z)===C.water)return;P(x,y,z,48);furnRot.set(I(x,y,z),rot&3);furnVar.set(I(x,y,z),v)};
+  // what stands outside a front door: pots either side of it, wall lamps, a hanging sign, and barrels, crates or benches to suit the business
+  const front=(x,z,w,d,f,kd,q,gy=G)=>{const L=f%2?d:w,mid=L>>1,warm=gglow('#ffcf8a'),iron=C.dark,cell=(e,n=0)=>{const[a,b]=outside(x,z,w,d,f,e);return[a+DIRS[f][0]*n,b+DIRS[f][1]*n]},onFoot=(X,Z)=>{const b=cellB(X,Z);return!!b},ok=(X,Z)=>inB(X,gy,Z)&&onFoot(X,Z)&&!getRaw(X,gy+1,Z)&&!!getRaw(X,gy,Z);
+    const pv=1+Math.floor(q()*6);for(const e of[mid-3,mid+2])if(e>=0&&e<L&&q()<.8){const[X,Z]=cell(e);if(ok(X,Z))pot(X,gy+1,Z,pv,f)}
+    for(const e of[0,L-1]){const[X,Z]=cell(e);if(inB(X,gy+3,Z)&&!getRaw(X,gy+3,Z)&&q()<.75)Sh(X,gy+3,Z,warm,SH.PILASTER,OUTR[f])}
+    if(kd==='pub'||kd==='shop'||kd==='hotel'){const e=q()<.5?1:L-2,[X,Z]=cell(e),bd=kd==='pub'?gcol(['#2a5a3a','#7a2a2a','#2a3f6b'][Math.floor(q()*3)]):gcol(['#d8a33a','#b8322a','#2a6b8a','#6b3a7a'][Math.floor(q()*4)]),[X2,Z2]=cell(e,1);if(onFoot(X2,Z2)&&!getRaw(X,gy+6,Z)&&!getRaw(X2,gy+6,Z2)&&!getRaw(X2,gy+5,Z2)){P(X,gy+6,Z,iron);Sh(X2,gy+6,Z2,iron,SH.SLAB,0,1);P(X2,gy+5,Z2,bd);if(kd==='pub')P(X2,gy+6,Z2,warm)}}
+    const put=(e,n,id,rot=0)=>{const[X,Z]=cell(e,n);if(e>=0&&e<L&&ok(X,Z)){P(X,gy+1,Z,id);furnRot.set(I(X,gy+1,Z),rot&3);return[X,Z]}return null};
+    if(kd==='pub'){const e=q()<.5?0:L-1,s=e?-1:1,b=put(e,0,46);if(b&&q()<.6&&!getRaw(b[0],gy+2,b[1])){P(b[0],gy+2,b[1],46)}put(e+s,0,46);if(q()<.5)put(e,1,46);if(L>=10)put(e?1:L-2,1,44,(f+2)&3)}
+    else if(kd==='shop'){const e=q()<.5?0:L-1,s=e?-1:1;if(q()<.6){const b=put(e,0,45);if(b&&q()<.5&&!getRaw(b[0],gy+2,b[1]))pot(b[0],gy+2,b[1],1+Math.floor(q()*5),f);if(q()<.5)put(e+s,0,45)}else{const[X,Z]=cell(e);if(ok(X,Z))pot(X,gy+1,Z,7,f)}}
+    else if(q()<.6){const[X,Z]=cell(q()<.5?0:L-1);if(ok(X,Z))pot(X,gy+1,Z,q()<.5?7:3,f)}};
+  const setDe=(k,X,Z)=>{if(!deAt[k])deAt[k]={x:X+.5,y:G+1,z:Z+.5}};
+  const pave=(x,z,w,d,a=C.pave,b=C.pave2)=>{for(let u=0;u<w;u++)for(let v=0;v<d;v++)P(x+u,G,z+v,(u+v)%2?a:b)};
+  const split=(lx,lz,lw,ld,mx)=>{const nx=Math.ceil(lw/mx),nz=Math.ceil(ld/mx),out=[];for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){const x=lx+Math.round(a*lw/nx),z=lz+Math.round(b*ld/nz);out.push([x,z,lx+Math.round((a+1)*lw/nx)-x,lz+Math.round((b+1)*ld/nz)-z])}return out};
+  // a ring of buildings wall to wall round a block, with a court in the middle. Alleys lead into it
+  const ring=(bk,lx,lz,lw,ld,o)=>{const q=mulberry(S*733+bk.i*67+bk.j*5081),dp=o.dp,parcels=[],cut=(L,al)=>{const out=[];let a=0,g=al?Math.floor(L*(.3+q()*.35)):-1;while(a<L){if(g>=0&&a>=g){a+=3;g=-1;continue}let s=o.w0+2*Math.floor(q()*o.wn);if(g>=0&&a+s>g)s=g-a<6?0:g-a;if(!s){a=g;continue}if(L-a-s<o.w0)s=L-a;s-=s%2;if(s<6)break;out.push([a,s]);a+=s}return out};
+    for(const[a,s]of cut(lw,true)){parcels.push([lx+a,lz,s,dp,0])}for(const[a,s]of cut(lw,o.al))parcels.push([lx+a,lz+ld-dp,s,dp,2]);
+    for(const[a,s]of cut(ld-2*dp,o.al))parcels.push([lx,lz+dp+a,dp,s,3]);for(const[a,s]of cut(ld-2*dp,true))parcels.push([lx+lw-dp,lz+dp+a,dp,s,1]);
+    pave(lx,lz,lw,ld,o.al?C.stone:C.pave,o.al?C.pave2:C.pave);
+    for(const[x,z,w,d,f]of parcels){if(w<6||d<6)continue;const nf=o.f0+Math.floor(q()*o.fn),kd=o.kinds[Math.floor(q()*o.kinds.length)];midrise(x,z,w,d,nf,FACADES[Math.floor(q()*(o.warm?6:9))%FACADES.length],f);FWB(x,z,w,d,Math.min(nf,2),kd,nf,5);front(x,z,w,d,f,kd,q);
+      if(o.de)for(const k of o.de)if(!deAt['biz:'+k]&&kd==='shop'&&uv(bk.i,bk.j).s<3.2){const[X,Z]=doorOut(x,z,w,d,f,2);setDe('biz:'+k,X,Z);const gl=gglow({laundromat:'#4ad0ff',taco:'#ffb02e',post:'#ff5a4a'}[k]||'#ffffff');for(let e=-2;e<=1;e++){const[ox,oz]=outside(x,z,w,d,f,((f%2?d:w)>>1)+e);P(ox,G+5,oz,gl)}break}}
+    // the court: trees, benches and a lamp or two
+    const x0=lx+dp,z0=lz+dp,cw=lw-2*dp,cd=ld-2*dp;if(cw>5&&cd>5){for(let t=0;t<cw*cd/38;t++){const x=x0+2+Math.floor(q()*(cw-4)),z=z0+2+Math.floor(q()*(cd-4));if(getRaw(x,G+1,z))continue;const v=q();if(v<.4){P(x,G,z,C.grass);ctree(x,G+1,z,false)}else if(v<.7)F(x,G+1,z,44,Math.floor(q()*4));else if(v<.85)F(x,G+1,z,63,0);else P(x,G+1,z,C.hedge)}F(x0+(cw>>1),G+1,z0+(cd>>1),66,0)}};
+  // shipping containers stacked in rows
+  const boxes=(x,z,w,d,q)=>{const cs=['#c0392b','#2a6fb0','#d98a2b','#3a8a5a','#7a4a9a','#8a96a4'].map(gcol);for(let b=0;b+3<=d;b+=5)for(let a=0;a+8<=w;a+=9){const n=Math.floor(q()*3.6);for(let k=0;k<n;k++){const c=cs[Math.floor(q()*cs.length)];for(let u=0;u<8;u++)for(let v=0;v<3;v++)for(let y=0;y<3;y++)if(u===0||u===7||v===0||v===2||y===2||y===0)P(x+a+u,G+1+k*3+y,z+b+v,u%2||y===2?c:c);for(const u of[0,7])for(let y=0;y<3;y++)P(x+a+u,G+1+k*3+y,z+b+1,C.dark)}}};
+  // ---- a housing estate: a lane that curves in off the street, homes of all kinds facing it at their own angle, gardens, trees and a green ----
+  const HOMES=[['own',5],['cottage',2],['bungalow',2.4],['modern',2.2],['house',1.6],['farmhouse',1.2],['cabin',.8]],WALLS=['white','cream','red brick','light blue','grey','yellow','light green','brown'],ROOFS=['brown','dark grey','red','dark blue','dark green'];
+  const homesOut=[];
+  const homeAt=(q,x,z,f,kd,md,w0,d0)=>{ // builds a home with its top left corner at x,z, facing f
+    if(kd==='own'){const w=md[0],d=md[1];noWalk=true;try{house(x,z,w,d,f);homeInside(x,z,w,d,f,homeN++)}catch(e){console.error(e)}noWalk=false}else place(md,x,z,w0,d0,FR[f])};
+  const pickHome=(q,f)=>{let t=q()*HOMES.reduce((a,b)=>a+b[1],0),kd='own';for(const h of HOMES){t-=h[1];if(t<=0){kd=h[0];break}}if(kd==='own'){const a=10+Math.floor(q()*3),b=9+Math.floor(q()*2);return{kd,md:f%2?[b,a]:[a,b],w:f%2?b:a,d:f%2?a:b}}
+    const m=lib(kd,WALLS[Math.floor(q()*WALLS.length)]+' walls '+ROOFS[Math.floor(q()*ROOFS.length)]+' roof');if(!m)return null;return{kd,md:m,w:f%2?m.nz:m.nx,d:f%2?m.nx:m.nz}};
+  const estate=(bk,TW)=>{const X0=bk.bx,Z0=bk.bz,L=bk.ex-X0+1,K=bk.ez-Z0+1,q=mulberry(S*1201+bk.i*31+bk.j*977),df=new Float32Array(L*K).fill(99),used=new Uint8Array(L*K),LN=TW?C.pave2:gcol('#565a61'),setts=['#b59f80','#a99274','#bfab8d','#9c866a'].map(gcol),flip=!TW&&q()<.5,MP=TW===2,type=TW?3:Math.floor(q()*3),lanes=[];G=hbOf(bk.i,bk.j);
+    const T=(a,b)=>flip?[b*L,a*K]:[a*L,b*K],cr=(p0,p1,p2,p3,t)=>{const t2=t*t,t3=t2*t;return .5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3)};
+    const curve=(pts,loop)=>{const n=pts.length,o=[],g=k=>loop?pts[(k+n)%n]:pts[Math.max(0,Math.min(n-1,k))];for(let k=0;k<(loop?n:n-1);k++)for(let t=0;t<1;t+=.03)o.push([cr(g(k-1)[0],g(k)[0],g(k+1)[0],g(k+2)[0],t),cr(g(k-1)[1],g(k)[1],g(k+1)[1],g(k+2)[1],t)]);lanes.push(o);return o};
+    const stamp=(x,z,r)=>{for(let a=Math.floor(x-r-2);a<=x+r+2;a++)for(let b=Math.floor(z-r-2);b<=z+r+2;b++)if(a>=0&&b>=0&&a<L&&b<K){const v=Math.hypot(a-x,b-z)-(r-2.7);if(v<df[a+L*b])df[a+L*b]=v}};
+    const w=()=>(q()-.5)*.07,ends=[];
+    const HC=[cx-X0,cz-Z0],fa=q()*6.283,rim=a=>28+2.6*Math.sin(2*a+fa)+1.6*Math.sin(3*a+fa*2)+3*Math.max(0,-Math.sin(a)-.6)*2; // how far the market place reaches in each direction
+    if(MP){const lp=[];for(let k=0;k<16;k++){const a=k/16*6.283,r=rim(a)-3.2;lp.push([HC[0]+Math.cos(a)*r,HC[1]+Math.sin(a)*r])}const D2=(a,r)=>[HC[0]+Math.cos(a)*r,HC[1]+Math.sin(a)*r];
+      // lanes out of it: two down towards the south, one each side, and one round either end of city hall
+      curve([D2(1.95,20),D2(1.85,34),D2(1.98,42),[L*.3,K+2]]);curve([D2(1.12,20),D2(1.2,34),D2(1.04,44),[L*.74,K+2]]);curve([D2(.12,20),D2(.05,36),[L+2,HC[1]-4]]);curve([D2(3.3,20),D2(3.2,36),[-2,HC[1]+5]]);curve([D2(3.95,20),D2(3.93,34),[L*.1,K*.12],[L*.08,-2]]);curve([D2(5.47,20),D2(5.5,34),[L*.9,K*.12],[L*.93,-2]]);curve(lp,true)}
+    else if(TW){const m=.5+w()*.7,h=T(m,.5);ends.push(h); // an old quarter: crooked lanes from every side meeting at a little square
+      curve([T(.3+w()*2,-.02),T(.32+w(),.16),T(.42+w(),.32),h]);curve([T(.72+w()*2,1.02),T(.7+w(),.84),T(.58+w(),.68),h]);curve([T(-.02,.62+w()*2),T(.16,.64+w()),T(.33,.54+w()),h]);curve([T(1.02,.36+w()*2),T(.8,.36+w()),T(.67,.45+w()),h]);
+      curve([T(.32,.17),T(.17,.27+w()),T(.17,.62)]);curve([T(.7,.84),T(.8,.7+w()),T(.79,.36)])}
+    else if(type===0){const rp=[];for(let k=0;k<8;k++){const a=k/8*6.283,m=.235+w()*.6;rp.push([L/2+Math.cos(a)*L*m,K/2+Math.sin(a)*K*m])}curve(rp,true);curve([T(.42,-.02),T(.4+w(),.1),T(.46,.27)]);if(q()<.6)curve([T(.6,1.02),T(.58+w(),.9),T(.54,.74)])}
+    else if(type===1){const a=.3+w(),b=.7+w();curve([T(-.02,a),T(.16,a),T(.34,a+w()-.04),T(.5,.5),T(.66,b+w()+.04),T(.84,b),T(1.02,b)]);const e=T(.5,.86);curve([T(.5,.5),T(.44,.66),T(.5,.84)]);ends.push(e)}
+    else{curve([T(.27,-.02),T(.27+w(),.2),T(.3+w(),.45),T(.26,.7)]);ends.push(T(.26,.72));curve([T(.73,1.02),T(.73+w(),.8),T(.7+w(),.55),T(.74,.3)]);ends.push(T(.74,.28))}
+    for(const l of lanes)for(const[x,z]of l)stamp(x,z,2.7);for(const[x,z]of ends)stamp(x,z,6.5);
+    if(MP){for(let a=0;a<L;a++)for(let b=0;b<K;b++){const u=a-HC[0],v=b-HC[1],t=Math.hypot(u,v)-rim(Math.atan2(v,u))+3.2;if(t<df[a+L*b])df[a+L*b]=t}
+      for(let a=0;a<L;a++)for(let b=0;b<K;b++){const u=X0+a-cx,v=Z0+b;if(Math.abs(u)<=19&&v<=SQ.z0+17)used[a+L*b]=2;if(Math.abs(u)<=18&&v>SQ.z0+17&&v<=SQ.z0+24)df[a+L*b]=Math.min(df[a+L*b],1)}
+      const an=.62,tx=Math.round(HC[0]+Math.cos(an)*(rim(an)+7))-6,tz=Math.round(HC[1]+Math.sin(an)*(rim(an)+7))-6;{const md=lib('clocktower');if(md&&place(md,X0+tx,Z0+tz,md.nx,md.nz,3)){for(let a=tx-1;a<=tx+md.nx;a++)for(let b=tz-1;b<=tz+md.nz;b++)if(a>=0&&b>=0&&a<L&&b<K)used[a+L*b]=2;addPlace('clock tower',X0+tx+6,Z0+tz+6,G+1,10)}}}
+    if(TW){const e=1,o=[];for(let k=0;k<=L;k+=2)o.push([k,e]);for(let k=0;k<=K;k+=2)o.push([L-1-e,k]);for(let k=L;k>=0;k-=2)o.push([k,K-1-e]);for(let k=K;k>=0;k-=2)o.push([e,k]);lanes.push(o)} // the outside of the quarter is built up along the streets too
+    for(let a=0;a<L;a++)for(let b=0;b<K;b++){const v=df[a+L*b];if(MP&&used[a+L*b]===2)continue;const x=X0+a,z=Z0+b;if(MP&&Math.hypot(x-cx,z-cz)<24.4)continue;if(MP&&v>4.4&&Math.min(a,b,L-1-a,K-1-b)<SW){ground(x,z,(x+z)&1?C.pave:C.pave2,Math.round(hf(x,z)+.25));continue}if(MP&&v>4.4){ground(x,z,v<7?setts[(a*5+b*3)%3]:C.grass,G);continue}if(v>4.4)continue;const e=Math.min(a,b,L-1-a,K-1-b);if(e<=SW&&v>3.4)continue;const he=hf(x,z)+.2,h=e>=11?G:he+(G-he)*Math.max(0,e-1)/10,hi=Math.floor(h+.25);for(let y=hi+1;y<hi+12;y++)if(getRaw(x,y,z))P(x,y,z,0);ground(x,z,TW?(v<.5?setts[(x*7+z*13)%4]:v<3.2?setts[(x*5+z*3)%3]:C.pave2):v<2.7?LN:v<3.4?C.curb:((x+z)&1?C.pave:C.pave2),hi);if(h-hi>=.5&&v<2.7)Sh(x,hi+1,z,LN,SH.SLAB)}
+    const townHouse=(x,z,w,d,f,deOk,tall)=>{const kd=['shop','pub','shop','flats','shop'][Math.floor(q()*5)],nf=(tall?3:2)+Math.floor(q()*3);for(let a=x;a<x+w;a++)for(let b=z;b<z+d;b++)used[a+L*b]=2;noWalk=true;try{midrise(X0+x,Z0+z,w,d,nf,FACADES[Math.floor(q()*8)],f);FWB(X0+x,Z0+z,w,d,Math.min(nf,2),kd,nf,5)}catch(e){console.error(e)}noWalk=false;nh++;
+      const wd=f%2?d:w;if(!MP&&kd==='shop'&&deOk)for(const k of['laundromat','taco','post','motel']){const dk=(k==='motel'?'prop:':'biz:')+k;if(deAt[dk])continue;const[X,Z]=doorOut(X0+x,Z0+z,w,d,f,2);setDe(dk,X,Z);const gl=gglow({laundromat:'#4ad0ff',taco:'#ffb02e',post:'#ff5a4a',motel:'#ff4ad0'}[k]);for(let e=-2;e<=1;e++){const[ox,oz]=outside(X0+x,Z0+z,w,d,f,(wd>>1)+e);P(ox,G+5,oz,gl)}break}
+      houses.push({x:X0+x+w/2,z:Z0+z+d/2,kind:'house'});front(X0+x,Z0+z,w,d,f,kd,q)};
+    // homes: walk the lane, trying each side
+    const mg=TW?0:1,fits=(x,z,w,d)=>{if(x<SW+2||z<SW+2||x+w>L-SW-2||z+d>K-SW-2)return false;for(let a=x-mg;a<x+w+mg;a++)for(let b=z-mg;b<z+d+mg;b++)if(used[a+L*b]||df[a+L*b]<(TW?4.2:5.4))return false;return true};let nh=0;
+    for(const l of lanes)for(let t=3;t<l.length-3;t++)for(const sg of[1,-1]){const[px,pz]=l[t],tx=l[t+2][0]-l[t-2][0],tz=l[t+2][1]-l[t-2][1],tl=Math.hypot(tx,tz)||1,nx=-tz/tl*sg,nz=tx/tl*sg,f=Math.abs(nx)>Math.abs(nz)?(nx>0?3:1):(nz>0?0:2),h=TW?(()=>{const a=8+2*Math.floor(q()*3),b=9+Math.floor(q()*3);return{kd:'town',w:f%2?b:a,d:f%2?a:b}})():pickHome(q,f);if(!h)continue;
+      for(const o of TW?[4.6,5.6,7]:[7.5,9.5,12]){const dp=f%2?h.w:h.d,x=Math.round(px+nx*(o+dp/2)-h.w/2),z=Math.round(pz+nz*(o+dp/2)-h.d/2);if(!fits(x,z,h.w,h.d))continue;
+        const pd=TW?0:2;for(let a=x-pd;a<x+h.w+pd;a++)for(let b=z-pd;b<z+h.d+pd;b++)used[a+L*b]=Math.max(used[a+L*b],a>=x&&b>=z&&a<x+h.w&&b<z+h.d?2:1);
+        if(TW){townHouse(x,z,h.w,h.d,f,t>8,MP&&l===lanes[6]);break}
+        homeAt(q,X0+x,Z0+z,f,h.kd,h.md,h.w,h.d);nh++;houses.push({x:X0+x+h.w/2,z:Z0+z+h.d/2,kind:'house'});addPlace('house',X0+x+h.w/2,Z0+z+h.d/2,G+1,7);
+        const[dx,dz]=DIRS[f],[ox,oz]=outside(x,z,h.w,h.d,f,(f%2?h.d:h.w)>>1);homesOut.push({k:h.kd,x:X0+ox+dx,z:Z0+oz+dz,y:G+1,r:Math.hypot(X0+ox-cx,Z0+oz-cz)});for(let k=0;k<15;k++){const a=ox+dx*k,b=oz+dz*k;if(a<0||b<0||a>=L||b>=K||df[a+L*b]<4.4)break;P(X0+a,G,Z0+b,C.pave);used[a+L*b]=3}
+        {const pv=1+Math.floor(q()*6);for(const e of[-2,2]){const a=ox+dz*e,b=oz+dx*e;if(q()<.6&&a>0&&b>0&&a<L&&b<K&&used[a+L*b]!==2)pot(X0+a,G+1,Z0+b,pv,f)}for(let k=0;k<7;k++){const a=x-1+Math.floor(q()*(h.w+2)),b=z-1+Math.floor(q()*(h.d+2));if(used[a+L*b]===1&&!getRaw(X0+a,G+1,Z0+b)&&getRaw(X0+a,G,Z0+b)===C.grass)decorSpots.push(['flower',X0+a,G+1,Z0+b,Math.floor(q()*6)])}}
+        const fs=q();if(fs<.72){const m=2,fc=q()<.6?gcol('#f4f1ea'):C.darkwood;for(let a=x-m;a<x+h.w+m;a++)for(let b=z-m;b<z+h.d+m;b++){if(a!==x-m&&b!==z-m&&a!==x+h.w+m-1&&b!==z+h.d+m-1)continue;const k=a+L*b;if(used[k]===3||df[k]<4.6||getRaw(X0+a,G+1,Z0+b))continue;if(fs<.22)P(X0+a,G+1,Z0+b,C.hedge);else Sh(X0+a,G+1,Z0+b,fc,SH.FENCE)}}break}}
+    // an old quarter leaves no gaps: whatever space is left along a lane or a street gets a building squeezed in to fit
+    if(TW)for(const[w,d]of[[12,10],[10,10],[10,12],[10,8],[8,10],[8,8],[6,8],[8,6]])for(let z=SW+2;z<K-SW-2-d;z++)for(let x=SW+2;x<L-SW-2-w;x++){if(used[x+L*z]||df[x+L*z]<4.2||used[x+w-1+L*(z+d-1)]||!fits(x,z,w,d))continue;
+        let bf=-1,bd=7;for(let f=0;f<4;f++){const[dx,dz]=DIRS[f],[ox,oz]=outside(x,z,w,d,f,(f%2?d:w)>>1);for(let k=0;k<bd;k++){const a=ox+dx*k,b=oz+dz*k;if(a<0||b<0||a>=L||b>=K)break;if(used[a+L*b]===2)break;if(df[a+L*b]<3.6||Math.min(a,b,L-1-a,K-1-b)<=SW){bd=k;bf=f;break}}}
+        if(bf>=0&&!(MP&&nh>70))townHouse(x,z,w,d,bf,false,false)}
+    if(TW){const bulb=['#ffd98a','#ff9a5a','#9fe0ff','#ff8ab0','#b8f08a'].map(h=>gglow(h)),wall=(a,b)=>a>=0&&b>=0&&a<L&&b<K&&used[a+L*b]===2&&!SHP.has(I(X0+a,G+6,Z0+b))&&getRaw(X0+a,G+6,Z0+b)&&!FURN.has(getRaw(X0+a,G+6,Z0+b));
+      for(const l of lanes.slice(0,-1))for(let t=6,last=-99;t<l.length-4;t++){if(t-last<11)continue;const[px,pz]=l[t].map(Math.round),ax=Math.abs(l[t+2][0]-l[t-2][0])<Math.abs(l[t+2][1]-l[t-2][1]),run=[];let ok=true;for(const sg of[-1,1]){let hit=false;for(let k=sg<0?0:1;k<9;k++){const a=px+(ax?k*sg:0),b=pz+(ax?0:k*sg);if(wall(a,b)){hit=true;break}if(a<1||b<1||a>=L-1||b>=K-1||getRaw(X0+a,G+6,Z0+b))break;run.push([a,b])}if(!hit)ok=false}
+        if(!ok||run.length<5)continue;last=t;run.forEach(([a,b],n)=>Sh(X0+a,G+6,Z0+b,n%2?bulb[(n>>1)%5]:C.dark,SH.BEAM,ax?0:1))}}
+    // fingerposts where the lanes meet
+    if(TW){const[hx,hz]=MP?[HC[0]-9,HC[1]+23]:[ends[0][0]+4,ends[0][1]+4],X=X0+Math.round(hx),Z=Z0+Math.round(hz);if(!getRaw(X,G+1,Z)){for(let y=1;y<5;y++)Sh(X,G+y,Z,C.darkwood,SH.POST);P(X,G+5,Z,C.darkwood);const pc=['#e8dcc0','#2a6b8a','#b8322a'].map(gcol);Sh(X+1,G+5,Z,pc[0],SH.BEAM,0);Sh(X-1,G+5,Z,pc[1],SH.BEAM,0);Sh(X,G+5,Z+1,pc[2],SH.BEAM,1);pot(X+1,G+1,Z,3);pot(X-1,G+1,Z,1)}}
+    if(MP){const gold=gcol('#d4af37'),cl=['#b8322a','#2a6b4a','#2a4f9a','#d8a33a','#6b3a7a'].map(gcol),away=(a,b,r)=>{for(let u=-r;u<=r;u++)for(let v=-r;v<=r;v++)if(used[a+u+L*(b+v)]||getRaw(X0+a+u,G+1,Z0+b+v)||Math.hypot(X0+a+u-cx,Z0+b+v-cz)<21.5)return false;return true};
+      for(let k=0;k<26;k++){const an=k/26*6.283+.1,r=rim(an)-3.6,a=Math.round(HC[0]+Math.cos(an)*r),b=Math.round(HC[1]+Math.sin(an)*r);let lane=false;for(let e=2;e<6;e++)for(const m of[-2,0,2]){const A=Math.round(HC[0]+Math.cos(an)*(rim(an)+e)-Math.sin(an)*m),B=Math.round(HC[1]+Math.sin(an)*(rim(an)+e)+Math.cos(an)*m);if(df[A+L*B]<3.4)lane=true}
+        if(lane||!away(a,b,2)||Math.abs(a-HC[0])<8&&b>HC[1])continue;const x=X0+a,z=Z0+b,y=G+1;
+        if(k%3===0){for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)if(u||v)Sh(x+u,y,z+v,C.stone,SH.SLAB);P(x,G,z,C.dirt);ctree(x,y,z,true)}
+        else if(k%3===1){const c=cl[k%5];F(x,y,z,39,0);for(const[u,v,r2]of[[1,0,3],[-1,0,1],[0,1,2]])F(x+u,y,z+v,40,r2);Sh(x+1,y,z-1,C.darkwood,SH.POST);for(let h=1;h<3;h++)Sh(x+1,y+h,z-1,C.darkwood,SH.POST);for(let u=-1;u<=2;u++)for(let v=-2;v<=1;v++)Sh(x+u,y+3,z+v,(u+v)&1?c:C.white,SH.SLAB)}
+        else F(x,y,z,63,0)}
+      // market stalls on the south side
+      for(const u of[-13,13]){const x=cx+u-2,z=cz+22;if(!away(x-X0+2,z-Z0+1,2))continue;const c=cl[(u+20)%5];for(let k=0;k<5;k++){P(x+k,G+1,z+1,C.planks);for(let v=-1;v<=2;v++)Sh(x+k,G+4,z+v,k%2?c:C.white,SH.SLAB)}for(const k of[0,4])for(const v of[-1,2])for(let h=1;h<4;h++)Sh(x+k,G+h,z+v,C.darkwood,SH.POST)}
+      addPlace('market place',cx,cz+20,G+1,26)}
+    else if(TW){for(let a=SW+1;a<L-SW-1;a++)for(let b=SW+1;b<K-SW-1;b++)if(!used[a+L*b]&&df[a+L*b]>=4.4&&!getRaw(X0+a,G+1,Z0+b))P(X0+a,G,Z0+b,df[a+L*b]<7?setts[(a*5+b*3)%3]:C.grass);
+      const[hx,hz]=ends[0].map(Math.round);P(X0+hx,G+1,Z0+hz,C.stone);for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const d=Math.hypot(a,b);if(d<1.6&&d>0)P(X0+hx+a,G+1,Z0+hz+b,C.water);else if(d>=1.6&&d<2.9)Sh(X0+hx+a,G+1,Z0+hz+b,C.stone,SH.WALL)}for(let y=2;y<4;y++)Sh(X0+hx,G+y,Z0+hz,C.stone,SH.PILLAR);Sh(X0+hx,G+4,Z0+hz,gcol('#d4af37'),SH.PEDESTAL);
+      for(const[a,b,r]of[[5,0,1],[-5,0,3],[0,5,0],[0,-5,2]])if(!getRaw(X0+hx+a,G+1,Z0+hz+b))F(X0+hx+a,G+1,Z0+hz+b,44,r);addPlace('old town',X0+hx,Z0+hz,G+1,24);addPlace('shops',X0+hx,Z0+hz,G+1,16)}
+    // the green in the middle of a loop, then trees, back garden pools and lamps wherever there's room
+    if(type===0){const x=Math.round(L/2),z=Math.round(K/2);let r=11;const ok=r=>{for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)if(used[x+a+L*(z+b)]||df[x+a+L*(z+b)]<4.6)return false;return true};while(r>6&&!ok(r))r--;if(ok(r)){park(X0+x-r,Z0+z-r,X0+x+r,Z0+z+r,false);for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)used[x+a+L*(z+b)]=2;addPlace('green',X0+x,Z0+z,G+1,10)}}
+    for(let t=0,n=0;t<260&&n<30;t++){const a=6+Math.floor(q()*(L-12)),b=6+Math.floor(q()*(K-12));let ok=true;for(let u=-2;u<=2&&ok;u++)for(let v=-2;v<=2;v++)if(used[a+u+L*(b+v)]||df[a+u+L*(b+v)]<4.6){ok=false;break}if(!ok)continue;n++;
+      if(!TW&&n%9===4){for(let u=-2;u<=2;u++)for(let v=-2;v<=2;v++)if(u===-2||u===2||v===-2||v===2)P(X0+a+u,G,Z0+b+v,C.pave);else{P(X0+a+u,G-1,Z0+b+v,C.white);P(X0+a+u,G,Z0+b+v,C.water)}}else ctree(X0+a,G+1,Z0+b,n%5===0);for(let u=-2;u<=2;u++)for(let v=-2;v<=2;v++)used[a+u+L*(b+v)]=2}
+    for(const l of lanes)for(let t=8;t<l.length;t+=TW?15:26){const[px,pz]=l[t],q1=l[Math.min(l.length-1,t+2)],tx=q1[0]-l[t-2][0],tz=q1[1]-l[t-2][1],tl=Math.hypot(tx,tz)||1,a=Math.round(px-tz/tl*4),b=Math.round(pz+tx/tl*(4));if(a<6||b<6||a>L-7||b>K-7||df[a+L*b]<3.2)continue;F(X0+a,TOP(X0+a,Z0+b)+1,Z0+b,63,((Math.round(Math.atan2(-tz,tx)/(Math.PI/2))%4)+4)%4)}
+    if(TW)return;addPlace('houses',X0+L/2,Z0+K/2,G+1,20);addPlace('suburbs',X0+L/2,Z0+K/2,G+1,30)};
+  const NM={trainstation:'train station',postoffice:'post office',fire:'fire station',police:'police station',clocktower:'clock tower',nybuilding:'skyscraper'};
+  for(const bk of blocks){const{i,j,t}=bk;if(t==='bigpark')continue;if(t==='square'){G=CG;try{estate(bk,2)}catch(e){console.error(e)}continue}G=hbOf(i,j);const lx=bk.bx+LOT,lz=bk.bz+LOT,lw=bk.ex-bk.bx+1-2*LOT,ld=bk.ez-bk.bz+1-2*LOT,q=mulberry(S*389+i*101+j*4001);try{
     if(seaNear(lx+(lw>>1),lz+(ld>>1),lw>>1)){for(let a=0;a<lw;a++)for(let b=0;b<ld;b++)if(!isSea(lx+a,lz+b))P(lx+a,G,lz+b,(a+b)%2?C.pave:C.planks);continue}
-    const dc=Math.max(Math.abs(lx+lw/2-cx)/(W/2-M),Math.abs(lz+ld/2-cz)/(D/2-M));
-    if(RURAL.has(i*1000+j)||HILL.has(i*1000+j)){try{countryBlock(bk)}catch(e){console.error(e)}continue}
-    if(BIGP.has(i+','+j))continue;
-    if(parks.has(i+','+j)&&dealerN<2&&lw>=20&&ld>=20){dealerN++;try{dealership(lx,lz,lw,ld)}catch(e){console.error(e)}continue}
-    if(parks.has(i+','+j)&&shopN<4&&lw>=14&&ld>=16){const k=shopN%2?'arms':'pawn';shopN++;try{shopFront(lx,lz,lw,ld,k)}catch(e){console.error(e)}continue}
-    if(parks.has(i+','+j)){park(lx-1,lz-1,lx+lw,lz+ld,i===ci+2||i===ci+3);addPlace('park',lx+lw/2,lz+ld/2,G+1,16);continue}
-    const lmE=dc>.15&&dc<.8,lmP=lmE&&lmLeft.length?Math.min(1,lmLeft.length/Math.max(1,lmElig)):0;if(lmE)lmElig--;
-    if(lmLeft.length&&lmE&&r()<lmP){const k=lmLeft.splice(Math.floor(r()*lmLeft.length),1)[0],g=BG(k);let md=null;try{md=g&&g('')}catch(e){}
-      if(k==='postoffice'&&md)md=Object.assign({},md,{list:[],lift:null,vend:null}); // no post office: its plot stays empty (same footprint and the same random draws, so every street and building elsewhere is unchanged), still paved and dressed with its trees and planters, ready to build on
-      for(let a=0;a<lw;a++)for(let b=0;b<ld;b++)P(lx+a,G,lz+b,(a+b)%2?C.pave:C.pave2);
-      if(place(md,lx,lz,lw,ld,Math.floor(r()*4))){try{plazaDress(lx,lz,lw,ld,place.last)}catch(e){console.error(e)}if(k!=='postoffice')addPlace(({trainstation:'train station',postoffice:'post office',fire:'fire station',police:'police station',clocktower:'clock tower'})[k]||k,lx+lw/2,lz+ld/2,G+1,14);if(k==='bazaar')addPlace('market',lx+lw/2,lz+ld/2,G+1,16);sampleBox(lx+4,lz+4,lw-8,ld-8,12,13);continue}}
-    if(dc<.2){ // downtown: one or two towers per block with a plaza edge
-      if(r()<.55){const f1=10+Math.floor(r()*9);tower(lx+1,lz+1,lw-2,ld-2,f1);FWB(lx+1,lz+1,lw-2,ld-2,2,'office',TFL(f1),5);addPlace('skyscraper',lx+lw/2,lz-2,G+1,16);addPlace('office tower',lx+lw/2,lz-2,G+1,16)}
-      else{const hw=lw>>1,f1=8+Math.floor(r()*9);tower(lx+1,lz+1,hw-2,ld-2,f1);const f2=6+Math.floor(r()*9);tower(lx+hw+1,lz+1,lw-hw-2,ld-2,f2);FWB(lx+1,lz+1,hw-2,ld-2,2,'office',TFL(f1),5);FWB(lx+hw+1,lz+1,lw-hw-2,ld-2,2,'office',TFL(f2),5);addPlace('skyscraper',lx+lw/2,lz-2,G+1,16)}
+    if(t==='rural'||HILL.has(i*1000+j)){countryBlock(bk);continue}
+    if(t==='estate'||t==='quarter'){estate(bk,t==='quarter');continue}
+    const fR=()=>{const u=uv(i+(bk.ni-1)/2,j+(bk.nj-1)/2),dx=u.r?-(i+bk.ni/2-ci):0,dz=-(j+bk.nj/2-cj);return Math.abs(dx)>Math.abs(dz)?(dx>0?1:3):(dz>0?2:0)}; // which side faces the centre of town
+    if(t==='stadium'){pave(lx,lz,lw,ld,C.pave,C.pave2);const f=fR(),md=lib('stadium');if(place(md,lx,lz,lw,ld,FR[f]))plazaDress(lx,lz,lw,ld,place.last);addPlace('stadium',lx+lw/2,lz+ld/2,G+1,30);continue}
+    if(t==='fair'){pave(lx,lz,lw,ld,C.planks,C.darkwood);const hw=lw>>1,hd=ld>>1;for(const[k,a,b]of[['ferris',0,0],['rollercoaster',1,0],['circus',0,1],['carousel',1,1]]){place(lib(k),lx+a*hw,lz+b*hd,hw,hd,k==='ferris'?0:FR[fR()]);addPlace(k==='ferris'?'ferris wheel':k,lx+a*hw+hw/2,lz+b*hd+hd/2,G+1,14)}
+      for(let a=4;a<lw;a+=9)for(const b of[1,hd,ld-2])if(!getRaw(lx+a,G+1,lz+b))F(lx+a,G+1,lz+b,a%2?63:44,b===1?2:0);addPlace('funfair',lx+hw,lz+hd,G+1,30);addPlace('fairground',lx+hw,lz+hd,G+1,30);continue}
+    const k=LMK.get(bk);
+    if(k==='dealer'){dealership(lx,lz,lw,ld);continue}
+    if(k==='pawn'||k==='arms'){shopFront(lx,lz,lw,ld,k);continue}
+    if(k==='park'){park(lx-1,lz-1,lx+lw,lz+ld,false);addPlace('park',lx+lw/2,lz+ld/2,G+1,16);continue}
+    if(k==='yard'){pave(lx,lz,lw,ld,C.asphalt2,C.asphalt2);if(t==='docks')boxes(lx+2,lz+2,lw-4,ld-4,q);else{for(let a=2;a<lw-3;a+=6)for(const b of[4,ld-9]){for(let v=0;v<6;v++)P(lx+a,G,lz+b+v,C.white)}}continue}
+    if(k){const f=fR();let md=lib(k);if(k==='postoffice'&&md)md=Object.assign({},md,{list:[],lift:null,vend:null}); // this plot stays empty, paved and planted, ready to build on
+      pave(lx,lz,lw,ld,t==='docks'?C.stone:C.pave);if(place(md,lx,lz,lw,ld,FR[f])){const b=place.last,X=(b.x0+b.x1)>>1,Z=(b.z0+b.z1)>>1,dr=f===0?[X,b.z0-2]:f===2?[X,b.z1+2]:f===1?[b.x1+2,Z]:[b.x0-2,Z];
+          if(k==='warehouse'){setDe(deAt['prop:warehouse']?'prop:storage':'prop:warehouse',dr[0],dr[1])}if(k==='nightclub')setDe('casino',dr[0],dr[1]);if(k==='petrol')setDe('biz:carwash',dr[0],dr[1]);if(k==='mansion')setDe('prop:mansion',dr[0],dr[1]);
+          if(t!=='docks')plazaDress(lx,lz,lw,ld,b);if(k!=='postoffice')addPlace(NM[k]||k,lx+lw/2,lz+ld/2,G+1,14);if(k==='bazaar')addPlace('market',lx+lw/2,lz+ld/2,G+1,16);sampleBox(b.x0,b.z0,b.x1-b.x0+1,b.z1-b.z0+1,Math.min(60,md.ny),13);continue}}
+    if(t==='docks'){pave(lx,lz,lw,ld,C.asphalt2,C.asphalt2);for(const[x,z,w,d]of split(lx,lz,lw,ld,52)){const md=lib('warehouse',['red','grey','blue','green'][Math.floor(q()*4)]);if(place(md,x,z,w,d,FR[fR()])){const b=place.last;setDe(deAt['prop:warehouse']?'prop:storage':'prop:warehouse',(b.x0+b.x1)>>1,b.z1+2);boxes(x+1,b.z1+3,w-2,z+d-b.z1-4,q)}}addPlace('docks',lx+lw/2,lz-2,G+1,18);continue}
+    if(t==='downtown'){ // towers: one to a plot, a merged block gets two with a plaza between them
+      const L=split(lx,lz,lw,ld,44);if(L.length===1&&q()<.4){const hw=lw>>1;L.splice(0,1,[lx,lz,hw,ld],[lx+hw,lz,lw-hw,ld])}pave(lx,lz,lw,ld);
+      for(const[x,z,w,d]of L){const big=Math.min(w,d)>30,f1=(big?9:7)+Math.floor(q()*10),m=big&&L.length>1?4:1,w1=w-2*m,d1=d-2*m;tower(x+m,z+m,w1,d1,f1);FWB(x+m,z+m,w1,d1,2,'office',TFL(f1),5);addPlace('skyscraper',x+w/2,lz-2,G+1,16);addPlace('office tower',x+w/2,lz-2,G+1,16)}
       houses.push({x:lx+lw/2,z:lz-2,kind:'house'});continue}
-    if(dc<.48){ // midtown: a perimeter of mid-rises with a courtyard
-      const parcels=[];const cut=(L)=>{const out=[];let a=0;while(a<L){let s=10+2*Math.floor(r()*4);if(L-a-s<10)s=L-a;out.push([a,s-(s%2)]);a+=s}return out};
-      for(const[a,s]of cut(lw)){parcels.push([lx+a,lz,s,14,0]);parcels.push([lx+a,lz+ld-14,s,14,2])}
-      for(const[a,s]of cut(ld-28)){parcels.push([lx,lz+14+a,14,s,3]);parcels.push([lx+lw-14,lz+14+a,14,s,1])}
-      for(const[x,z,w,d,f]of parcels){if(w<6||d<6)continue;const nf=2+Math.floor(r()*(dc<.32?7:4));midrise(x,z,w,d,nf,pick(FACADES),f);FWB(x,z,w,d,Math.min(nf,2),['shop','pub','shop','office','flats'][((x*7+z*13)>>>0)%5],nf,5)}
-      for(let a=14;a<lw-14;a++)for(let b=14;b<ld-14;b++)P(lx+a,G,lz+b,(a*b)%7?C.pave:C.grass);F(lx+(lw>>1),G+1,lz+(ld>>1),66,0);
-      addPlace('shops',lx+lw/2,lz-2,G+1,14);houses.push({x:lx+lw/2,z:lz-2,kind:'house'});continue}
-    if(dc<.74){ // brownstone terraces facing all four streets, gardens in the middle
-      const rowFac=pick(FACADES);for(const side of[0,1,2,3]){const L=side%2?ld-20:lw,dd=10;let a=0;while(a+6<=L){const uw=6+(r()<.3?1:0),fac=r()<.6?rowFac:pick(FACADES);
-          if(side===0){rowhouse(lx+a,lz,uw,dd,0,fac);FWB(lx+a,lz,uw,dd,2,'home')}else if(side===2){rowhouse(lx+lw-a-uw,lz+ld-dd,uw,dd,2,fac);FWB(lx+lw-a-uw,lz+ld-dd,uw,dd,2,'home')}else if(side===1){rowhouse(lx+lw-dd,lz+10+a,dd,uw,1,fac);FWB(lx+lw-dd,lz+10+a,dd,uw,2,'home')}else{rowhouse(lx,lz+ld-10-a-uw,dd,uw,3,fac);FWB(lx,lz+ld-10-a-uw,dd,uw,2,'home')}
-          houses.push({x:lx+a,z:lz,kind:'house'});a+=uw}}
-      for(let a=11;a<lw-11;a++)for(let b=11;b<ld-11;b++){P(lx+a,G,lz+b,C.grass);if((a*7+b*3)%23===0)ctree(lx+a,G+1,lz+b,false)}
-      addPlace('houses',lx+lw/2,lz-2,G+1,14);continue}
-    // suburbs: four detached houses with gardens and fences
-    const hw=lw>>1,hd=ld>>1;for(const[a0,b0,front]of[[0,0,0],[hw,0,0],[0,hd,2],[hw,hd,2]]){const px=lx+a0,pz=lz+b0;
-      for(let a=0;a<hw;a++)for(let b=0;b<hd;b++){const e=a===0||b===0||a===hw-1||b===hd-1,shared=(a0>0&&a===0&&b>0&&b<hd-1)||(b0>0&&b===0&&a>(a0>0?-1:0)&&a<hw-1);P(px+a,G,pz+b,C.grass);if(e&&!shared&&!(front===0&&b===0&&Math.abs(a-(hw>>1))<=1)&&!(front===2&&b===hd-1&&Math.abs(a-(hw>>1))<=1))Sh(px+a,G+1,pz+b,gcol('#f4f1ea'),SH.FENCE)}
-      const w=10+Math.floor(r()*3),d=9+Math.floor(r()*2),x=px+((hw-w)>>1),z=front===0?pz+3:pz+hd-3-d;house(x,z,w,d,front);homeInside(x,z,w,d,front,homeN++);
-      for(let k=1;k<(front===0?3:hd-(z-pz)-d);k++)P(px+(hw>>1),G,front===0?pz+k:z+d+k-1,C.pave);
-      if(px+2<x-1||px+2>x+w)F(px+2,G+1,pz+(hd>>1),66,0);houses.push({x:px+hw/2,z:pz+hd/2,kind:'house'});addPlace('house',px+hw/2,pz+hd/2,G+1,7)}
-  }
+    if(t==='old'){ring(bk,lx,lz,lw,ld,{dp:12,w0:8,wn:2,f0:2,fn:3,al:true,warm:true,kinds:['shop','pub','shop','flats','shop'],de:['laundromat','post','taco']});
+      if(!deAt['prop:motel']&&uv(i,j).s>1.5){const[X,Z]=[lx+(lw>>1),lz-3];setDe('prop:motel',X,Z)}addPlace('old town',lx+lw/2,lz-2,G+1,20);addPlace('shops',lx+lw/2,lz-2,G+1,14);houses.push({x:lx+lw/2,z:lz-2,kind:'house'});continue}
+    if(t==='mid'||t==='sea'){ring(bk,lx,lz,lw,ld,{dp:14,w0:10,wn:4,f0:t==='sea'?2:3,fn:t==='sea'?3:6,kinds:['shop','pub','shop','office','flats','hotel']});addPlace('shops',lx+lw/2,lz-2,G+1,14);houses.push({x:lx+lw/2,z:lz-2,kind:'house'});continue}
+    if(t==='terrace'){const rowFac=FACADES[Math.floor(q()*FACADES.length)];for(const side of[0,1,2,3]){const L=side%2?ld-20:lw,dd=10;let a=0;while(a+6<=L){const uw=6+(q()<.3?1:0),fac=q()<.6?rowFac:FACADES[Math.floor(q()*FACADES.length)];
+          const[x,z,w,d]=side===0?[lx+a,lz,uw,dd]:side===2?[lx+lw-a-uw,lz+ld-dd,uw,dd]:side===1?[lx+lw-dd,lz+10+a,dd,uw]:[lx,lz+ld-10-a-uw,dd,uw];rowhouse(x,z,w,d,side,fac);FWB(x,z,w,d,2,'home');houses.push({x:lx+a,z:lz,kind:'house'});a+=uw}}
+      for(let a=11;a<lw-11;a++)for(let b=11;b<ld-11;b++){P(lx+a,G,lz+b,C.grass);if((a*7+b*3)%23===0)ctree(lx+a,G+1,lz+b,false)}addPlace('houses',lx+lw/2,lz-2,G+1,14);continue}
+    // odd suburban blocks that didn't fit into an estate: four different homes, or a couple of low blocks of flats on a lawn
+    for(let a=0;a<lw;a++)for(let b=0;b<ld;b++)P(lx+a,G,lz+b,C.grass);
+    if(q()<.3){const fc=FACADES[Math.floor(q()*FACADES.length)];for(const[x,f]of[[lx+1,3],[lx+lw-15,1]]){const d=ld-6-(ld%2),nf=3+Math.floor(q()*2);midrise(x,lz+3,14,d,nf,fc,f);FWB(x,lz+3,14,d,2,'flats',nf,5)}ctree(lx+(lw>>1),G+1,lz+(ld>>1),true);addPlace('flats',lx+lw/2,lz-2,G+1,14);continue}
+    const hw=lw>>1,hd=ld>>1;for(const[a0,b0,f]of[[0,0,0],[hw,0,0],[0,hd,2],[hw,hd,2]]){let h=null;for(let n=0;n<6;n++){h=pickHome(q,f);if(h&&h.w<=hw-3&&h.d<=hd-4)break;h=null}if(!h)continue;const x=lx+a0+((hw-h.w)>>1),z=f===0?lz+3:lz+ld-3-h.d;homeAt(q,x,z,f,h.kd,h.md,h.w,h.d);const X=x+(h.w>>1);for(let n=0;n<4;n++)P(X,G,f===0?z-1-n:z+h.d+n,C.pave);
+      const bz=f===0?z+h.d+2:z-3;if(!getRaw(x+2,G+1,bz))F(x+2,G+1,bz,66,0);houses.push({x:x+h.w/2,z:z+h.d/2,kind:'house'});addPlace('house',x+h.w/2,z+h.d/2,G+1,7);homesOut.push({k:h.kd,x:X,z:f===0?z-2:z+h.d+1,y:G+1,r:Math.hypot(X-cx,z-cz)})}
+    for(let a=2;a<lw-2;a++)if(Math.abs(a-hw)>1&&!getRaw(lx+a,G+1,lz+hd))P(lx+a,G+1,lz+hd,C.hedge);
+  }catch(e){console.error(e)}}
+  {const b=homesOut.filter(h=>h.k==='bungalow').sort((a,c)=>a.r-c.r)[0]||homesOut.sort((a,c)=>a.r-c.r)[0];if(b)deAt['prop:bungalow']={x:b.x+.5,y:b.y,z:b.z+.5};if(!deAt['prop:mansion']){const m=homesOut.sort((a,c)=>c.r-a.r)[0];if(m)deAt['prop:mansion']={x:m.x+.5,y:m.y,z:m.z+.5}}}
+  cityInfo.walk=new Set([C.curb,C.pave,C.pave2]);
   // ---------- CENTRAL PARK: rolling lawns, a lake with an island and a bridge, a hill with a bandstand, a running track, a hedge maze, and woods to wander in ----------
   G=CG;{const b00=blocks.find(q=>q.i===ci+2&&q.j===cj-2),b11=blocks.find(q=>q.i===ci+3&&q.j===cj-1);if(b00&&b11)try{let sm=0;for(let a=0;a<3;a++)for(let b=0;b<3;b++)sm+=JH(ci+2+a,cj-2+b);G=Math.round(sm/9);bigPark(b00.bx,b00.bz,b11.ex,b11.ez)}catch(e){console.error(e)}finally{G=CG}}
   function bigPark(X0,Z0,X1,Z1){const w=X1-X0+1,d=Z1-Z0+1,R=mulberry(S*97+13),N=w*d,Hh=new Int16Array(N),Mk=new Uint8Array(N),id=(a,b)=>a+w*b,inP=(a,b)=>a>=0&&b>=0&&a<w&&b<d;
@@ -2222,9 +2275,9 @@ function* genCityLayoutG(hm,reserved,T,S){
     const e0=ord[0],e1=ord[1],e2=ord[2],e3=ord[3],pull=(a,b,d)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]);return[a[0]+(b[0]-a[0])/L*d,a[1]+(b[1]-a[1])/L*d]};
     const st0=pull(e0,e1,40),en=pull(e3,e2,40);lineTo(st0,e1,0,RC);arc(e1,e0,e2);lineTo(e1,e2,RC,RC);arc(e2,e1,e3);lineTo(e2,en,RC,0);
     const N=pts.length,RY=CG,nrm=pts.map((p,i)=>{const a=pts[Math.max(0,i-2)],b=pts[Math.min(N-1,i+2)],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1;return[-dz/L,dx/L]});
-    const cxg=(gridX0+gridX1)/2,czg=(gridZ0+gridZ1)/2,stIdx=[30,Math.round(N*.36),Math.round(N*.64),N-31],stNames=['Northgate','Central','Parkside','Harbourside'];
+    const cxg=(gridX0+gridX1)/2,czg=(gridZ0+gridZ1)/2,nearP=(x,z)=>{let b=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.hypot(p[0]-x,p[1]-z);if(d<bd){bd=d;b=i}});return b},stop=(s,q)=>nearP(cx+SV[0]*s*Pt+(SV[0]?0:q*Pt)+7,cz+SV[1]*s*Pt+(SV[0]?q*Pt:0)+7),stIdx=[30,stop(-2,-10),stop(-10,-2),stop(-10,2),stop(-2,10),N-31].sort((a,b)=>a-b),stNames=['Harbour West','Westfield','Central','Parkside','Eastfield','Harbourside'];
     const isRoad=id=>id===C.asphalt||id===C.asphalt2||id===C.yellow||id===C.white||id===C.dark;
-    for(let i=0;i<N;i++){const[px,pz]=pts[i],[nx,nz]=nrm[i],plat=stIdx.some(k=>Math.abs(k-i)<=24)||i<stIdx[0]||i>stIdx[3];
+    for(let i=0;i<N;i++){const[px,pz]=pts[i],[nx,nz]=nrm[i],plat=stIdx.some(k=>Math.abs(k-i)<=24)||i<stIdx[0]||i>stIdx[5];
       for(let o=-8;o<=8;o+=.5){const x=Math.round(px+nx*o),z=Math.round(pz+nz*o);if(!inB(x,RY+1,z))continue;const ao=Math.abs(o),k=x+W*z,road=isRoad(getRaw(x,RY,z));
         if(ao<=4.5&&!(plat&&ao>=4)){{const sg=Math.sign(o)||1;railZone.set(k,Math.atan2(nx*sg,nz*sg))}for(let y=RY+1;y<=RY+14;y++)P(x,y,z,0);for(let y=hm[k]+1;y<RY;y++)P(x,y,z,C.stone);if(!road)P(x,RY,z,(x*7+z*3)%5?gcol('#8a8478'):gcol('#7a756a'));hm[k]=RY;reserved[k]=1;
           if(i%3===0&&!road&&(Math.abs(ao-2)<1.6))Sh(x,RY+1,z,C.darkwood,SH.SLAB)}
@@ -2233,7 +2286,7 @@ function* genCityLayoutG(hm,reserved,T,S){
       for(const o of[-3,-1,1,3]){const x=Math.round(px+nx*o),z=Math.round(pz+nz*o);if(inB(x,RY+1,z))Sh(x,RY+1,z,C.metal,SH.SLAB)}}
     // stations: platforms both sides with canopies, benches, lamps and name signs; the main one gets the station building
     const stations=[];stIdx.forEach((si,n)=>{const[px,pz]=pts[si],[nx,nz]=nrm[si],out=Math.sign(nx*(px-cxg)+nz*(pz-czg))||1;stations.push({i:si,name:stNames[n]});
-      for(let j=n===0?0:si-24;j<=(n===3?N-1:si+24);j++){if(j<0||j>=N)continue;const[qx,qz]=pts[j],[mx,mz]=nrm[j];for(const sd of[-1,1]){
+      for(let j=n===0?0:si-24;j<=(n===5?N-1:si+24);j++){if(j<0||j>=N)continue;const[qx,qz]=pts[j],[mx,mz]=nrm[j];for(const sd of[-1,1]){
         if((j-si)%6===0)for(let y=RY+2;y<=RY+6;y++){const x=Math.round(qx+mx*sd*7.5),z=Math.round(qz+mz*sd*7.5);Sh(x,y,z,C.metal,SH.POST)}
         for(let o=5;o<=8;o+=.5){const x=Math.round(qx+mx*sd*o),z=Math.round(qz+mz*sd*o);P(x,RY+7,z,o<5.6?C.white:gcol('#2a5ad1'))}
         if((j-si)%8===4){const x=Math.round(qx+mx*sd*7),z=Math.round(qz+mz*sd*7);F(x,RY+2,z,44,((Math.round(Math.atan2(-mx*sd,-mz*sd)/(Math.PI/2))%4)+4)%4)}
@@ -2241,12 +2294,12 @@ function* genCityLayoutG(hm,reserved,T,S){
       {const qx=Math.round(px+nx*out*6.5),qz=Math.round(pz+nz*out*6.5);addPlace(stNames[n].toLowerCase()+' station',qx,qz,RY+2,10);addPlace('station',qx,qz,RY+2,10)}
       // a name sign hung over the tracks at each station, so you can tell which one you're at (and spot it from down the line)
       try{const sg=nameTag(stNames[n]+' Station','#2a5ad1');sg.material.depthTest=true;sg.scale.multiplyScalar(3.4);sg.position.set(px,RY+9,pz);scene.add(sg);stationSigns.push(sg)}catch(e){console.error(e)}
-      if(n===1){const md=genTrainStation('');if(md){const cxB=Math.round(px+nx*out*(9+md.nz/2+1)),czB=Math.round(pz+nz*out*(9+md.nz/2+1)),rot=((Math.round(Math.atan2(-nx*out,-nz*out)/(Math.PI/2))%4)+4)%4,m2=rotateMd(md,rot);
+      if(n===2){const md=genTrainStation('');if(md){const cxB=Math.round(px+nx*out*(9+md.nz/2+1)),czB=Math.round(pz+nz*out*(9+md.nz/2+1)),rot=((Math.round(Math.atan2(-nx*out,-nz*out)/(Math.PI/2))%4)+4)%4,m2=rotateMd(md,rot);
         const ox=cxB-(m2.nx>>1),oz=czB-(m2.nz>>1);for(let a=-1;a<=m2.nx;a++)for(let b=-1;b<=m2.nz;b++)ground(ox+a,oz+b,C.pave,RY+1);
         for(const v of m2.list){const X=ox+v[0],Y=RY+1+v[1],Z=oz+v[2];if(!inB(X,Y,Z))continue;if(v[3]===CARVE){P(X,Y,Z,0);continue}if(v[4]!=null){furnRot.set(I(X,Y,Z),v[4]&3);if(v[4]>3)furnVar.set(I(X,Y,Z),v[4]>>2)}P(X,Y,Z,v[3])}
         addPlace('train station',cxB,czB,RY+2,14);addPlace('railway station',cxB,czB,RY+2,14)}}});
     // termini: the line ends at buffer stops, a paved concourse across the platform ends and a station hall
-    for(const[ei,back,name]of[[0,3,stNames[0]],[N-1,N-4,stNames[3]]]){const[px,pz]=pts[ei],tx0=px-pts[back][0],tz0=pz-pts[back][1],tl=Math.hypot(tx0,tz0)||1,tx=tx0/tl,tz=tz0/tl,nx=-tz,nz=tx,at=(t,o)=>[Math.round(px+tx*t+nx*o),Math.round(pz+tz*t+nz*o)];
+    for(const[ei,back,name]of[[0,3,stNames[0]],[N-1,N-4,stNames[5]]]){const[px,pz]=pts[ei],tx0=px-pts[back][0],tz0=pz-pts[back][1],tl=Math.hypot(tx0,tz0)||1,tx=tx0/tl,tz=tz0/tl,nx=-tz,nz=tx,at=(t,o)=>[Math.round(px+tx*t+nx*o),Math.round(pz+tz*t+nz*o)];
       const DECT_CLOCK_OK=typeof DECT!=='undefined'&&DECT.clock!=null,brick=gcol('#9a4a36'),brick2=gcol('#86402e'),trim=gcol('#e6dfcf'),yl=C.yellow,bk=gcol('#1e1e20'),red=gglow('#ff3a2a');
       const cell=(t,o,f)=>{for(let dt=-.25;dt<=.25;dt+=.5)for(let dd=-.25;dd<=.25;dd+=.5){const[x,z]=at(t+dt,o+dd);if(inB(x,RY+12,z))f(x,z)}};
       // concourse: one level with the platforms, right across the ends of both tracks
@@ -4063,7 +4116,16 @@ function furnModel(id,v=0){
     case 45:g.box(-4,0,-4,8,8,8,(x,y,z)=>(x===-4||x===3||y===0||y===7||z===-4||z===3)&&((x===-4||x===3)+(y===0||y===7)+(z===-4||z===3)>=2)?wd:((x+y)%2?w:wl));for(let k=-3;k<=2;k++){g.set(k,k+4,3,wd);g.set(k,3-k,3,wd)}break;
     case 46:g.cyl('y',0,0,0,3.4,8,(a,b,k,d)=>d<2.6&&k>0&&k<7?null:(k===1||k===6)?c('#5a616d'):((Math.round(Math.atan2(a,b)*3)%2)?w:wd));g.cyl('y',0,7,0,2.8,1,wl);break;
     case 47:{const f=v===1?'#1f2125':v===2?'#8a5430':'#7a3a4a',fl=v===1?'#2c2f35':v===2?'#a3683e':'#9a4a5e';g.box(-4,0,-3,8,3,7,(x,y)=>y===0?wd:c(f));g.box(-4,3,-3,8,4,2,c(f));g.box(-4,3,-1,1,2,5,c(fl));g.box(3,3,-1,1,2,5,c(fl));g.box(-3,3,-1,6,1,5,(x)=>x%3===0?c(f):c(fl));break}
-    case 48:g.box(-2,0,-2,4,3,4,(x,y)=>y===2?c('#a0522d'):c('#c0673a'));g.sph(0,5,0,2.6,2.6,2.6,(x,y,z)=>(x+y+z)%3===0?c('#2f7a3a'):c('#4aa83a'));break;
+    case 48:if(v){const fl=(cols,n,h0,h1,r)=>{for(let k=0;k<n;k++){const a=k*2.4,q=r*Math.sqrt((k+.5)/n),x=Math.round(Math.cos(a)*q-.5),z=Math.round(Math.sin(a)*q-.5),h=h0+(k*7)%(h1-h0+1);for(let y=3;y<h;y++)if(!g.get||!g.get(x,y,z))g.set(x,y,z,c('#3f8f3a'));g.set(x,h,z,c(cols[k%cols.length]))}},leaf=(r,y)=>{for(let x=-4;x<4;x++)for(let z=-4;z<4;z++)if(Math.hypot(x+.5,z+.5)<=r)g.set(x,y,z,c((x*3+z*5)%4?'#4aa83a':'#2f7a3a'))};
+        if(v===1){g.box(-2,0,-2,4,2,4,c('#b5603a'));g.box(-3,2,-3,6,1,6,c('#c97048'));leaf(2.9,3);fl(['#e0322e','#ff5a4a','#e0322e','#ffb0a0'],11,4,5,3)}
+        else if(v===2){g.box(-2,0,-2,4,3,4,(x,y)=>y===1?c('#f1ead8'):c('#2f6fae'));leaf(2.3,3);fl(['#9a7ae0','#b79af0','#7a5ac8'],12,5,7,2.4)}
+        else if(v===3){g.box(-3,0,-3,6,3,6,(x,y,z)=>y===1?c('#55585c'):(x+z)&1?c('#8a5a33'):c('#9b6a3f'));leaf(2.9,3);fl(['#ff6aa8','#ffd23f','#e0322e','#ffffff'],10,5,6,3)}
+        else if(v===4){g.box(-2,0,-2,4,3,4,c('#d8a24a'));leaf(1.8,3);for(const[x,z,h]of[[-1,-1,9],[1,0,7],[-1,1,6]]){for(let y=3;y<h;y++)g.set(x,y,z,c('#3f8f3a'));g.box(x-1,h-1,z,3,3,1,c('#ffc928'));g.set(x,h,z,c('#5a3418'));g.set(x,h,z+1,c('#5a3418'))}}
+        else if(v===5){g.box(-2,0,-2,4,1,4,c('#cfc9bc'));g.box(-1,1,-1,2,1,2,c('#b9b3a6'));g.box(-3,2,-3,6,2,6,(x,y)=>y===3?c('#e2dccf'):c('#cfc9bc'));leaf(2.9,4);fl(['#ffffff','#f28dc2','#ffffff','#c86ae0'],11,5,6,3)}
+        else if(v===6){g.box(-3,0,-3,6,3,6,(x,y,z)=>y===2?c('#3a3e46'):c('#4d535d'));g.box(-1,3,-1,2,3,2,c('#6b4423'));g.sph(0,7,0,2.9,2.9,2.9,(x,y,z)=>(x*3+y*5+z*7)%4?c('#3a8a3a'):c('#2f7a3a'))}
+        else{g.box(-4,0,-2,8,3,4,(x,y)=>y===2?c('#7a4a2a'):c('#8a5a33'));for(let x=-4;x<4;x++)for(let z=-2;z<2;z++)g.set(x,3,z,c('#4aa83a'));for(let x=-4;x<4;x++)g.set(x,4+(x&1),(x*3&3)-2,c(['#e0322e','#ffd23f','#ffffff','#9a7ae0'][(x+4)%4]))}
+        break}
+      g.box(-2,0,-2,4,3,4,(x,y)=>y===2?c('#a0522d'):c('#c0673a'));g.sph(0,5,0,2.6,2.6,2.6,(x,y,z)=>(x+y+z)%3===0?c('#2f7a3a'):c('#4aa83a'));break;
     case 62:{const r=gcol('#d8352a'),rd=gcol('#a8241c'),wb=gcol('#f1e6c8'),k=gcol('#22252b');for(let sx=0;sx<3;sx++)for(let sz=0;sz<3;sz++)g.cyl('y',-3+sx*3,0,-3+sz*3,1.55,8,(a,b,kk)=>kk===3||kk===4?wb:(a+b)%2?r:rd);g.box(-4,3,-4,8,2,8,(x,y,z)=>(x===-4||x===3||z===-4||z===3)?wb:null);g.box(-4,4,3,8,1,1,(x)=>x%2?k:wb);g.box(0,8,0,1,2,1,k);g.set(0,10,1,gcol('#c9b79a'));break}
     case 55:g.box(-1,0,-1,2,6,2,(x,y)=>y<1?gcol('#3a3e46'):(x+y)%2?w:wd);g.box(-1,6,-1,2,1,2,gcol('#3a3e46'));g.box(-1,7,-1,2,2,2,gglow('#ff9a2a'));g.set(0,9,0,gglow('#ffe27a'));g.set(-1,9,-1,gglow('#ffc04a'));break;
     case 56:g.box(-1,3,-4,2,2,1,gcol('#3a3e46'));for(let k=0;k<5;k++)g.box(-1,1+k,-3+Math.floor(k*.6),2,1,1,k%2?w:wd);g.box(-1,6,-1,2,1,2,gcol('#3a3e46'));g.box(-1,7,-1,2,2,2,gglow('#ff9a2a'));g.set(0,9,0,gglow('#ffe27a'));break;
@@ -4197,7 +4259,7 @@ function buildChunkFurn(ci){
   const cx=ci%NCX,cz=Math.floor(ci/NCX),top=Math.min(H,(chunkTop[ci]||H)+16);let grp=null;const parts=[],tlF=[],nowS=performance.now()/1000;let anyBorn=false;
   for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const id=vox[I(x,y,z)];if(!FURN.has(id)||id===37||id===DECOR||(id===DECOR_T&&!STREET_DEC((furnVar.get(I(x,y,z))||0)&31)))continue;if(slideAnim.size&&SLIDE_IDS.has(id)&&slideAnim.has(I(x,y,z)))continue;
     let rot=furnRot.get(I(x,y,z))||0,ang=rot*Math.PI/2;if(id===36){for(const[dx,dz]of[[0,-1],[-1,0],[0,1],[1,0]])if(get(x+dx,y,z+dz)===37){ang=Math.atan2(dx,dz);break}}
-    let fv=0;if(id===DECOR||id===DECOR_T)fv=(furnVar.get(I(x,y,z))||0)&31;else if(id===40||id===47)fv=(furnVar.get(I(x,y,z))||0)&3;if(id===64){fv=tlMirror(x,y,z,rot);tlF.push([x,y,z,rot&3,fv])}if(id===57){ang=0;for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]]){const n=get(x+dx,y,z+dz);if(n===57||(n&&!FURN.has(n)&&n!==38))fv|=bit}}
+    let fv=0;if(id===DECOR||id===DECOR_T)fv=(furnVar.get(I(x,y,z))||0)&31;else if(id===40||id===47)fv=(furnVar.get(I(x,y,z))||0)&3;else if(id===48)fv=(furnVar.get(I(x,y,z))||0)&7;if(id===64){fv=tlMirror(x,y,z,rot);tlF.push([x,y,z,rot&3,fv])}if(id===57){ang=0;for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]]){const n=get(x+dx,y,z+dz);if(n===57||(n&&!FURN.has(n)&&n!==38))fv|=bit}}
     const pr=furnMesh(id,fv);if(!pr)continue;const pm=partMat(pr,x,y,z,ang);let bt=0;if(NEWFURN.size){const k=I(x,y,z),t=NEWFURN.get(k);if(t===-1){bt=nowS;NEWFURN.set(k,bt)}else if(t>0){if(nowS-t>3)NEWFURN.delete(k);else bt=t}}pm.born=bt;if(bt)anyBorn=true;parts.push(pm)}
   if(parts.length){const geo=mergeGeos(parts);if(anyBorn){const bn=new Float32Array(geo.attributes.position.count);let o=0;for(const pt of parts){const c=pt[0].attributes.position.count;if(pt.born)bn.fill(pt.born,o,o+c);o+=c}geo.setAttribute('born',new THREE.Float32BufferAttribute(bn,1))}const mm=new THREE.Mesh(packGeo(geo),furnMat);mm.castShadow=false;mm.receiveShadow=true;worldGroup.add(mm);chunkFurn[ci]=mm;cullChunk(ci)}
   tlChunk(ci,tlF);buildChunkInt(ci);
@@ -4572,7 +4634,7 @@ function regenQueue(was){if(!was)return;const due=performance.now()+regenTime()*
 const FADE_T=1.2,RGF=[];let rgNext=0;
 const rgTaken=q=>{const[x,y,z]=q.w,v=vox[I(x,y,z)];return!!v&&!(q.force&&v===colorId('#3d3530'))};
 const rgOnPlayer=(x,y,z,id)=>id!==38&&Math.abs(P.pos.x-(x+.5))<.9&&Math.abs(P.pos.z-(z+.5))<.9&&P.pos.y<y+1&&P.pos.y+1.8>y;
-function rgFurn(q,at){const[x,y,z,id,,fv,rot]=q;if(id===37)return null;let ang=(rot||0)*Math.PI/2,v=id===DECOR||id===DECOR_T?(fv||0)&31:id===40||id===47?(fv||0)&3:0;const near=(a,b,c)=>get(a,b,c)||at.get(I(a,b,c))||0;
+function rgFurn(q,at){const[x,y,z,id,,fv,rot]=q;if(id===37)return null;let ang=(rot||0)*Math.PI/2,v=id===DECOR||id===DECOR_T?(fv||0)&31:id===40||id===47?(fv||0)&3:id===48?(fv||0)&7:0;const near=(a,b,c)=>get(a,b,c)||at.get(I(a,b,c))||0;
   if(id===36){for(const[dx,dz]of[[0,-1],[-1,0],[0,1],[1,0]])if(near(x+dx,y,z+dz)===37){ang=Math.atan2(dx,dz);break}}
   if(id===57){ang=0;for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]]){const n=near(x+dx,y,z+dz);if(n===57||(n&&!FURN.has(n)&&n!==38))v|=bit}}
   const pr=furnMesh(id,v);return pr?partMat(pr,x,y,z,ang):null}
@@ -6603,7 +6665,7 @@ function nearestWaterHint(){let best=null;for(let r=40;r<=400&&!best;r+=20)for(l
 function singularize(text){return text.replace(/\b([a-z]{2,}?)(ies|xes|ches|shes|ses|s)\b/gi,(w,b,suf)=>/(ss|us|is|ous|glasses|trousers|scissors|pants|shorts|jeans|chips|fries|skis|nunchucks|stocks|presents|crystals|fireworks)$/i.test(w)?w:suf.toLowerCase()==='ies'?b+'y':/^(xes|ches|shes|ses)$/i.test(suf)?b+suf.slice(0,-2):b+suf.slice(0,-1))}
 function tryGenerate(text){text=String(text||'');INF_AMMO_RE.lastIndex=0;const wantInf=INF_AMMO_RE.test(text);INF_AMMO_RE.lastIndex=0;if(!wantInf)return tryGenerate1(text);
   const raw=text;text=text.replace(INF_AMMO_RE,' ').replace(/\s{2,}/g,' ').replace(/^\s*(?:and|with)\s+|\s+(?:and|with)\s*$/gi,'').trim();if(!text)return tryGenerate1(raw);const prevInf=genInf;genInf=true;try{return tryGenerate1(text)}finally{genInf=prevInf}}
-function tryGenerate1(text){text=String(text||'').replace(/\b(?:the\s+)?bat ?mobile\b/i,'black armoured sports car');if(mgBlockSpawn()){genDone('Spawning is turned off in this minigame',true);return true}if(!cartelOn()&&adultText(' '+text.toLowerCase()+' ')){genDone('Drugs and the drug trade are only in the Drug Empire minigame',true);return true}{const nm=String(text||'').trim().match(NAMED_RE);if(nm&&!/\b(spell ?book|book|song|film|movie|ship called|boat called)\b/i.test(nm[1])){const name=cleanName(nm[2].replace(/\b[a-z]/g,c=>c.toUpperCase())).slice(0,24);if(name){const cnt=parseInt((nm[1].match(/^\s*(\d+)\b/)||[])[1])||1;pendingName={name,n:Math.min(20,cnt),until:performance.now()+45000};text=nm[1]}}}{const sx=speciesText(text);if(sx){genDone(sx,false,'spawn');return true}}{const sb=makeSpellbook(text);if(sb){addItem(sb);log('✦ '+sb.name,'ok');return true}}{const sp=creatureModSplit(text);if(sp){pendingMods=sp.mods;try{if(tryGenerate(sp.head))return true}finally{pendingMods=null}}}{const ab=abilityText(text);if(ab){log('✦ '+ab,'ok');return true}}{const bi=beltItemFor(text);if(bi){giveBelt(bi);log('✦ '+bi.name,'ok');return true}}{const mb=moneyBagReq(text);if(mb){if(!mintOk()){log(MINT_NO,'err');return true}addItem(moneyBagItem(mb));try{afterInv()}catch(_){}log('✦ Money bag ('+fmtGBP(mb)+'). Click it to open','ok');return true}}{const mo=moneyItems(text);if(mo){if(!mintOk()){log(MINT_NO,'err');return true}log('✦ '+giveMoney(mo),'ok');return true}}if(/\bninja ?(swords?|blades?|claws?|stars?|smoke|weapons?)\b|ninjato|kusarigama|tessen|war ?fan|\btonfas?\b|smoke ?bombs?|shuriken|throwing (kunai|stars?)|\bkunais?\b|tekko|shuko/i.test(text)&&!/\b(with|holding|carrying|wielding|armed)\b/i.test(text)){const nm=tryWeapon2(text,parseColors(' '+text.toLowerCase()+' '));if(nm){log('✦ '+nm,'ok');return true}}genMods=parseMods(' '+text.toLowerCase()+' ');try{let r=tryGenerate0(text);if(!r){const s2=singularize(text);if(s2!==text)r=tryGenerate0(s2)}return r}finally{genMods=null}}
+function tryGenerate1(text){text=String(text||'').replace(/\b(?:the\s+)?bat ?mobile\b/i,'black armoured sports car');if(mgBlockSpawn()){genDone('Spawning is turned off in this minigame',true);return true}if(flowerPot(text))return true;if(!cartelOn()&&adultText(' '+text.toLowerCase()+' ')){genDone('Drugs and the drug trade are only in the Drug Empire minigame',true);return true}{const nm=String(text||'').trim().match(NAMED_RE);if(nm&&!/\b(spell ?book|book|song|film|movie|ship called|boat called)\b/i.test(nm[1])){const name=cleanName(nm[2].replace(/\b[a-z]/g,c=>c.toUpperCase())).slice(0,24);if(name){const cnt=parseInt((nm[1].match(/^\s*(\d+)\b/)||[])[1])||1;pendingName={name,n:Math.min(20,cnt),until:performance.now()+45000};text=nm[1]}}}{const sx=speciesText(text);if(sx){genDone(sx,false,'spawn');return true}}{const sb=makeSpellbook(text);if(sb){addItem(sb);log('✦ '+sb.name,'ok');return true}}{const sp=creatureModSplit(text);if(sp){pendingMods=sp.mods;try{if(tryGenerate(sp.head))return true}finally{pendingMods=null}}}{const ab=abilityText(text);if(ab){log('✦ '+ab,'ok');return true}}{const bi=beltItemFor(text);if(bi){giveBelt(bi);log('✦ '+bi.name,'ok');return true}}{const mb=moneyBagReq(text);if(mb){if(!mintOk()){log(MINT_NO,'err');return true}addItem(moneyBagItem(mb));try{afterInv()}catch(_){}log('✦ Money bag ('+fmtGBP(mb)+'). Click it to open','ok');return true}}{const mo=moneyItems(text);if(mo){if(!mintOk()){log(MINT_NO,'err');return true}log('✦ '+giveMoney(mo),'ok');return true}}if(/\bninja ?(swords?|blades?|claws?|stars?|smoke|weapons?)\b|ninjato|kusarigama|tessen|war ?fan|\btonfas?\b|smoke ?bombs?|shuriken|throwing (kunai|stars?)|\bkunais?\b|tekko|shuko/i.test(text)&&!/\b(with|holding|carrying|wielding|armed)\b/i.test(text)){const nm=tryWeapon2(text,parseColors(' '+text.toLowerCase()+' '));if(nm){log('✦ '+nm,'ok');return true}}genMods=parseMods(' '+text.toLowerCase()+' ');try{let r=tryGenerate0(text);if(!r){const s2=singularize(text);if(s2!==text)r=tryGenerate0(s2)}return r}finally{genMods=null}}
 function detectShapeVeh(t){const fc=t.match(/\b([a-z]{3,}) (?:car|kart|buggy)\b/);if(fc&&!/^(sports|race|racing|police|taxi|muscle|toy|cable|golf|rental|electric|flying|armou?red|family|classic|vintage|old|new|fast|little|small|big|giant|tiny|red|blue|green|yellow|black|white|pink|purple|orange|grey|gray|silver|gold|rally|stock|drift|stunt|super|hyper|city|street|monster|bumper|go|dune|getaway|patrol|squad|news|tow|sleeper|dining|train|subway|tram|roller|my|your|the|cool|nice|luxury|limo|smart|self|driving)$/.test(fc[1])&&modelForWord(fc[1]))return fc[1];const sm=t.match(/\b([a-z]{3,})[ -]?mobile\b/)||t.match(/\b(?:car|vehicle|kart|buggy|truck) (?:shaped like|that looks like|made (?:out )?of) (?:a |an )?([a-z ]+?)\s*$/)||t.match(/\b(?:a |an )?([a-z ]+?) on wheels\b/);
   if(sm&&!/^(auto|snow|ice ?cream|home|bat|mobile|car)$/.test(sm[1].trim())&&modelForWord(sm[1].trim()))return sm[1].trim();return null}
 const ANIMAL_THING_RE=/\b(pig|horse|bear|dragon|cat|dog|bird|chicken|hen|rabbit|bunny|fish|cow|sheep|duck|frog|snake|mouse|rat|bee|fox|wolf|lion|tiger|monkey|panda|unicorn|turtle|owl|shark)[ -]?(pens?|box|trap|fruit|bed|food|toy|bowl|cage|hutch|feeder|kite|costume|mask|plush|plushie|figure|figurine|ornament|sticker|poster|painting|tattoo|egg|onesie|slippers?|ears|tail|lamp|mug|cup|cake|cookie|biscuit|pinata|balloon|float|tank)\b/;
@@ -9368,7 +9430,7 @@ const BLOCK_CAT=[ // key, label, what
   ['s_arch','Arch','arch'],['s_bigarch','Big Arch','bigarch'],['s_pillar','Pillar','pillar'],['s_wall','Wall','wall'],['s_window','Window','window'],['s_doorway','Doorway','doorway'],
   ['sp_red','Red Spawn','spawn:red'],['sp_blue','Blue Spawn','spawn:blue'],['sp_green','Green Spawn','spawn:green'],['sp_yellow','Yellow Spawn','spawn:yellow'],['sp_orange','Orange Spawn','spawn:orange'],['sp_purple','Purple Spawn','spawn:purple'],['sp_pink','Pink Spawn','spawn:pink'],['sp_white','White Spawn','spawn:white'],['sp_black','Black Spawn','spawn:black'],['sp_cyan','Cyan Spawn','spawn:cyan'],
   ['tnt','TNT',62],['door','Door',58],['ddoor','Double Door',68],['sdoor','Sliding Door',70],['sddoor','Sliding Double Door',72],['gardoor','Garage Door',76],['gldoor','Glass Door',79],['glddoor','Glass Double Door',83],['stldoor','Steel Door',81],['stlddoor','Steel Double Door',85],['barndoor','Barn Door',87],['barnddoor','Barn Double Door',89],['saloon','Saloon Doors',93],['cathdoor','Cathedral Door',95],['cathddoor','Cathedral Double Door',97],['frdoor','French Door',99],['frddoor','French Double Door',101],['sign','Sign',75],['signpost','Sign Post',74],['fence','Fence',57],['stairs','Stairs',43],['torch','Torch','torch'],
-  ['table','Table',39],['chair','Chair',40],['counter','Counter',41],['bookshelf','Bookshelf',42],['bench','Bench',44],['crate','Crate',45],['barrel','Barrel',46],['sofa','Sofa',47],['pot','Plant Pot',48],['bed','Bed',36],
+  ['table','Table',39],['chair','Chair',40],['counter','Counter',41],['bookshelf','Bookshelf',42],['bench','Bench',44],['crate','Crate',45],['barrel','Barrel',46],['sofa','Sofa',47],['pot','Plant Pot','pot:0'],['fpot1','Geranium Pot','pot:1'],['fpot2','Lavender Pot','pot:2'],['fpot3','Tulip Barrel','pot:3'],['fpot4','Sunflower Pot','pot:4'],['fpot5','Flower Urn','pot:5'],['fpot6','Topiary Pot','pot:6'],['fpot7','Flower Trough','pot:7'],['bed','Bed',36],
   ['trafficlight','Traffic Light',64],['fjet','Fountain Jet','dect:15'],['farc','Arcing Fountain Jet','dect:16'],['fspout','Fountain Spout','dect:17'],['manhole','Manhole Cover','dect:18'],['stopsign','Stop Sign','dect:19'],['speedsign','Speed Limit Sign','dect:20'],['namesign','Street Name Sign','dect:21'],['onewaysign','One Way Sign','dect:22'],['cone','Traffic Cone','dect:23'],['barrier','Road Barrier','dect:24'],['drain','Drain Grate','dect:25'],['pmeter','Parking Meter','dect:26'],['billboard','Billboard','dect:27'],['lift','Lift','dect:28'],['safe','Safe','dec:30'],['streetlampb','Street Lamp',63],['hydrant','Fire Hydrant',67],['streettree','Street Tree',65],['parktree','Park Tree',66]];
 const SHAPE_DEF={arch:54,bigarch:54,pillar:54,wall:13,window:8,doorway:13};
 function shapeModel(kind,id){
@@ -9386,6 +9448,7 @@ function blockItem(key,count){
   const c=BLOCK_CAT.find(b=>b[0]===key);if(!c)return null;const[k,label,what]=c;
   if(what==='torch')return{name:'Torch',type:'torch',count:count||1,power:0,model:torchItemModel()};
   if(typeof what==='string'&&what.startsWith('dec:')){const v=+what.slice(4);return{name:label,type:'block',block:DECOR,fvar:v,count:count||1,power:0,model:decorModel(DECOR,v)}}
+  if(typeof what==='string'&&what.startsWith('pot:')){const v=+what.slice(4);return{name:label,type:'block',block:48,fvar:v,count:count||1,power:0,model:furnModel(48,v)}}
   if(typeof what==='string'&&what.startsWith('dect:')){const v=+what.slice(5);return{name:label,type:'block',block:DECOR_T,fvar:v,count:count||1,power:0,model:decorModel(DECOR_T,v)}}
   if(what===43)return shapedItem(8,SH.STAIRS,count,'Wooden');if(what===57)return shapedItem(8,SH.FENCE,count,'Wooden');
   if(typeof what==='string'&&what.startsWith('spawn:')){const t=what.slice(6)+' spawn point',r=PF.spawnpad(' '+t+' ');return{name:r.name,type:'prop',count:count||1,power:0,model:r.g.pack(),sc:r.sc,pf:{text:t,fixed:true}}}
@@ -9674,7 +9737,7 @@ const BG_ALIAS={Colours:'color colour paint',Wood:'timber wood',Stone:'rock ston
 // six tabs at most: shape tabs list shapes (drawn in the material picked in the bar); item tabs list items from one or more groups, each under its own heading
 const BW_CATS=[['recent','Recent'],['blocks','Blocks',[0,1,11,12,23,10]],['shapes','Shapes',[2,28,16,27,17,18,25,13,22,26,30,14,19]],['walls','Walls',[3,4,5,24,15,29,6,20,21,7,9,8]],
   ['doors','Interior',null,['doors','furn']],['other','More',null,['street','spawn','misc']]];
-const BW_IGROUPS=[['doors','Doors',null],['furn','Furniture',/^(table|chair|counter|bookshelf|bench|crate|barrel|sofa|pot|bed)$/],['street','Street',/^(trafficlight|fjet|farc|fspout|manhole|stopsign|speedsign|namesign|onewaysign|cone|barrier|drain|pmeter|billboard|lift|streetlampb|hydrant|streettree|parktree)$/],['spawn','Spawns & kits',/^(sp_|s_)/],['misc','Other',null]];
+const BW_IGROUPS=[['doors','Doors',null],['furn','Furniture',/^(table|chair|counter|bookshelf|bench|crate|barrel|sofa|f?pot\d?|bed)$/],['street','Street',/^(trafficlight|fjet|farc|fspout|manhole|stopsign|speedsign|namesign|onewaysign|cone|barrier|drain|pmeter|billboard|lift|streetlampb|hydrant|streettree|parktree)$/],['spawn','Spawns & kits',/^(sp_|s_)/],['misc','Other',null]];
 // door styles: one tile per style; Single / Double is picked in the bar
 const DOOR_STYLES=[['Wooden','door','ddoor'],['Sliding','sdoor','sddoor'],['Garage','gardoor',null],['Glass','gldoor','glddoor'],['Steel','stldoor','stlddoor'],['Barn','barndoor','barnddoor'],['Saloon','saloon',null],['Cathedral','cathdoor','cathddoor'],['French','frdoor','frddoor']];
 const BDEF_MAT={0:'stone',1:'stone',11:'stone',12:'stone',23:'snow',10:'c_red',2:'planks',28:'planks',16:'brick',27:'brick',17:'brick',18:'brick',25:'brick',13:'marble',22:'marble',26:'sandstone',30:'marble',14:'planks',19:'stone',3:'cobble',4:'planks',5:'planks',24:'marble',15:'darkwood',29:'darkwood',6:'glass',20:'planks',21:'planks',7:'iron',9:'planks',8:'planks'};
@@ -15465,7 +15528,7 @@ const SIGNED=(()=>{let el=null,key=null,cur=SIGN_COLS[0],inps=[],pv=null;
 function signEdit(x,y,z){if(!SIGN_IDS.has(getRaw(x,y,z)))return;const k=bkey(x,y,z);SIGNED.open(k,PROGS[k]&&PROGS[k].sign)}
 // ================= Broken blocks drop as floating pick-ups (Minecraft-style) =================
 const BDROPS=[];let BID_KEY=null;
-function blockItemForId(id,n){if(!BID_KEY){BID_KEY=new Map();for(const[k,,what]of BLOCK_CAT){if(what==='torch'||(typeof what==='string'&&(what.startsWith('spawn:')||what.startsWith('dect:')||what.startsWith('dec:')))||(typeof what==='string'&&SHAPE_DEF[what]!=null))continue;try{const i2=typeof what==='number'?what:what[0]==='*'?gglow(what.slice(1)):colorId(what);if(!BID_KEY.has(i2))BID_KEY.set(i2,k)}catch(_){}}}
+function blockItemForId(id,n){if(!BID_KEY){BID_KEY=new Map();for(const[k,,what]of BLOCK_CAT){if(what==='torch'||(typeof what==='string'&&(what.startsWith('spawn:')||what.startsWith('dect:')||what.startsWith('dec:')||what.startsWith('pot:')&&what!=='pot:0'))||(typeof what==='string'&&SHAPE_DEF[what]!=null))continue;try{const i2=what==='pot:0'?48:typeof what==='number'?what:what[0]==='*'?gglow(what.slice(1)):colorId(what);if(!BID_KEY.has(i2))BID_KEY.set(i2,k)}catch(_){}}}
   if(id===55||id===56)return blockItem('torch',n);if(id===37)id=36;if(id===60||id===61)id=58;{const h=HLEAF.get(id);if(h){const d=DSTY[h.k];id=h.k==='saloon'?d.R[0]:h.side?d.R[0]:d.L[0]}}if(id===71)id=70;if(id===73)id=72;if(id===77||id===78)id=76;const k=BID_KEY.get(id);if(k){const it=blockItem(k,n);if(it)return it}
   const FN={36:'Bed',39:'Table',40:'Chair',41:'Counter',42:'Bookshelf',43:'Stairs',44:'Bench',45:'Crate',46:'Barrel',47:'Sofa',48:'Plant Pot',57:'Fence',58:'Door',59:'Door',68:'Double Door',69:'Double Door',70:'Sliding Door',71:'Sliding Door',72:'Sliding Double Door',73:'Sliding Double Door',74:'Sign Post',75:'Sign',62:'TNT',63:'Street Lamp',64:'Traffic Light',65:'Street Tree',66:'Park Tree',67:'Fire Hydrant'};
   let name=FN[id];if(!name){const c=COL[id]||[.6,.6,.6];let best='Grey',bd=1e9;for(const w of['red','orange','yellow','lime','green','teal','cyan','blue','navy','purple','pink','magenta','brown','tan','beige','cream','white','grey','black','gold','silver','maroon']){const h=COLOR_WORDS[w];if(typeof h!=='string'||h[0]!=='#')continue;const r=parseInt(h.slice(1,3),16)/255,g2=parseInt(h.slice(3,5),16)/255,b2=parseInt(h.slice(5,7),16)/255,d=(r-c[0])**2+(g2-c[1])**2+(b2-c[2])**2;if(d<bd){bd=d;best=cap(w)}}name=best+(GLOW.has(id)?' Glow Block':' Block')}
@@ -15775,11 +15838,11 @@ function deDistRect(i){const g=cityInfo.ground,c=i%3,r=Math.floor(i/3),w=(g.x1-g
 function deDistAt(x,z){if(!cityInfo||!cityInfo.ground)return 0;const g=cityInfo.ground,c=Math.max(0,Math.min(2,Math.floor((x-g.x0)/((g.x1-g.x0)/3)))),r=Math.max(0,Math.min(1,Math.floor((z-g.z0)/((g.z1-g.z0)/2))));return r*3+c}
 const deDistOpen=i=>deRank(opState().xp)>=DE_DIST[i][1];
 // a point on a city pavement inside a box (deterministic for a given random source)
-function dePave(r,b){const R=cityInfo&&cityInfo.roads;if(!R)return null;for(let k=0;k<60;k++){const tx=b.x0+r()*(b.x1-b.x0),tz=b.z0+r()*(b.z1-b.z0),i=Math.floor((tx-R.gx0)/R.Pt),j=Math.floor((tz-R.gz0)/R.Pt),bx=lcLX(i)+lcW(i),bz=lcLZ(j)+lcW(j),ex=lcLX(i+1)-1,ez=lcLZ(j+1)-1;
+function dePave(r,b){const R=cityInfo&&cityInfo.roads;if(!R)return null;for(let k=0;k<600;k++){const tx=b.x0+r()*(b.x1-b.x0),tz=b.z0+r()*(b.z1-b.z0),i=Math.floor((tx-R.gx0)/R.Pt),j=Math.floor((tz-R.gz0)/R.Pt),bx=lcLX(i)+lcW(i),bz=lcLZ(j)+lcW(j),ex=lcLX(i+1)-1,ez=lcLZ(j+1)-1;
     const sd=Math.floor(r()*4),t=r();let x,z;if(sd===0){x=bx+1.5;z=bz+t*(ez-bz)}else if(sd===1){x=ex-.5;z=bz+t*(ez-bz)}else if(sd===2){z=bz+1.5;x=bx+t*(ex-bx)}else{z=ez-.5;x=bx+t*(ex-bx)}
-    if(!lcInGrid(x,z)||x<b.x0||x>b.x1||z<b.z0||z>b.z1)continue;const gy=R.h?Math.round(R.h(x,z)):R.G,fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-(gy+1))>2)continue;return{x:+x.toFixed(2),y:fy,z:+z.toFixed(2)}}return null}
+    if(!lcInGrid(x,z)||x<b.x0||x>b.x1||z<b.z0||z>b.z1)continue;const gy=R.h?Math.round(R.h(x,z)):R.G,fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-(gy+1))>2||cityInfo.walk&&!cityInfo.walk.has(getRaw(Math.floor(x),fy-1,Math.floor(z))))continue;return{x:+x.toFixed(2),y:fy,z:+z.toFixed(2)}}return null}
 const _dePts=new Map();
-function dePt(key,dist){const k=seed+':'+key;if(_dePts.has(k))return _dePts.get(k);let h=0;for(const c of key)h=(h*31+c.charCodeAt(0))|0;const p=dePave(mulberry((seed*7919+h)>>>0),deDistRect(dist));_dePts.set(k,p);return p}
+function dePt(key,dist){const k=seed+':'+key;if(_dePts.has(k))return _dePts.get(k);if(cityInfo&&cityInfo.de&&cityInfo.de[key]){const q=cityInfo.de[key];_dePts.set(k,q);return q}let h=0;for(const c of key)h=(h*31+c.charCodeAt(0))|0;const p=dePave(mulberry((seed*7919+h)>>>0),deDistRect(dist));_dePts.set(k,p);return p}
 // ---- the stash: raw bricks, product (with strain, quality, effects, packaging), supplies ----
 const entKey=(d,o)=>d+'|'+JSON.stringify(o||{});
 function cleanO(o){const r={};for(const k of['strain','q','mix','dried','pk','src'])if(o&&o[k]!=null&&!(Array.isArray(o[k])&&!o[k].length))r[k]=o[k];return r}
@@ -16577,7 +16640,7 @@ for(const k in GKIT)IT[k]=t=>{const st=k==='weedseed'?strainOf(t):null,nm=st?STR
   return{g:kitModel(k,t),type:'prop',name:nm,extra:Object.assign({kit:k,count:1},/motoroil|battery|mouthwash/.test(k)?{mixer:1}:{},st?{strain:st}:{},KIT_STN.has(k)?{station:k}:{},k==='baggies'?{count:20,sup:'bag'}:k==='jars'?{count:10,sup:'jar'}:{})}};
 ITEM_RE.unshift(['soil',/\b(bag of )?(potting )?soil\b|compost bag/],['weedseed',/(weed|cannabis|og kush|sour diesel|green crack|granddaddy purple|gdp) seeds?/],['cocaseed',/coca seeds?/],['wateringcan',/watering can/],['fertilizer',/fertili[sz]er/],
   ['speedgrow',/speed ?grow/],['pgr',/\bpgr\b|plant growth regulator/],['trimmers',/trimmers|pruning shears|pruners/],['baggies',/baggies|zip ?bags?/],['jars',/\bjars\b|mason jars?/],['stimbase',/stimulant base|stimulants?(?= for meth)/],
-  ['reagent',/\breagent\b/],['catalyst',/\bcatalyst\b/],['solvent',/\bsolvent\b/],['pot',/plant ?pot|flower ?pot|grow ?pot/],['tent',/grow ?tent/],['chemstation',/chem(istry)? station|chem ?lab|meth ?lab/],['laboven',/lab ?oven/],
+  ['reagent',/\breagent\b/],['catalyst',/\bcatalyst\b/],['solvent',/\bsolvent\b/],['pot',/plant ?pot|grow ?pot/],['tent',/grow ?tent/],['chemstation',/chem(istry)? station|chem ?lab|meth ?lab/],['laboven',/lab ?oven/],
   ['cauldron',/cauldron/],['soil3',/extra long[- ]?life soil/],['soil2',/long[- ]?life soil/],['mpot',/moisture(-preserving)? pot/],['growlight',/grow ?lights?/],['mixer2',/mixing station mk ?2|mixer mk ?2/],['packstation2',/packaging station mk ?2/],['bin',/trash bin|wheelie bin|rubbish bin|\bbin\b/],['compactor',/(trash )?compactor/],['shroombed',/mushroom (bed|tray)|shroom bed/],['spores',/spore( syringe)?s?/],['substrate',/substrate|grain bag/],['motoroil',/motor oil/],['battery',/\bbatter(y|ies)\b/],['mouthwash',/mouthwash/],['mixer',/mixing station|mixer station/],['dryrack',/drying rack/],['packstation',/packaging station|packing station/],['brickpress',/brick ?press/]);
 // ---- stations ----
 const PROD={st:[],sid:0,mesh:new Map(),remote:new Map(),key:'',sendT:0,dirty:false};
@@ -16702,7 +16765,9 @@ function prodNet(d){if(!d||!Array.isArray(d.st)||d.o===myId())return;const o=Str
 // and drug items, stations and effects only work for players in it ----
 const ADULT_ROLES=new Set(['dealer','methcook','kingpin','grower','pillpusher','enforcer','lookout']);
 function deWorldOn(){try{return isCityMode()&&MG.adult!==false&&Object.values(MG.games||{}).some(g=>g.tpl==='cartel')}catch(e){return false}}
-function adultText(t){return ITEM_RE.some(([k,re])=>(DRUG_LBL[k]||GKIT[k])&&re.test(t))||ROLE_RE.some(([k,re])=>ADULT_ROLES.has(k)&&re.test(t))}
+const FPOT_RE=/\b(flower|geranium|lavender|tulip|sunflower|topiary|plant|rose|potted) ?(pot|plant|flower|urn|trough|barrel|tub|planter|topiary)s?\b|\bpot of flowers\b|\bpotted (geranium|lavender|tulip|sunflower)s?\b|\b(flower|garden) planters?\b/;
+function flowerPot(text){const t=String(text||'').toLowerCase();if(!FPOT_RE.test(t)||/grow ?pot/.test(t)||/\bplant ?pots?\b/.test(t)&&cartelOn())return false;const k=/geranium|rose/.test(t)?'fpot1':/lavender/.test(t)?'fpot2':/tulip|barrel|tub/.test(t)?'fpot3':/sunflower/.test(t)?'fpot4':/urn/.test(t)?'fpot5':/topiary/.test(t)?'fpot6':/trough|planter/.test(t)?'fpot7':/\bplant ?pot|potted plant|house ?plant/.test(t)?'pot':'fpot'+(1+Math.floor(Math.random()*6)),n=Math.max(1,Math.min(64,parseInt((t.match(/\b(\d+)\b/)||[])[1])||1)),it=blockItem(k,n);if(!it)return false;addItem(it);log((n>1?n+'x ':'')+it.name,'ok');return true}
+function adultText(t){if(FPOT_RE.test(t)&&!/grow ?pot/.test(t)&&!ROLE_RE.some(([k,re])=>ADULT_ROLES.has(k)&&re.test(t)))return false;return ITEM_RE.some(([k,re])=>(DRUG_LBL[k]||GKIT[k])&&re.test(t))||ROLE_RE.some(([k,re])=>ADULT_ROLES.has(k)&&re.test(t))}
 let ADULT_T=0;
 function adultTick(dt){ADULT_T-=dt;if(ADULT_T>0)return;ADULT_T=2;
   if(!cartelOn()&&DRUG.on.length)DRUG.on.length=0;
@@ -19462,7 +19527,7 @@ function wireServerMenu(){
 }
 // furniture and doors remember which way they face: saved (and sent to other players) as {i:id,r:rot}. Facing 0 is written too, so it
 // overrides whatever the world generator had at that spot
-function encEdit(k,id){const v=encV(id);return id&&FURN.has(id)?(id===103||id===104?{i:v,r:(furnRot.get(k)||0)&3,d:furnVar.get(k)||0}:{i:v,r:(furnRot.get(k)||0)&3}):v}
+function encEdit(k,id){const v=encV(id);return id&&FURN.has(id)?(id===103||id===104||id===48?{i:v,r:(furnRot.get(k)||0)&3,d:furnVar.get(k)||0}:{i:v,r:(furnRot.get(k)||0)&3}):v}
 // turn something that's already placed (the build gizmo and moving props set the facing after the block lands)
 function setFurnRot(x,y,z,rot){if(!inB(x,y,z))return;const k=I(x,y,z);furnRot.set(k,rot);const id=vox[k];if(!id||!FURN.has(id))return;
   const v=encEdit(k,id);if(MP.role&&!MP.applying){MP.out.push([k,v]);if(MP.role==='host')MP.log.set(k,v)}if(editsOn)EDITS.set(k,v);markDirty(x,z)}
@@ -21006,7 +21071,7 @@ function lcSpawnPed(){const R=cityInfo.roads;
     const i=Math.floor((tx-R.gx0)/R.Pt),j=Math.floor((tz-R.gz0)/R.Pt),bx=lcLX(i)+lcW(i),bz=lcLZ(j)+lcW(j),ex=lcLX(i+1)-1,ez=lcLZ(j+1)-1;if(i===R.ci-1||i===R.ci)if(j===R.cj-1||j===R.cj){}
     // a point on the pavement ring of that block
     const sd=Math.floor(Math.random()*4),t=Math.random();let x,z;if(sd===0){x=bx+1.5;z=bz+t*(ez-bz)}else if(sd===1){x=ex-.5;z=bz+t*(ez-bz)}else if(sd===2){z=bz+1.5;x=bx+t*(ex-bx)}else{z=ez-.5;x=bx+t*(ex-bx)}
-    const gy=R.h?Math.round(R.h(x,z)):R.G,fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-(gy+1))>2)continue;if(!lcInGrid(x,z))continue;if(outside&&gd(x,z)<40)continue;if(lcSeen(x,z)&&Math.hypot(x-P.pos.x,z-P.pos.z)<60)continue;
+    const gy=R.h?Math.round(R.h(x,z)):R.G,fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-(gy+1))>2)continue;if(!lcInGrid(x,z)||cityInfo.walk&&!cityInfo.walk.has(getRaw(Math.floor(x),fy-1,Math.floor(z))))continue;if(outside&&gd(x,z)<40)continue;if(lcSeen(x,z)&&Math.hypot(x-P.pos.x,z-P.pos.z)<60)continue;
     const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:lcPickRole(),seed:Math.floor(Math.random()*999)},{x,z,f:Math.random()*6.283});if(m){m.ambient=true;m.rt={st:'idle',t:Math.random()*4};LC.peds.push(m)}}catch(er){}finally{curSpawn=cs}return true}return false}
 function lcPedRemove(m){const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}if(m.keepOwn)netMobRm(m)}
 function vspawnTick(){const L=cityInfo&&cityInfo.vspawns;if(!L||!L.length||!P||!P.pos)return;for(const s2 of L){if(s2.done||Math.hypot(s2.x-P.pos.x,s2.z-P.pos.z)>170)continue;s2.done=true;

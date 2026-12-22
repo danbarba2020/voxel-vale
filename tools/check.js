@@ -33,7 +33,7 @@ async function run(){
     await pg.route('**/*',r=>{const u=r.request().url().split('?')[0];if(u===url)return r.continue();for(const k in MAP)if(u.endsWith(k))return r.fulfill({contentType:'application/javascript',body:lib(MAP[k])});return r.abort()});
     const D=s=>pg.evaluate(s=>window.__dbg(s),s);
     await pg.goto(url);await pg.waitForFunction('typeof window.__dbg==="function"',null,{timeout:60000});
-    await pg.waitForFunction('window.__dbg("typeof menuOpen!==\'undefined\'&&!WBUSY&&!PREWARM")',null,{timeout:240000});await D('closeMenu();1');await pg.waitForTimeout(4000);
+    await pg.waitForFunction('window.__dbg("typeof menuOpen!==\'undefined\'&&!WBUSY&&!PREWARM")',null,{timeout:240000});if(await D('WREADY'))errs.push('boot: the title menu built a world before Play was pressed');await D('closeMenu();1');await pg.waitForFunction('window.__dbg("WREADY&&!menuOpen&&!WBUSY&&!PREWARM")',null,{timeout:240000});await pg.waitForTimeout(4000);
     const r=await D(`(()=>{addItem({name:'Trophy',type:'misc',count:1,model:IT.trophy('').g.pack()});spawnPropFromText('a chair',P.pos.x+3,P.pos.y,P.pos.z,true);spawnVehicle(detectVehicle('tank'));
       const cnt=()=>[inv.filter(Boolean).length,dyn.filter(e=>!e.veh&&e.saveT).length,dyn.filter(e=>e.veh).length].join(),s=structuredClone(snapshotWorld('check')),was=cnt();
       inv.fill(null);for(const e of[...dyn]){if(e.m)scene.remove(e.m);try{world.removeBody(e.b)}catch(x){}}dyn.length=0;restoreGear(s);restoreEnts(s);window.__cnt=cnt;return was})()`);

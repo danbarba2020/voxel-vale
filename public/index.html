@@ -881,7 +881,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.632</div>
+<div class="lver">v1.633</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -13986,11 +13986,17 @@ function policeStandDown(){P.crime=null;P.wantedT=0;if(WANT.stars)wantedClear();
 // ---- PING: shown next to the frame rate in multiplayer. A joiner pings the host every 2 s; the host pings every joiner and shows the slowest ----
 const PING={rtt:null,t:0,last:0};
 function pingGot(k){const r=performance.now()-(+k||0);if(r>=0&&r<60000){PING.rtt=PING.rtt==null?r:PING.rtt*.7+r*.3;PING.last=performance.now()}}
-function pingTick(){if(!MP.role)return;const now=performance.now();if(now-PING.t<2000)return;PING.t=now;
+function pingTick(){if(!MP.role)return;const now=performance.now();if(now-PING.t<2000)return;PING.t=now;for(const c of MP.role==='host'?MP.conns.values():[MP.hostConn])pingNet(c);plInfoTick();
   if(MP.role==='client'){if(MP.hostConn&&MP.hostConn.open)try{MP.hostConn.send({t:'pg',k:now})}catch(e){}if(PING.last&&now-PING.last>8000)PING.rtt=now-PING.last} // no answer for a while: show how long it has been
   else for(const c of MP.conns.values())if(c.open)try{c.send({t:'pg',k:now})}catch(e){}}
-function pingText(){if(!MP.role)return'';if(MP.role==='client')return PING.rtt==null?'  ping …':'  ping '+Math.round(PING.rtt)+' ms';
-  let worst=null,n=0;for(const c of MP.conns.values())if(c.open&&c.rtt!=null){n++;if(worst==null||c.rtt>worst)worst=c.rtt}return n?'  ping '+Math.round(worst)+' ms'+(n>1?' (slowest of '+n+')':''):'  host'}
+// the connection's own round trip, straight from the browser: asking the other game and waiting for its answer also counted however long its frames take, so a slow computer looked like a bad connection
+function pingNet(c){const pc=c&&c.peerConnection;if(!pc||!pc.getStats)return;pc.getStats().then(R=>{let P2=null;R.forEach(q=>{if(q.type==='transport'&&q.selectedCandidatePairId)P2=R.get(q.selectedCandidatePairId)||P2});if(!P2)R.forEach(q=>{if(q.type==='candidate-pair'&&q.nominated&&q.state==='succeeded')P2=q});if(!P2)return;if(P2.currentRoundTripTime!=null)c.net=P2.currentRoundTripTime*1000;const a=R.get(P2.localCandidateId),b=R.get(P2.remoteCandidateId);c.relay=!!(a&&a.candidateType==='relay'||b&&b.candidateType==='relay')}).catch(()=>{})}
+const netPing=c=>c?c.net!=null?c.net:c.rtt:null;
+// what to show beside someone's name: the host knows everyone's connection, and everyone sends their own frame rate
+function plInfo(r){const c=MP.role==='host'?MP.conns.get(r.id):r.id==='h'?MP.hostConn:null,p=c?netPing(c):r.q&&r.q[1],f=r.q&&r.q[0];return[p!=null&&p>=0?Math.round(p)+' ms':'',f?f+' FPS':'',c&&c.relay||!c&&r.q&&r.q[2]?'relayed':''].filter(Boolean).join(', ')}
+function plInfoTick(){for(const e of document.querySelectorAll('.plq')){const r=MP.players.get(e.dataset.id);if(r){const t=plInfo(r);if(e.textContent!==t)e.textContent=t}}}
+function pingText(){if(!MP.role)return'';if(MP.role==='client'){const p=MP.hostConn&&MP.hostConn.net!=null?MP.hostConn.net:PING.rtt;return p==null?'  ping …':'  ping '+Math.round(p)+' ms'}
+  let worst=null,n=0;for(const c of MP.conns.values())if(c.open&&netPing(c)!=null){n++;if(worst==null||netPing(c)>worst)worst=netPing(c)}return n?'  ping '+Math.round(worst)+' ms'+(n>1?' (slowest of '+n+')':''):'  host'}
 setInterval(()=>{try{pingTick()}catch(e){}},500);
 // ================= WANTED LEVEL: five stars, top right. Crimes in view of the police raise it; each star sends more =================
 // 1 more officers on foot · 2 patrol cars chasing you · 3 more of both · 4 police helicopters · 5 raid vans, and officers carry Police Rifles.
@@ -17184,7 +17190,7 @@ function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;c
       else if(!own&&m.mood==='aggressive'){let best=30;for(const[id,q]of at){const dist=Math.hypot(q.x-m.pos.x,q.z-m.pos.z);if(dist<best){best=dist;own=id}}}
       m.netOwner=own;if(c&&c.id!=='h'&&!m.ride&&!(m.knock||m.throwT>0||m.rise))mobGlide(m,dt,nck(c.id).dlyF||200);else m.netP=null}
     if(!send)return;
-    bcast({t:'mobs',ts:+netNow().toFixed(1),l:mobs.filter(m=>netMob(m)&&at.some(([,q])=>Math.abs(q.x-m.pos.x)<70&&Math.abs(q.z-m.pos.z)<70)).slice(0,200).map(m=>[m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0,m.netOwner]),
+    bcast({t:'mobs',ts:+(netNow()-NET_BACK).toFixed(1),l:mobs.filter(m=>netMob(m)&&at.some(([,q])=>Math.abs(q.x-m.pos.x)<70&&Math.abs(q.z-m.pos.z)<70)).slice(0,200).map(m=>[m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0,m.netOwner]),
       c:dyn.filter(e=>e.traffic&&e.vid&&e!==P.drive).slice(0,100).map(e=>{const q=e.b.position,o=e.b.quaternion;return[e.vid,...[q.x,q.y,q.z,o.x,o.y,o.z,o.w].map(r)]})});return}
   for(const c of[...LC.cars])lcCarRemove(c);for(const m of[...LC.peds])lcPedRemove(m);
   if(P.drive&&P.drive.netDrv){P.drive.m.remove(P.drive.netDrv);P.drive.netDrv=null}
@@ -17194,7 +17200,7 @@ function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;c
     // the player a creature is fighting or fleeing runs it, and reports back so everyone else sees the same fight
     if(m.netOwner===MP.id||!m.netOwner&&(m.angry>0||m.flee>0)||m===P.mount){m.netP=null;mine.push([m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0]);continue}
     if(!(m.knock||m.throwT>0||m.rise||m.ride)&&h)mobGlide(m,dt,nck('h').dlyF||200);else m.netP=null}
-  if(send&&mine.length)sendUp({t:'mobown',ts:+netNow().toFixed(1),l:mine})}
+  if(send&&mine.length)sendUp({t:'mobown',ts:+(netNow()-NET_BACK).toFixed(1),l:mine})}
 // ---- dropped items: everyone sees them, and one pickup removes them for all ----
 const newDid=()=>Math.random().toString(36).slice(2,10);
 function dropMsg(did,it,n,q){try{return{t:'drop',did,item:JSON.parse(JSON.stringify(Object.assign({},it,{model:undefined,count:n}))),md:it.model?mdToNet(it.model):null,x:+q.x.toFixed(2),y:+q.y.toFixed(2),z:+q.z.toFixed(2)}}catch(e){console.error(e);return null}}
@@ -21773,7 +21779,7 @@ function mpUI(){try{mpTabs()}catch(e){}
   if(C){const row=add('div',null,'mpcode');add('span','Connected to game',null,row).style.color='#9fb0d6';add('span',MP.code,'code',row);add('span',null,'grow',row);btn('Leave',()=>{leave();mpStatus('Left the game')},null,row)}
   const plw=$('mpPlist');if(plw)plw.textContent='';
   if(MP.role){const box=plw||el;add('h4','Players ('+(MP.players.size+1)+')',null,box);const pl=add('div',null,'plist',box);const me=add('span',null,null,pl);const d0=document.createElement('i');d0.style.background=MP.color;me.append(d0,MP.name+(H?' (host, you)':' (you)'));
-    for(const r of MP.players.values()){const sp=add('span',null,null,pl),d=document.createElement('i');d.style.background=r.c;sp.append(d,r.name+(r.id==='h'||r.host?' (host)':''));
+    for(const r of MP.players.values()){const sp=add('span',null,null,pl),d=document.createElement('i');d.style.background=r.c;sp.append(d,r.name+(r.id==='h'||r.host?' (host)':''));{const e=add('em',plInfo(r),'plq',sp);e.dataset.id=r.id;e.style.cssText='margin-left:6px;font-style:normal;opacity:.65;font-size:.88em'}
       if(H){const k=add('b','✕','kick',sp);k.title='Kick '+r.name;k.onclick=()=>{if(k.dataset.arm){hostKick(r.id);SRV.note=r.name+' was removed. To keep them out, get a new code or set a password.';hostUI()}else{k.dataset.arm=1;k.textContent='Kick?';setTimeout(()=>{if(k.isConnected){delete k.dataset.arm;k.textContent='✕'}},3000)}}}}}
   if(MP.status&&MP.role)add('div',MP.status).style.marginTop='6px';
   if(!MP.role&&SRV.pending){const row=add('div',null,'prow');row.style.marginTop='8px';const i=document.createElement('input');i.type='password';i.placeholder='Password for '+SRV.pending;i.maxLength=32;const b=document.createElement('button');b.className='btn go';b.type='button';b.textContent='Join';const c=SRV.pending;b.onclick=()=>{if(i.value)joinWithPw(c,i.value)};i.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();if(e.key==='Enter')b.click()});row.append(i,b);if(typeof menuPage!=='undefined'&&menuPage==='mp')setTimeout(()=>i.focus(),0)}
@@ -22117,6 +22123,7 @@ function updRemote(d){
   let r=MP.players.get(d.i);
   if(!r){if(MP.role!=='host')return;r=makeRemote(d.i,cleanName(d.n)||'Monk',d.c);MP.players.set(d.i,r)}
   const ts=+d.ts;if(ts>0&&r.lts&&ts<=r.lts&&r.lts-ts<5000){if(d.fl&&typeof d.fl==='object'&&d.fl.f!==r.lastFid){r.lastFid=d.fl.f;try{puppetFlinch(r,+d.fl.n||10,d.fl)}catch(e){}}if(d.avl)try{remoteAvatar(r,d)}catch(e){}return} // overtaken by a newer update
+  if(Array.isArray(d.q)&&d.q.every(Number.isFinite))r.q=d.q.slice(0,3);
   if(ts>0)r.lts=ts;r.nT=netClock(r.ck||(r.ck={}),ts);
   if(Array.isArray(d.vp))netDriven(d.vp,r.nT,r.ck);
   r.ps=Array.isArray(d.ps)?d.ps:null;r.drv=Array.isArray(d.vp)?d.vp[0]:null;r.nr=Array.isArray(d.nr)?d.nr.filter(Array.isArray).slice(0,8):null;
@@ -22262,7 +22269,7 @@ function applyRemoteGear(r){
 function mpTick(dt,inWater){
   if(!MP.role)return;
   if(MP.out.length){const e=MP.out;MP.out=[];sendUp({t:'e',e})}
-  MP.st+=dt;if(MP.st>=1/20-.002){MP.st=Math.min(MP.st-1/20,1/20);const _fl=P.flOut;P.flOut=null;const _s={t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:+netNow().toFixed(1),fl:_fl||undefined,i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),av:avatarId,avm:avatarId==='custom'?CUSTOM_MIX:undefined,avl:avatarId==='custom'&&CUSTOM_LOOK&&((MP.avlN=(MP.avlN||0)+1)%40===1)?CUSTOM_LOOK:undefined,dy:Object.keys(dyeOf(avatarId)).length?dyeOf(avatarId):undefined,a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined};sendPos(_s,null,!!(_s.fl||_s.avl))}
+  MP.st+=dt;if(MP.st>=1/20-.002){MP.st=Math.min(MP.st-1/20,1/20);const _fl=P.flOut;P.flOut=null;const _s={t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:+(netNow()-NET_BACK).toFixed(1),fl:_fl||undefined,i:MP.id,n:MP.name,c:MP.color,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),av:avatarId,avm:avatarId==='custom'?CUSTOM_MIX:undefined,avl:avatarId==='custom'&&CUSTOM_LOOK&&((MP.avlN=(MP.avlN||0)+1)%40===1)?CUSTOM_LOOK:undefined,dy:Object.keys(dyeOf(avatarId)).length?dyeOf(avatarId):undefined,a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),q:(MP.qN=(MP.qN||0)+1)%20===0?[FPSM.fps||0,MP.role==='client'&&netPing(MP.hostConn)!=null?Math.round(netPing(MP.hostConn)):-1,MP.hostConn&&MP.hostConn.relay?1:0]:undefined,sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined};sendPos(_s,null,!!(_s.fl||_s.avl))}
   fastTick(dt);mpGearTick(dt);
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
   for(const r of MP.players.values())animPuppet(r,dt);
@@ -22459,7 +22466,7 @@ const FPSM={el:null,n:0,t:0,worst:0,last:0};
 // If the frame time is far bigger than update + render, the GPU is the bottleneck (dyn is the dynamic-resolution step: above 0 means it has had to lower the render scale to keep up)
 const PERF=/[?&]perf=1\b/.test(location.search)?{step:0,render:0,n:0}:null;
 function fpsTick(){const now=performance.now();if(!FPSM.el){FPSM.el=document.createElement('div');FPSM.el.id='fpsMeter';document.body.appendChild(FPSM.el);FPSM.t=now;FPSM.last=now}
-  const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms'+pingText()+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
+  const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.fps=Math.round(fps);FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms'+pingText()+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
 function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}try{opTick(dt)}catch(e){console.error(e)}try{prodTick(dt)}catch(e){console.error(e)}try{adultTick(dt)}catch(e){console.error(e)}try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4))}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{autoDispatchTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick(dt);
@@ -24123,7 +24130,13 @@ let FRAME_T0=0,PROJ_DONE=false,FRAME_BUDGET=10.5,DISP_MS=1000/60;const _dispF=[]
 // The background-work budget used to be fixed for a 60Hz screen (10.5ms of a 16.7ms frame), so on a 120-165Hz screen chunk streaming alone could
 // take a whole frame. It now follows the screen's real refresh interval (the fast end of recent frame times), keeping the same share of a frame.
 function dispTick(raw){const ms=raw*1000;if(ms>2&&ms<40)_dispF.push(ms);if(_dispF.length<90)return;_dispF.sort((a,b)=>a-b);DISP_MS=_dispF[Math.floor(_dispF.length*.15)];_dispF.length=0;FRAME_BUDGET=Math.max(4,Math.min(10.5,DISP_MS*.63))}
-function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;const dt=FRAME_DT;PROJ_DONE=false;try{dispTick(raw)}catch(e){}try{dynRes(Math.min(raw,.25));step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}
+let SLOW_RAW=0,NET_BACK=0;
+function simStep(dt){PROJ_DONE=false;try{step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}}
+function frame(ts){requestAnimationFrame(frame);if(WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;try{dispTick(raw)}catch(e){}try{dynRes(Math.min(raw,.25))}catch(e){frameErr(e)}
+  // under 20 frames a second one step can't cover the whole frame, and the game (and you, on everyone else's screen) would run in slow motion: catch up with more steps, as long as they're cheap next to the frame itself
+  let left=0;if(raw>.055&&SLOW_RAW>.055)left=Math.min(raw,.25)-FRAME_DT;SLOW_RAW=raw;const lim=raw*500;
+  let d=FRAME_DT;for(;;){const t0=performance.now();NET_BACK=Math.max(0,left)*1000;simStep(d);const now=performance.now();if(left<=.004||now-FRAME_T0+(now-t0)>lim)break;d=Math.min(.05,left);left-=d}
+  NET_BACK=0;
   const _p1=PERF?performance.now():0;try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();renderer.render(scene,camera)}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}

@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.596</div>
+<div class="lver">v1.597</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5154,7 +5154,7 @@ async function handleChat(text){
      hostSetWeather(w);log('Weather set to '+wxLabel(w).toLowerCase(),'chat');return}}
    {const tp=text.match(/^\/(?:teleport|tp)(?:\s+(.*))?$/i);if(tp){if(MP.role&&!mgAdmin(myId())){log('Only admins can use /teleport on a server','err');return}teleportCmd((tp[1]||'').trim());return}}
    if(/^\//.test(text)){log('Unknown command. Try /limit 10, /weather rain, /teleport temple, /clearmobs, /clearbots or /clearall','chat');return}}
-  {const rp=randomSpawnPick(text);if(rp){if(rp.err){log(rp.err,'err');return}text=rp.text;log('🎲 Random: '+rp.name,'chat')}}
+  {const rp=randomSpawnPick(text);if(rp){if(rp.err){log(rp.err,'err');return}text=rp.text;log('Random: '+rp.name,'chat')}}
   {const tg=npcForText(text);if(tg){if(tg.m)talkToNPC(tg.m,tg.msg);return}}
   if(!srvFree()&&MG.cd){const left=MG.cd-(performance.now()-SRVG.last)/1000;if(left>0){genDone('Wait '+Math.ceil(left)+'s before spawning again',true);return}}
   if(MP.role)sendUp({t:'chat',n:MP.name,text:text.slice(0,200)});SRVG.last=performance.now();
@@ -13194,11 +13194,7 @@ const EDITS=new Map(),MINE=new Set();let editsOn=false;
 const IDB=(()=>{let dbp=null;const db=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('bimajin',1);r.onupgradeneeded=()=>r.result.createObjectStore('saves');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
   const tx=async(mode,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction('saves',mode),s=t.objectStore('saves');const q=fn(s);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
   return{put:(k,v)=>tx('readwrite',s=>s.put(v,k)),get:k=>tx('readonly',s=>s.get(k)),del:k=>tx('readwrite',s=>s.delete(k)),keys:()=>tx('readonly',s=>s.getAllKeys())}})();
-function snapshotWorld(name){
-  const props=[];for(const e of dyn){if((!e.saveT&&!e.net)||e.kind==='debris'||e.veh||!e.m||!e.m.parent)continue;const b=e.b;props.push({net:e.net||null,t:e.saveT||null,x:+b.position.x.toFixed(2),y:+b.position.y.toFixed(2),z:+b.position.z.toFixed(2),q:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(v=>+v.toFixed(4)),fixed:b.type===CANNON.Body.STATIC,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}
-  const life=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto'||m.cmd.type==='fight')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));
-  const progs={};for(const k in PROGS)if(!k.startsWith('e'))progs[k]=PROGS[k];
-  // ITEM COLOUR RULE: model cells are indices into COL, which is filled in order of first use, so the same number means a different colour next visit.
+// ITEM COLOUR RULE: model cells are indices into COL, which is filled in order of first use, so the same number means a different colour next visit.
 // Anything that stores an item model must store its colours too (strip) and map them back on load (fixCols).
 const colsOf=md=>{const o={};for(const v of md.list||[])if(v[3]&&COL[v[3]])o[v[3]]=[COL[v[3]],GLOW.has(v[3])];return o};
 function fixCols(md,cols){const map={};for(const k in cols){const[c,gl]=cols[k],same=i=>COL[i]&&GLOW.has(i)===gl&&COL[i].every((v,j)=>Math.abs(v-c[j])<1e-4);let id=+k;
@@ -13206,7 +13202,11 @@ function fixCols(md,cols){const map={};for(const k in cols){const[c,gl]=cols[k],
   const to=v=>map[v]===undefined?v:map[v];return Object.assign({},md,{grid:md.grid.map(to),list:md.list.map(v=>[v[0],v[1],v[2],to(v[3])])})}
 // saves made before colours were stored: rebuild the standard kit so it looks right again
 function fixItem(it){try{if(it.cols)it.model=fixCols(it.model,it.cols);else{const k={'Phone':'phone','Life Wand':'lifewand','Build Tool':'buildwand','Power Tool':'powertool'}[it.name];if(k)it.model=IT[k]('').g.pack()}}catch(e){console.error(e)}return it}
-const strip=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,_new:undefined,cols:i.model?colsOf(i.model):undefined});
+function snapshotWorld(name){
+  const props=[];for(const e of dyn){if((!e.saveT&&!e.net)||e.kind==='debris'||e.veh||!e.m||!e.m.parent)continue;const b=e.b;props.push({net:e.net||null,t:e.saveT||null,x:+b.position.x.toFixed(2),y:+b.position.y.toFixed(2),z:+b.position.z.toFixed(2),q:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(v=>+v.toFixed(4)),fixed:b.type===CANNON.Body.STATIC,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}
+  const life=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto'||m.cmd.type==='fight')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));
+  const progs={};for(const k in PROGS)if(!k.startsWith('e'))progs[k]=PROGS[k];
+  const strip=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,_new:undefined,cols:i.model?colsOf(i.model):undefined});
   const worn={};for(const k in equip)worn[k]=strip(equip[k])||null;
   const veh=[];for(const e of dyn){if(!e.veh||!e.vst||e.veh.dead||e.traffic||e.temp||!e.m||!e.m.parent)continue;try{const p=e.b.position;veh.push({st:JSON.parse(JSON.stringify(e.vst)),vid:e.vid,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:+vehHeading(e.b).toFixed(3),hp:e.veh.hp,paint:e.paint||null,parked:!!e.parked,display:!!e.display,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}catch(er){console.error(er)}}
   const vdone=[];((cityInfo&&cityInfo.vspawns)||[]).forEach((s,i)=>{if(s.done)vdone.push(i)});
@@ -13573,7 +13573,7 @@ function palEditor(parent,pal,onChange){const box=document.createElement('div');
     if(cur.length<24){const a=document.createElement('button');a.type='button';a.className='pal add';a.textContent='+';a.title='Add a colour';a.onclick=()=>{cur.push('#ffffff');onChange(cur.slice());draw()};box.appendChild(a)}
     const r=document.createElement('button');r.type='button';r.className='btn sm';r.textContent='Reset';r.onclick=()=>{cur=PAINT_COLS.slice();onChange(null);draw()};box.appendChild(r)};draw();return box}
 let paintIconT=0;function paintCycle(d){const it=inv[sel];if(!it||it.type!=='paint')return;const PAL=paintPal();let i=PAL.indexOf(it.paint);i=((i<0?0:i)+d+PAL.length)%PAL.length;it.paint=PAL[i];paintHud();SFX.play('uiHover',.35);
-  clearTimeout(paintIconT);paintIconT=setTimeout(()=>{it.model=paintModel(it.paint).pack();it.icon=makeIcon(it.model);try{updateHand();renderHotbar&&renderHotbar()}catch(e){try{afterInv()}catch(_){}}},140)}
+  clearTimeout(paintIconT);paintIconT=setTimeout(()=>{it.model=paintModel(it.paint).pack();it.icon=makeIcon(it.model);try{updateHand();renderBar()}catch(e){try{afterInv()}catch(_){}}},140)}
 // recolour the main colour of a model, keeping its shading, windows, tyres and lights
 function paintObject(root,hex){const tg=new THREE.Color(hex),tl=.3*tg.r+.59*tg.g+.11*tg.b||.01;let did=false;
   root.traverse(o=>{if(!o.isMesh||!o.geometry||!o.geometry.attributes.color||o.isSprite)return;const geo0=o.geometry;if(!o.userData.ownGeo){o.geometry=geo0.clone();o.userData.ownGeo=true;o.userData.origCol=geo0.attributes.color.array.slice()}
@@ -15610,7 +15610,7 @@ function mgCleanTeam(t){const c=mgCol(t.c)?t.c:mgHexOk(t.c)?String(t.c).toLowerC
 function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.games[op.id];let ch=true;
   switch(op.op){
     case'create':{if(MG.rights==='admins'&&!mgAdmin(pid))return mgTell(pid,'Only admins can make minigames here');{const cap=MG.cap==null?3:MG.cap;if(Object.values(MG.games).filter(q=>q.owner===pid).length>=cap&&!mgAdmin(pid))return mgTell(pid,cap<1?'Only admins can make minigames here':'You can run up to '+cap+' minigame'+(cap>1?'s':'')+' at a time')}{const T=MG_TPL[op.tpl];if(op.tpl==='cartel'&&MG.adult===false)return mgTell(pid,'Adult themes are turned off on this server');if(T&&T.admin&&!mgAdmin(pid))return mgTell(pid,'Only admins can make a '+T.n+' minigame');if(T&&T.city&&!isCityMode())return mgTell(pid,T.n+' is played on the City map. Switch the world type to City first')}const tp=MG_TPL[op.tpl]?op.tpl:'custom',id='g'+Date.now().toString(36)+Math.floor(Math.random()*99);
-      ownerKeep(id,pid);MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,ownerName:pname(pid),ownerKey:(pid===myId()?bankWho():bankKeyFor(pid)),pvp:true,ff:false,chat:true,ded:false,max:8,bots:false,skill:'normal',tlim:180,rs:Date.now(),goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);if(MG_TPL[tp].pvp===false)MG.games[id].pvp=false;if(MG_TPL[tp].chat===false)MG.games[id].chat=false;MG.games[id].cash=MG_TPL[tp].cash||0;
+      ownerKeep(id,pid);MG.games[id]={id,n:String(op.n||MG_TPL[tp].n).slice(0,28),tpl:tp,owner:pid,ownerName:pname(pid),ownTag:walletOwnTag({ownerKey:pid===myId()?bankWho():bankKeyFor(pid)}),pvp:true,ff:false,chat:true,ded:false,max:8,bots:false,skill:'normal',tlim:180,rs:Date.now(),goal:MG_TPL[tp].goal,teams:MG_TPL[tp].teams(),pl:{},score:[],kills:{}};MG.games[id].score=MG.games[id].teams.map(()=>0);if(MG_TPL[tp].pvp===false)MG.games[id].pvp=false;if(MG_TPL[tp].chat===false)MG.games[id].chat=false;MG.games[id].cash=MG_TPL[tp].cash||0;
       {const cur=gameOf(pid);if(cur&&!mgExitOk(cur,pid)){delete MG.games[id];return mgTell(pid,mgExitNo(cur))}}for(const g2 of Object.values(MG.games))delete g2.pl[pid];MG.games[id].pl[pid]=0;break}
     case'edit':{if(!mgCanEdit(g,pid))return;const p=op.p||{};if('n'in p)g.n=String(p.n).slice(0,28)||g.n;for(const k of['pvp','ff','chat','ded'])if(k in p)g[k]=!!p[k];if('cash'in p&&mgRole(pid)==='super')g.cash=Math.max(0,Math.min(1000000000,Math.round(+p.cash||0)));if('wallet'in p&&mgRole(pid)==='super')g.wallet=String(p.wallet||'').replace(/[<>&`\u0000-\u001f]/g,'').trim().slice(0,24);if('hunger'in p)g.hunger=['slow','normal','fast'].includes(p.hunger)?p.hunger:'';if('goal'in p)g.goal=Math.max(0,Math.min(200,+p.goal||0));if('tlim'in p){g.tlim=Math.max(30,Math.min(900,+p.tlim||180));g.rs=Date.now()}if('max'in p)g.max=Math.max(2,Math.min(24,+p.max||8));if('bots'in p)g.bots=!!p.bots;if('lives'in p)g.lives=Math.max(0,Math.min(99,Math.round(+p.lives||0)));if('rd'in p)g.rd=Math.max(0,Math.min(60,Math.round((+p.rd||0)*2)/2));if('exit'in p)g.exit=MG_EXIT[p.exit]?p.exit:'any';if('skill'in p)g.skill=BOT_SKILL[p.skill]?p.skill:'normal';
       if(Array.isArray(p.teams)&&p.teams.length>=1&&p.teams.length<=6){g.teams=p.teams.map(mgCleanTeam);if(g.teams.every(t=>t.dm!=null))delete g.dm;g.score=g.teams.map((_,i)=>g.score[i]||0);for(const k in g.pl)if(g.pl[k]>=g.teams.length)g.pl[k]=mgBalance(g)}break}
@@ -15659,7 +15659,7 @@ function mgOnJoin(pid){if(MG.def&&MG.games[MG.def]&&!gameOf(pid)&&mgHumans(MG.ga
 function mgOnLeave(pid){let ch=false;for(const g of Object.values(MG.games))if(g.pl[pid]!=null){delete g.pl[pid];ch=true}if(ch){mgPrune();try{ecTrack()}catch(e){}MG.rev++;mgBroadcast()}}
 const MG_KEY=()=>'vv-mg-'+seed+'-'+(worldMode||'');
 function mgSave(){if(MP.role&&MP.role!=='host')return;try{const s=JSON.parse(JSON.stringify(MG));for(const g of Object.values(s.games))if(!g.ded)delete s.games[g.id];if(s.def&&!s.games[s.def])s.def=null;for(const g of Object.values(s.games)){g.pl={};g.score=g.teams.map(()=>0);g.kills={}}localStorage.setItem(MG_KEY(),JSON.stringify(s))}catch(e){}}
-function mgLoad(){try{const s=JSON.parse(localStorage.getItem(MG_KEY())||'null');MG=s&&s.games?s:{games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}catch(e){MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}MG.roles={};ownersReset();for(const q of(MP.role==='host'?MP.conns.keys():[])){roleRestore(q);ownerRestore(q)}try{bansSync()}catch(e){}MGX.key='';mgApplySelf();try{ownLoad()}catch(e){}}
+function mgLoad(){try{const s=JSON.parse(localStorage.getItem(MG_KEY())||'null');MG=s&&s.games?s:{games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}catch(e){MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}MG.roles={};for(const g of Object.values(MG.games))if(g.ownerKey){g.ownTag=walletOwnTag(g);delete g.ownerKey}ownersReset();for(const q of(MP.role==='host'?MP.conns.keys():[])){roleRestore(q);ownerRestore(q)}try{bansSync()}catch(e){}MGX.key='';mgApplySelf();try{ownLoad()}catch(e){}}
 // ---- what a minigame does to me ----
 function mgMe(){const g=gameOf(myId());return g?{g,t:g.teams[g.pl[myId()]]||g.teams[0],ti:g.pl[myId()]}:null}
 function mgApplySelf(){timeLock=!!MG.freeze;if(MG.blood===false)bloodClear();if(MG.limit&&!MP.applying)SPAWN_LIMIT=MG.limit;const me=mgMe(),key=me?me.g.id+':'+me.ti+':'+JSON.stringify(me.t)+':'+(me.g.round||0):'';if(key===MGX.key){mgHud();return}const was=MGX.key;MGX.key=key;
@@ -15797,7 +15797,7 @@ function deStaffCap(){return deSites().reduce((a,s)=>a+s.cap,0)}
 // Wallet name: minigames with the same wallet name share one wallet and bank account; a blank name keeps the old per-kind wallet. Drug Empire always keeps its own.
 function walletSlug(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24)}
 // a named wallet also belongs to whoever owns the minigame, so the host's "Custom" and a super admin's "Custom" are two different wallets and nobody can join one by guessing its name
-function walletOwnTag(g){const k=String(g.ownerKey||g.owner||'');let h=5381;for(let i=0;i<k.length;i++)h=(Math.imul(h,33)^k.charCodeAt(i))>>>0;return h.toString(36).padStart(6,'0').slice(-6)}
+function walletOwnTag(g){if(g.ownTag)return g.ownTag;const k=String(g.ownerKey||g.owner||'');let h=5381;for(let i=0;i<k.length;i++)h=(Math.imul(h,33)^k.charCodeAt(i))>>>0;return h.toString(36).padStart(6,'0').slice(-6)}
 function mgEcon(g){if(!g)return null;if(g.tpl==='cartel')return'cartel';const w=walletSlug(g.wallet);if(w)return'w-'+w+'-'+walletOwnTag(g);return +g.cash>0?g.tpl:null}
 function econName(ec){if(MG_TPL[ec])return MG_TPL[ec].n;if(/^w-/.test(ec||'')){try{const g=mgMe().g;if(g&&g.wallet)return String(g.wallet).slice(0,24)}catch(e){}return ec.slice(2).replace(/-[a-z0-9]{6}$/,'')}return'Minigame'}
 function myEcon(){try{const me=mgMe();return me?mgEcon(me.g):null}catch(e){return null}}
@@ -19307,7 +19307,7 @@ function hostGame(tries=0,want,gen){
   leave(true);MP.code=want||genCode();mpStatus(want?'Restoring your server…':'Starting…');
   let peer;try{peer=new Peer(PREFIX+MP.code)}catch(e){noMP();return}
   MP.peer=peer;
-  peer.on('open',()=>{if(MP.peer!==peer)return;MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();for(const[k,v]of EDITS)MP.log.set(k,v); /* always: joiners need changes made (or loaded) before hosting */ MP.seq=0;MG.roles={};ownersReset();rehostMark();if(want)log('Server restored. Code '+MP.code+' is live again','ok');else try{sysChat('Hosting started. Invite code: '+MP.code+'. Share it so friends can join.')}catch(e){}mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
+  peer.on('open',()=>{if(MP.peer!==peer)return;MP.role='host';MP.id='h';MP.color=PCOL[0];MP.log.clear();for(const[k,v]of EDITS)MP.log.set(k,v); /* always: joiners need changes made (or loaded) before hosting */ MP.seq=0;MG.roles={};for(const g of Object.values(MG.games))if(g.ownerKey){g.ownTag=walletOwnTag(g);delete g.ownerKey}ownersReset();rehostMark();if(want)log('Server restored. Code '+MP.code+' is live again','ok');else try{sysChat('Hosting started. Invite code: '+MP.code+'. Share it so friends can join.')}catch(e){}mpStatus(SRV.cfg.vis==='public'?'':'Share the invite code. Friends type it in and press Join.');srvPublish(true);hostUI()});
   peer.on('error',e=>{if(MP.peer!==peer)return;if(e.type==='unavailable-id'&&want&&tries<8){leave(true);setTimeout(()=>hostGame(tries+1,want,gen),2500);return}if(e.type==='unavailable-id'&&tries<4){leave(true);hostGame(tries+1,undefined,gen);return}if(!MP.role){leave(true);e.type==='browser-incompatible'?noMP():mpStatus("Couldn't start hosting ("+e.type+')')}});
   hostWire(peer);
 }
@@ -19477,7 +19477,7 @@ function hostRecv2(conn,d,id){
   if(d.t==='e'&&Array.isArray(d.e)){const f=trustFilter(id,d.e);if(f.bad.length){try{conn.send({t:'e',e:f.bad.map(k=>[k,encEdit(k,vox[k])])})}catch(e){}trustDenied(id,f.why)}if(f.ok.length){ownTrack(id,f.ok);d.e=f.ok;applyEdits(d.e);for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}}
   else if(d.t==='s'){d.i=id;updRemote(d);bcast(d,conn)}
   else if(d.t==='g'){d.i=id;updRemoteGear(d);bcast(d,conn)}
-  else if(d.t==='chat'){const n=cleanName(d.n);log(n+': '+String(d.text).slice(0,200),'chat');bcast({t:'chat',n,text:String(d.text).slice(0,200)},conn)}
+  else if(d.t==='chat'){const n=pname(conn.pid);log(n+': '+String(d.text).slice(0,200),'chat');bcast({t:'chat',n,text:String(d.text).slice(0,200)},conn)}
   else if(d.t==='prop'){remoteProp(d);bcast(d,conn)}
   else if(d.t==='pf'){remotePrefab(d);bcast(d,conn)}
   else if(d.t==='kit'){remoteKit(d);bcast(d,conn)}
@@ -19523,7 +19523,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='clm'){try{ownClaimRecv(d.k,id)}catch(e){}}
   else if(d.t==='knk'){try{knockRecv(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='bkt'||d.t==='bkp'){if(d.t==='bkp'&&ownStale('k'+(d.v&&d.v[0]),id))return;try{bikeNet(d)}catch(e){}bcast(d,conn)}
-  else if(d.t==='trq'){try{trainNetReq(d)}catch(e){}}
+  else if(d.t==='trnq'){try{trainNetReq(d)}catch(e){}}
   else if(d.t==='lift'){try{liftNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='ride'){try{rideHost(d,id)}catch(e){console.error(e)}}
   else if(d.t==='fire'){MP.applying=true;try{if(d.k==='i')fireIgnite(+d.x,+d.y,+d.z,Math.max(.5,Math.min(6,+d.r||1)),Math.max(1,Math.min(12,d.n|0)),Math.max(0,Math.min(1e6,+d.f||0)));else if(d.k==='o')fireOut(+d.x,+d.y,+d.z,Math.max(.5,Math.min(4,+d.r||1)))}catch(e){}MP.applying=false}
@@ -21013,7 +21013,7 @@ function railBuild(){const R=cityInfo&&cityInfo.rail;if(!R||RT.built)return;RT.b
 function legPos(L,tau){const d=Math.abs(L.b-L.a),sg=Math.sign(L.b-L.a),V=RT.V,A=RT.A;let x;if(d>=V*V/A){const t1=V/A,t2=(d-V*V/A)/V;x=tau<t1?.5*A*tau*tau:tau<t1+t2?.5*V*t1+V*(tau-t1):d-.5*A*(L.t-tau)**2}else{const tp=L.t/2;x=tau<tp?.5*A*tau*tau:d-.5*A*(L.t-tau)**2}
   return L.a+sg*Math.max(0,Math.min(d,x))}
 // where a train is now: its centre along its track, whether it's standing at a station, and which one / which next
-function trainSummon(si,lead){if(!RT.trains.length)return;if(MP.role==='client'&&!MP.applying)sendUp({t:'trq',k:'sum',si,lead});const now=Date.now()/1000;let best=null;for(const T of RT.trains){let t=0,ts=null;for(const L of T.legs){if(L.fa===si&&ts==null)ts=t;t+=RT.D+L.t}if(ts==null)continue;const u=((now+T.off)%T.cyc+T.cyc)%T.cyc,wait=((ts-u)%T.cyc+T.cyc)%T.cyc;if(!best||wait<best.wait)best={T,ts,wait}}
+function trainSummon(si,lead){if(!RT.trains.length)return;if(MP.role==='client'&&!MP.applying)sendUp({t:'trnq',k:'sum',si,lead});const now=Date.now()/1000;let best=null;for(const T of RT.trains){let t=0,ts=null;for(const L of T.legs){if(L.fa===si&&ts==null)ts=t;t+=RT.D+L.t}if(ts==null)continue;const u=((now+T.off)%T.cyc+T.cyc)%T.cyc,wait=((ts-u)%T.cyc+T.cyc)%T.cyc;if(!best||wait<best.wait)best={T,ts,wait}}
   if(best&&best.wait>lead+25){const T=best.T,want=best.ts-lead;T.off=((want-now)%T.cyc+T.cyc)%T.cyc}}
 function trainState(T,now){let u=((now+T.off)%T.cyc+T.cyc)%T.cyc;for(const L of T.legs){if(u<RT.D)return{s:L.a,dwell:true,left:RT.D-u,st:L.fa,next:L.fb};u-=RT.D;if(u<L.t)return{s:legPos(L,u),dwell:false,st:null,next:L.fb};u-=L.t}const L=T.legs[0];return{s:L.a,dwell:true,left:0,st:L.fa,next:L.fb}}
 function trackAt(trk,s){const c=trk.cum,n=c.length;s=Math.max(0,Math.min(c[n-1],s));let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;if(c[m]<=s)lo=m;else hi=m}const f=(s-c[lo])/Math.max(1e-6,c[hi]-c[lo]);return[trk.x[lo]+(trk.x[hi]-trk.x[lo])*f,trk.z[lo]+(trk.z[hi]-trk.z[lo])*f]}
@@ -21026,7 +21026,7 @@ function trainChunkOk(x,z){const city=typeof isCityMode==='function'&&isCityMode
 function trainTick(dt){try{trainNet(dt)}catch(e){}const R=cityInfo&&cityInfo.rail;if(!R){if(RT.trains.length){for(const T of RT.trains)for(const m of T.cars)scene.remove(m);RT.trains=[];RT.built=false}for(const m of mobs)if(m.trainRide||m.trainWalk){m.trainRide=null;m.trainWalk=null}return}railBuild();
   const now=Date.now()/1000;for(const T of RT.trains){let st=trainState(T,now);
     // a train at the platform waits (up to 15s) while you're standing next to it and haven't got on
-    if(st.dwell&&st.left<2&&!P.seat&&(T.hold||0)<15){const q=T.cars[1]&&T.cars[1].userData.pose;if(q&&Math.hypot(P.pos.x-q.x,P.pos.z-q.z)<16&&Math.abs(P.pos.y-q.y)<4){T.off-=dt;T.hold=(T.hold||0)+dt;st=trainState(T,now);if(MP.role==='client'){T.hq=(T.hq||0)+dt;if(T.hq>.25){sendUp({t:'trq',k:'hold',i:RT.trains.indexOf(T),d:+T.hq.toFixed(3)});T.hq=0}}}}else if(!st.dwell)T.hold=0;
+    if(st.dwell&&st.left<2&&!P.seat&&(T.hold||0)<15){const q=T.cars[1]&&T.cars[1].userData.pose;if(q&&Math.hypot(P.pos.x-q.x,P.pos.z-q.z)<16&&Math.abs(P.pos.y-q.y)<4){T.off-=dt;T.hold=(T.hold||0)+dt;st=trainState(T,now);if(MP.role==='client'){T.hq=(T.hq||0)+dt;if(T.hq>.25){sendUp({t:'trnq',k:'hold',i:RT.trains.indexOf(T),d:+T.hq.toFixed(3)});T.hq=0}}}}else if(!st.dwell)T.hold=0;
     const prev=T.st;T.st=st;T.s=st.s;
     for(let k=0;k<4;k++){const q=carPose(T,st.s,k),m=T.cars[k];m.position.set(q.x,q.y+(RT.carMd.ny*.25)/2,q.z);m.rotation.set(0,q.yaw,0);T.cars[k].userData.pose=q;m.visible=(P.seat&&P.seat.train===T)||trainChunkOk(q.x,q.z)}
     try{trainNpcTick(dt,T,st,prev,now)}catch(e){console.error(e)}

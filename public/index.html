@@ -883,7 +883,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.641</div>
+<div class="lver">v1.642</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -22053,7 +22053,11 @@ function warmShaders(){
     geo.dispose();
   }catch(e){console.error(e)}finally{renderer.debug.checkShaderErrors=chk}
 }
-const nextPaint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+// lets the page draw between loading steps. A hidden tab never draws, so there it only takes a breath and carries on, and leaving the tab halfway through a wait ends the wait
+const breathCh=new MessageChannel(),breathQ=[];breathCh.port1.onmessage=()=>{const f=breathQ.shift();if(f)f()};
+const nextPaint=()=>new Promise(r=>{const breath=()=>{breathQ.push(go);breathCh.port2.postMessage(0)},hid=()=>{if(document.hidden)breath()};let done=false;
+  function go(){if(done)return;done=true;document.removeEventListener('visibilitychange',hid);r()}
+  if(document.hidden)return breath();document.addEventListener('visibilitychange',hid);requestAnimationFrame(()=>setTimeout(go,0))});
 let WBUSY=false;async function buildWorldAsync(){WBUSY=true;try{LOAD_P=0;loadSet(.02);await nextPaint();const g=buildWorldG();let r,t=performance.now();while(!(r=g.next()).done){if(typeof r.value==='number'){loadSet(r.value);if(performance.now()-t>60){await nextPaint();t=performance.now()}}}}finally{WBUSY=false}} // waiting for a screen refresh after every small step added up to seconds
 // near: only build this many chunks out and leave the rest to menuFill, which finishes them behind the title menu
 let PREWARM=0;async function prewarmAsync(ms=60000,near=0){PREWARM++;try{streamKey=-1;streamChunks(1);const lim=near?near*near:1e9,Q=streamQueue,left=()=>Q.length&&Q[Q.length-1][0]<=lim,total=Q.filter(q=>q[0]<=lim).length||1,t0=performance.now();let n=0;
@@ -24540,6 +24544,16 @@ function frame(ts){requestAnimationFrame(frame);if(!WREADY||WBUSY||PREWARM)retur
   let d=FRAME_DT;for(;;){const t0=performance.now();NET_BACK=Math.max(0,left)*1000;simStep(d);const now=performance.now();if(left<=.004||now-FRAME_T0+(now-t0)>lim)break;d=Math.min(.05,left);left-=d}
   NET_BACK=0;
   const _p1=PERF?performance.now():0;try{memTick(raw)}catch(e){}try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();drawFrame()}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}}
+// a hidden tab gets no frames, and page timers drop to one a second: while anyone in a shared game is tabbed out, a worker's clock keeps the world going, without drawing it
+const BGW={w:null,last:0,n:0,cost:0};
+function bgTick(){if(!document.hidden||!MP.role||!MP.players.size||!WREADY||WBUSY||PREWARM){BGW.last=0;return}
+  const t0=performance.now();if(!BGW.last){BGW.last=t0;clock.getDelta();return}
+  let left=Math.min((t0-BGW.last)/1000,.5);if(left<.025)return;BGW.last=t0;clock.getDelta();FRAME_T0=t0;const lim=left*600;
+  for(;;){const d=Math.min(.05,left),a=performance.now();left-=d;NET_BACK=Math.max(0,left)*1000;simStep(d);BGW.n++;const b=performance.now();if(left<=.004||b-t0+(b-a)>lim)break}
+  NET_BACK=0;try{memTick(.05)}catch(e){}BGW.cost=performance.now()-t0}
+function bgSet(){const on=document.hidden&&!!MP.role;if(!on){if(BGW.w){BGW.w.terminate();BGW.w=null}BGW.last=0;return}
+  if(BGW.w)return;try{const u=URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'}));BGW.w=new Worker(u);BGW.w.onmessage=bgTick;URL.revokeObjectURL(u)}catch(e){BGW.w=null}}
+document.addEventListener('visibilitychange',bgSet);setInterval(bgSet,2000);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 {const mine=new Set(['milkshake','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','soup','salad','fishandchips','friedchicken','ricebowl','onigiri','toast','honey','muffin','cupcake','popcorn','nachos','orange','peach','plum','lemon','pear','cherries','grapes','strawberry','blueberries','pineapple','coconut','mango','kiwifruit','avocado','tomato','corn','potato','mushroom','broccoli','croissant','bagel','pretzel','muffin','cupcake','waffle','popcorn','nachos','burrito','ramen','spaghetti','soup','salad','ricebowl','dumplings','onigiri','kebab','friedchicken','fishandchips','bacon','sausage','toast','honey','milkshake','milk','waterbottle','smoothie','lemonade','energydrink','hotchocolate','chocolatecake','pie','brownie','macaron','gummybears','cottoncandy','marshmallow','crisps','cereal','friedegg','omelette','subsandwich']);const ord=[...mine],rank=k=>{const i=ord.indexOf(k);return i<0?1e4:i};ITEM_RE.sort((a,b)=>rank(a[0])-rank(b[0]))}
 // a newer version has been deployed: tell the player, or (if they opted in with ?autoreload once) just reload. ?autoreload=0 turns it off again

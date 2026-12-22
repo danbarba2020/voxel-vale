@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.619</div>
+<div class="lver">v1.620</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4444,7 +4444,7 @@ function updateSlides(dt){if(!slideAnim.size)return;for(const[k,a]of slideAnim){
 // cells whose block was put there after the world was made (placed, spawned, programmed, loaded from a save): breaking one gives a block that isn't "found", so vendors won't buy it
 const PLACED=new Set();let RG_ON=false;
 function setV(x,y,z,id){
-  if(!inB(x,y,z))return;const k=I(x,y,z);EDITK.add(k);if(id&&!RG_ON)PLACED.add(k);else if(!id)PLACED.delete(k);if(vox[k]===id)return;if(MP.role==='host'&&!MP.applying)ownLocal(k,vox[k],id);if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|((SHP.get(k)||0)<<8));if(SLIDE_IDS.has(id)&&DOOR_FLIP[vox[k]]===id)slideStart(x,y,z,id);const oldV=vox[k];vox[k]=id;own[k]=0;markDirtyY(x,y,z,GLASS_IDS.has(oldV)||GLASS_IDS.has(id)||oldV===38||id===38||FURN.has(oldV)||FURN.has(id));if(SHP.size&&SHP.has(k)){SHP.delete(k);const sc=shCi(x,z);shpChunk[sc]=Math.max(0,shpChunk[sc]-1)}if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56||id&&(OWS.lamps.has(k)||OWS.white.has(k)))torches.add(k);else torches.delete(k);
+  if(!inB(x,y,z))return;const k=I(x,y,z);if(RP.reg.size&&vox[k]!==id)colDirty(x,y,z);EDITK.add(k);if(id&&!RG_ON)PLACED.add(k);else if(!id)PLACED.delete(k);if(vox[k]===id)return;if(MP.role==='host'&&!MP.applying)ownLocal(k,vox[k],id);if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|((SHP.get(k)||0)<<8));if(SLIDE_IDS.has(id)&&DOOR_FLIP[vox[k]]===id)slideStart(x,y,z,id);const oldV=vox[k];vox[k]=id;own[k]=0;markDirtyY(x,y,z,GLASS_IDS.has(oldV)||GLASS_IDS.has(id)||oldV===38||id===38||FURN.has(oldV)||FURN.has(id));if(SHP.size&&SHP.has(k)){SHP.delete(k);const sc=shCi(x,z);shpChunk[sc]=Math.max(0,shpChunk[sc]-1)}if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56||id&&(OWS.lamps.has(k)||OWS.white.has(k)))torches.add(k);else torches.delete(k);
   if(id===38)waterChunks.add(Math.floor(x/CS)+NCX*Math.floor(z/CS));
   if(id){const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);if(y+1>chunkTop[ci])chunkTop[ci]=Math.min(H-1,y+1)}
   if(MP.role&&!MP.applying){const v=encEdit(k,id);MP.out.push([k,v]);if(MP.role==='host')MP.log.set(k,v)}
@@ -4609,8 +4609,94 @@ function loseFooting(rm){const gone=new Set(rm.map(([x,y,z])=>I(x,y,z)));
   for(let i=0;i<rm.length;i++){const[x,y,z]=rm[i];for(const n of DIRS){const X=x+n[0],Y=y+n[1],Z=z+n[2];if(Y<1||!inB(X,Y,Z))continue;const k=I(X,Y,Z),u=I(X,Y-1,Z);
     if(!vox[k]||gone.has(k)||(()=>{if(vox[k]===48&&HANG48.has((furnVar.get(k)||0)&31)){const a=I(X,Y+1,Z);return!!vox[a]&&!gone.has(a)}return(vox[u]&&vox[u]!==38&&!gone.has(u))||!needsFooting(k)})())continue;gone.add(k);rm.push([X,Y,Z,vox[k]])}}}
 
+// ================= COLLAPSE: buildings that really come down (Rapier) =================
+// Whatever has lost its support is cut into big jagged pieces that fall, lean and smash into each other. A piece that lands hard breaks into smaller ones, and those into rubble.
+// Rapier is only fetched once the game is quiet or something needs it. Until it's here (or if it can't load) the older, simpler falling chunks are used
+const RP={R:null,w:null,ld:null,B:[],reg:new Map(),acc:0,rub:new Map(),snd:0,CAP:190};
+function colLoad(){return RP.ld||(RP.ld=import('https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs').then(async m=>{const R=m.default&&m.default.init?m.default:m;await R.init();RP.w=new R.World({x:0,y:-22,z:0});RP.w.timestep=1/60;RP.R=R;return R}).catch(e=>{console.warn('collapse physics',e&&e.message);setTimeout(()=>{RP.ld=null},60000);return null}))}
+setTimeout(()=>{const go=()=>colLoad();window.requestIdleCallback?requestIdleCallback(go,{timeout:15000}):go()},20000);
+const colRnd=s=>()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+// ---- the standing world, a 16-block cube at a time, only near what's falling ----
+const rgk=(a,b,c)=>a+b*4096+c*16777216;
+function colDirty(x,y,z){const k=rgk(x>>4,y>>4,z>>4),r=RP.reg.get(k);if(r){if(r.c)RP.w.removeCollider(r.c,true);RP.reg.delete(k);RP.wake=1}}
+function colDirtyBox(x0,y0,z0,x1,y1,z1){for(let a=x0>>4;a<=x1>>4;a++)for(let b=Math.max(0,y0)>>4;b<=y1>>4;b++)for(let c=z0>>4;c<=z1>>4;c++)colDirty(a<<4,b<<4,c<<4)}
+function colRegion(a,b,c){const k=rgk(a,b,c);let r=RP.reg.get(k);if(r){r.t=tick;return}r={c:null,t:tick};RP.reg.set(k,r);const L=[];
+  for(let y=b<<4,Y=Math.min(H,y+16);y<Y;y++)for(let z=c<<4,Z=Math.min(D,z+16);z<Z;z++){const wd=W*D,in2=z>0&&z<D-1&&y>0&&y<H-1;for(let x=a<<4,X=Math.min(W,x+16),k=I(x,y,z);x<X;x++,k++){const v=vox[k];if(!v||v===38)continue;if(in2&&x>0&&x<W-1&&vox[k+1]&&vox[k-1]&&vox[k+W]&&vox[k-W]&&vox[k+wd]&&vox[k-wd])continue;if(FURN.has(v)||NONSOLID.has(v))continue;L.push(x,y,z)}}
+  if(L.length)r.c=RP.w.createCollider(RP.R.ColliderDesc.voxels(new Int32Array(L),{x:1,y:1,z:1}).setFriction(.8).setRestitution(.04))}
+// ---- pieces ----
+function colPiece(cells,o){const R=RP.R,n=cells.length;let mnx=1e9,mny=1e9,mnz=1e9,mxx=-1e9,mxy=-1e9,mxz=-1e9,sx=0,sy=0,sz=0;for(const q of cells){const x=q[0],y=q[1],z=q[2];if(x<mnx)mnx=x;if(y<mny)mny=y;if(z<mnz)mnz=z;if(x>mxx)mxx=x;if(y>mxy)mxy=y;if(z>mxz)mxz=z;sx+=x+.5;sy+=y+.5;sz+=z+.5}
+  const c=[sx/n,sy/n,sz/n],nx=mxx-mnx+1,ny=mxy-mny+1,nz=mxz-mnz+1,grid=new Uint8Array(nx*ny*nz),ids=new Uint16Array(nx*ny*nz);for(const[x,y,z,id]of cells){const i=(x-mnx)+nx*((z-mnz)+nz*(y-mny));grid[i]=1;ids[i]=id}
+  const g=(x,y,z)=>x<0||y<0||z<0||x>=nx||y>=ny||z>=nz?0:ids[x+nx*(z+nz*y)],inner=new THREE.Mesh(mesh(g,terrainColour,0,nx,0,ny,0,nz),worldMat);inner.position.set(mnx-c[0],mny-c[1],mnz-c[2]);inner.castShadow=n>5;inner.receiveShadow=true;const m=new THREE.Group();m.add(inner);scene.add(m);
+  const p=o.p(c),v=o.v(c),b=RP.w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p[0],p[1],p[2]).setRotation(o.q||{x:0,y:0,z:0,w:1}).setLinvel(v[0],v[1],v[2]).setAngvel(o.w||{x:0,y:0,z:0}).setLinearDamping(.03).setAngularDamping(.25));
+  for(const[bx,by,bz,w,h,d]of greedy(grid,nx,ny,nz))RP.w.createCollider(R.ColliderDesc.cuboid(w/2-.03,h/2-.03,d/2-.03).setTranslation(mnx+bx+w/2-c[0],mny+by+h/2-c[1],mnz+bz+d/2-c[2]).setFriction(.75).setRestitution(.03),b);
+  const e={b,m,cells,c,lvl:o.lvl||0,pv:v.slice(),r:Math.hypot(nx,ny,nz)/2,t:0,life:o.life||26,stay:o.stay,own:o.own,seed:o.seed||1};m.position.set(p[0],p[1],p[2]);if(o.q)m.quaternion.set(o.q.x,o.q.y,o.q.z,o.q.w);RP.B.push(e);return e}
+function colDrop(e){if(e.b)RP.w.removeRigidBody(e.b);e.b=null;scene.remove(e.m);e.m.children[0].geometry.dispose();if(e.rub)for(const k of e.rub){const n=RP.rub.get(k)-1;if(n>0)RP.rub.set(k,n);else RP.rub.delete(k)}const i=RP.B.indexOf(e);if(i>=0)RP.B.splice(i,1)}
+// cut a pile of cells into lumps about `sz` across, each one all in one piece
+function colCut(cells,sz,sy,seed){const h=(a,b,c,n)=>{let q=(a*374761393+b*668265263+c*2147483647+n*1274126177+seed*69069)|0;q=Math.imul(q^(q>>>13),1274126177);return((q^(q>>>16))>>>0)/4294967296},sd=new Map(),S=(a,b,c)=>{const k=a+','+b+','+c;let s=sd.get(k);if(!s)sd.set(k,s=[(a+.12+.76*h(a,b,c,1))*sz,(b+.15+.7*h(a,b,c,2))*sy,(c+.12+.76*h(a,b,c,3))*sz,k]);return s},G2=new Map();
+  for(const q of cells){const a=Math.floor(q[0]/sz),b=Math.floor(q[1]/sy),c=Math.floor(q[2]/sz);let bk=null,bd=1e9;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const s=S(a+i,b+j,c+k),d=(s[0]-q[0]-.5)**2+(s[1]-q[1]-.5)**2+(s[2]-q[2]-.5)**2;if(d<bd){bd=d;bk=s[3]}}let L=G2.get(bk);if(!L)G2.set(bk,L=[]);L.push(q)}
+  const out=[],K=(x,y,z)=>x+y*4096+z*1048576;for(const L of G2.values()){const M=new Map(L.map(q=>[K(q[0],q[1],q[2]),q]));while(M.size){const[k0,q0]=M.entries().next().value;M.delete(k0);const st=[q0],P2=[];while(st.length){const q=st.pop();P2.push(q);for(const n of DIRS){const k=K(q[0]+n[0],q[1]+n[1],q[2]+n[2]),w=M.get(k);if(w){M.delete(k);st.push(w)}}}out.push(P2)}}return out}
+// start a lot of blocks falling. o: lean [x,z] the way it topples, push velocity, stay (rubble turns back into blocks)
+function colPieces(list,o={}){const rnd=colRnd(o.seed||1),solid=[],n0=list.length;let lo=1e9,cx=0,cz=0;for(const q of list){const thin=FURN.has(q[3])||(q[4]&&THIN_SH.has(shType(q[4])));if(thin||NONSOLID.has(q[3])){if(rnd()<Math.min(.8,60/n0))spawnDebris(q[0]+.5,q[1]+.5,q[2]+.5,q[3],[0,0,0]);continue}solid.push(q);if(q[1]<lo)lo=q[1];cx+=q[0];cz+=q[2]}
+  if(!solid.length)return;cx/=solid.length;cz/=solid.length;let hi=0;for(const q of solid)if(q[1]>hi)hi=q[1];const cb=o.crumb,bh=Math.max(2,Math.min(6,(hi-lo+1)*.24)),base=[],rest=[];
+  // where it gives way, most of it goes to dust and splinters. That's what gives the rest somewhere to fall
+  if(cb||o.crush){for(const q of solid)(q[1]<lo+bh||cb&&(q[0]-cb[0])**2+(q[1]-cb[1])**2+(q[2]-cb[2])**2<40?base:rest).push(q)}else for(const q of solid)rest.push(q);
+  const c0=cb||[cx,lo+1,cz],out=(c,f)=>{const x=c[0]-c0[0]-.5,y=c[1]-c0[1],z=c[2]-c0[2]-.5,L=Math.hypot(x,y,z)+.8;return[x/L*f+(rnd()-.5)*2,Math.max(-1,y/L*f*.4)+rnd()*2,z/L*f+(rnd()-.5)*2]},com={life:o.life,stay:o.stay,own:o.own};
+  if(base.length){const B2=colCut(base,2.3,2.1,(o.seed||1)+7),kp=Math.min(.42,46/B2.length),dp=Math.min(.8,320/base.length);for(const L of B2){if(L.length>1&&rnd()<kp||B2.length<4){colPiece(L,Object.assign({p:c=>c,v:c=>out(c,3+rnd()*4),w:{x:(rnd()-.5)*6,y:(rnd()-.5)*6,z:(rnd()-.5)*6},lvl:1,seed:Math.floor(rnd()*1e9)},com))}else for(const q of L)if(rnd()<dp)spawnDebris(q[0]+.5,q[1]+.5,q[2]+.5,q[3],out([q[0]+.5,q[1]+.5,q[2]+.5],3+rnd()*5))}for(let i=0;i<Math.min(14,3+base.length/40);i++){const q=base[Math.floor(rnd()*base.length)];puff(q[0]+.5,q[1]+.5,q[2]+.5,2.2,'#a39a8c')}}
+  if(rest.length){const room=Math.max(16,Math.min(100,RP.CAP-RP.B.length)),sz=Math.max(rest.length<60?3:5.5,Math.cbrt(rest.length/room*3.2)*1.5),P2=colCut(rest,sz,Math.max(3,sz*.8),o.seed||1);let ln=o.lean||(o.crush||cb&&rest.length>400?[rnd()-.5,rnd()-.5]:[0,0]);{const L=Math.hypot(ln[0],ln[1]);ln=L>.01?[ln[0]/L*.28,ln[1]/L*.28]:[0,0]}
+    P2.sort((a,b)=>b.length-a.length);P2.forEach((L,i)=>{if(L.length<2&&P2.length>30||i>room+30){for(const q of L)if(rnd()<.35)spawnDebris(q[0]+.5,q[1]+.5,q[2]+.5,q[3],[ln[0]*4,0,ln[1]*4]);return}
+      colPiece(L,Object.assign({p:c=>c,v:c=>[ln[0]*(c[1]-lo)+(rnd()-.5)*.25,-rnd()*.3-(ln[0]*(c[0]-cx)+ln[1]*(c[2]-cz))*.9,ln[1]*(c[1]-lo)+(rnd()-.5)*.25],w:{x:ln[1],y:0,z:-ln[0]},lvl:0,seed:Math.floor(rnd()*1e9)},com))})}
+  RP.wake=1;const big=Math.min(1,solid.length/900);if(big>.05){SFX.play('crash',.3+big*.5);for(let i=0;i<3+big*12;i++){const q=solid[Math.floor(rnd()*solid.length)];puff(q[0]+.5,q[1]+.5,q[2]+.5,1.2+big*1.6,'#a39a8c')}}}
+// it hit something hard: break it where it is, each part carrying on the way it was going
+function colBreak(e,dv){const p=e.b.translation(),q=e.b.rotation(),v=e.b.linvel(),w=e.b.angvel(),Q=new THREE.Quaternion(q.x,q.y,q.z,q.w),L=colCut(e.cells,e.lvl?1.9:3.1,e.lvl?1.9:2.9,e.seed),full=RP.B.length>RP.CAP,o1=new THREE.Vector3();if(L.length<2&&!full){e.lvl++;return}
+  const at=c=>{o1.set(c[0]-e.c[0],c[1]-e.c[1],c[2]-e.c[2]).applyQuaternion(Q);return[p.x+o1.x,p.y+o1.y,p.z+o1.z]},rnd=colRnd(e.seed),sc=Math.min(2.2,dv*.12);
+  for(const C of L){if(C.length<=(full?14:e.lvl?1:2)){for(const c of C)if(rnd()<(full?.3:.7)){const a=at([c[0]+.5,c[1]+.5,c[2]+.5]);spawnDebris(a[0],a[1],a[2],c[3],[v.x*.6+(rnd()-.5)*4,Math.abs(v.y)*.12+rnd()*2.5,v.z*.6+(rnd()-.5)*4])}continue}
+    colPiece(C,{p:at,q,v:c=>{const a=at(c),x=a[0]-p.x,y=a[1]-p.y,z=a[2]-p.z;return[v.x+w.y*z-w.z*y+x*sc*.35+(rnd()-.5)*sc,v.y+w.z*x-w.x*z+rnd()*sc*.5,v.z+w.x*y-w.y*x+z*sc*.35+(rnd()-.5)*sc]},w:{x:w.x+(rnd()-.5)*sc,y:w.y+(rnd()-.5)*sc,z:w.z+(rnd()-.5)*sc},lvl:e.lvl+1,life:Math.max(6,e.life-e.t),stay:e.stay,own:e.own,seed:Math.floor(rnd()*1e9)})}
+  const now=performance.now(),d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z);puff(p.x,p.y-e.r*.4,p.z,1+Math.min(2.4,e.r*.5),'#a39a8c');if(e.r>2)puff(p.x+(rnd()-.5)*e.r,p.y,p.z+(rnd()-.5)*e.r,1.4,'#b5ab9b');if(now>RP.snd&&d<90){RP.snd=now+90+Math.random()*90;const k=(1-d/90)*Math.min(1,.25+e.cells.length/160);SFX.play(e.cells.length>50?'boom':'hitBlunt',k*.7);if(e.cells.length>50)shake=Math.max(shake,k*.45)}colDrop(e)}
+// come to rest: something to stand on, or real blocks again
+function colRest(e){const p=e.b.translation(),q=e.b.rotation(),Q=new THREE.Quaternion(q.x,q.y,q.z,q.w),o=new THREE.Vector3(),S=new Set();for(const c of e.cells){o.set(c[0]+.5-e.c[0],c[1]+.5-e.c[1],c[2]+.5-e.c[2]).applyQuaternion(Q);const x=Math.floor(o.x+p.x),y=Math.floor(o.y+p.y),z=Math.floor(o.z+p.z);if(!inB(x,y,z)||vox[I(x,y,z)])continue;if(e.stay){if(e.own)setV(x,y,z,c[3])}else S.add(I(x,y,z))}
+  if(e.stay){colDrop(e);return}e.rub=[...S];for(const k of S)RP.rub.set(k,(RP.rub.get(k)||0)+1)}
+function colTick(dt){const B2=RP.B;if(!RP.R||!B2.length){if(RP.reg.size){for(const[k,r]of RP.reg)if(r.c)RP.w.removeCollider(r.c,false);RP.reg.clear()}return}
+  RP.acc=Math.min(.034,RP.acc+dt);if(RP.wake){RP.wake=0;for(const e of B2)if(!e.rub)e.b.wakeUp()}
+  while(RP.acc>=1/60){RP.acc-=1/60;for(const e of B2){if(e.rub||e.b.isSleeping())continue;const p=e.b.translation(),r=e.r+1.2,vy=Math.min(0,e.b.linvel().y)*.06;for(let a=Math.floor(p.x-r)>>4;a<=Math.floor(p.x+r)>>4;a++)for(let b=Math.max(0,Math.floor(p.y-r+vy)>>4);b<=Math.floor(p.y+r)>>4;b++)for(let c=Math.floor(p.z-r)>>4;c<=Math.floor(p.z+r)>>4;c++)if(a>=0&&c>=0)colRegion(a,b,c)}
+    RP.w.step();let cuts=0;for(const e of B2.slice()){if(e.rub||!e.b)continue;const v=e.b.linvel(),dv=Math.hypot(v.x-e.pv[0],v.y-e.pv[1]+22/60,v.z-e.pv[2]);e.dv=Math.max(dv,(e.dv||0)*.8);e.pv[0]=v.x;e.pv[1]=v.y;e.pv[2]=v.z;if(e.t>.05&&cuts<7&&e.lvl<2&&e.cells.length>3&&e.dv>(e.lvl?6.5:3.6)){cuts++;colBreak(e,e.dv)}}}
+  for(const e of B2.slice()){e.t+=dt;if(e.gone!=null){e.gone-=dt;e.m.scale.setScalar(Math.max(.01,e.gone/.8));if(e.gone<=0)colDrop(e);continue}const p=e.b.translation(),q=e.b.rotation();if(!e.rub){e.m.position.set(p.x,p.y,p.z);e.m.quaternion.set(q.x,q.y,q.z,q.w)}
+    if(p.y<-12){colDrop(e);continue}if(!e.rub){const v=e.b.linvel(),sp=Math.hypot(v.x,v.y,v.z);e.still=sp<.25?(e.still||0)+dt:0;if(e.still>.7||e.b.isSleeping()||e.t>14&&sp<1.2){colRest(e);continue}if(sp>3.5)colCrush(e,p,q,sp)}
+    if(!e.stay&&e.t>e.life)e.gone=.8}
+  if(tick%40===0)for(const[k,r]of RP.reg)if(tick-r.t>240){if(r.c)RP.w.removeCollider(r.c,false);RP.reg.delete(k)}}
+// masonry landing on people and cars
+const _ci=new THREE.Quaternion(),_co=new THREE.Vector3();
+function colCrush(e,p,q,sp){const n=Math.cbrt(e.cells.length),near=(x,y,z,r)=>{const d2=(x-p.x)**2+(y-p.y)**2+(z-p.z)**2;if(d2>(e.r+r)**2)return false;_ci.set(-q.x,-q.y,-q.z,q.w);_co.set(x-p.x,y-p.y,z-p.z).applyQuaternion(_ci);const X=_co.x+e.c[0]-.5,Y=_co.y+e.c[1]-.5,Z=_co.z+e.c[2]-.5;for(const c of e.cells)if(Math.abs(c[0]-X)<r+.4&&Math.abs(c[1]-Y)<r+.7&&Math.abs(c[2]-Z)<r+.4)return true;return false},now=performance.now(),dmg=Math.min(85,sp*n*1.7);
+  if(!P.dead&&!P.drive&&now>(RP.ht||0)&&near(P.pos.x,P.pos.y+1,P.pos.z,.4)){RP.ht=now+600;hurt(Math.round(dmg),'Crushed by falling rubble',{x:p.x,z:p.z});const v=e.b.linvel();P.vel.x+=v.x*.5;P.vel.z+=v.z*.5}
+  if((tick+e.cells.length)%4)return;for(const m of mobs.slice())if(!m.dead&&Math.abs(m.pos.x-p.x)<e.r+1&&!(now<(m.crT||0))&&near(m.pos.x,m.pos.y+.9,m.pos.z,.4)){m.crT=now+600;hurtMob(m,dmg,{x:p.x,z:p.z})}
+  for(const d of dyn)if(d.veh&&!d.veh.dead&&d.b&&!(now<(d.crT||0))&&near(d.b.position.x,d.b.position.y,d.b.position.z,1)){d.crT=now+500;if(d.b.type===CANNON.Body.KINEMATIC&&d!==P.drive){d.b.type=CANNON.Body.DYNAMIC;d.b.updateMassProperties()}d.b.wakeUp();d.b.velocity.y-=2;damageVehicle(d,dmg*1.1)}}
+function colBlast(x,y,z,r){for(const e of RP.B.slice()){if(e.rub||!e.b)continue;const p=e.b.translation(),dx=p.x-x,dy=p.y-y,dz=p.z-z,L=Math.hypot(dx,dy,dz)+.3;if(L>r*2.4+e.r)continue;const f=Math.min(11,r*4/L);const v=e.b.linvel();e.b.setLinvel({x:v.x+dx/L*f,y:v.y+(dy/L+.4)*f,z:v.z+dz/L*f},true)}}
+// ---- making blocks collapse ----
+// only things that were built: never the ground they stand on
+function colCan(x,y,z){if(y<1||!inB(x,y,z))return false;const k=I(x,y,z),v=vox[k];if(!v||v===38||v===62)return false;const R=cityInfo&&cityInfo.roads;if(R&&R.h){let g=R.G;try{g=Math.max(R.G,R.h(x,z)||0)}catch(e){}return y>g}if(PLACED.has(k)||EDITS.has(k)||TREE.has(v))return true;for(let q=y-1;q>0;q--)if(!vox[I(x,q,z)])return true;return false}
+const colBuilt=q=>{const R=cityInfo&&cityInfo.roads;return R?q[1]>R.G:PLACED.has(I(q[0],q[1],q[2]))||EDITS.has(I(q[0],q[1],q[2]))};
+function colPack(list){let a=1e9,b=1e9,c=1e9,A=-1,B=-1,C=-1;for(const[x,y,z]of list){a=Math.min(a,x);b=Math.min(b,y);c=Math.min(c,z);A=Math.max(A,x);B=Math.max(B,y);C=Math.max(C,z)}const nx=A-a+1,ny=B-b+1,nz=C-c+1;if(nx*ny*nz>2.4e6)return null;const m=new Uint8Array(Math.ceil(nx*ny*nz/8));for(const[x,y,z]of list){const i=(x-a)+nx*((z-c)+nz*(y-b));m[i>>3]|=1<<(i&7)}let s='';for(let i=0;i<m.length;i+=8192)s+=String.fromCharCode.apply(null,m.subarray(i,i+8192));return{b:[a,b,c,nx,ny,nz],m:btoa(s)}}
+// someone else's collapse: the same pieces, from the same blocks, before the edits that take them away arrive
+function colNet(d){const b=d&&d.b;if(!RP.R){colLoad();return}if(!Array.isArray(b)||b.length!==6||!b.every(Number.isInteger)||b[3]<1||b[4]<1||b[5]<1||b[3]*b[4]*b[5]>2.4e6||typeof d.m!=='string'||d.m.length>420000||RP.B.length>RP.CAP*1.5)return;let s;try{s=atob(d.m)}catch(e){return}const L=[];for(let y=0,i=0;y<b[4];y++)for(let z=0;z<b[5];z++)for(let x=0;x<b[3];x++,i++)if(s.charCodeAt(i>>3)>>(i&7)&1){const X=b[0]+x,Y=b[1]+y,Z=b[2]+z;if(!inB(X,Y,Z))continue;const k=I(X,Y,Z),v=vox[k];if(v)L.push([X,Y,Z,v,SHP.get(k)||0])}if(L.length&&L.length<70000)colPieces(L,{seed:(+d.sd>>>0)||1,lean:Array.isArray(d.l)?[+d.l[0]||0,+d.l[1]||0]:null,stay:!!d.st,life:Math.min(60,+d.lf||26),own:false,crumb:Array.isArray(d.c)&&d.c.length===3&&d.c.every(Number.isFinite)?d.c:null})}
+function colProgs(list){if(!list.length)return;const S=new Set();for(const q of list)S.add(q[0]+','+q[1]+','+q[2]);for(const k in PROGS)if(S.has(k)&&PROGS[k].nodes.some(n=>n.type==='collapsed'))setTimeout(()=>ptTrigger(k,'collapsed'),0)}
+// o.end: back (grows back), stay (the rubble turns into blocks) or clear (gone for good)
+function colRun(list,o={}){const L=[];for(const q of list){const k=I(q[0],q[1],q[2]),v=vox[k];if(v&&v!==38)L.push([q[0],q[1],q[2],v,SHP.get(k)||0])}if(!L.length)return;const end=o.end||'back',life=end==='back'?Math.max(7,regenTime()-2):24,sd=Math.floor(Math.random()*1e9)+1;colProgs(L);
+  if(RP.R&&MP.role&&!MP.applying){const p=colPack(L);if(p)sendUp({t:'col',b:p.b,m:p.m,sd,l:o.lean||null,st:end==='stay'?1:0,lf:life,c:o.crumb||null})}
+  const was=end==='back'?regenNote(L):null,dirt=new Set();for(const[x,y,z]of L){setV(x,y,z,0);dirt.add((x>>4)+','+(z>>4))}regenQueue(was);
+  if(RP.R)colPieces(L,{seed:sd,lean:o.lean,stay:end==='stay',life,own:true,crumb:o.crumb});else{const st=Math.max(1,Math.ceil(L.length/90));for(let i=0;i<L.length;i+=st)spawnDebris(L[i][0]+.5,L[i][1]+.5,L[i][2]+.5,L[i][3],[0,0,0])}}
+// what's left standing on too little comes down too, falling toward the side that was knocked out
+function colStress(rm,o={}){if(!rm.length)return 0;const by=new Map();for(const q of rm)by.set(q[1],(by.get(q[1])||0)+1);let yL=0,bc=0;for(const[y,n]of by)if(n>bc){bc=n;yL=y}if(bc<3)return 0;
+  const seen=new Set(),st=[],out=[];let cx=0,cz=0;for(const[x,y,z]of rm){cx+=x;cz+=z;for(const n of DIRS){const X=x+n[0],Y=y+n[1],Z=z+n[2];if(Y>yL&&inB(X,Y,Z)&&vox[I(X,Y,Z)]&&vox[I(X,Y,Z)]!==38)st.push(I(X,Y,Z))}}cx/=rm.length;cz/=rm.length;if(!st.length)return 0;let sup=0,ux=0,uz=0;
+  while(st.length){const c=st.pop();if(seen.has(c))continue;seen.add(c);if(seen.size>60000)return 0;const x=c%W,z=Math.floor(c/W)%D,y=Math.floor(c/(W*D));out.push([x,y,z]);ux+=x;uz+=z;if(y===yL+1&&get(x,yL,z)&&get(x,yL,z)!==38)sup++;for(const n of DIRS){const X=x+n[0],Y=y+n[1],Z=z+n[2];if(Y<=yL||!inB(X,Y,Z))continue;const k=I(X,Y,Z);if(vox[k]&&vox[k]!==38&&!seen.has(k)&&(!own[c]&&!own[k]||own[c]===own[k]))st.push(k)}}
+  if(sup&&bc/(bc+sup)<(o.frac||.5))return 0;if(out.length<8)return 0;ux/=out.length;uz/=out.length;colRun(out.filter(q=>q[1]>yL),{end:o.end,lean:sup||Math.hypot(cx-ux,cz-uz)>1.5?[cx-ux,cz-uz]:null});return out.length}
+function colAfter(rm,end){const seeds=[];for(const[x,y,z]of rm)for(const n of DIRS){const X=x+n[0],Y=y+n[1],Z=z+n[2];if(inB(X,Y,Z)&&vox[I(X,Y,Z)]&&vox[I(X,Y,Z)]!==38)seeds.push([X,Y,Z])}if(!colStress(rm,{end,frac:.36}))checkFloating(seeds,false,end==='back',end)}
+// a block, everything like it that it's joined to, or the whole thing it's part of
+function colBlock(x,y,z,what,end){const v0=vox[I(x,y,z)];if(!v0)return false;let L=[[x,y,z]];if(what!=='this'){const seen=new Set([I(x,y,z)]);for(let i=0;i<L.length&&L.length<40000;i++)for(const n of DIRS){const X=L[i][0]+n[0],Y=L[i][1]+n[1],Z=L[i][2]+n[2];if(!inB(X,Y,Z))continue;const k=I(X,Y,Z);if(seen.has(k)||!vox[k]||what==='same'&&vox[k]!==v0||!colCan(X,Y,Z))continue;seen.add(k);L.push([X,Y,Z])}}
+  colLoad().then(()=>{L=L.filter(q=>vox[I(q[0],q[1],q[2])]);if(L.length){colRun(L,{end,crumb:[x,y,z]});colAfter(L,end)}});return true}
+// spreads outward a ring at a time, so one end of a street can go and take the rest with it
+function colChain(x,y,z,r,gap,what,end){r=Math.max(1,Math.min(24,r));const v0=vox[I(x,y,z)],rings=new Map();for(let a=-Math.ceil(r);a<=r;a++)for(let b=-Math.ceil(r);b<=r;b++)for(let c=-Math.ceil(r);c<=r;c++){const d=Math.hypot(a,b,c);if(d>r||!d)continue;const X=x+a,Y=y+b,Z=z+c;if(!colCan(X,Y,Z))continue;if(what==='same'&&vox[I(X,Y,Z)]!==v0)continue;if(what==='prog'&&!PROGS[bkey(X,Y,Z)])continue;const i=Math.floor(d/1.6);let L=rings.get(i);if(!L)rings.set(i,L=[]);L.push([X,Y,Z])}
+  const all=[],ks=[...rings.keys()].sort((a,b)=>a-b);colLoad().then(()=>ks.forEach((k,i)=>setTimeout(()=>{const L=rings.get(k).filter(q=>vox[I(q[0],q[1],q[2])]);if(!L.length)return;for(const q of L)all.push(q);colRun(L,{end,crumb:[x,y,z]});colAfter(all,end)},i*Math.max(0,gap)*1000)))}
 // connectivity: detach floating components as rigid bodies; ones too big to simulate are destroyed
-function checkFloating(seeds,blast,regrow){
+function checkFloating(seeds,blast,regrow,end){
   const seen=new Set(),firm=new Set(),out=[],BODY_MAX=2600,LIMIT=120000,NB=[[0,1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]];
   for(const[sx,sy,sz]of seeds){
     if(!inB(sx,sy,sz))continue;const k0=I(sx,sy,sz);if(seen.has(k0)||!vox[k0])continue;
@@ -4624,6 +4710,7 @@ function checkFloating(seeds,blast,regrow){
     for(const c of local)seen.add(c);
     if(grounded){for(const c of local)firm.add(c);continue}
     const list=[];for(const c of local){const x=c%W,z=Math.floor(c/W)%D,y=Math.floor(c/(W*D));list.push([x,y,z,vox[c]])}
+    if(list.length>24&&(blast||regrow||end||!list.every(q=>TREE.has(q[3])))){if(RP.R){colRun(list,{end:end||(blast||regrow?'back':'stay')});continue}colLoad()}colProgs(list);
     const was=regrow||(blast&&list.length>BODY_MAX)?regenNote(list):null;
     for(const[x,y,z]of list)setV(x,y,z,0);
     regenQueue(was);
@@ -4803,7 +4890,7 @@ function explode(px,py,pz,r,quiet,nuke){
   const rm=[],edge=nuke?raggedRadius(r):null,R=Math.ceil(nuke?r*1.36+1:r);
   for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++)for(let c=-R;c<=R;c++){const X=Math.floor(px)+a,Y=Math.floor(py)+b,Z=Math.floor(pz)+c;if(Y<1||!inB(X,Y,Z))continue;const rr=edge?edge(X+.5-px,Y+.5-py,Z+.5-pz):r;if((X+.5-px)**2+(Y+.5-py)**2+(Z+.5-pz)**2>rr*rr)continue;const id=vox[I(X,Y,Z)];if(id===62){setTimeout(()=>igniteTNT(X,Y,Z,.35+Math.random()*.5),0);continue}if(id)rm.push([X,Y,Z,id])}
   const blast={x:px,y:py,z:pz,r,deb:nuke?1300:0};
-  loseFooting(rm);const was=regenNote(rm);breakVoxels(rm,blast);regenQueue(was);{const seen=new Set();for(const[x,,z]of rm){const k=(x>>4)+','+(z>>4);if(seen.has(k))continue;seen.add(k);markDirty(x,z)}}try{fireIgnite(px,py,pz,r+1.5,Math.round(2+r*1.5),0)}catch(e){}
+  loseFooting(rm);const bt=r>=2.5&&!nuke?rm.filter(colBuilt):[],was=regenNote(rm);colProgs(rm);breakVoxels(rm,blast);regenQueue(was);if(RP.B.length)colBlast(px,py,pz,r);if(!nuke&&r>=2.5&&rm.length>8)try{colStress(bt,{frac:.62})}catch(e){console.error(e)}{const seen=new Set();for(const[x,,z]of rm){const k=(x>>4)+','+(z>>4);if(seen.has(k))continue;seen.add(k);markDirty(x,z)}}try{fireIgnite(px,py,pz,r+1.5,Math.round(2+r*1.5),0)}catch(e){}
   for(const e of dyn){
     const p=e.b.position,dx=p.x-px,dy=p.y-py,dz=p.z-pz,L=Math.hypot(dx,dy,dz);if(L>r*2.6)continue;
     if(e.gas&&!e.blown){if(L<r*2.1)setTimeout(()=>gasBlow(e),120+Math.random()*260);continue}
@@ -13930,6 +14017,7 @@ const PN={
  signal:['On Signal','trigger',[['ch','Channel','text','a']],['out']],
  tlchange:['When Light Changes','trigger',[['to','Changes to','sel','any',['any|Any colour','green','amber','red']]],['out']],
  npcnear:['When NPC Near','trigger',[['range','Range','num',5]],['out']],
+ collapsed:['When Collapsed','trigger',[],['out']],
  hitby:['When Hit by Projectile','trigger',[['src','Hit by','sel','any',['any|Anything','arrow|Arrows & bolts','dart|Darts','thrown|Other thrown weapons','bullet|Bullets','magic|Magic & energy','explosive|Rockets & explosives']],['by','Fired by','sel','anyone',['anyone|Anyone','me|Only me','npc|Only NPCs']]],['out']],
  wait:['Wait','flow',[['sec','Seconds','num',1]],['out']],
  chance:['Random Chance','condition',[['pct','% yes','num',50]],['yes','no']],
@@ -13965,6 +14053,8 @@ const PN={
  tlset:['Set Traffic Light','block',[['mode','Show','sel','auto',['auto|Automatic','green','amber','red','flash|Flashing amber','off|Off']],['sec','For seconds','num',0],['r','Range','num',6]],['out']],
  tltime:['Traffic Light Timing','block',[['g','Green','num',12],['a','Amber','num',2.5],['ped','Crossing','num',7],['r','Range','num',6]],['out']],
  recolour:['Change Colour','block',[['col','Colour','color','#ff3a5a'],['mode','Mode','sel','set',['set','random','glow']]],['out']],
+ collapse:['Collapse Block','block',[['what','What falls','sel','this',['this|Just this block','same|Joined blocks like it','all|Everything it is joined to']],['end','Afterwards','sel','back',['back|Grows back','stay|Rubble stays as blocks','clear|Rubble clears away']]],['out']],
+ collapsenear:['Collapse Nearby','block',[['r','Radius','num',6],['gap','Delay per ring','num',.15],['what','Which blocks','sel','any',['any|Any building block','same|Same as this one','prog|Only programmed blocks']],['end','Afterwards','sel','back',['back|Grows back','stay|Rubble stays as blocks','clear|Rubble clears away']]],['out']],
  explode:['Explode','effects',[['r','Radius','num',3]],['out']],
  particles:['Particles','effects',[['col','Colour','color','#ffe27a'],['n','Amount','num',20]],['out']],
  spawn:['Spawn / Give','world',[['text','What','text','a cow'],['where','Where','sel','block',['block|At this block','give|Into the player\'s hands','front|In front of the player']],['n','How many times','num',1]],['out']],
@@ -13985,6 +14075,8 @@ const PTEMPL={
  'Trap':{nodes:[['near',40,40,{range:1.4}],['cooldown',260,40,{sec:2}],['areahurt',480,40,{who:'player',n:20}],['particles',700,40,{col:'#ff3a2a'}],['message',700,220,{text:'Ouch! A trap!'}]],links:[[0,1],[1,2],[2,3],[2,4]]},
  'Teleporter':{nodes:[['click',40,40],['particles',260,40,{col:'#c88aff',n:40}],['teleport',480,40,{x:0,y:2,z:20}],['sound',700,40,{name:'magic'}]],links:[[0,1],[1,2],[2,3]]},
  'Vanishing bridge':{nodes:[['near',40,40,{range:1.4}],['wait',260,40,{sec:.6}],['vanish',480,40,{sec:4}]],links:[[0,1],[1,2]]},
+ 'Demolition charge':{nodes:[['click',40,40],['sound',280,200,{name:'fuse'}],['wait',280,40,{sec:2}],['explode',520,40,{r:2.5}],['collapsenear',760,40,{r:8,gap:.12}]],links:[[0,1],[0,2],[2,3],[3,4]]},
+ 'Chain reaction':{nodes:[['click',40,40],['collapsed',40,220],['collapse',300,40],['wait',300,220,{sec:.25}],['collapsenear',540,220,{r:3,gap:.1}]],links:[[0,2],[1,3],[3,4]]},
  'Disco block':{nodes:[['loop',40,40,{sec:.5}],['recolour',280,40,{mode:'random'}]],links:[[0,1]]},
  'Shrink pad':{nodes:[['near',40,40,{range:1.4}],['cooldown',260,40,{sec:12}],['psize',480,40,{k:.4,sec:10}],['message',700,40,{text:'You shrank!'}]],links:[[0,1],[1,2],[2,3]]},
  'Alarm':{nodes:[['near',40,40,{range:8}],['message',280,40,{text:'Intruder!'}],['npcmood',280,220,{mood:'aggressive'}],['sound',520,40,{name:'fuse'}]],links:[[0,1],[0,2],[1,3]]},
@@ -14054,6 +14146,8 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;if(depth===0)PT_STEPS
    case'tlset':{const ls=tlTargets(k,T,num(p.r,6)),m={green:'g',amber:'a',red:'r',flash:'flash',off:'o'}[p.mode],sec=num(p.sec,0);for(const l of ls){if(!m)TL.ov.delete(l.bk);else TL.ov.set(l.bk,{m,until:sec>0?tlNow()+sec:Infinity})}break}
    case'tltime':{const ls=tlTargets(k,T,num(p.r,6));for(const l of ls)TL.tim.set(l.bk,{g:num(p.g,12),a:num(p.a,2.5),p:num(p.ped,7)});TL.dirty=true;break}
    case'recolour':ptRecolour(k,T,p.mode==='random'?'#'+new THREE.Color().setHSL(Math.random(),.75,.55).getHexString():p.col||'#ff3a5a',p.mode==='glow');break;
+   case'collapse':if(T.kind==='block')colBlock(T.x,T.y,T.z,p.what||'this',p.end||'back');else ptHint('Only blocks can collapse');break;
+   case'collapsenear':colChain(Math.floor(T.pos.x),Math.floor(T.pos.y),Math.floor(T.pos.z),num(p.r,6),Math.min(5,num(p.gap,.15)),p.what||'any',p.end||'back');break;
    case'explode':explode(T.pos.x,T.pos.y,T.pos.z,Math.min(8,num(p.r,3)));break;
    case'particles':sparkBurst(T.pos.x,T.pos.y+.5,T.pos.z,p.col||'#ffe27a',Math.min(80,num(p.n,20)),4);break;
    case'holo':holoSet(k,{k:p.kind==='thing'?'thing':'text',t:String(p.text||'').slice(0,120),c:p.col,l:p.look,s:num(p.size,1.5),h:num(p.h,.6),spin:p.spin!==false,sec:Math.max(0,num(p.sec,0))});break;
@@ -19816,7 +19910,7 @@ function hit(x,y,z){const shp=SHP.size>0;
   return false;
 }
 // all solid boxes touching the player box at (x,y,z): used to find the exact floor, ceiling and step height with partial blocks
-function solidBoxes(x,y,z,cb){for(let ix=Math.floor(x-PW);ix<=Math.floor(x+PW);ix++)for(let iy=Math.floor(y)-1;iy<=Math.floor(y+PH);iy++)for(let iz=Math.floor(z-PW);iz<=Math.floor(z+PW);iz++){const v=get(ix,iy,iz);if(!v||NONSOLID.has(v)||v===48&&pass48(ix,iy,iz))continue;const c=SHP.size?shGet(ix,iy,iz):0;
+function solidBoxes(x,y,z,cb){for(let ix=Math.floor(x-PW);ix<=Math.floor(x+PW);ix++)for(let iy=Math.floor(y)-1;iy<=Math.floor(y+PH);iy++)for(let iz=Math.floor(z-PW);iz<=Math.floor(z+PW);iz++){const v=get(ix,iy,iz);if(!v&&RP.rub.size&&inB(ix,iy,iz)&&RP.rub.has(I(ix,iy,iz))){if(y+PH>iy&&y<iy+1)cb(iy,iy+1);continue}if(!v||NONSOLID.has(v)||v===48&&pass48(ix,iy,iz))continue;const c=SHP.size?shGet(ix,iy,iz):0;
   if(SEAT_BLOCKS[v]){for(const b of seatBlockBoxes(v,ix,iy,iz))if(x+PW>b[0]&&x-PW<b[3]&&y+PH>b[1]&&y<b[4]&&z+PW>b[2]&&z-PW<b[5])cb(b[1],b[4],true);continue}
   if(c){for(const b of shBoxes(c,ix,iy,iz,true)){const b0=ix+b[0]/16,b1=iy+b[1]/16,b2=iz+b[2]/16,b3=ix+b[3]/16,b4=iy+b[4]/16,b5=iz+b[5]/16;if(x+PW>b0&&x-PW<b3&&y+PH>b1&&y<b4&&z+PW>b2&&z-PW<b5)cb(b1,b4)}}
   else if(y+PH>iy&&y<iy+1)cb(iy,iy+1)}}
@@ -21287,6 +21381,7 @@ function hostRecv2(conn,d,id){
   else if(d.t==='scr'){applyScrMsg(d);bcast(d,conn)}
   else if(d.t==='paint'){applyPaintMsg(d);bcast(d,conn)}
   else if(d.t==='ptfx'){applyPtFx(d);bcast(d,conn)}
+  else if(d.t==='col'){const nw=performance.now();if(nw-(conn._cl||0)>1000){conn._cl=nw;conn._cn=0}if(++conn._cn>12)return;colNet(d);bcast(d,conn)}
   else if(d.t==='mobdie'){applyDie(d);bcast(d,conn)}
   else if(d.t==='mobq'&&Array.isArray(d.ids)){const l=netReply(d);if(l.length)conn.send({t:'ents',l})}
   else if(d.t==='hurt'){bcast(d,conn);applyHurt(d)}
@@ -21378,6 +21473,7 @@ function clientRecv(d){
     case'scr':applyScrMsg(d);break;
     case'paint':applyPaintMsg(d);break;
     case'ptfx':applyPtFx(d);break;
+    case'col':colNet(d);break;
     case'mob':remoteMob(d);break;
     case'prog':case'progmv':applyProgMsg(d);break;case'holo':applyHolo(d);break;case'sea':applyEnt(d);break;case'drop':applyDrop(d);break;case'hurt':applyHurt(d);break;case'take':applyTake(d);break;case'mobdie':applyDie(d);break;case'mobs':applyMobs(d);break;case'ents':if(Array.isArray(d.l))d.l.slice(0,80).forEach(applyEnt);break;
     case'veh':try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve)ve.fromNet=true}catch(e){}break;
@@ -22025,6 +22121,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
     if(e.settle&&(e.still>1.2||e.t>25))settle(e);
   }
   if(tick%30===0)for(const[k,c]of colliders)if(tick-c.t>60){world.removeBody(c.b);colliders.delete(k)}
+  try{colTick(dt)}catch(e){frameErr(e)}
   streamChunks(3);
   if(tick%60===0)try{for(const s of STATIONS){const o=s.userData.owner;if(!o||o.dead||!mobs.includes(o)){STATIONS.delete(s);scene.remove(s)}}}catch(e){}
   // sun follows player
@@ -22131,7 +22228,7 @@ function disHostEvents(dt){const I=disInt();disEvT-=dt;if(disEvT>0||I<.2)return;
   if(DIS.k==='quake'&&DIS.ph==='active'){disEvT=18+Math.random()*16;const tgt=disPeople()[Math.floor(Math.random()*disPeople().length)];const i=disPickBuilding(tgt.x,tgt.z);if(i>=0)disEvent({e:'collapse',i})}
   else if(DIS.k==='volcano'){disEvT=(1.6+Math.random()*1.8)/Math.max(.3,I);const tgt=disPeople()[Math.floor(Math.random()*disPeople().length)];const a=Math.random()*6.283,r=6+Math.random()*34;disEvent({e:'bomb',x:Math.round(tgt.x+Math.cos(a)*r),z:Math.round(tgt.z+Math.sin(a)*r)})}
   else disEvT=5}
-function disEvent(ev){if(MP.role==='host')bcast({t:'disev',ev});disApplyEvent(ev)}
+function disEvent(ev){colLoad();if(MP.role==='host')bcast({t:'disev',ev});disApplyEvent(ev)}
 function disApplyEvent(ev){try{if(ev.e==='collapse')disCollapse(ev.i);else if(ev.e==='bomb')disBomb(ev.x,ev.z)}catch(e){console.error(e)}}
 // ---- client: receive ----
 let disLocal={k:null,ph:'calm'};
@@ -22194,9 +22291,9 @@ function disCollapse(i){const b=cityInfo&&cityInfo.boxes[i];if(!b)return;const[x
   DIS_RESTORE.push({saved,t:clock.elapsedTime+70+Math.random()*30,box:b});
   // rubble: falling chunks, dust, a big rumble, and anyone inside is caught
   const cols=[];for(let q=0;q<saved.length&&cols.length<12;q+=Math.max(2,Math.floor(saved.length/24))*2)cols.push(saved[q+1]);
-  for(let n=0;n<60;n++){const x=x0+Math.random()*w,z=z0+Math.random()*d,y=y0+2+Math.random()*h*.8;spawnDebris(x,y,z,cols[n%Math.max(1,cols.length)]||13,[(Math.random()-.5)*3,-1-Math.random()*3,(Math.random()-.5)*3])}
+  if(RP.reg.size)colDirtyBox(x0-1,y0,z0-1,x0+w,y0+h+2,z0+d);if(RP.R){const L=[];for(let q=0;q<saved.length;q+=2){const c=saved[q];L.push([c%W,Math.floor(c/(W*D)),Math.floor(c/W)%D,saved[q+1],SHP.get(c)||0])}const a=i*2.4;colPieces(L,{seed:i*7919+13,lean:[Math.cos(a),Math.sin(a)],crush:1,life:45})}else for(let n=0;n<60;n++){const x=x0+Math.random()*w,z=z0+Math.random()*d,y=y0+2+Math.random()*h*.8;spawnDebris(x,y,z,cols[n%Math.max(1,cols.length)]||13,[(Math.random()-.5)*3,-1-Math.random()*3,(Math.random()-.5)*3])}
   for(let n=0;n<14;n++)puff(x0+Math.random()*w,y0+1+Math.random()*3,z0+Math.random()*d,2.4,'#9a8f80');SFX.play('boom',.7);shake=Math.max(shake,.6);
-  if(P.pos.x>x0-1&&P.pos.x<x0+w+1&&P.pos.z>z0-1&&P.pos.z<z0+d+1&&P.pos.y<y0+h+2)hurt(55,'Crushed in a collapsing building')}
+  if(P.pos.x>x0-1&&P.pos.x<x0+w+1&&P.pos.z>z0-1&&P.pos.z<z0+d+1&&P.pos.y<y0+h+2&&!RP.R)hurt(55,'Crushed in a collapsing building')}
 function disRestoreTick(){for(let i=DIS_RESTORE.length-1;i>=0;i--)if(clock.elapsedTime>DIS_RESTORE[i].t){disRestore(DIS_RESTORE[i]);DIS_RESTORE.splice(i,1)}}
 function disRestore(r){const a=r.saved;for(let i=0;i<a.length;i+=2)if(!vox[a[i]])vox[a[i]]=a[i+1];const[x0,,z0,w,,d]=r.box;for(let x=x0-1;x<=x0+w+16;x+=16)for(let z=z0-1;z<=z0+d+16;z+=16)markDirty(Math.min(x,x0+w),Math.min(z,z0+d))}
 function disRestoreAll(){for(const r of DIS_RESTORE)disRestore(r);DIS_RESTORE.length=0}

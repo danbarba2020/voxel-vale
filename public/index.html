@@ -880,7 +880,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.597</div>
+<div class="lver">v1.598</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -13418,17 +13418,19 @@ let martCd=0,martCombo=0,martLast=-9;
 const MART_MOVES=[{k:'jab',d:.22,dmg:9,reach:2.3,kb:3},{k:'cross',d:.24,dmg:11,reach:2.4,kb:4},{k:'front',d:.32,dmg:14,reach:2.7,kb:7},{k:'round',d:.44,dmg:18,reach:2.9,kb:10,spin:true}];
 function martFwd(){const d=raycaster.ray.direction,L=Math.hypot(d.x,d.z)||1;return[d.x/L,d.z/L]}
 function martTarget(reach,fx,fz){let best=null,bd=1e9;for(const m of mobs){if(m.dead||m.guide||m===P.mount)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>reach+m.r||Math.abs(m.pos.y-P.pos.y)>2)continue;if((dx*fx+dz*fz)/(dl+.001)<.3&&dl>.9)continue;if(dl<bd){bd=dl;best=m}}return best}
+// Shift+click with a belt on: throw the nearest player or bot in front of you, if you're allowed to hit them
+function pvpThrow(fx,fz){let best=null,bd=1e9;for(const r of mgVictims()){if(!mgCanHit(r.id))continue;const p=r.g.position,dx=p.x-P.pos.x,dz=p.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>3.1||Math.abs(p.y-P.pos.y)>2||((dx*fx+dz*fz)/(dl+.001)<.3&&dl>.9))continue;if(dl<bd){bd=dl;best=r}}
+  if(!best)return false;const p=best.g.position;mgPvpSend(best.id,20,fx*20,fz*20);sparkBurst(p.x,p.y+1,p.z,'#c0302a',8,4);hitMarker();shake=Math.max(shake,.25);SFX.play('hit',.55);floatText('Ippon!',P.pos);return true}
 function martialAttack(){faceAim();
   if(martCd>0)return true;const now=clock.elapsedTime,[fx,fz]=martFwd();
   if(keys.ShiftLeft||keys.ShiftRight){martCd=.75;P.mart={k:'throw',t:0,d:.55,hit:true};const m=martTarget(2.6,fx,fz);
-    if(m&&(m.r||.5)<1.6){judoThrow(m,P.pos,fx,fz,null,20);floatText(['Ippon!','Seoi nage!','O-goshi!','Uchi mata!','Tomoe nage!','Harai goshi!'][Math.floor(Math.random()*6)],P.pos)}else if(typeof pvpThrow==='function'&&pvpThrow(fx,fz)){}else SFX.play('slash',.35);return true}
+    if(m&&(m.r||.5)<1.6){judoThrow(m,P.pos,fx,fz,null,20);floatText(['Ippon!','Seoi nage!','O-goshi!','Uchi mata!','Tomoe nage!','Harai goshi!'][Math.floor(Math.random()*6)],P.pos)}else if(pvpThrow(fx,fz)){}else SFX.play('slash',.35);return true}
   if(!P.ground&&!P.fly){martCd=.6;P.vel.x+=fx*10;P.vel.z+=fz*10;P.vel.y=Math.max(P.vel.y,1.2);P.mart={k:'fly',t:0,d:.5,hit:false,dmg:24,reach:2.6,kb:12};SFX.play('slash',.5);return true}
   martCombo=now-martLast<.95?(martCombo+1)%4:0;martLast=now;const mv=MART_MOVES[martCombo];martCd=mv.d*.92;P.mart=Object.assign({t:0,hit:false},mv);swingT=.22;SFX.play(mv.spin?'heavySlash':'slash',.45);return true}
 function martialStrike(mv){const[fx,fz]=martFwd();let hit=false;if(mgPvpHit(P.pos,mv.reach||1.8,mv.dmg,6,[fx,fz],.35))hit=true;
   for(const m of mobs.slice()){if(m.dead||m===P.mount)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>mv.reach+m.r*.6||Math.abs(m.pos.y-P.pos.y)>2.2)continue;if(!mv.spin&&(dx*fx+dz*fz)/(dl+.001)<.35&&dl>.8)continue;
     hurtMob(m,mv.dmg,P.pos);if(!m.dead&&!m.guide){const ux=dx/(dl||1),uz=dz/(dl||1);m.pos.x+=ux*mv.kb*.07;m.pos.z+=uz*mv.kb*.07;m.vy=Math.max(m.vy||0,mv.kb*.45)}hit=true}
   for(const e of dyn){if(e.kind==='debris'||e.veh)continue;const p=e.b.position,dx=p.x-P.pos.x,dz=p.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>mv.reach+.6||Math.abs(p.y-P.pos.y-1)>2)continue;if(!mv.spin&&(dx*fx+dz*fz)/(dl+.001)<.35)continue;const f=e.b.mass*(2+mv.kb*.7)+2;e.b.wakeUp();e.b.applyImpulse(new CANNON.Vec3(dx/(dl||1)*f,f*.4,dz/(dl||1)*f),new CANNON.Vec3(0,.2,0));hit=true}
-  if(typeof pvpStrike==='function'&&pvpStrike(mv,fx,fz))hit=true;
   if(hit){hitMarker();shake=Math.max(shake,mv.spin||mv.k==='fly'?.3:.14);SFX.play('hit',.55)}}
 function martialTick(dt){if(martCd>0)martCd-=dt;const a=P.mart;if(!a)return;a.t+=dt;if(!a.hit&&a.t>=a.d*.45){a.hit=true;martialStrike(a)}if(a.k==='fly'&&a.t<a.d){const[fx,fz]=martFwd();P.vel.x+=fx*dt*8;P.vel.z+=fz*dt*8}if(a.t>=a.d)P.mart=null}
 // 3rd-person poses: returns body twist
@@ -15024,6 +15026,13 @@ function nearOwners(k,me){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D)),
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){if(!dx&&!dy&&!dz)continue;const a=x+dx,b=y+dy,c=z+dz;if(!inB(a,b,c))continue;const w=OWN.get(I(a,b,c));if(w&&w!==me)out.add(w)}
   const ray=(sx,sz)=>{for(let i=1;i<=8;i++){const a=x+sx*i,c=z+sz*i;if(!inB(a,y,c))return null;const w=OWN.get(I(a,y,c));if(w)return w}return null};
   const px=ray(1,0),nx2=ray(-1,0),pz=ray(0,1),nz2=ray(0,-1);if(px&&px===nx2&&px!==me)out.add(px);if(pz&&pz===nz2&&pz!==me)out.add(pz);return out}
+// ---- nukes: the host decides who can set one off. Admins always can; anyone else needs one that came from an admin's program, or that they picked up ----
+const NUKE_CR=new Map(),NUKE_NO=new Map(),NUKE_WORD=/\b(nukes?|nuclear|atom(ic)? ?bombs?|a-?bomb|hydrogen bomb|h-?bomb)\b/i;
+function nukeSrc(){for(const k in PROGS){const p=PROGS[k];if(p&&(p.admin||p.sup)&&NUKE_WORD.test(JSON.stringify(p.nodes||[])))return true}return false}
+function nukeMay(pid,use){if(mgAdmin(pid)||nukeSrc())return true;const n=NUKE_CR.get(pid)||0;if(n<=0)return false;if(use)NUKE_CR.set(pid,n-use);return true}
+function nukeTaken(pid,did){let n=0;for(const q of BDROPS)if(q.did===did&&q.item&&q.item.nuke)n+=q.n||1;for(const e of dyn)if(e.did===did&&e.drop&&e.drop.nuke)n+=e.drop.count||1;if(n)NUKE_CR.set(pid,Math.min(99,(NUKE_CR.get(pid)||0)+n))}
+// the crater of a refused nuke is put back
+function nukeEdits(pid,f){const q=NUKE_NO.get(pid);if(!q)return;if(performance.now()>q.t){NUKE_NO.delete(pid);return}const R=(NUKE_R+4)**2;f.ok=f.ok.filter(e=>{const k=e[0],x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));if((x-q.x)**2+(y-q.y)**2+(z-q.z)**2>R)return true;f.bad.push(k);return false})}
 function trustFilter(pid,list){if(mgAdmin(pid))return{ok:list,bad:[]};const me=tkey(pid),ok=[],bad=[];let why=null;
   for(const e of list){const k=e[0];if(!Number.isInteger(k)||k<0||k>=vox.length)continue;const o=vox[k],n=decV(e[1]),ow=OWN.get(k);let need=0,who=null;
     if(o&&!n){if(ow&&ow!==me){need=3;who=ow}}
@@ -15626,7 +15635,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
     case'var':{const g2=gameOf(pid);if(!g2||typeof op.n!=='string')return;const n=vName(op.n);if(!n)return;g2.vars=g2.vars||{};if(Object.keys(g2.vars).length>60&&!(n in g2.vars))return;g2.vars[n]=varOp(g2.vars[n],op.o,op.v);break}
     case'gang':{if(gangApply(op,pid)!==true)return;break}
     case'pal':{if(op.id){if(!mgCanEdit(g,pid))return;g.pal=cleanPal(op.pal)}else{if(!mgAdmin(pid))return;MG.pal=cleanPal(op.pal)}break}
-    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='cash0')MG.cash0=Math.max(0,Math.min(1e11,Math.round(+v||0)));else if(op.k==='blood')MG.blood=!!v;else if(op.k==='wanted')MG.wanted=!!v;else if(op.k==='adult'){MG.adult=!!v;if(!MG.adult)for(const id in MG.games)if(MG.games[id].tpl==='cartel'){delete MG.games[id];if(MG.def===id)MG.def=null}}else if(op.k==='freeze')MG.freeze=!!v;else if(op.k==='time'){dayT=Math.max(0,Math.min(.999,+v||0));if(MP.role==='host')bcast({t:'time',d:dayT,s:false})}else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='regenAll')MG.regenAll=!!v;else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='dinv')MG.deathItems=['keep','reset','drop'].includes(v)?v:'keep';else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
+    case'srv':{if(!mgAdmin(pid))return;const v=op.v;if(op.k==='cd')MG.cd=Math.max(0,Math.min(60,+v||0));else if(op.k==='tvCap')MG.tvCap=Math.max(1,Math.min(5,+v||1));else if(op.k==='wpvp')MG.wpvp=!!v;else if(op.k==='cash0'){if(mgRole(pid)!=='super')return mgTell(pid,'Only Super Admins can set Starting Money');MG.cash0=Math.max(0,Math.min(1e11,Math.round(+v||0)))}else if(op.k==='blood')MG.blood=!!v;else if(op.k==='wanted')MG.wanted=!!v;else if(op.k==='adult'){MG.adult=!!v;if(!MG.adult)for(const id in MG.games)if(MG.games[id].tpl==='cartel'){delete MG.games[id];if(MG.def===id)MG.def=null}}else if(op.k==='freeze')MG.freeze=!!v;else if(op.k==='time'){dayT=Math.max(0,Math.min(.999,+v||0));if(MP.role==='host')bcast({t:'time',d:dayT,s:false})}else if(op.k==='regen')MG.regenT=Math.max(5,Math.min(600,+v||30));else if(op.k==='regenAll')MG.regenAll=!!v;else if(op.k==='corpse')MG.corpseT=Math.max(10,Math.min(600,+v||60));else if(op.k==='dinv')MG.deathItems=['keep','reset','drop'].includes(v)?v:'keep';else if(op.k==='deny'&&SRV_CATS.some(c=>c[0]===v)){MG.deny=Object.assign({},MG.deny);MG.deny[v]=!MG.deny[v];if(!MG.deny[v])delete MG.deny[v];sysChat(SRV_CATS.find(c=>c[0]===v)[1]+(MG.deny[v]?' can no longer be spawned':' can be spawned again'),true)}else return;break}
     case'dis':{if(!mgAdmin(pid))return;const c=disCfg(),v=op.v;if(op.k==='dur')c.dur=Math.max(.5,Math.min(4,+v||1));else if(op.k==='brk')c.brk=Math.max(0,Math.min(4,+v||0));else if(op.k==='chance')c.chance=Math.max(5,Math.min(100,+v||100));
       else if(op.k==='toggle'&&DIS_KINDS.some(q=>q[0]===v)){c.off=Object.assign({},c.off);c.off[v]=!c.off[v];if(!c.off[v])delete c.off[v]}
       else if(op.k==='now'&&DIS_KINDS.some(q=>q[0]===v)){if(DIS.ph!=='calm'){DIS.ph='calm';disStop()}const g0=gameNow();Object.assign(DIS,{k:v,ph:'active',start:g0,end:g0+c.dur,sub:g0+c.dur+Math.min(.35,c.dur*.35),seed:Math.floor(Math.random()*1e9),inf:[]});if(v==='plague'){const ids=disPeople().map(p=>p.id);DIS.inf=[ids[Math.floor(Math.random()*ids.length)]]}sysChat(DIS_NAME(v)+'! '+DIS_KINDS.find(q=>q[0]===v)[2],true);disSendT=0}
@@ -16968,7 +16977,7 @@ function admPage(){const root=$('admBody');if(!root)return;const sc=root.closest
   segPair(g,['Blood',onOff,MG.blood!==false,v=>mgSend({op:'srv',k:'blood',v})],['Adult Themes',onOff,MG.adult!==false,v=>mgSend({op:'srv',k:'adult',v})]);
   segPair(g,['Wanted level and police chases',onOff,MG.wanted!==false,v=>mgSend({op:'srv',k:'wanted',v})],['PvP outside minigames',[[false,'Off'],[true,'On']],!!MG.wpvp,v=>mgSend({op:'srv',k:'wpvp',v})]);
   {mgEl('label',null,'Items when you die',g);const w=mgEl('div','mgpair',null,g);segBtns(w,[['keep','Keep'],['reset','Reset'],['drop','Drop']],MG.deathItems||'keep',v=>mgSend({op:'srv',k:'dinv',v}));
-    mgEl('label',null,'Starting Money',w);const r=mgEl('div','row2',null,w);mgEl('b',null,'£',r);const i=mgEl('input',null,null,r);i.type='number';i.min=0;i.step=1;i.value=Math.round((MG.cash0||0)/100);i.style.width='77px';i.style.flex='none';i.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});i.onchange=()=>{const v=Math.max(0,Math.min(1e9,Math.round(+i.value||0)));i.value=v;mgSend({op:'srv',k:'cash0',v:v*100})};r.title='Paid into each player\'s bank when they join. 0 for none.'}
+    if(ptIsSup()){mgEl('label',null,'Starting Money',w);const r=mgEl('div','row2',null,w);mgEl('b',null,'£',r);const i=mgEl('input',null,null,r);i.type='number';i.min=0;i.step=1;i.value=Math.round((MG.cash0||0)/100);i.style.width='77px';i.style.flex='none';i.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});i.onchange=()=>{const v=Math.max(0,Math.min(1e9,Math.round(+i.value||0)));i.value=v;mgSend({op:'srv',k:'cash0',v:v*100})};r.title='Paid into each player\'s bank when they join. 0 for none.'}}
   slider(g,'Block Respawn Time',5,600,MG.regenT||30,n=>n<60?n+'s':Math.floor(n/60)+'m'+(n%60?' '+n%60+'s':''),v=>mgSend({op:'srv',k:'regen',v}),'Blocks knocked out by bullets, blown up by bombs or burnt away by fire rebuild themselves after this long. Blocks you mine or build with tools stay as you leave them.');
   {mgEl('label',null,'Time of day',g);const w=mgEl('div','mgpair',null,g),r=mgEl('div','row2',null,w),i=mgEl('input',null,null,r),b=mgEl('b',null,null,r),clk=n=>{const t=Math.round(n*1.44);return String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
     i.type='range';i.min=0;i.max=999;i.value=Math.round(dayT*1000);b.textContent=clk(+i.value);i.oninput=()=>{b.textContent=clk(+i.value);if(MP.role!=='client')dayT=i.value/1000};i.onchange=()=>mgSend({op:'srv',k:'time',v:i.value/1000});r.style.cssText='flex:1;min-width:200px';
@@ -19474,7 +19483,7 @@ function acceptJoin(conn,d,ident){{
 function hostRecv2(conn,d,id){
   if(d.t==='pg'){try{conn.send({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){const r=performance.now()-(+d.k||0);if(r>=0&&r<60000){conn.rtt=conn.rtt==null?r:conn.rtt*.7+r*.3}return}
   if(d.t==='bye'){dropConn(conn);try{conn.close()}catch(e){}return}
-  if(d.t==='e'&&Array.isArray(d.e)){const f=trustFilter(id,d.e);if(f.bad.length){try{conn.send({t:'e',e:f.bad.map(k=>[k,encEdit(k,vox[k])])})}catch(e){}trustDenied(id,f.why)}if(f.ok.length){ownTrack(id,f.ok);d.e=f.ok;applyEdits(d.e);for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}}
+  if(d.t==='e'&&Array.isArray(d.e)){const f=trustFilter(id,d.e);nukeEdits(id,f);if(f.bad.length){try{conn.send({t:'e',e:f.bad.map(k=>[k,encEdit(k,vox[k])])})}catch(e){}trustDenied(id,f.why)}if(f.ok.length){ownTrack(id,f.ok);d.e=f.ok;applyEdits(d.e);for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}}
   else if(d.t==='s'){d.i=id;updRemote(d);bcast(d,conn)}
   else if(d.t==='g'){d.i=id;updRemoteGear(d);bcast(d,conn)}
   else if(d.t==='chat'){const n=pname(conn.pid);log(n+': '+String(d.text).slice(0,200),'chat');bcast({t:'chat',n,text:String(d.text).slice(0,200)},conn)}
@@ -19491,8 +19500,8 @@ function hostRecv2(conn,d,id){
   else if(d.t==='prm'){applyPropRemove(d);bcast(d,conn)}
   else if(d.t==='pvp'){d.by=conn.pid;mgPvpRecv(d)}
   else if(d.t==='shot'){d.i=conn.pid;applyShot(d);bcast(d,conn)}
-  else if(d.t==='nukethrow'){nukeThrowFx(+d.x,+d.y,+d.z);bcast(d,conn)}
-  else if(d.t==='nuke'){nukeFx(+d.x,+d.y,+d.z);bcast(d,conn)}
+  else if(d.t==='nukethrow'){if(!nukeMay(id))return;nukeThrowFx(+d.x,+d.y,+d.z);bcast(d,conn)}
+  else if(d.t==='nuke'){if(!nukeMay(id,1)){NUKE_NO.set(id,{x:+d.x,y:+d.y,z:+d.z,t:performance.now()+4000});return}nukeFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='rgf'){rgRecv(d);bcast(d,conn)}
   else if(d.t==='sms'){d.i=conn.pid;applySms(d)}
   else if(d.t==='bank'){bankHost(conn,d)}
@@ -19504,8 +19513,8 @@ function hostRecv2(conn,d,id){
   else if(d.t==='mobq'&&Array.isArray(d.ids)){const l=netReply(d);if(l.length)conn.send({t:'ents',l})}
   else if(d.t==='hurt'){bcast(d,conn);applyHurt(d)}
   else if(d.t==='mobown'){applyClaims(d,id)}
-  else if(d.t==='drop'){const di=d.item||{};if((di.type==='currency'&&!(di.value>0&&di.value<=1e6&&di.count>=1&&di.count<=99))||(di.type==='moneybag'&&!(di.value>0&&di.value<=1e7&&(di.count||1)>=1&&(di.count||1)<=99)))return;applyDrop(d);bcast(d,conn)}
-  else if(d.t==='take'){applyTake(d);bcast(d,conn)}
+  else if(d.t==='drop'){const di=d.item||{};if(di.nuke&&!nukeMay(id,Math.max(1,di.count|0)))return;if((di.type==='currency'&&!(di.value>0&&di.value<=1e6&&di.count>=1&&di.count<=99))||(di.type==='moneybag'&&!(di.value>0&&di.value<=1e7&&(di.count||1)>=1&&(di.count||1)<=99)))return;applyDrop(d);bcast(d,conn)}
+  else if(d.t==='take'){try{nukeTaken(id,d.did)}catch(e){}applyTake(d);bcast(d,conn)}
   else if(d.t==='sea'){applyEnt(d);bcast(d,conn)}
   else if(d.t==='holo'){applyHolo(d);bcast(d,conn)}
   else if(d.t==='mob'){remoteMob(d);if(d.own===id){const m=mobById(d.nid);if(m)m.claim={id,x:+d.x,z:+d.z,f:+d.f||0,w:0,at:performance.now()}}bcast(d,conn)}

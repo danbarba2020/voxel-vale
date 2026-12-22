@@ -132,12 +132,32 @@ If PLAYER CONTEXT says what animal the player currently is, use it when relevant
 If PLAYER CONTEXT describes a natural disaster, the player is dealing with it right now: give concrete survival advice from that context. Disasters cannot be stopped or removed by spawning things, abilities, 'remove weather' or any command, so never suggest that. Never invent features that are not in this guide.
 ${GUIDE_KB}
 Reply JSON {say, action:"none"}.`;
+// ---- limits ----
+// The game only uses the chat modes. The shape modes (spec, kit, route) are by far the most expensive, so they stay off until they're listed here.
+const MODES_ON=new Set(['npc','chat2','guide']);
+const PER_MIN=20,PER_DAY=400,SITE_DAY=2000; // calls per person per minute, per person per day, and for the whole site per day
+const mem=new Map();let ready=false;
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+// counts one call against a key and says whether it went over. One statement, so calls at the same moment can't slip past.
+async function over(db,k,max,win){const now=Date.now();
+  if(db)try{if(!ready){await db.prepare('CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER, t INTEGER)').run();ready=true}
+    const r=await db.prepare('INSERT INTO attempts (k,n,t) VALUES (?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN ?2-t>=?3 THEN 1 ELSE n+1 END,t=CASE WHEN ?2-t>=?3 THEN ?2 ELSE t END RETURNING n').bind(k,now,win).first();return r.n>max}catch(e){console.error(e)}
+  let r=mem.get(k);if(!r||now-r.t>=win){if(mem.size>5000)mem.clear();r={n:0,t:now};mem.set(k,r)}return ++r.n>max}
+async function blocked(request,env){
+  let o='';try{o=new URL(request.headers.get('origin')||'').host}catch(e){}if(o!==new URL(request.url).host)return[403,'not allowed'];
+  const ip='ai:'+(await sha(request.headers.get('cf-connecting-ip')||'0')).slice(0,24),db=env.DB;
+  if(await over(db,ip+':m',PER_MIN,60e3))return[429,'Too many messages. Wait a minute.'];
+  if(await over(db,ip+':d',PER_DAY,864e5))return[429,'Daily chat limit reached'];
+  if(await over(db,'ai:site',SITE_DAY,864e5))return[429,'Daily chat limit reached'];
+  return null}
 export async function onRequestGet(){return json({ok:true})}
 export async function onRequestPost({request,env}){
-  let body;try{body=await request.json()}catch(e){return json({error:'bad request'},400)}
+  let body;try{const t=await request.text();if(t.length>60000)return json({error:'too big'},413);body=JSON.parse(t)}catch(e){return json({error:'bad request'},400)}
+  if(!MODES_ON.has(String(body&&body.mode||'spec')))return json({error:'not available'},403);
   const prompt=String(body&&body.prompt||'').slice(0,200).trim();
   if(!prompt)return json({error:'empty prompt'},400);
   if(!env.AI)return json({error:'Workers AI binding "AI" is missing'},500);
+  {const no=await blocked(request,env);if(no)return json({error:no[1]},no[0])}
   if(body.mode==='kit'&&env.KIT_LORA){try{const SYS2='You design objects for a voxel game as JSON parts on a 32-unit grid (x width, y height, z depth, front faces +z). Reply with JSON only.';
     const out=await env.AI.run('@cf/mistral/mistral-7b-instruct-v0.2-lora',{messages:[{role:'user',content:SYS2+'\n\n'+prompt}],lora:env.KIT_LORA,max_tokens:2000,temperature:.4});
     let r=out&&out.response;if(typeof r==='string'){const a=r.indexOf('{'),b=r.lastIndexOf('}');r=JSON.parse(r.slice(a,b+1))}if(r&&Array.isArray(r.parts)&&r.parts.length)return json({kit:r,lora:true})}catch(e){}}

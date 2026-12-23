@@ -10,7 +10,7 @@ const req=m=>require(path.join(DIR,'node_modules',m)),errs=[],html=fs.readFileSy
 
 // 1. syntax and scope
 const {ESLint}=req('eslint'),rules={'no-undef':2,'no-const-assign':2,'no-dupe-args':2,'no-dupe-else-if':2,'no-duplicate-case':2,'use-isnan':2,'valid-typeof':2,'no-unsafe-negation':2};
-const lint=es=>new ESLint({useEslintrc:false,cwd:DIR,allowInlineConfig:false,overrideConfig:{env:{browser:true,es2022:true,node:es},globals:{THREE:'readonly',Peer:'readonly'},parserOptions:{ecmaVersion:2022,sourceType:'module'},rules}});
+const lint=es=>new ESLint({useEslintrc:false,cwd:DIR,allowInlineConfig:false,overrideConfig:{env:{browser:true,es2022:true,node:es},globals:{THREE:'readonly',Peer:'readonly',HTMLRewriter:'readonly'},parserOptions:{ecmaVersion:2022,sourceType:'module'},rules}});
 async function code(name,src,line,node){for(const r of await lint(node).lintText(src))for(const m of r.messages)if(m.severity===2)errs.push(name+':'+(m.line+line)+' '+m.message)}
 async function statics(){
   const re=/<script([^>]*)>([\s\S]*?)<\/script>/g;let m;while(m=re.exec(html))if(m[2].trim())await code('public/index.html',m[2],html.slice(0,m.index+m[0].indexOf('>')+1).split('\n').length-1,false);

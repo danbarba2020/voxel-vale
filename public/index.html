@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.722</div>
+<div class="lver">v1.723</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -974,6 +974,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
         <div class="prow"><label for="gfxSel">Graphics</label><select id="gfxSel"><option value="0">Very Low</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></div>
         <div class="prow"><label for="resPick">Resolution</label><select id="resPick"><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></div>
         <div class="prow"><label for="rtSel">Ray Tracing</label><select id="rtSel"><option value="0">Off</option><option value="1">On</option></select></div>
+        <div class="prow"><label for="dbgSel">Debug</label><select id="dbgSel"><option value="0">Off</option><option value="1">On</option></select></div>
         <div class="prow"><label for="rdSel">Render Distance</label><select id="rdSel"><option value="1">Short</option><option value="2">Normal</option><option value="3">Far</option><option value="4.4">Extreme</option></select></div>
         <div class="prow"><label for="chatSlider">Chat Size</label><input type="range" id="chatSlider" min="1" max="5" step="1" value="3"></div>
         <div class="prow"><label for="sensSlider">Mouse Sensitivity</label><input type="range" id="sensSlider" min="20" max="250" value="100"></div>
@@ -8901,7 +8902,7 @@ let LASTHIT=null; // how the last blow landed, so the body it leaves bleeds from
   LASTHIT={m,k,n,part:w&&w.part||(hp&&hp[1]-m.pos.y>1.45*(m.g.scale.y||1)?'head':'torso'),y:by-m.pos.y};
   if(cnt)bloodBurst(hp?hp[0]:m.pos.x-dx/L*.2,by,hp?hp[2]:m.pos.z-dz/L*.2,cnt,dx/L*(k==='stab'?.4:1),dz/L*(k==='stab'?.4:1))}
   const live=m&&!m.dead&&m.spec&&m.spec.k==='person',wi=HITW||(a[0]&&a[0].p?{k:'bullet',p:a[0].p}:null);if(live&&wi&&n>=m.hp&&n>=3&&!bloodless(m)&&bloodOn()&&/cut|stab|bullet/.test(wi.k)&&!m.vend&&!m.guide&&m.rig&&m.rig.armL)try{if(!m.wd)m.wd={leg:0,arm:0,torso:0,head:0,side:{},bleed:0,t:30,wind:0,diz:0,drip:0,marks:[],hold:null,slow:1};if(!wi.part){const y=(wi.p[1]-m.pos.y)/((m.rig.height||1.9)*(m.g.scale.y||1));wi.part=y>.8?'head':y<.43?'leg':'torso';wi.side=1}woundMark(m,Object.assign(wi,{from,sev:Math.min(1,n/45)}),true)}catch(e){console.error(e)}const out=_h.call(this,m,n,from,...a);if(live&&wi&&!m.dead&&n>=3)try{woundAdd(m,n,from,wi);if(n>=14&&/cut|stab|bullet/.test(wi.k)&&!bloodless(m)&&Math.random()<.35+n*.008){const W=m.wd&&m.wd.marks,k=W&&W[W.length-1];bloodSpurt({m,mark:k,h:1.1,d:[(Math.random()-.5)*.8,.35,.9],dur:1.2+Math.min(2.2,n*.04),k:.45+Math.min(.45,n*.01)})}}catch(e){console.error(e)}return out};
-const _k=killMob;killMob=function(m,...a){const live=m&&!m.dead&&!bloodless(m),down=m&&m.knock,res=_k.call(this,m,...a);if(live&&bloodOn()){const r=down||[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec){bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,18);
+const _k=killMob;killMob=function(m,...a){if(m&&!m.dead&&m.pos)try{mobFree(m,true);m.g.position.x=m.pos.x;m.g.position.z=m.pos.z}catch(e){}const live=m&&!m.dead&&!bloodless(m),down=m&&m.knock,res=_k.call(this,m,...a);if(live&&bloodOn()){const r=down||[...RAGS].pop();if(r&&r.src&&r.src.spec===m.spec){bloodBurst(m.pos.x,m.pos.y+1,m.pos.z,18);
   r.bleed={rest:0,n:0};BLEED.add(r);
   // cut, stabbed or shot: it carries on pumping from the body for a few seconds
   const H=LASTHIT&&LASTHIT.m===m?LASTHIT:null;if(H&&/cut|stab|bullet/.test(H.k)){const pc=r.pieces&&r.pieces[H.part==='head'?'head':'torso'],b=pc&&pc.b||r.torso;if(b){const h=H.part==='head';bloodSpurt({r,b,p:[(Math.random()-.5)*.16,h?-.14:(Math.random()-.35)*.3,.13],d:[(Math.random()-.5)*.7,.35,.85],dur:3.5+Math.random()*2.5,k:H.k==='bullet'?.75:1})}}}}return res}}
@@ -8964,9 +8965,15 @@ world.addEventListener('preStep',()=>{const h=world.dt||1/60,g=-world.gravity.y|
 // or the neck far past what a body can do. If a limb ends up outside its cone, rotate it back about its socket onto the
 // limit and cancel the part of its spin that was pushing it further out. Only runs when a limit is broken, so nothing jitters.
 const _pjA=new CANNON.Vec3(),_pjB=new CANNON.Vec3(),_pjX=new CANNON.Vec3(),_pjP=new CANNON.Vec3(),_pjD=new CANNON.Vec3(),_pjQ=new CANNON.Quaternion(),_pjR=new CANNON.Vec3();
-world.addEventListener('postStep',()=>{if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;
+// a body can be hit by a car, but not hooked on one: limbs caught in or under something moving slip out of it, so nobody is towed off down the road
+function ragSlip(r,t){r.slip=Math.max(r.slip||0,t);for(const e of r.bodies)e.b.collisionFilterMask&=~G_BODY}
+function ragInCar(r,moving){const T=r.torso.position;for(const e of dyn){const v=e.veh;if(!v||!v.half||!e.b)continue;const p=e.b.position,R=v.half.z+v.half.x+1.2;if(Math.abs(p.x-T.x)>R||Math.abs(p.z-T.z)>R||Math.abs(p.y-T.y)>v.half.y+2)continue;const w=e._vel||e.b.velocity;if(moving&&Math.hypot(w.x,w.z)<.8&&!(e.ai&&Math.abs(e.ai.v||0)>.8))continue;const g=moving?.3:.12;
+    for(const q of r.bodies){e.b.pointToLocalFrame(q.b.position,_rwr);if(Math.abs(_rwr.x)<v.half.x+g&&Math.abs(_rwr.y)<v.half.y+g&&Math.abs(_rwr.z)<v.half.z+g)return true}}return false}
+function ragCars(r,h){if(!r.torso)return;if(r.slip>0){r.slip-=h;if(r.slip<=0){if(ragInCar(r,false)){r.slip=.15;return}for(const e of r.bodies)e.b.collisionFilterMask|=G_BODY}return} // solid again only once it's clear of the car, or it would be spat out
+  r.carT=ragInCar(r,true)?(r.carT||0)+h:Math.max(0,(r.carT||0)-h*.5);if(r.carT>.28){r.carT=0;ragSlip(r,1.4)}}
+world.addEventListener('postStep',()=>{if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;try{ragCars(r,world.dt||1/60)}catch(e){}
   // sockets first: whatever hit it, a head or a limb never leaves the body. The joints run from the torso outwards, so putting each one back in turn closes them all
-  for(const j of r.joints){j.A.pointToWorldFrame(j.pa,_rwa);j.B.pointToWorldFrame(j.pb,_rwb);const dx=_rwa.x-_rwb.x,dy=_rwa.y-_rwb.y,dz=_rwa.z-_rwb.z,d2=dx*dx+dy*dy+dz*dz;if(!(d2>.0006))continue;const d=Math.sqrt(d2),k=(d-.018)/d,b=j.B.position;b.x+=dx*k;b.y+=dy*k;b.z+=dz*k;
+  for(const j of r.joints){j.A.pointToWorldFrame(j.pa,_rwa);j.B.pointToWorldFrame(j.pb,_rwb);const dx=_rwa.x-_rwb.x,dy=_rwa.y-_rwb.y,dz=_rwa.z-_rwb.z,d2=dx*dx+dy*dy+dz*dz;if(!(d2>.0006))continue;const d=Math.sqrt(d2),k=(d-.018)/d,b=j.B.position;if(d>.13)ragSlip(r,.5);/* trapped in something that won't let go: it comes free instead of hauling the rest along */b.x+=dx*k;b.y+=dy*k;b.z+=dz*k;
     const v=j.B.velocity,w=j.A.velocity,nx=dx/d,ny=dy/d,nz=dz/d,rv=(v.x-w.x)*nx+(v.y-w.y)*ny+(v.z-w.z)*nz;if(rv<0){v.x-=nx*rv;v.y-=ny*rv;v.z-=nz*rv}} // and it stops pulling away
   for(const j of r.joints){
   j.A.quaternion.vmult(j.axA,_pjA);j.B.quaternion.vmult(j.axB,_pjB);const dt2=Math.max(-1,Math.min(1,_pjA.dot(_pjB))),ang=Math.acos(dt2),over=ang-j.lim;if(over<=.002)continue;
@@ -9247,7 +9254,7 @@ function ragTumble(r,v){const T=r&&r.torso;if(!T)return;const L=Math.hypot(v[0],
 // While down they're out of `mobs` (so nothing else touches them); city pedestrians are put back in LC.peds when they stand.
 function knockMob(m,imp,spd){
   const R=m.g&&m.g.userData.rag;if(!R||m.knock||m.dead||(m.r||.4)>.8||KNOCK.length>=8||m===P.mount||!mobs.includes(m))return false;
-  try{if(m.spec&&m.spec.k==='person'&&m.lines)mobSay(m,['Aaagh!','Watch out!','No!'][Math.floor(Math.random()*3)]);
+  try{mobFree(m,true);if(m.spec&&m.spec.k==='person'&&m.lines)mobSay(m,['Aaagh!','Watch out!','No!'][Math.floor(Math.random()*3)]);
     mobUnflinch(m);m.thr=null;m.throwT=0;if(!m.rise)m.g.rotation.x=0;m.g.updateMatrixWorld(true);
     const r=makeRagdoll(R,{vel:()=>[imp.x,imp.y,imp.z]});ragLaunch(r,imp,spd);riseEnd(m);
     scene.remove(m.g);mobs.splice(mobs.indexOf(m),1);const li=LC.peds.indexOf(m);if(li>=0)LC.peds.splice(li,1);
@@ -9547,6 +9554,11 @@ function mobLabelRange(){if(typeof camera==='undefined'||!camera)return;camera.g
   for(const m of mobs){if(!m.tag&&!m.bubble)continue;const p=m.pos,dx=p.x-_lrV.x,dy=p.y-_lrV.y,dz=p.z-_lrV.z,on=dx*dx+dy*dy+dz*dz<=r2&&lblSees(m,p.x,p.y+(m.rig&&m.rig.height||1.8)*(m.g.scale.y||1)*.85,p.z);{const tn=on&&m!==P.mount;if(m.tag&&m.tag.visible!==tn)m.tag.visible=tn}if(m.bubble&&m.bubble.visible!==on)m.bubble.visible=on;if(BN.on){if(m.tag)m.tag.visible=false;if(m.bubble)m.bubble.visible=false}}
   for(const e of itemDrops){const t=e.dropTag;if(!t||!e.b)continue;const p=e.b.position,dx=p.x-_lrV.x,dy=p.y-_lrV.y,dz=p.z-_lrV.z,on=dx*dx+dy*dy+dz*dz<=r2;if(t.visible!==on)t.visible=on}
   const rp2=r2*4;for(let i=REM_TAGS.length-1;i>=0;i--){const q=REM_TAGS[i];if(!q.g.parent){REM_TAGS.splice(i,1);continue}const p=q.g.position,dx=p.x-_lrV.x,dy=p.y-_lrV.y,dz=p.z-_lrV.z,on=dx*dx+dy*dy+dz*dz<=rp2&&lblSees(q,p.x,p.y+1.6,p.z);if(q.sp.visible!==on)q.sp.visible=on}}
+// nobody stays inside a wall. Everyone's last clear spot is remembered; knocked, thrown or shoved into something solid, they step back out to it, or to the nearest space there is
+function mobFree(m,now){if(m.seat||m.ride||m.trainRide||m.inCar||m.drive||m.flying||m.dead||m.sleepT>0||m===P.mount||(m.r||.4)>.8)return;const p=m.pos,so=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),v=inB(X,Y,Z)&&getRaw(X,Y,Z);return v&&!NONSOLID.has(v)&&v!==38&&!FURN.has(v)&&!(SHP.size&&shGet(X,Y,Z))},inn=(x,y,z)=>so(x,y+.3,z)&&so(x,y+1.2,z);
+  if(!inn(p.x,p.y,p.z)){m._em=0;(m._fr||(m._fr=new THREE.Vector3())).copy(p);return}if((m._em=(m._em||0)+1)<2&&!now)return;let q=m._fr&&m._fr.distanceTo(p)<5&&!inn(m._fr.x,m._fr.y,m._fr.z)?m._fr:null;
+  if(!q)for(let r=1;r<=5&&!q;r++)for(let a=0;a<r*8&&!q;a++){const w=a/(r*8)*6.2832,x=Math.floor(p.x+Math.cos(w)*r)+.5,z=Math.floor(p.z+Math.sin(w)*r)+.5;for(const d of[0,1,-1]){const y=floorAt(Math.floor(x),Math.floor(z),p.y+d+.3);if(y!=null&&Math.abs(y-p.y)<2.2&&!inn(x,y,z)&&!so(x,y+.2,z)){q=new THREE.Vector3(x,y+.02,z);break}}}
+  if(q){p.copy(q);m.vy=0;m.path=null;m._em=0}}
 function updateMobs(dt){
   threatTick(dt);try{mobLabelRange()}catch(e){}
   const dtF=dt;
@@ -9554,6 +9566,7 @@ function updateMobs(dt){
     if(!m.flA&&!(m.throwT>0)&&!m.rise&&!m.ride&&!m.trainRide&&m!==P.mount&&!(m.angry>0)&&!(m.flee>0)&&!m.jack&&!m.chase&&!m.netOwner){const lx=P.pos.x-m.pos.x,lz=P.pos.z-m.pos.z,l2=lx*lx+lz*lz,w=l2>3600?.032:l2>784?.0158:0;if(w){m.lodT=(m.lodT||0)+dt;if(m.lodT<w)continue;dt=Math.min(.1,m.lodT)}else if(m.lodT)dt=Math.min(.1,dt+m.lodT);m.lodT=0}else m.lodT=0;
     if(m.flA)mobUnflinch(m);if(m.seat&&(m.throwT>0||m.rise||m.ride||m.trainRide))seatDrop(m);if(m.throwT>0){riseEnd(m);throwStep(m,dt);continue}if(m.rise){riseStep(m,dt);continue}mobMartialStep(m,dt);
     if(m.yaw!==m.yaw)m.yaw=0;if(!(Number.isFinite(m.pos.x)&&Number.isFinite(m.pos.y)&&Number.isFinite(m.pos.z))){if(m.seat)seatDrop(m);m.path=null;m.vy=0;m.pos.copy(m._ok||m.home)}else(m._ok||(m._ok=new THREE.Vector3())).copy(m.pos); // one bad number must never spread from person to person
+    if((m.emT=(m.emT||Math.random()*.3)-dt)<=0){m.emT=.3;try{mobFree(m)}catch(e){}}
     const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}if(m.bubble)try{bubbleFit(m)}catch(e){}
     if(m.ride)continue;if(m.trainRide){if(RT.trains.includes(m.trainRide.T))continue;m.trainRide=null}
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&!(m.onJob>clock.elapsedTime)&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
@@ -9586,7 +9599,7 @@ function updateMobs(dt){
     if(m===P.mount){sp=mountMove(m,dt)}else{
     if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);if(!(m.sleepT>0))m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5); // someone lying down stays put (their head follows you instead, see mobAnim)
      
-      if(npcAngry(m)&&!m.guide&&!m.vend&&m.spec.k==='person'){if(clock.elapsedTime-(m.said||0)>6){m.said=clock.elapsedTime;mobSay(m,angryLine(m))}}else if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/\bstole my /.test(m.grudge.what)?(w=>['You! Where\'s my '+w+'?!',w==='car'?'Car thief!':'Thief!','Don\'t you dare come near me.'])((m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[0,'car'])[1]):['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45){m.said=clock.elapsedTime;
+      if(npcAngry(m)&&!m.guide&&!m.vend&&m.spec.k==='person'){if(clock.elapsedTime-(m.said||0)>6){m.said=clock.elapsedTime;mobSay(m,angryLine(m))}}else if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/\bstole my /.test(m.grudge.what)?(w=>['You! Where\'s my '+w+'?!',w==='car'?'Car thief!':'Thief!','Don\'t you dare come near me.'])((m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[0,'car'])[1]):(m.wd||m.hp<mobMaxHp(m)*.8||/stab|cut|shot|shoot|knife|attack|hit/i.test(m.grudge.what))?['Stay back! Please!','Get away from me!','Somebody help me!']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45){m.said=clock.elapsedTime;
         if(m.guide||m.vend||m.mood==='aggressive'||(m.look&&CREATURE_BODY.has(m.look.body))||m.spec.k!=='person')mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)]);
         else if(!m.conv&&!m.talking&&clock.elapsedTime>talkNext&&Math.random()<.6){talkNext=clock.elapsedTime+9;ownLine(m,'greet')}}}
     else if(m.adz&&m.adz.out){}
@@ -10721,7 +10734,7 @@ function genOutfitter(){const g=GB(),W=31,D=30,F=6,mid=15,st=gcol('#aaa396'),st2
   for(let z=1;z<=20;z++){g.sh(7,F+1,z,bmD,SH.RAIL,1);g.sh(W-8,F+1,z,bmD,SH.RAIL,1)}for(let x=11;x<=19;x++)g.sh(x,F+1,21,bmD,SH.RAIL,0);for(const x of[8,22])g.sh(x,F+1,21,bmD,SH.RAIL,0);
   // the camp: two tents, a fire with logs round it, pines
   const tent=(cx,cz,A,B)=>{for(let z=cz-2;z<=cz+2;z++){for(let k=0;k<3;k++){g.sh(cx-2+k,1+k,z,z&1?A:B,SH.SLOPE,1);g.sh(cx+2-k,1+k,z,z&1?A:B,SH.SLOPE,3)}g.set(cx,3,z,CARVE);g.sh(cx,3,z,z&1?A:B,SH.RIDGE,1)}for(const x of[cx-1,cx,cx+1])g.sh(x,1,cz+2,x===cx?A:B,SH.VSLAB,0);g.sh(cx,2,cz+2,A,SH.VSLAB,0);g.sh(cx,1,cz,ir,SH.CARPET);g.sh(cx,1,cz+1,cvR,SH.CARPET)};
-  tent(13,13,cv,cv2);g.dec(16,1,9,DECT.campfire,0,true);for(const[x,z]of[[14,9],[18,9],[16,7]])g.sh(x,1,z,bm,SH.SLAB);
+  tent(13,13,cv,cv2);g.sh(16,1,9,bmD,SH.CROSS);for(const[x,z]of[[14,9],[18,9],[16,7]])g.sh(x,1,z,bm,SH.SLAB);
   for(const[x,z,h]of[[18,14,7],[12,7,5]]){for(let y=1;y<3;y++)g.sh(x,y,z,bmD,SH.PILLAR);for(let y=3;y<=h+2;y++){g.set(x,y,z,y&1?lf:lf2);if(y<=h&&(h-y)%2===0)for(let p=-1;p<=1;p++)for(let q=-1;q<=1;q++)if((p||q)&&!(p&&q&&y>=h-1))g.sh(x+p,y,z+q,(p+q)&1?lf:lf2,SH.SLAB)}g.sh(x,h+3,z,lf,SH.PEDESTAL);}
   // a canoe slung between the trusses
   for(let z=5;z<=14;z++){const e=z===5||z===14;g.sh(mid,9,z,cvR,SH.SLAB,0,1);if(z===6||z===13)g.sh(mid,10,z,ir,SH.POST);if(!e)for(const x of[mid-1,mid+1])g.sh(x,9,z,cvR2,SH.VSLAB,x<mid?3:1)}
@@ -16638,8 +16651,8 @@ function ewPreviewStart(){if(!EWP){const r=new THREE.WebGLRenderer({alpha:true,a
 function ewShow(){const w=EW;[...w.el.querySelectorAll('.ew')].forEach((d,i)=>{d.classList.toggle('on',i===w.pick);d.classList.toggle('cur',!!P.emote&&P.emote.k===d.dataset.k||d.dataset.k==='crouch'&&!!P.crouchLock)})}
 function ewMove(dx,dy){const w=EW;w.v[0]+=dx;w.v[1]+=dy;const L=Math.hypot(w.v[0],w.v[1]);if(L>140){w.v[0]*=140/L;w.v[1]*=140/L}if(L<28){w.pick=-1}else{let a=Math.atan2(w.v[1],w.v[0])+Math.PI/2;if(a<0)a+=Math.PI*2;w.pick=Math.round(a/(Math.PI*2)*EMOTES.length)%EMOTES.length}ewShow()}
 function ewClose(){const w=EW;if(!w||!w.open)return;w.open=false;w.el.classList.remove('on');if(w.pick>=0){const k=EMOTES[w.pick][0];if(P.emote&&P.emote.k===k)stopEmote();else startEmote(k)}}
-function startEmote(k){if(P.drive||P.mount||P.dead)return;if(k==='crouch'){P.crouchLock=!P.crouchLock;SFX.play('uiClick',.4);return} /* crouch isn't a pose you hold still in: the wheel toggles it and you can walk about crouched */if(P.seat&&(P.seat.car||P.seat.pax))return;if(P.seat&&!P.seat.train)stopEmote(); /* a train passenger is standing in the carriage: emoting must not throw them off */P.emote={k,t0:clock.elapsedTime};if(fp&&ewFp==null){ewFp=true;fp=false}SFX.play('uiClick',.4)}
-function stopEmote(){if(P.seat&&!P.seat.train)standUp(!P.dead&&!P.drive&&!P.mount);if(!P.emote)return;P.emote=null;P.emoteDy=0;if(ewFp){fp=true;ewFp=null}}
+function startEmote(k){if(P.drive||P.mount||P.dead)return;if(P.seat&&P.seat.train&&P.seat.sit!=null)trainStand();if(k==='crouch'){P.crouchLock=!P.crouchLock;SFX.play('uiClick',.4);return} /* crouch isn't a pose you hold still in: the wheel toggles it and you can walk about crouched */if(P.seat&&(P.seat.car||P.seat.pax))return;if(P.seat&&!P.seat.train)stopEmote(); /* a train passenger is standing in the carriage: emoting must not throw them off */P.emote={k,t0:clock.elapsedTime};if(fp&&ewFp==null){ewFp=true;fp=false}SFX.play('uiClick',.4)}
+function stopEmote(){if(P.seat&&P.seat.train&&P.seat.sit!=null){trainStand();return}if(P.seat&&!P.seat.train)standUp(!P.dead&&!P.drive&&!P.mount);if(!P.emote)return;P.emote=null;P.emoteDy=0;if(ewFp){fp=true;ewFp=null}}
 addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.repeat&&!chatOpen&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))){ewOpen()}});
 addEventListener('keyup',e=>{if(e.code==='KeyH')ewClose()});
 addEventListener('keydown',e=>{if(e.code!=='KeyV'||e.repeat||chatOpen||menuOpen||invOpen||P.dead||P.drive||P.mount||e.ctrlKey||e.metaKey||e.altKey)return;if(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;try{if(PLAY.on)return}catch(_){} /* V is a drum pad while you're playing the kit */
@@ -19130,15 +19143,15 @@ function dropBlock(id,x,y,z,n,shape,found){if(!id||id===38)return;n=n||1;shape=s
   if(BDROPS.length>=160){const o=BDROPS.shift();scene.remove(o.g)}
   const d={id,n,shape,found,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3((Math.random()-.5)*2,3.2+Math.random()*1.5,(Math.random()-.5)*2),life:300,age:0,spin:Math.random()*6,g:new THREE.Group(),build:true};scene.add(d.g);BDROPS.push(d)}
 function dropItemAt(it,x,y,z){if(!it)return;if(BDROPS.length>=160){const o=BDROPS.shift();scene.remove(o.g)}const d={id:-1,item:it,n:it.count||1,shape:0,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3((Math.random()-.5)*3,3.5+Math.random()*2,(Math.random()-.5)*3),life:600,age:0,spin:Math.random()*6,g:new THREE.Group(),build:true};scene.add(d.g);BDROPS.push(d)}
-function bdropMesh(d){while(d.g.children.length)d.g.remove(d.g.children[0]);if(d.item){try{const md=d.item.model;if(md&&md.nx){const m=d.item.type==='block'?modelMesh(md):itemMesh(md),mx=Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(.45/mx);m.traverse(o=>{o.castShadow=true});d.g.add(m)}}catch(e){}d.build=false;return}const md=d.shape?shapeItemModel(d.id,d.shape):FURN.has(d.id)?(furnModel(d.id)||oneVox(d.id)):oneVox(d.id),mx=Math.max(md.nx,md.ny,md.nz),k=d.n>16?3:d.n>1?2:1;
-  for(let i=0;i<k;i++){const m=modelMesh(md);m.scale.setScalar(.27/mx);m.position.set(i*.07-.05*(k-1),i*.08,i*.05-.03*(k-1));m.traverse(o=>{o.castShadow=true});d.g.add(m)}d.build=false}
+function bdropMesh(d){while(d.g.children.length)d.g.remove(d.g.children[0]);if(d.item){try{const md=d.item.model;if(md&&md.nx){const m=d.item.type==='block'?modelMesh(md):itemMesh(md),mx=Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(.45/mx);d.h=md.ny*.45/mx/2;m.traverse(o=>{o.castShadow=true});d.g.add(m)}}catch(e){}d.build=false;return}const md=d.shape?shapeItemModel(d.id,d.shape):FURN.has(d.id)?(furnModel(d.id)||oneVox(d.id)):oneVox(d.id),mx=Math.max(md.nx,md.ny,md.nz),k=d.n>16?3:d.n>1?2:1;
+  for(let i=0;i<k;i++){const m=modelMesh(md);m.scale.setScalar(.27/mx);d.h=md.ny*.27/mx/2;m.position.set(i*.07-.05*(k-1),i*.08,i*.05-.03*(k-1));m.traverse(o=>{o.castShadow=true});d.g.add(m)}d.build=false}
 function bSolid(x,y,z){const v=get(Math.floor(x),Math.floor(y),Math.floor(z));return!!v&&!NONSOLID.has(v)}
 function bdropTick(dt){for(let i=BDROPS.length-1;i>=0;i--){const d=BDROPS[i];d.age+=dt;d.life-=dt;if(d.life<=0){scene.remove(d.g);BDROPS.splice(i,1);continue}if(d.build)bdropMesh(d);
     const p=d.pos,dx=P.pos.x-p.x,dy=P.pos.y+.7-p.y,dz=P.pos.z-p.z,dist=Math.hypot(dx,dy,dz);
     if(!P.dead&&d.age>.45&&dist<2.4){const it=d.item||(d.shape?shapedItem(d.id,d.shape,d.n):blockItemForId(d.id,d.n));if(!d.item&&d.found&&it)it.found=1;if(d.item?[...inv,...bag].some(q=>!q):canHold(it)){if(dist<.75){addItem(it);if(it.type==='instrument')genDone('Hold it and click to play a few notes, or press P to play it with your keyboard',false);try{afterInv()}catch(_){}SFX.play('uiClick',.35);netTake(d.did);scene.remove(d.g);BDROPS.splice(i,1);continue}const f=Math.min(1,dt*9);p.x+=dx*f;p.y+=dy*f;p.z+=dz*f;d.vel.set(0,0,0)}}
     else{d.vel.y-=18*dt;const nx=p.x+d.vel.x*dt,nz=p.z+d.vel.z*dt;if(!bSolid(nx,p.y-.12,p.z))p.x=nx;else d.vel.x*=-.3;if(!bSolid(p.x,p.y-.12,nz))p.z=nz;else d.vel.z*=-.3;
       const ny=p.y+d.vel.y*dt;if(bSolid(p.x,ny-.14,p.z)){if(d.vel.y<0){p.y=Math.floor(ny-.14)+1.14;d.vel.y=0;d.vel.x*=.6;d.vel.z*=.6}else d.vel.y=0}else p.y=ny;if(p.y<-10){d.life=0}}
-    d.spin+=dt*1.6;d.g.position.set(p.x,p.y+Math.sin(d.age*2.6)*.06,p.z);d.g.rotation.y=d.spin;d.g.visible=d.life>12||Math.floor(d.life*5)%2===0}}
+    d.spin+=dt*1.6;d.g.position.set(p.x,p.y-.14+(d.h||.14)+.1+Math.sin(d.age*2.6)*.06,p.z);d.g.rotation.y=d.spin;d.g.visible=d.life>12||Math.floor(d.life*5)%2===0}}
 // ================= PLAY AS A SPECIES: bears, tigers, wolves, elephants, dragons… each with its own body, stats and moves =================
 const SP_MOVES={
   swipe:{n:'Swipe',claw:1},claw:{n:'Claw',claw:1},bite:{n:'Bite'},chomp:{n:'Chomp'},kick:{n:'Kick'},headbutt:{n:'Headbutt'},peck:{n:'Peck'},smash:{n:'Smash'},tusk:{n:'Tusk'},sting:{n:'Sting'},
@@ -21243,7 +21256,7 @@ const ENG_T={ // ph: firing points in one engine cycle, a: strength of each, idl
   prop:{ph:[0,.25,.5,.75],a:[1,.8,.94,.86],idle:750,red:2700,res:[[90,8,1.1],[185,7,1.4],[520,5,1.3]],lp:[1000,3800],n:.55,g:.8,gears:0,crank:1,blade:1},
   out:{ph:[0,.25,.5,.75],a:[1,.86,.96,.88],idle:800,red:5600,res:[[100,7,1.2],[230,7,1.5],[600,4,1.4]],lp:[700,3000],n:.4,g:.9,gears:0,crank:.7,water:1},
   jet:{turbine:1,idle:.28,spool:3.2},heli:{turbine:1,rotor:1,idle:.55,spool:3},rocket:{roar:1},fan:{turbine:.4,fan:1,idle:.4,spool:1.4},
-  elec:{elec:1,f:[90,1050],g:.5},servo:{elec:1,f:[36,84],g:.75,step:1},ufo:{elec:1,f:[140,420],g:.8,wob:1},tram:{elec:1,f:[70,760],g:.9,rail:1},
+  elec:{elec:1,f:[90,1050],g:.5},servo:{elec:1,f:[36,84],g:.75,step:1},ufo:{elec:1,f:[140,420],g:.8,wob:1},tram:{elec:1,f:[44,118],g:.62,rail:1},
   burner:{burn:1},cycle:{tick:1},roll:{roll:1},quiet:{}};
 function engKind(st,I){const c=st.custom,v=st.variant;const C={tank:'tank',mech:'servo',fireengine:'d6',tram:'tram',train:'d6',hovercraft:'fan',glider:'quiet',balloon:'burner',blimp:'prop',ufo:'ufo',crane:'d6',snowmobile:'single',carriage:'roll',quad:'single',golfcart:'elec',tuktuk:'single',minecart:'roll',sleigh:'quiet',rowboat:'quiet',canoe:'quiet',jetski:'single'};
   if(c&&C[c])return C[c];if(I.air==='heli')return'heli';if(I.air==='rocket')return'rocket';if(I.air)return v==='jet'||/jet|airliner/.test(v||'')?'jet':'prop';if(I.water)return v==='sailboat'?'quiet':'out';
@@ -21291,7 +21304,7 @@ const ENG=(()=>{let tbuf=null;const V=new Map(),loops=new Map();let bus=null,ac=
       v.rmg=G(0,v.air);v.rmf=F('lowpass',85,.8,v.rmg);add(src(nbuf,v.rmf,.4)); // sixty tonnes on the ground
       v.sqg=G(0,v.air);v.sq1=F('bandpass',330,.8,v.sqg);v.sq2=F('bandpass',820,.9,G(.4,v.sqg));const q0=add(src(nbuf,v.sq1,.7));q0.connect(v.sq2); // the tracks dragged sideways in a turn
       v.tug=G(0,v.air);const tf=F('lowpass',340,.7,v.tug);v.tu1=add(O('sawtooth',52,G(.3,tf)));v.tu2=add(O('triangle',79,G(.25,tf)));add(src(nbuf,G(.9,tf),.8))} // the motor that swings the turret
-    if(T.elec){v.eg=G(0,v.air);const f=F('lowpass',2600,.7,v.eg);v.e1=add(O('triangle',80,G(.6,f)));v.e2=add(O('sawtooth',161,G(.12,f)));v.e3=add(O('sine',480,G(.16,f)))}
+    if(T.elec){v.eg=G(0,v.air);const f=F('lowpass',2600,.7,v.eg);v.e1=add(O('triangle',80,G(.6,f)));v.e2=add(O('sawtooth',161,G(.12,f)));v.e3=add(O('sine',480,G(T.rail?0:.16,f)))}
     v.wg=G(0,v.air);v.wf=F('lowpass',400,.5,v.wg);add(src(nbuf,v.wf,.8)); // road, wind or water
     v.sg=G(0,v.air);{const tl=T.rail?v.sg:F('lowpass',2300,.5,v.sg);v.sf=F('bandpass',T.rail?980:640,T.rail?7:17,T.rail?tl:G(3.4,tl));v.sf2=F('bandpass',T.rail?1480:745,T.rail?9:19,T.rail?tl:G(2.9,tl));v.ssrc=add(src(nbuf,v.sf));v.ssrc.connect(v.sf2);
       // rubber grabbing and letting go: two tyres a little apart in pitch, a rougher layer an octave up, and the scrub of the tread underneath
@@ -21363,7 +21376,7 @@ const ENG=(()=>{let tbuf=null;const V=new Map(),loops=new Map();let bus=null,ac=
       const tr=Math.min(1.6,Math.abs(q.tur||0));v.tur=(v.tur||0)+(tr-(v.tur||0))*Math.min(1,dt*(tr>(v.tur||0)?10:6));set(v.tug.gain,on?.17*Math.min(1,v.tur*3.2):0,.03);set(v.tu1.frequency,48+22*Math.min(1.3,v.tur));set(v.tu2.frequency,(48+22*Math.min(1.3,v.tur))*1.53);
       if(v.tur>.12)v.tuO=1;else if(v.tuO){v.tuO=0;burst(v,.05,520,210,1.4,.12,'lowpass')}
       if(asp>.6&&!v.mv){v.mv=1;burst(v,.22,240,55,.8,.7,'lowpass')}else if(asp<.25&&v.mv){v.mv=0;burst(v,.26,200,45,.8,.65,'lowpass')}} // the slack taking up as it pulls away, and rocking back as it stops
-    if((T.rail||T.roll)&&asp>.5){v.stp+=dt*asp*(T.rail?.28:1.1);if(v.stp>1){v.stp%=1;if(T.rail){burst(v,.06,1400,500,2,.22);setTimeout(()=>{try{burst(v,.06,1200,420,2,.2)}catch(e){}},Math.min(160,1900/asp))}else burst(v,.07,500,180,1,.1)}}
+    if((T.rail||T.roll)&&asp>.5){v.stp+=dt*asp*(T.rail?.28:1.1);if(v.stp>1){v.stp%=1;if(T.rail){const k=(.75+Math.random()*.4)*(q.inside?.8:1);burst(v,.11,230,80,.8,.34*k,'lowpass');burst(v,.03,620,300,.9,.05*k,'lowpass');setTimeout(()=>{try{burst(v,.12,200,70,.8,.3*k,'lowpass')}catch(e){}},Math.min(190,2100/asp))}else burst(v,.07,500,180,1,.1)}}
     // damage: a loose rattle first, then it misses beats, then it hisses, and a near-wreck drags metal along the road
     const dm=q.dmg||0;if(dm>.2&&on&&!q.air&&(T.ph||T.elec)){const k=(dm-.2)/.8;v.rt=(v.rt||0)-dt*(1+asp*.12+v.load);if(v.rt<=0){v.rt=(.16+Math.random()*.5)*(1.5-k);burst(v,.022+Math.random()*.02,1500+Math.random()*1900,900,3.2,.05+.13*k);if(k>.35&&Math.random()<.5)burst(v,.05,420,170,1.2,.1*k,'lowpass')}
       if(T.ph&&dm>.45){v.ms=(v.ms||0)-dt;if(v.ms<=0){v.ms=.12+Math.random()*(1.3-k);v.mq=.05+Math.random()*.08}if(v.mq>0){v.mq-=dt;v.post.gain.setTargetAtTime(.03,ac.currentTime,.006);if(v.mq<=0&&Math.random()<.3*k)burst(v,.06,520,130,.9,.32*k,'lowpass')}}
@@ -21401,7 +21414,7 @@ const ENG=(()=>{let tbuf=null;const V=new Map(),loops=new Map();let bus=null,ac=
   function trains(dt,cx,cy,cz,rx,rz){if(!RT.trains||!RT.trains.length)return;for(let i=0;i<RT.trains.length;i++){const T=RT.trains[i],id='train'+i;let q=null,d=1e9;for(const c of T.cars){const o=c.userData.pose;if(!o)continue;const k=Math.hypot(o.x-cx,o.y-cy,o.z-cz);if(k<d){d=k;q=o}}
       const K=T._snd||(T._snd={s:T.s,sp:0,a:0}),ds=T.s-K.s;K.s=T.s;let sp=Math.abs(ds)/dt;if(sp>60)sp=K.sp;const s0=K.sp;K.sp+=(sp-K.sp)*Math.min(1,dt*5);K.a+=((K.sp-s0)/dt-K.a)*Math.min(1,dt*4);
       let v=V.get(id);if(!q||d>50){if(v){kill(v);V.delete(id)}continue}if(!v){v=voice('tram');V.set(id,v)}const on=P.seat&&P.seat.train===T;step(v,{on:true,warm:1,sp:K.sp,max:22,thr:K.a>.3?1:K.sp>1?.3:0,brake:false,turn:0,own:on,d:on?0:d,pan:on?0:Math.max(-.8,Math.min(.8,((q.x-cx)*rx+(q.z-cz)*rz)/(d+3))),dop:1,inside:on},dt);
-      if(K.a<-.8&&K.sp>.5&&K.sp<9){set(v.sg.gain,.12);set(v.sf.frequency,2300);set(v.sf2.frequency,3100)}}}
+      if(K.a<-.8&&K.sp>.5&&K.sp<9){set(v.sg.gain,.05);set(v.sf.frequency,330);set(v.sf2.frequency,470)}}}
   return{tick,V,voice:k=>voice(k),step,boot,_kill:kill}})();
 function vehTick(dt){liftTick(dt);
   if(MP.role)for(const e of dyn)if(e.veh&&e!==P.drive&&(e.veh.bnR||e.veh.burn)){const on=performance.now()<(e.veh.bnR||0)&&canBurn(e.veh);if(on)e.veh.hd=vehHeading(e.b);burnStep(e,on,dt);if(!on)e.veh.bnR=0}
@@ -22564,8 +22577,8 @@ function seatTick(dt){
   if(st.train){if(P.dead||P.drive||P.mount||sleep){P.seat=null;P.emote=null;return}const car=st.train.cars[st.tc].userData.pose;st.walk=0;
     if(car){const ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joyV.x,iz=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joyV.y,L=Math.hypot(ix,iz);
       if(L>.2){const sp=(keys.ShiftLeft||keys.ShiftRight?4.5:3)*Math.min(1,L),mx=(-Math.sin(yaw)*iz+Math.cos(yaw)*ix)/L,mz=(-Math.cos(yaw)*iz-Math.sin(yaw)*ix)/L,c=Math.cos(car.yaw),sn=Math.sin(car.yaw),d=sp*Math.min(.05,dt||0);
-        st.lx=Math.max(-.5,Math.min(.5,st.lx+(mx*c-mz*sn)*d));st.lz=Math.max(-4.8,Math.min(4.8,st.lz+(mx*sn+mz*c)*d));st.rel=Math.atan2(mx,mz)-car.yaw;st.walk=sp}}
-    const q=trainSeat(st);if(!q){P.seat=null;P.emote=null;return}st.last.set(q.x,q.y,q.z);P.pos.copy(st.last);P.vel.set(0,0,0);P.face=st.yaw=q.yaw+(st.rel||0);return}
+        if(st.sit!=null)trainStand();trainStep(st,(mx*c-mz*sn)*d,(mx*sn+mz*c)*d);if(P.seat!==st)return;st.rel=Math.atan2(mx,mz)-car.yaw;st.walk=sp}}
+    const q=trainSeat(st);if(!q){P.seat=null;P.emote=null;return}const up=st.sit!=null?-.53*(P.sizeK||1):0;st.last.set(q.x,st.sit!=null?q.y+.5:q.y,q.z);P.pos.copy(st.last);P.vel.set(0,0,0);P.face=st.yaw=q.yaw+(st.sit!=null?st.fy:st.rel||0);if(up)P.emoteDy=up;return}
   if(P.dead||P.drive||P.mount||sleep||P.pos.distanceTo(st.last)>.5||P.vel.lengthSq()>1){standUp(false);return} // teleported, blasted or launched
   const moving=['KeyW','KeyA','KeyS','KeyD','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys[k])||Math.hypot(joyV.x,joyV.y)>.3;
   let sdir=null;if(moving){const ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joyV.x,iz=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joyV.y,mx=-Math.sin(yaw)*iz+Math.cos(yaw)*ix,mz=-Math.cos(yaw)*iz-Math.sin(yaw)*ix;if(Math.hypot(mx,mz)>.2)sdir={x:mx,z:mz}}
@@ -22657,7 +22670,7 @@ function useTarget(){
   const tv=tvAimed();if(tv){const X=propExtents(tv.b),p=tv.b.position;return{pt:new THREE.Vector3(p.x,p.y+X.lo[1]*.85,p.z),run:()=>screenPanel(tv)}}
   if(CARRY.r)return{pt:null,run:()=>carryEnd()};
   if(P.seat&&P.seat.pax)return{pt:null,run:()=>{if(paxSpeed(P.seat.pax)>2)genDone('Wait until it stops',false);else paxAlight()}};
-  if(P.seat&&P.seat.train)return{pt:null,run:()=>trainAlight()};
+  if(P.seat&&P.seat.train)return trainUse();
   if(P.seat&&P.seat.car)return{pt:null,run:()=>{if(P.seat.car.v>1){genDone('Wait until it stops',false);return}const wasC=P.seat.car;vehAlight();if(RIDE.c===wasC||RIDE.state==='done'||RIDE.state==='riding'){if(RIDE.c&&RIDE.c.proxy)sendUp({t:'ride',k:'out'});else lcRelease(RIDE.c);RIDE.c=null;RIDE.state=null}}};
   {const q=sjTarget();if(q)return q}
   if(RNG.on){const q=rangeTarget();if(q)return q}
@@ -24820,7 +24833,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   let twist=0,lean=null,F=null;const itH=inv[sel];
   if(!charging&&!(throwT>0))hand.rotation.x=0;
   P.emQ=null;const emCr=!P.emote&&P.crouching&&!P.dead&&hs<.5?{k:'crouch',t0:0}:null,emN=P.emote||emCr; // crouched and standing still: the crouch pose; walking crouched just leans forward and drops
-  if(emN&&!act&&!charging){const r=emotePose(emN.k,{legL,legR,armL,armR},clock.elapsedTime-emN.t0,!!(P.seat&&!P.seat.train));for(const o of[armL,armR]){o.rotation.y*=-1;o.rotation.z*=-1}P.emQ=emCr?null:r;twist=-r.twist;if(r.rx!=null&&!r.stoop)lean=r.rx;if(!emCr)P.emoteDy=P.seat&&!P.seat.train?-.53*(P.sizeK||1):r.dy}
+  if(emN&&!act&&!charging){const r=emotePose(emN.k,{legL,legR,armL,armR},clock.elapsedTime-emN.t0,!!(P.seat&&(!P.seat.train||P.seat.sit!=null)));for(const o of[armL,armR]){o.rotation.y*=-1;o.rotation.z*=-1}P.emQ=emCr?null:r;twist=-r.twist;if(r.rx!=null&&!r.stoop)lean=r.rx;if(!emCr)P.emoteDy=P.seat&&(!P.seat.train||P.seat.sit!=null)?-.53*(P.sizeK||1):r.dy}
   else if(act){
     if(HITSTOP>0)HITSTOP-=dt;else act.t+=dt;const k=Math.min(1,act.t/act.d),PZ=POSE[act.type],h=act.kind==='spear'?.5:.62; // h: where the swing starts settling back (thrusts get longer to draw back)
     // rest = how the weapon is held when not attacking (same numbers as the idle hold below), so there is no snap at either end of the swing
@@ -25810,21 +25823,34 @@ function vspawnTick(){const L=cityInfo&&cityInfo.vspawns;if(!L||!L.length||!P||!
 // Their timetable comes from the clock, so everyone in a game sees them in the same place. Stand by a stopped train and press E to board,
 // press E at a station to get off =================
 const RT={trains:[],built:false,carMd:null,cabMd:null,V:16,A:1.4,D:9,SP:11.6};
-function trainCarModel(cab){const g=G(),wh=gcol('#eef0f2'),bl=gcol('#2a5ad1'),rd=gcol('#d8352a'),dk=gcol('#2a2d33'),dk2=gcol('#3a3e46'),gr=gcol('#9aa3ad'),yl=gcol('#f5c23a'),st=gcol('#3a6ad8'),fl=gcol('#5a616d'),gl=gglow('#fff6dc');
+// a carriage, four voxels to the block: benches of separate seats along both sides, two pairs of sliding doors a side, and an open gangway at each end that meets the next car's. end: 0 a middle car, 1 the driver's cab at the front (+z), -1 at the back
+const TC_DOOR=z=>z>=-14&&z<=-9||z>=8&&z<=13,TC_SEATS=[-21,-18,-8,-5,-2,1,4,15,18],TC_HALF=5.5;
+const trSeats=k=>TC_SEATS.filter(z=>!(k===0&&z<-14||k===3&&z>13)).flatMap(z=>[-1,1].map(sd=>({lx:sd*.99,lz:(z+1)*.25,fy:sd<0?Math.PI/2:-Math.PI/2})));
+function trainCarModel(end){const g=G(),wh=gcol('#e9e6dc'),wh2=gcol('#d9d5c9'),bl=gcol('#35506b'),rd=gcol('#a8483a'),dk=gcol('#2a2d33'),dk2=gcol('#3a3e46'),gr=gcol('#9aa3ad'),yl=gcol('#d9a93a'),st=gcol('#35506b'),st2=gcol('#35506b'),fl=gcol('#7d8288'),fl2=gcol('#74797f'),lin=gcol('#c9c5b8'),gl=gglow('#fff6dc');
   g.box(-5,1,-19,10,2,38,dk);for(const z of[-15,14])g.box(-6,0,z-3,12,2,6,dk2);for(const z of[-17,-13,12,16])for(const x of[-6,5])g.cyl('x',x,1,z,1.4,1,()=>gr);
-  g.box(-6,3,-22,12,1,44,fl);
-  const doorZ=z=>(z>=-15&&z<=-11)||(z>=10&&z<=14);
-  for(let z=-22;z<=21;z++)for(let y=4;y<=13;y++)for(const x of[-6,5]){const win=y>=8&&y<=11&&!doorZ(z)&&((z+22)%6!==0);if(win)continue;
-    g.set(x,y,z,doorZ(z)?(y>=8&&y<=11&&(z===-13||z===12)?gcol('#9fd8ff'):gr):(y===6||y===7)?bl:y===12?rd:wh)}
-  for(const z of[-22,21])for(let x=-6;x<=5;x++)for(let y=4;y<=13;y++){if(!cab&&y>=4&&y<=11&&x>=-2&&x<=1)continue;const ws=cab&&y>=8&&y<=11&&x>=-5&&x<=4;if(ws)continue;g.set(x,y,z,cab?(y<=6?yl:y===12||y===13?wh:(x===-6||x===5)?wh:dk):wh)}
-  if(cab)for(const z of[-23,22])for(let x=-4;x<=3;x++){g.set(x,4,z,yl);g.set(x,5,z,yl);if(x===-4||x===3)g.set(x,6,z,gglow('#fff6dc'))}
+  g.box(-6,3,-22,12,1,44,(x,y,z)=>TC_DOOR(z)&&Math.abs(x+.5)>3?yl:(x+z)&1?fl:fl2);
+  // sides: windows between the seats' backs and the cantrail, doorways left open for the doors themselves
+  for(let z=-22;z<=21;z++)for(let y=4;y<=13;y++)for(const x of[-6,5]){if(TC_DOOR(z)&&y<=11)continue;const win=y>=8&&y<=11&&z>-21&&z<20&&!TC_DOOR(z-1)&&!TC_DOOR(z+1)&&((z+22)%7!==0);if(win)continue;g.set(x,y,z,y===6||y===7?bl:y===12?rd:y===4?wh2:wh)}
+  // ends: a gangway you walk straight through, or the cab
+  for(const sd of[-1,1]){const z=sd>0?21:-22,cab=end===sd;for(let x=-6;x<=5;x++)for(let y=4;y<=13;y++){if(!cab){if(x>=-3&&x<=2&&y<=12)continue;g.set(x,y,z,x===-4||x===3||y===13?dk2:wh);continue}if(y>=8&&y<=11&&x>=-5&&x<=4&&x!==-1&&x!==0)continue;g.set(x,y,z,y<=6?yl:y===7?dk:y>=12?wh:x===-6||x===5?wh:dk)}
+    if(cab){const o=sd>0?1:-1;for(let x=-5;x<=4;x++)for(let y=3;y<=6;y++)g.set(x,y,z+o,y===3?dk:(x<=-4||x>=3)&&y===5?gglow('#fff6dc'):yl);g.box(-5,13,z+o,10,1,1,wh);
+      const w=sd>0?15:-16;for(let x=-5;x<=4;x++)for(let y=4;y<=13;y++)g.set(x,y,w,x>=-1&&x<=1&&y<=11?(y>=8&&y<=10&&x===0?dk:gr):lin);g.box(-5,4,sd>0?19:-21,10,3,2,dk2);g.box(-3,7,sd>0?20:-21,2,1,1,gglow('#8fd0b0'));g.box(1,4,sd>0?17:-18,2,2,2,st);g.box(1,6,sd>0?16:-17,2,3,1,st2)}}
   g.box(-6,14,-22,12,1,44,gr);g.box(-5,15,-21,10,1,42,gcol('#c9ced6'));for(let z=-18;z<=18;z+=6)g.box(-2,16,z,4,1,3,dk2);
-  for(let z=-20;z<=19;z+=3){if(doorZ(z)||doorZ(z+1))continue;for(const x of[-5,-4,3,4]){g.set(x,4,z,st);g.set(x,5,z,st);g.set(x,4,z+1,st)}for(const x of[-5,4])for(let y=6;y<=7;y++)g.set(x,y,z,st)}
-  for(let z=-20;z<=19;z++)g.set(-1,13,z,gl);for(const z of[-15,-11,10,14])for(let y=4;y<=12;y++)g.set(z<0?-3:2,y,z,gr);
+  // seats: a cushion, a back and an armrest each, up off the floor on a plinth set back under them
+  for(const z of TC_SEATS){if(end===1&&z>13||end===-1&&z<-14)continue;for(const sd of[-1,1]){const w=sd<0?-5:4,f=sd<0?-4:3,q=sd<0?-3:2;for(let k=0;k<3;k++){g.set(w,4,z+k,dk2);g.set(f,4,z+k,dk2);for(const x of[w,f])g.set(x,5,z+k,k<2||1?(k===1?st:st2):st);g.set(w,6,z+k,k===1?st:st2);g.set(w,7,z+k,k===1?st:st2)}
+      g.set(f,6,z+2,gr)}}
+  // light strips, grab rails with straps, a pole by each door
+  for(let z=-20;z<=19;z++){if(end===1&&z>13||end===-1&&z<-15)continue;g.set(-1,13,z,gl);g.set(0,13,z,gl);for(const x of[-3,2])g.set(x,12,z,gr)}
+  for(const z of[-15,-8,7,14]){if(end===1&&z>13||end===-1&&z<-14)continue;for(const x of[-5,-4,3,4])for(let y=4;y<=(x===-4||x===3?11:8);y++)g.set(x,y,z,x===-4||x===3?gr:lin)}
   return g.pack()}
-function railBuild(){const R=cityInfo&&cityInfo.rail;if(!R||RT.built)return;RT.built=true;RT.carMd=trainCarModel(false);RT.cabMd=trainCarModel(true);
-  const mk=md=>{const m=modelMesh(md);m.scale.setScalar(.25);m.traverse(o=>{o.castShadow=true;o.receiveShadow=true});return m};
-  for(const tk of['A','B']){const T={tk,trk:R[tk],cars:[]};for(let k=0;k<4;k++){const m=mk(k===0||k===3?RT.cabMd:RT.carMd);scene.add(m);T.cars.push(m)}
+// the pleated walkway between two cars: hung on the front end of each and long enough to close the gap on a bend
+function trainGangway(){const g=G(),a=gcol('#2f3238'),b=gcol('#3b3f46'),f=gcol('#74797f');for(let z=0;z<4;z++){const c=z&1?a:b,o=z&1?0:1;for(let x=-4-o;x<=3+o;x++)g.set(x,13+0,z,c);for(let y=3;y<=13;y++){g.set(-4,y,z,c);g.set(3,y,z,c);if(o){g.set(-5,y,z,c);g.set(4,y,z,c)}}for(let x=-3;x<=2;x++)g.set(x,3,z,f)}return g.pack()}
+function trainDoorLeaf(){const g=G(),gr=gcol('#b3b9bf'),bl=gcol('#35506b'),gl=gcol('#9fc4d4'),ed=gcol('#2a2d33');for(let z=0;z<3;z++)for(let y=4;y<=11;y++)g.set(0,y,z,y>=8&&y<=10&&z===1?gl:z===2?ed:y===6||y===7?bl:gr);return g.pack()}
+function railBuild(){const R=cityInfo&&cityInfo.rail;if(!R||RT.built)return;RT.built=true;RT.H=.25;const GW=trainGangway(),DL=trainDoorLeaf(),MD=[-1,0,0,1].map(e=>trainCarModel(e));
+  // everything is placed by the model's own numbers, so an end that sticks out further doesn't shift the rest
+  const part=(md,x=0,y=0,z=0)=>{const m=modelMesh(md),q=md.min||[0,0,0];m.scale.setScalar(.25);m.position.set((q[0]+md.nx/2)*.25+x,(q[1]+md.ny/2)*.25+y,(q[2]+md.nz/2)*.25+z);m.traverse(o=>{o.castShadow=true;o.receiveShadow=true});return m};
+  const mk=k=>{const m=new THREE.Group();m.add(part(MD[k]));if(k<3)m.add(part(GW,0,0,5.45));m.userData.doors=[];for(const sd of[-1,1])for(const dz of[-14,8])for(const lf of[0,1]){const d=new THREE.Group(),q=part(DL);if(lf){q.rotation.y=Math.PI;q.position.z=-q.position.z}else 0;d.add(q);const x=(sd<0?-5.9:4.9)*.25+(lf?.25:0),z=(dz+(lf?6:0))*.25;d.position.set(x,0,z);m.add(d);m.userData.doors.push({d,z,sd,o:lf?1:-1})}m.userData.open=[0,0];return m};
+  for(const tk of['A','B']){const T={tk,trk:R[tk],cars:[]};for(let k=0;k<4;k++){const m=mk(k);scene.add(m);T.cars.push(m)}
     // legs between stations: round and round, one train each way
     const S=R.stations.map(st=>T.trk.cum[st.i]),legs=[],n=S.length,LL=T.trk.cum[T.trk.cum.length-1];if(tk==='A')for(let k=0;k<n;k++)legs.push([S[k],k<n-1?S[k+1]:S[0]+LL,k,(k+1)%n]);else for(let k=n-1;k>=0;k--)legs.push([S[k],k?S[k-1]:S[n-1]-LL,k,(k-1+n)%n]);
     const tl=L=>L>=RT.V*RT.V/RT.A?L/RT.V+RT.V/RT.A:2*Math.sqrt(L/RT.A);T.legs=legs.map(([a,b,fa,fb])=>({a,b,fa,fb,t:tl(Math.abs(b-a))}));T.cyc=T.legs.reduce((q,l)=>q+l.t+RT.D,0);T.off=tk==='B'?T.cyc/2:0;RT.trains.push(T)}}
@@ -25918,19 +25944,25 @@ function trainTick(dt){try{trainNet(dt)}catch(e){}const R=cityInfo&&cityInfo.rai
     // a train at the platform waits (up to 15s) while you're standing next to it and haven't got on
     if(st.dwell&&st.left<2&&!P.seat&&(T.hold||0)<15){const q=T.cars[1]&&T.cars[1].userData.pose;if(q&&Math.hypot(P.pos.x-q.x,P.pos.z-q.z)<16&&Math.abs(P.pos.y-q.y)<4){T.off-=dt;T.hold=(T.hold||0)+dt;st=trainState(T,now);if(MP.role==='client'){T.hq=(T.hq||0)+dt;if(T.hq>.25){sendUp({t:'trnq',k:'hold',i:RT.trains.indexOf(T),d:+T.hq.toFixed(3)});T.hq=0}}}}else if(!st.dwell)T.hold=0;
     const prev=T.st;T.st=st;T.s=st.s;
-    for(let k=0;k<4;k++){const q=carPose(T,st.s,k),m=T.cars[k];m.position.set(q.x,q.y+(RT.carMd.ny*.25)/2,q.z);m.rotation.set(0,q.yaw,0);T.cars[k].userData.pose=q;m.visible=(P.seat&&P.seat.train===T)||trainChunkOk(q.x,q.z)}
+    for(let k=0;k<4;k++){const q=carPose(T,st.s,k),m=T.cars[k];m.position.set(q.x,q.y,q.z);m.rotation.set(0,q.yaw,0);T.cars[k].userData.pose=q;m.visible=(P.seat&&P.seat.train===T)||trainChunkOk(q.x,q.z)}
     try{trainNpcTick(dt,T,st,prev,now)}catch(e){console.error(e)}if(T===RT.trains[RT.trains.length-1])try{xingTick(dt)}catch(e){console.error(e)}
+    // the doors on the platform side slide back once it has stopped, and shut just before it goes. Walk in
+    for(let k=0;k<4;k++){const m=T.cars[k],q=m.userData.pose,U=m.userData,c=Math.cos(q.yaw),sn=Math.sin(q.yaw);if(st.dwell&&!(prev&&prev.dwell)||U.side==null)U.side=[-1,1].map(sd=>[-2.75,2.75].some(lz=>[2.3,3.2,4,5].every(l=>{const x=q.x+sd*l*c+lz*sn,z=q.z-sd*l*sn+lz*c,y=floorAt(Math.floor(x),Math.floor(z),q.y+1.6);return y!=null&&y-q.y>.2&&y-q.y<1.4}))?1:0); // a platform, not the other track
+     
+      for(const i of[0,1]){const want=st.dwell&&st.left>.7&&st.left<RT.D-.5+(T.hold||0)&&U.side[i]?1:0,o=U.open[i];U.open[i]=Math.max(0,Math.min(1,o+(want?dt:-dt)*1.5));if(m.visible&&(o===0&&U.open[i]>0||o===1&&U.open[i]<1)&&k===1&&i===(U.side[1]?1:0))trainDoorSnd(q,o===1)}
+      if(m.visible)for(const D of U.doors){const e=U.open[D.sd<0?0:1];D.d.position.z=D.z+D.o*.7*e*e*(3-2*e)}
+      if(st.dwell&&!P.seat&&!P.dead&&!P.drive&&!P.mount&&!P.fly&&Math.abs(P.pos.y-q.y-1)<1){const dx=P.pos.x-q.x,dz=P.pos.z-q.z,lx=dx*c-dz*sn,lz=dx*sn+dz*c,i=lx<0?0:1;if(U.open[i]>.7&&Math.abs(lx)<1.62&&Math.abs(lx)>.6&&trDoorZ(lz)&&!(T.offT>now)){trainBoard(T,k,lx,lz)}}}
     // the train is solid to you and to people on the line
-    if(!(P.seat&&P.seat.train===T))for(let k=0;k<4;k++){const q=T.cars[k].userData.pose,dx=P.pos.x-q.x,dz=P.pos.z-q.z,c=Math.cos(q.yaw),sn=Math.sin(q.yaw),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
-      if(Math.abs(lx)<1.5&&Math.abs(lz)<5.8&&P.pos.y<q.y+4&&P.pos.y>q.y-1.5){const push=(1.55-Math.abs(lx))*Math.sign(lx||1);P.pos.x+=push*c;P.pos.z-=push*sn;
+    if(!(P.seat&&P.seat.train===T))for(let k=0;k<4;k++){if(T.offT>now)break;const U0=T.cars[k].userData;const q=T.cars[k].userData.pose,dx=P.pos.x-q.x,dz=P.pos.z-q.z,c=Math.cos(q.yaw),sn=Math.sin(q.yaw),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
+      if(Math.abs(lx)<1.5&&Math.abs(lz)<5.8&&P.pos.y<q.y+4&&P.pos.y>q.y-1.5&&!(U0.open[lx<0?0:1]>.7&&trDoorZ(lz))){const push=(1.55-Math.abs(lx))*Math.sign(lx||1);P.pos.x+=push*c;P.pos.z-=push*sn;
         if(!st.dwell&&!(T.hitT>now)){T.hitT=now+1.5;hurt(35,'Hit by a train',{x:q.x,y:q.y,z:q.z});P.vel.x+=Math.sign(lx||1)*c*14;P.vel.z-=Math.sign(lx||1)*sn*14;P.vel.y=8}}}
-    if(P.seat&&P.seat.train===T&&prev&&!prev.dwell&&st.dwell){const nm=cityInfo.rail.stations[st.st].name;genDone(nm+'. Press E to get off.',false,'tip');SFX.play('uiClick',.6)}
+    if(P.seat&&P.seat.train===T&&prev&&!prev.dwell&&st.dwell){const nm=cityInfo.rail.stations[st.st].name;genDone(nm+'.',false,'tip');SFX.play('uiClick',.6)}
     if(P.seat&&P.seat.train===T&&prev&&prev.dwell&&!st.dwell){genDone('Next stop: '+cityInfo.rail.stations[st.next].name,false,'tip')}}}
 // boarding and riding: the seat is a spot inside a carriage that moves with it
 // ---- NPCs ride the trains too: pedestrians near a train standing at a platform walk up, step aboard, stand in the carriage (you can see them in there with you) and get off at a later station ----
-function trainNpcAlight(T,m,force){const R=m.trainRide;if(!R)return;const q=T.cars[R.k].userData.pose;m.trainRide=null;T.riders=(T.riders||[]).filter(o=>o!==m);if(!q||!mobs.includes(m))return;
-  const c=Math.cos(q.yaw),sn=Math.sin(q.yaw);let spot=null;const sides=Math.random()<.5?[1,-1]:[-1,1];
-  for(const sd of sides)for(const d of[3.2,4.2,5.2]){if(spot)break;const x=q.x+R.lz*sn+sd*d*c,z=q.z+R.lz*c-sd*d*sn,y=floorAt(Math.floor(x),Math.floor(z),q.y+1);if(y!=null&&Math.abs(y-(q.y+1))<1.6)spot={x,y,z}}
+function trainNpcAlight(T,m,force,sd0,dz0){const R=m.trainRide;if(!R)return;m.sit=false;m.sitE=null;if(dz0!=null)R.lz=dz0;const q=T.cars[R.k].userData.pose;m.trainRide=null;T.riders=(T.riders||[]).filter(o=>o!==m);if(!q||!mobs.includes(m))return;
+  const c=Math.cos(q.yaw),sn=Math.sin(q.yaw);let spot=null;const sides=sd0?[sd0]:Math.random()<.5?[1,-1]:[-1,1];
+  for(const sd of sides)for(const d of sd0?[2.2,3.2,4.2]:[3.2,4.2,5.2]){if(spot)break;const x=q.x+R.lz*sn+sd*d*c,z=q.z+R.lz*c-sd*d*sn,y=floorAt(Math.floor(x),Math.floor(z),q.y+1);if(y!=null&&Math.abs(y-(q.y+1))<1.6)spot={x,y,z}}
   if(!spot){lcPedRemove(m);return}
   m.pos.set(spot.x,spot.y+.02,spot.z);m.g.position.copy(m.pos);m.vy=0;m.walk=false;m.path=null;m.home.set(spot.x,spot.y,spot.z);m.noTrainT=Date.now()/1000+90;
   const g=m.rig;if(g&&g.legL){g.legL.rotation.x=g.legR.rotation.x=0;if(g.armL)g.armL.rotation.x=g.armR.rotation.x=0}
@@ -25943,22 +25975,25 @@ function trainNpcTick(dt,T,st,prev,now){
   for(const m of T.riders.slice()){const R=m.trainRide,q=poses[R.k];
     if(m.dead||m.knock||m.throwT>0||m.rise||m.angry>0||m.flee>0||m.mood==='aggressive'){if(st.dwell)trainNpcAlight(T,m,true);else if(m.dead)m.trainRide=null;continue}
     const c=Math.cos(q.yaw),sn=Math.sin(q.yaw),tx=q.x+R.lx*c+R.lz*sn,tz=q.z-R.lx*sn+R.lz*c,ty=q.y+1.02;
-    if(R.blend<1){R.blend=Math.min(1,R.blend+dt*2);const e=R.blend*R.blend*(3-2*R.blend);m.pos.set(R.from.x+(tx-R.from.x)*e,R.from.y+(ty-R.from.y)*e,R.from.z+(tz-R.from.z)*e);
-      const ph=Math.sin(clock.elapsedTime*11)*.6,g=m.rig;if(g&&g.legL){g.legL.rotation.x=ph;g.legR.rotation.x=-ph;if(g.armL){g.armL.rotation.x=-ph*.7;g.armR.rotation.x=ph*.7}}
-      m.yaw+=Math.atan2(Math.sin(Math.atan2(tx-m.pos.x,tz-m.pos.z)-m.yaw),Math.cos(Math.atan2(tx-m.pos.x,tz-m.pos.z)-m.yaw))*Math.min(1,dt*8)}
-    else{m.pos.set(tx,ty,tz);const g=m.rig;if(g&&g.legL&&R.blend===1&&!R.set){R.set=true;g.legL.rotation.x=g.legR.rotation.x=0;if(g.armL)g.armL.rotation.x=g.armR.rotation.x=0}m.yaw=q.yaw+R.fy}
-    m.g.position.copy(m.pos);m.g.rotation.y=m.yaw;m.walk=false;m.vy=0;m.t=1;m.cmd={type:'stay'};
+    // on: through the doorway, then along to their place. Off: the same way back
+    const loc=(x,z)=>[q.x+x*c+z*sn,q.z-x*sn+z*c],dz=Math.abs(R.lz+2.75)<Math.abs(R.lz-2.75)?-2.75:2.75,dpl=Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z);
+    if(R.blend<1||R.out!=null){let A,B,C;const D=R.out!=null?R.out=Math.min(1,R.out+dt/1.5):R.blend=Math.min(1,R.blend+dt/1.7),sd=R.sd||1,dr=[sd*.75,dz],ail=[R.lx*.4,R.lz];
+      if(R.fl==null){const fx=R.from.x-q.x,fz=R.from.z-q.z;R.fl=[fx*c-fz*sn,fx*sn+fz*c]}const pts=R.out!=null?[[R.lx,R.lz],ail,dr,[sd*2.2,dz]]:[R.fl,dr,ail,[R.lx,R.lz]],n=pts.length-1,u=D*n,k=Math.min(n-1,Math.floor(u)),f=u-k,x=pts[k][0]+(pts[k+1][0]-pts[k][0])*f,z=pts[k][1]+(pts[k+1][1]-pts[k][1])*f,w=loc(x,z),ox=m.pos.x,oz=m.pos.z;
+      m.pos.set(w[0],q.y+1.01,w[1]);m.sit=false;const mx=pts[k+1][0]-pts[k][0],mz=pts[k+1][1]-pts[k][1];if(Math.hypot(mx,mz)>.15){const h=Math.atan2(mx,mz)+q.yaw;m.yaw+=Math.atan2(Math.sin(h-m.yaw),Math.cos(h-m.yaw))*Math.min(1,dt*9)}
+      m.g.position.copy(m.pos);m.g.rotation.y=m.yaw;if(dpl<60)mobAnim(m,m.rig,1.6,m.pos,dt,false,false,dpl);if(R.out>=1){trainNpcAlight(T,m,false,sd,dz);continue}}
+    else{const sit=R.si!=null;m.pos.set(tx,q.y+1.01,tz);const h=q.yaw+R.fy;m.yaw+=Math.atan2(Math.sin(h-m.yaw),Math.cos(h-m.yaw))*Math.min(1,dt*7);if(!sit)m.yaw=h;m.sit=sit;m.sitE=sit?Math.min(1,(m.sitE||0)+dt*2.4):0;m.g.position.copy(m.pos);m.g.rotation.y=m.yaw;if(dpl<60)mobAnim(m,m.rig,0,m.pos,dt,false,false,dpl)}
+    m.g.rotation.y=m.yaw;m.walk=false;m.vy=0;m.t=1;m.cmd={type:'stay'};
     if(prev&&!prev.dwell&&st.dwell){R.stops++;if(R.stops>=R.want)R.leaveAt=now+1.2+Math.random()*3.5}
-    if(st.dwell&&R.leaveAt&&now>=R.leaveAt&&st.left>1.2)trainNpcAlight(T,m)
-    else if(st.dwell&&R.leaveAt&&st.left<=1.2){R.want++;R.leaveAt=null}}
+    const U=T.cars[R.k].userData,sd=U.side&&U.side[1]?1:-1;if(st.dwell&&R.leaveAt&&now>=R.leaveAt&&st.left>2.2&&R.out==null&&U.open[sd>0?1:0]>.8){R.sd=sd;R.out=0}
+    else if(st.dwell&&R.leaveAt&&st.left<=1.2&&R.out==null){R.want++;R.leaveAt=null}}
   // people heading for a door: step aboard once they reach it, or give up if the train is about to go
   for(const m of T.walkers.slice()){const W=m.trainWalk,q=poses[W.k],c=Math.cos(q.yaw),sn=Math.sin(q.yaw),tx=q.x+W.lx*c+W.lz*sn,tz=q.z-W.lx*sn+W.lz*c;
     const bad=m.dead||m.knock||m.throwT>0||m.rise||m.angry>0||m.flee>0||m.mood==='aggressive'||m.talking;
     if(bad||!st.dwell||st.left<1.5||now>W.until){m.trainWalk=null;if(!bad&&m.cmd&&m.cmd.type==='goto'){m.cmd={type:'wander'};m.path=null}continue}
     const ddx=m.pos.x-q.x,ddz=m.pos.z-q.z,lxm=ddx*c-ddz*sn,lzm=ddx*sn+ddz*c;
     if(Math.hypot(m.pos.x-tx,m.pos.z-tz)<1.9||(Math.abs(lxm)<2.4&&Math.abs(lzm)<5.2)){
-      let lz=0,ok=false;for(let tr=0;tr<8&&!ok;tr++){lz=(Math.random()*2-1)*4.4;ok=!T.riders.some(o=>o.trainRide.k===W.k&&Math.abs(o.trainRide.lz-lz)<.9)}
-      m.trainWalk=null;m.trainRide={T,k:W.k,lx:(Math.random()*2-1)*.55,lz,from:m.pos.clone(),blend:0,stops:0,want:1+Math.floor(Math.random()*3),leaveAt:null,fy:[0,Math.PI/2,-Math.PI/2,Math.PI][Math.floor(Math.random()*4)]};
+      const S=trSeats(W.k),free=S.map((o,i)=>i).filter(i=>!trTaken(T,W.k,i)&&!(P.seat&&P.seat.train===T&&P.seat.tc===W.k&&P.seat.sit===i)),si=free.length&&Math.random()<.85?free[Math.floor(Math.random()*free.length)]:null;let lz=0,ok=false;for(let tr=0;tr<8&&!ok;tr++){lz=(Math.random()*2-1)*3;ok=!T.riders.some(o=>o.trainRide.k===W.k&&o.trainRide.si==null&&Math.abs(o.trainRide.lz-lz)<.9)}
+      m.trainWalk=null;m.trainRide={T,k:W.k,si,lx:si!=null?S[si].lx:(Math.random()*2-1)*.3,lz:si!=null?S[si].lz:lz,from:m.pos.clone(),blend:0,sd:lxm>0?1:-1,stops:0,want:1+Math.floor(Math.random()*3),leaveAt:null,fy:si!=null?S[si].fy:[Math.PI/2,-Math.PI/2][Math.floor(Math.random()*2)]};
       m.cmd={type:'stay'};m.path=null;m.walk=false;T.riders.push(m)}}
   // boarding: while the train stands at a platform, nearby pedestrians fancy a ride
   if(!st.dwell||st.left<3.5){return}
@@ -25967,21 +26002,35 @@ function trainNpcTick(dt,T,st,prev,now){
     if(m.trainRide||m.trainWalk||m.dead||m.knock||m.rise||m.throwT>0||m.angry>0||m.flee>0||m.mood==='aggressive'||m.talking||m.conv||m.ride||m.sleepT>0||m.noTrainT>now||(m.cmd&&/^(fight|follow|goto)$/.test(m.cmd.type))||Math.random()>.35)continue;
     let best=-1,bd=1e9;for(let k=0;k<4;k++){const q=poses[k],c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=m.pos.x-q.x,dz=m.pos.z-q.z,lx=dx*c-dz*sn,lz=dx*sn+dz*c;if(Math.abs(m.pos.y-q.y)>3)continue;const d=Math.max(0,Math.abs(lx)-1.6)+Math.max(0,Math.abs(lz)-5);if(d<bd){bd=d;best=k}}
     if(best<0||bd>11)continue;
-    const q=poses[best],c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=m.pos.x-q.x,dz=m.pos.z-q.z,lxm=dx*c-dz*sn,side=lxm>=0?1:-1,lz=(Math.random()<.5?-1:1)*3.1,lx=side*2.5;
+    const q=poses[best],c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=m.pos.x-q.x,dz=m.pos.z-q.z,lxm=dx*c-dz*sn,side=lxm>=0?1:-1,lz=(Math.random()<.5?-1:1)*2.75,lx=side*2.3;
     const tx=q.x+lx*c+lz*sn,tz=q.z-lx*sn+lz*c;
     m.trainWalk={T,k:best,lx,lz,until:now+9};T.walkers.push(m);m.cmd={type:'goto',x:tx,z:tz,y:m.pos.y,label:'there'};m.path=null;m.rt=m.rt||{st:'idle',t:3}}}
 function trainBoardTarget(){if(!RT.trains.length||P.seat||P.drive||P.mount)return null;let best=null,bd=10;
   for(const T of RT.trains){const tst=T.st||trainState(T,Date.now()/1000);if(!tst.dwell||tst.left<.3)continue;for(let k=0;k<4;k++){const q=T.cars[k].userData.pose;if(!q)continue;const c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=P.pos.x-q.x,dz=P.pos.z-q.z,lz=dx*sn+dz*c,lx=dx*c-dz*sn,d=Math.max(0,Math.abs(lx)-1.6)+Math.max(0,Math.abs(lz)-5);if(d<bd&&Math.abs(P.pos.y-q.y)<5){bd=d;best={T,k,q}}}}
   if(!best)return null;return{pt:new THREE.Vector3(best.q.x,best.q.y+2,best.q.z),run:()=>trainBoard(best.T,best.k)}}
-function trainBoard(T,k){if(hook)releaseHook();cancelCharge();P.fly=false;/* riders stand in the middle of the carriage (the seats were too small) */
-  P.seat={train:T,tc:k,lx:0,lz:0,from:P.pos.clone(),last:P.pos.clone(),yaw:0};P.vel.set(0,0,0);P.emote=null;P.emoteDy=0;SFX.play('place',.4);
-  const tn=(T.st||trainState(T,Date.now()/1000)).next;genDone('All aboard. Next stop: '+cityInfo.rail.stations[tn].name,false,'tip')}
+const trDoorZ=lz=>lz>-3.32&&lz<-2.18||lz>2.18&&lz<3.32;
+function trainDoorSnd(q,shut){const d=Math.hypot(q.x-P.pos.x,q.z-P.pos.z),g=Math.max(0,1-d/30);if(g>.03)try{WSND.h(shut?'latch':'bw0',g*(shut?.5:.35))}catch(e){}}
+// where you can stand: between the benches, in the doorways, and through the gangways into the next car
+function trainStep(st,dx,dz){const T=st.train,k0=st.tc,ok=(k,x,z)=>{const a=Math.abs(x),dw=trDoorZ(z);if(k===3&&z>3.2||k===0&&z<-3.45)return false;if(Math.abs(z)>5.05)return a<=.42;if(dw){const o=T.cars[k].userData.open[x<0?0:1];return a<=(o>.8?9:.93)}return a<=.44};
+  let x=st.lx+dx,z=st.lz+dz;if(!ok(k0,x,z)){if(ok(k0,x,st.lz))z=st.lz;else if(ok(k0,st.lx,z))x=st.lx;else if(Math.abs(dz)>Math.abs(dx)*.6&&Math.abs(st.lx)>.4&&ok(k0,st.lx-Math.sign(st.lx)*Math.abs(dz)*.8,st.lz)){x=st.lx-Math.sign(st.lx)*Math.abs(dz)*.8;z=st.lz}else return;}
+  st.lx=x;st.lz=z;if(z>RT.SP/2&&k0<3){st.tc++;st.lz-=RT.SP}else if(z<-RT.SP/2&&k0>0){st.tc--;st.lz+=RT.SP}
+  if(Math.abs(st.lx)>1.66)trainOff(st)}
+// out through an open door, on your own feet
+function trainOff(st){const q=trainSeat(st);P.seat=null;P.emote=null;P.emoteDy=0;st.train.offT=Date.now()/1000+.35;if(q){const y=floorAt(Math.floor(q.x),Math.floor(q.z),q.y+.4);P.pos.set(q.x,y!=null&&Math.abs(y-q.y)<1.2?y+.02:q.y+.02,q.z)}P.vel.set(0,0,0)}
+function trainBoard(T,k,lx,lz){if(hook)releaseHook();cancelCharge();P.fly=false;const walkIn=lx!=null;if(!walkIn){const q=T.cars[k].userData.pose,c=Math.cos(q.yaw),sn=Math.sin(q.yaw),dx=P.pos.x-q.x,dz=P.pos.z-q.z;lx=Math.sign(dx*c-dz*sn||1)*.8;lz=(dx*sn+dz*c)<0?-2.75:2.75}
+  P.seat={train:T,tc:k,lx:Math.max(-1.6,Math.min(1.6,lx)),lz,from:P.pos.clone(),last:P.pos.clone(),yaw:P.face};P.vel.set(0,0,0);P.emote=null;P.emoteDy=0;if(!walkIn)SFX.play('place',.4);
+  const tn=(T.st||trainState(T,Date.now()/1000)).next;genDone('Next stop: '+cityInfo.rail.stations[tn].name,false,'tip')}
 function trainSeat(st){const q=st.train.cars[st.tc].userData.pose;if(!q)return null;const c=Math.cos(q.yaw),sn=Math.sin(q.yaw);
-  return{x:q.x+st.lx*c+st.lz*sn,y:q.y+1,z:q.z-st.lx*sn+st.lz*c,yaw:q.yaw+(st.back?Math.PI:0)}}
-function trainAlight(){const st=P.seat;if(!st||!st.train)return;const T=st.train,q=T.cars[st.tc].userData.pose;
-  if(!T.st.dwell){genDone('Wait for the next station',false,'tip');return}
-  const c=Math.cos(q.yaw),sn=Math.sin(q.yaw);let spot=null;for(const sd of[1,-1])for(const d of[3.2,4.2,5.2]){const x=q.x+st.lz*sn+sd*d*c,z=q.z+st.lz*c-sd*d*sn,y=floorAt(Math.floor(x),Math.floor(z),q.y+1);if(y!=null&&!spot)spot={x,y,z}}
-  P.seat=null;P.emote=null;P.emoteDy=0;if(spot)P.pos.set(spot.x,spot.y+.02,spot.z);else P.pos.set(q.x+3.5*c,q.y+1,q.z-3.5*sn);P.vel.set(0,0,0);SFX.play('place',.4)}
+  return{x:q.x+st.lx*c+st.lz*sn,y:q.y+1,z:q.z-st.lx*sn+st.lz*c,yaw:q.yaw}}
+const trTaken=(T,k,i,not)=>(T.riders||[]).some(m=>m!==not&&m.trainRide&&m.trainRide.k===k&&m.trainRide.si===i)||[...(MP.players?MP.players.values():[])].some(r=>{if(!r.g||r.g.visible===false)return false;const q=T.cars[k].userData.pose,S=trSeats(k)[i],c=Math.cos(q.yaw),sn=Math.sin(q.yaw);return Math.hypot(r.g.position.x-q.x-S.lx*c-S.lz*sn,r.g.position.z-q.z+S.lx*sn-S.lz*c)<.4});
+// E aboard: sit in the seat you're looking at, get up again, or step out at a platform
+function trainUse(){const st=P.seat,T=st.train,q=T.cars[st.tc].userData.pose;if(!q)return null;if(st.sit!=null)return{pt:null,run:()=>trainStand()};const c=Math.cos(q.yaw),sn=Math.sin(q.yaw),f=raycaster.ray.direction,ey=P.pos.y+1.6;let b=null,bs=.8;
+  trSeats(st.tc).forEach((S,i)=>{const d=Math.hypot(S.lx-st.lx,S.lz-st.lz);if(d>1.9)return;const x=q.x+S.lx*c+S.lz*sn,y=q.y+1.65,z=q.z-S.lx*sn+S.lz*c,ox=x-P.pos.x,oy=y-ey,oz=z-P.pos.z,l=Math.hypot(ox,oy,oz)||1,a=(ox*f.x+oy*f.y+oz*f.z)/l;if(a>bs&&!trTaken(T,st.tc,i)){bs=a;b={S,i,x,y,z}}});
+  if(b)return{kind:'seat',pt:new THREE.Vector3(b.x,b.y,b.z),run:()=>{st.sit=b.i;st.sx=st.lx;st.lx=b.S.lx;st.lz=b.S.lz;st.fy=b.S.fy;P.emote={k:'sit',t0:clock.elapsedTime};P.emoteDy=-.53*(P.sizeK||1);SFX.play('place',.35)}};
+  return{pt:null,run:()=>trainAlight()}}
+function trainStand(){const st=P.seat;if(!st||!st.train)return;st.sit=null;st.lx=Math.sign(st.lx)*.4;P.emote=null;P.emoteDy=0}
+function trainAlight(){const st=P.seat;if(!st||!st.train)return;const T=st.train,m=T.cars[st.tc],U=m.userData,i=U.side&&U.side[1]?1:U.side&&U.side[0]?0:-1;
+  if(!T.st.dwell||i<0||U.open[i]<.5){genDone('Wait for the next station',false,'tip');return}st.lz=st.lz<0?-2.75:2.75;st.lx=(i?1:-1)*2.3;trainOff(st);SFX.play('place',.4)}
 
 // ---- furnishing the upper floors of tall city buildings as you approach them (two floors at a time, so there's no hitch) ----
 const LIFT_V=28;
@@ -26582,6 +26631,35 @@ function crashSend(o){return fetch('/api/crash',{method:'POST',headers:{'content
   for(const k of Object.keys(localStorage))if(k.startsWith(K)){let o=null;try{o=JSON.parse(localStorage.getItem(k))}catch(e){}if(!o){localStorage.removeItem(k);continue}if(k===K+mine||Date.now()-o.at>600000){localStorage.removeItem(k);if(Date.now()-o.at<7*86400000){o.kind='crash';o.after=Math.round((Date.now()-o.at)/1000);crashSend(o)}}}}catch(e){}
   const wipe=()=>{CRASH.gone=true;try{localStorage.removeItem(K+CRASH.id)}catch(e){}};addEventListener('pagehide',wipe);addEventListener('beforeunload',wipe);addEventListener('pageshow',()=>{CRASH.gone=false});
   setInterval(()=>{if(CRASH.gone&&!document.hidden&&performance.now()-(CRASH.goneT=CRASH.goneT||performance.now())>15000){CRASH.gone=false;CRASH.goneT=0}if(CRASH.gone)return;try{const o=crashNote();if(CRASH.n++%6===0){CRASH.hist.push([Math.round(o.min),o.heap?o.heap[0]:0,o.models,o.geo,o.mobs,o.fps]);if(CRASH.hist.length>40)CRASH.hist=CRASH.hist.filter((q,i)=>i>19||i%2===0)}localStorage.setItem(K+CRASH.id,JSON.stringify(o))}catch(e){}},5000)}
+// ================= DEBUG: switched on in the settings, this keeps a running record of what each second of play cost and what was in the world, and whenever the frame rate drops it sends the seconds before and after.
+// Counts and timings only: no names, chat or invite codes. Off, it does nothing at all
+const DBG={on:false,wrapped:false,t:{},n:{},sec:[],good:[],ev:[],frames:0,worst:0,wt:null,last:0,dipT:-99,hitT:-99,beat:0,sent:0,up:0,upN:0,shots:0,gpu:[],q:[],gq:null,pend:0,id:Math.random().toString(36).slice(2,10)};
+function dbgWrap(){if(DBG.wrapped)return;DBG.wrapped=true;const T=DBG.t,w=(k,f)=>function(...a){if(!DBG.on)return f.apply(this,a);const t=performance.now();try{return f.apply(this,a)}finally{T[k]=(T[k]||0)+performance.now()-t}};
+  updateMobs=w('people',updateMobs);updateOrbs=w('bullets',updateOrbs);updateArrows=w('arrows',updateArrows);bloodTick=w('blood',bloodTick);streamChunks=w('chunks',streamChunks);trainTick=w('trains',trainTick);rangeTick=w('range',rangeTick);livingTick=w('traffic',livingTick);policeTick=w('police',policeTick);wantedTick=w('wanted',wantedTick);sosTick=w('emergency',sosTick);autoDispatchTick=w('dispatch',autoDispatchTick);vehTick=w('vehsound',vehTick);
+  wxTick=w('weather',wxTick);updateSky=w('sky',updateSky);cullTick=w('cull',cullTick);occTick=w('hidden',occTick);batTick=w('batch',batTick);memTick=w('memory',memTick);drawFrame=w('draw',drawFrame);step=w('step',step);prodTick=w('prod',prodTick);opTick=w('empire',opTick);jobTick=w('jobs',jobTick);
+  world.step=w('physics',world.step.bind(world));{const p=orbs.push;orbs.push=function(...a){DBG.shots+=a.length;return p.apply(this,a)}}
+  const gl=renderer.getContext();for(const k of['bufferData','bufferSubData','texImage2D','texSubImage2D']){const f=gl[k].bind(gl);gl[k]=function(...a){if(DBG.on){DBG.upN++;for(const x of a)if(x&&x.byteLength){DBG.up+=x.byteLength;break}}return f(...a)}}
+  // how long the graphics card itself takes, where the browser lets us ask
+  try{const X=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(X){const d=drawFrame;drawFrame=function(){if(!DBG.on||DBG.gq||DBG.q.length>3)return d.apply(this,arguments);const q=gl.createQuery();DBG.gq=q;gl.beginQuery(X.TIME_ELAPSED_EXT,q);try{return d.apply(this,arguments)}finally{gl.endQuery(X.TIME_ELAPSED_EXT);DBG.gq=null;DBG.q.push(q)}};DBG.poll=()=>{for(const q of DBG.q.slice()){if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;DBG.q.shift();if(!gl.getParameter(X.GPU_DISJOINT_EXT))DBG.gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);gl.deleteQuery(q)}}}}catch(e){}}
+function dbgCounts(){let li=0,fear=0,fight=0,path=0,stuck=0;for(const m of mobs){if(m.fear&&m.fear.t>0)fear++;if(m.angry>0||m.cmd&&m.cmd.type==='fight')fight++;if(m.path)path++;if(m._em)stuck++}let near=null,nd=60;for(const p of places||[]){const d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z);if(d<nd){nd=d;near=p.name}}const by={};for(const e of dyn){const k=e.veh?'car':e.kind||'?';by[k]=(by[k]||0)+1}
+  return{mobs:mobs.length,cops:mobs.filter(isCop).length,fear,fight,path,stuck,dyn:by,traffic:LC.cars.length,bodies:world.bodies.length,awake:world.bodies.filter(b=>b.type===1&&b.sleepState!==2).length,rapier:RP.reg&&RP.reg.size,rags:RAGS.size,orbs:orbs.length,blood:[BLOOD.s.filter(o=>o.on).length,BLOOD.d.filter(o=>o.on).length],fires:FIRE.m.size,sos:SOS.calls.map(S=>S.k[0]+':'+(S.ph||S.state)).join(' '),stars:WANT.stars|0,corpses:CORPSES.length,regen:REGEN.length,edits:EDITS.size,scene:scene.children.length,geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures,prog:renderer.info.programs?renderer.info.programs.length:0,chunks:loaded.size,at:[P.pos.x|0,P.pos.y|0,P.pos.z|0],near,in:P.drive?'drive '+(P.drive.veh.st.custom||P.drive.veh.st.variant||P.drive.veh.st.type):P.seat?'seat':P.fly?'fly':P.dead?'dead':'foot',held:inv[sel]?inv[sel].type:null,menu:!!(menuOpen||invOpen||chatOpen),wx:WX.k,day:+dayT.toFixed(2),fp,role:MP.role||'solo',players:MP.players.size}}
+function dbgFrame(raw){const T=DBG.t,ms=raw*1000;DBG.frames++;if(ms>DBG.worst){DBG.worst=ms}
+  const cut={};for(const k in T){const v=T[k]-(DBG.n[k]||0);DBG.n[k]=T[k];if(v>.3)cut[k]=+v.toFixed(1);const S=DBG.acc||(DBG.acc={});S[k]=(S[k]||0)+v}
+  const now=performance.now();if(ms>110&&!document.hidden&&now-DBG.hitT>9000&&now-DBG.on0>8000){DBG.hitT=now;dbgPush({k:'hitch',ms:Math.round(ms),cut,up:Math.round(DBG.up/1024),c:dbgCounts(),crumb:CRASH.crumb.slice(-6)})}
+  if(DBG.poll)try{DBG.poll()}catch(e){}
+  if(now-DBG.last<1000)return;const dt=(now-DBG.last)/1000,f=DBG.frames,A=DBG.acc||{},per={};for(const k in A){const v=A[k]/f;if(v>=.04)per[k]=+v.toFixed(2)}
+  const g=DBG.gpu,S={fps:Math.round(f/dt),worst:Math.round(DBG.worst),per,gpu:g.length?+(g.reduce((a,b)=>a+b,0)/g.length).toFixed(1):null,calls:renderer.info.render.calls,tri:Math.round(renderer.info.render.triangles/1000),up:Math.round(DBG.up/1024/f),upn:Math.round(DBG.upN/f),res:RESK,dl:DYN.lvl,shots:DBG.shots,mobs:mobs.length,orbs:orbs.length};
+  DBG.frames=DBG.worst=DBG.up=DBG.upN=DBG.shots=0;DBG.acc={};DBG.gpu=[];DBG.last=now;if(document.hidden||dt>3){DBG.sec=[];return}DBG.sec.push(S);if(DBG.sec.length>24)DBG.sec.shift();
+  if(DBG.wait){if(--DBG.wait.n<=0){const W2=DBG.wait;DBG.wait=null;W2.e.after=DBG.sec.slice(-5);W2.e.c2=dbgCounts();dbgPush(W2.e)}}
+  const G=DBG.good,med=G.length>8?G.slice().sort((a,b)=>a-b)[G.length>>1]:0,L=DBG.sec.slice(-2),cur=L.length>1?(L[0].fps+L[1].fps)/2:999;
+  if(now-DBG.on0>12000&&!DBG.wait&&now-DBG.dipT>20000&&L.length>1&&(med&&cur<med*.75||cur<45)){DBG.dipT=now;DBG.wait={n:6,e:{k:'dip',usual:med,now:Math.round(cur),before:DBG.sec.slice(-12),c:dbgCounts(),crumb:CRASH.crumb.slice(-10)}}}
+  else if(cur<900){G.push(S.fps);if(G.length>60)G.shift()}
+  if(now-DBG.beat>60000){DBG.beat=now;const n=crashNote();dbgPush({k:'minute',s:S,c:dbgCounts(),heap:n.heap,models:n.models,gpu:n.gpu,screen:n.screen,rd:n.rd,gfx:n.gfx,rt:n.rt,err:n.err.slice(-2)})}
+  if(DBG.ev.length&&now-DBG.sent>25000)dbgSend()}
+function dbgPush(e){e.t=Math.round((Date.now()-CRASH.t0)/1000);DBG.ev.push(e);if(DBG.ev.length>14)DBG.ev.shift()}
+function dbgSend(){DBG.sent=performance.now();const L=DBG.ev.splice(0);if(!L.length)return;const v=document.querySelector('.lver');let b='';do{b=JSON.stringify({s:DBG.id,v:v?v.textContent.trim():'',ev:L})}while(b.length>58000&&L.shift());try{fetch('/api/perf',{method:'POST',headers:{'content-type':'application/json'},body:b,keepalive:b.length<60000}).catch(()=>{})}catch(e){}}
+function dbgSet(on){DBG.on=!!on;try{localStorage.setItem('vv-debug',on?1:0)}catch(e){}if(on){try{dbgWrap()}catch(e){console.error(e)}DBG.on0=DBG.last=performance.now();DBG.sec=[];DBG.good=[];DBG.frames=0}}
+{let v=0;try{v=+localStorage.getItem('vv-debug')||0}catch(e){}if(v)dbgSet(1);const q=$('dbgSel');if(q){q.value=v?'1':'0';q.addEventListener('change',()=>dbgSet(+q.value))}addEventListener('pagehide',()=>{if(DBG.on)dbgSend()})}
 let SLOW_RAW=0,NET_BACK=0;
 function simStep(dt){PROJ_DONE=false;try{step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}}
 function frame(ts){requestAnimationFrame(frame);if(!WREADY||WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;try{dispTick(raw)}catch(e){}try{dynRes(Math.min(raw,.25))}catch(e){frameErr(e)}
@@ -26589,7 +26667,7 @@ function frame(ts){requestAnimationFrame(frame);if(!WREADY||WBUSY||PREWARM)retur
   let left=0;if(raw>.055&&SLOW_RAW>.055)left=Math.min(raw,MP.role==='host'&&MP.players.size?.5:.25)-FRAME_DT;SLOW_RAW=raw;const lim=raw*(MP.role==='host'&&MP.players.size?750:500);
   let d=FRAME_DT;for(;;){const t0=performance.now();NET_BACK=Math.max(0,left)*1000;simStep(d);const now=performance.now();if(left<=.004||now-FRAME_T0+(now-t0)>lim)break;d=Math.min(.05,left);left-=d}
   NET_BACK=0;
-  const _p1=PERF?performance.now():0;try{memTick(raw)}catch(e){}try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();drawFrame()}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}}
+  const _p1=PERF?performance.now():0;try{memTick(raw)}catch(e){}try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();drawFrame()}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}if(DBG.on)try{dbgFrame(raw)}catch(e){DBG.on=false;console.error(e)}}
 // a hidden tab gets no frames, and page timers drop to one a second: while anyone in a shared game is tabbed out, a worker's clock keeps the world going, without drawing it
 const BGW={w:null,last:0,n:0,cost:0},NLQ=[];
 function netLater(f,ms){if(document.hidden&&BGW.w)NLQ.push([performance.now()+ms,f]);else setTimeout(f,ms)}

@@ -1,5 +1,5 @@
 // Bimajin accounts + join tickets. Uses the same D1 database (binding DB) as the server list.
-// Accounts: everyone starts as a Guest; registering gives an official game ID and the name Player<ID>, which can then be changed.
+// Accounts: everyone starts as a Guest; registering gives an official game ID and a name the player picks (Player<ID> if an old copy of the game sends none), which can be changed later.
 // Tickets: a joining player asks for a one-time ticket; the host redeems it to learn a salted hash of the joiner's IP (never the IP itself),
 // their account ID and device ID, so bans survive new accounts.
 const H={'content-type':'application/json','cache-control':'no-store'};
@@ -21,7 +21,7 @@ const BAD=['fuck','shit','cunt','bitch','nigg','faggot','retard','rapist','nazi'
 const BADW=['sex','cum','anal','arse','dick','cock','tits','boob','piss','prick','fag','paki','dyke','kys','bastard','rape','chink','nonce','smeg'];
 function norm(t){return String(t).toLowerCase().replace(/0/g,'o').replace(/[1!|]/g,'i').replace(/3/g,'e').replace(/[4@]/g,'a').replace(/[5$]/g,'s').replace(/7/g,'t')}
 function badName(n){const t=norm(n),flat=t.replace(/[^a-z]/g,'');if(BAD.some(w=>flat.includes(w)))return true;const words=t.split(/[^a-z]+/).filter(Boolean);return words.some(w=>BADW.includes(w)||BADW.some(b=>w===b+'s'))}
-function checkName(n){n=String(n||'').replace(/\s+/g,' ').trim();if(n.length<3)return[null,'Names need at least 3 characters'];if(n.length>16)return[null,'Names can be up to 16 characters'];if(!/^[A-Za-z0-9 _-]+$/.test(n))return[null,'Use letters, numbers, spaces, _ or - only'];if(/^(guest|player)\s*\d*$/i.test(n)||/^(admin|moderator|mod|host|server|system|bimajin|anthropic|claude)$/i.test(n))return[null,'That name is reserved'];if(badName(n))return[null,"That name isn't allowed"];return[n,null]}
+function checkName(n){n=String(n||'').replace(/\s+/g,' ').trim();if(n.length<3)return[null,'Names need at least 3 characters'];if(n.length>16)return[null,'Names can be up to 16 characters'];if(!/^[A-Za-z0-9 _-]+$/.test(n))return[null,'Use letters, numbers, spaces, _ or - only'];if(/^(guest|player)\s*\d*$/i.test(n)||/^(admin|moderator|mod|host|server|system|bimajin|anthropic|claude)$/i.test(n))return[null,'That name is reserved'];if(/^\d{6,9}$/.test(n))return[null,'Names need at least one letter'];if(badName(n))return[null,"That name isn't allowed"];return[n,null]}
 async function limited(db,key,max,win){const now=Date.now(),r=await db.prepare('SELECT n,t FROM attempts WHERE k=?').bind(key).first();if(r&&now-r.t<win&&r.n>=max)return true;if(!r||now-r.t>=win)await db.prepare('INSERT INTO attempts (k,n,t) VALUES (?,1,?) ON CONFLICT(k) DO UPDATE SET n=1,t=excluded.t').bind(key,now).run();else await db.prepare('UPDATE attempts SET n=n+1 WHERE k=?').bind(key).run();return false}
 async function who(db,tok){if(!/^[a-f0-9]{64}$/.test(String(tok||'')))return null;const s=await db.prepare('SELECT a.rid,a.name FROM sessions s JOIN accounts a ON a.rid=s.rid WHERE s.tok=?').bind(await sha(tok)).first();return s?{id:ID0+s.rid,rid:s.rid,name:s.name}:null}
 async function newSession(db,rid){const tok=rnd(32);await db.prepare('INSERT INTO sessions (tok,rid,created) VALUES (?,?,?)').bind(await sha(tok),rid,Date.now()).run();return tok}
@@ -33,12 +33,14 @@ export async function onRequest({request,env}){
   const ip=request.headers.get('cf-connecting-ip')||request.headers.get('x-forwarded-for')||'0.0.0.0',ipk='ip:'+(await sha(ip)).slice(0,24);
   const op=String(b.op||'');
   try{
-    if(op==='register'){if(await limited(db,ipk+':reg',5,3600e3))return json({error:'Too many new accounts from here. Try again later.'},429);
+    if(op==='register'){let want=null;if(b.name!==undefined){const[n,err]=checkName(b.name);if(err)return json({error:err},400);if(await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(n.toLowerCase()).first())return json({error:'Someone already has that name'},409);want=n}
+      if(String(b.password||'').length<6)return json({error:'Passwords need 6 to 100 characters'},400);
+      if(await limited(db,ipk+':reg',5,3600e3))return json({error:'Too many new accounts from here. Try again later.'},429);
       const pw=String(b.password||'');if(pw.length<6||pw.length>100)return json({error:'Passwords need 6 to 100 characters'},400);
       const salt=rnd(16),hash=await pbk(pw,salt),tmp='pending-'+rnd(8);
       await db.prepare('INSERT INTO accounts (name,lname,pw,salt,created) VALUES (?,?,?,?,?)').bind(tmp,tmp,hash,salt,Date.now()).run();
-      const row=await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(tmp).first();const name='Player'+(ID0+row.rid);
-      await db.prepare('UPDATE accounts SET name=?,lname=? WHERE rid=?').bind(name,name.toLowerCase(),row.rid).run();
+      const row=await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(tmp).first();const name=want||'Player'+(ID0+row.rid);
+      try{await db.prepare('UPDATE accounts SET name=?,lname=? WHERE rid=?').bind(name,name.toLowerCase(),row.rid).run()}catch(e){await db.prepare('DELETE FROM accounts WHERE rid=?').bind(row.rid).run();if(/unique/i.test(String(e&&e.message)))return json({error:'Someone already has that name'},409);throw e}
       return json({ok:true,id:ID0+row.rid,name,token:await newSession(db,row.rid)})}
     if(op==='login'){if(await limited(db,ipk+':login',12,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
       const u=String(b.user||'').trim();let row=null;if(/^\d{6,9}$/.test(u))row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE rid=?').bind(+u-ID0).first();if(!row)row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE lname=?').bind(u.toLowerCase()).first();

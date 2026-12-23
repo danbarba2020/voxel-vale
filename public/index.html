@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.693</div>
+<div class="lver">v1.694</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -9229,6 +9229,12 @@ function vehRunOver(e,sv,hd,mine){
     const can=mgCanHit(r.id);if(!can&&(r.bot||isBot(r.id)||r.flags&8))continue;
     r._roT=now;const k=Math.min(20,spd*1.1+2);vehImpact(q.x,q.y+1,q.z,spd,'body',true);slow();mgPvpSend(r.id,dmg,mx*k+cs*h.sd*3,mz*k-sn*h.sd*3,null,null,!can);if(can)hitMarker()}}
 // ---- Spark Tool on a body: stands them back up (and keeps them in the world, if they were kept before they died) ----
+// brought back to life, they come round where they were lying and get up from there, the same way as someone who's been knocked down
+function lieOf(r){const T=r&&r.torso;if(!T)return null;const p=T.position,up=T.quaternion.vmult(new CANNON.Vec3(0,1,0)),back=T.quaternion.vmult(new CANNON.Vec3(0,0,1)).y>=0,hl=Math.hypot(up.x,up.z),hx=hl>.1?up.x/hl:0,hz=hl>.1?up.z/hl:1;return{x:p.x-hx*.9,z:p.z-hz*.9,x0:p.x,z0:p.z,y:p.y,b:back?1:0,f:back?Math.atan2(-hx,-hz):Math.atan2(hx,hz)}}
+function riseFrom(m,q,rate=.8){if(!m||m.dead||!m.g||!m.g.userData.rag)return false;if(q.x0!=null&&hit(q.x,q.y+.05,q.z)){q.x=q.x0;q.z=q.z0}const a=appearing.findIndex(o=>o.obj===m.g);if(a>=0){m.g.scale.copy(appearing[a].s0);appearing.splice(a,1)}
+  let y=floorAt(Math.floor(q.x),Math.floor(q.z),q.y);y=y==null?q.y:surfY(q.x,q.z,y);m.pos.set(q.x,y,q.z);m.vy=0;m.walk=false;m.stunT=0;m._roT=performance.now()+600;riseEnd(m);m.g.rotation.set(0,0,0);m.g.position.copy(m.pos);riseStart(m,!!q.b,q.f);m.rise.rate=rate;
+  if(MP.role&&m.nid&&!MP.applying)setTimeout(()=>sendUp({t:'rise',nid:m.nid,q:[q.x,y+.3,q.z,q.f,q.b].map(v=>+(+v).toFixed(2))}),60);return true}
+function riseRecv(d,n=0){if(!Array.isArray(d.q)||d.q.length!==5||!d.q.every(Number.isFinite))return;const m=mobById(d.nid);if(!m){if(n<8)setTimeout(()=>riseRecv(d,n+1),150);return}const was=MP.applying;MP.applying=true;try{const q=d.q;riseFrom(m,{x:q[0],y:q[1],z:q[2],f:q[3],b:q[4]})}finally{MP.applying=was}}
 function reviveAim(){
   if(!raycaster||P.dead)return false;const o=raycaster.ray.origin,d=raycaster.ray.direction,h=corpseHit(o.x,o.y,o.z,d.x,d.y,d.z,14,.8);if(!h)return false;
   const src=(h.r&&h.r.src)||(h.c&&h.c.src);if(!src)return false;
@@ -9236,12 +9242,13 @@ function reviveAim(){
   if(Math.hypot(x-P.pos.x,z-P.pos.z)>15)return false;
   const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob(src.spec,{x,z,y:y+.3,f:src.f||0})}catch(e){m=null}finally{curSpawn=cs}
   if(!m){genDone("They can't be brought back right now",true);return true}
+  const LIE=lieOf(h.r)||{x,y,z,f:src.f||0,b:1};
   if(h.r)removeRagdoll(h.r);else{if(h.c.g)scene.remove(h.c.g);const i=CORPSES.indexOf(h.c);if(i>=0)CORPSES.splice(i,1)}
   if(src.fall){const i=FALLEN.indexOf(src.fall);if(i>=0)FALLEN.splice(i,1)}
   try{saveBodies()}catch(e){}
   m.alive=false;m.lifeOwner=null;m.revived=true;if(src.mem)m.mem=src.mem;if(src.name){try{renameMob(m,src.name.replace(/^✦ /,''))}catch(e){m.name=src.name}}
   const kept=src.life?lifeRestore(m,src.life):false;
-  try{phaseIn(m.g,.7);spawnBeam(m.pos.x,m.pos.y,m.pos.z,Math.max(.7,m.r*1.6),(m.rig.height||2)+2.5)}catch(e){}
+  if(!(LIE&&riseFrom(m,LIE)))try{phaseIn(m.g,.7);spawnBeam(m.pos.x,m.pos.y,m.pos.z,Math.max(.7,m.r*1.6),(m.rig.height||2)+2.5)}catch(e){}
   for(let k=0;k<3;k++)setTimeout(()=>sparkBurst(m.pos.x,m.pos.y+.8+k*.3,m.pos.z,k%2?'#ffe27a':'#7affb0',14,4),k*110);
   SFX.play('magic',.9);
   {const nm=m.name.replace(/^✦ /,''),per=m.spec.k==='person';genDone(nm+(kept?(per?' is back on their feet and will stay in the world':' is back on its feet and will stay in the world'):src.life?(per?' is back on their feet, but you are at your limit of people and creatures kept in the world. Spark them again once you have room':' is back on its feet, but you are at your limit of people and creatures kept in the world. Spark it again once you have room'):(per?' is back on their feet. Spark them again to make them stay in the world':' is back on its feet. Spark it again to make it stay in the world')),false)}
@@ -16795,11 +16802,12 @@ const mobMaxHp=m=>m.hpMax||(m.spec&&m.spec.k==='person'?60:Math.max(m.hp||0,50))
 function paraBodies(){const out=[];for(const r of corpseRags()){const src=r.src;if(!src||!src.spec||src.spec.k!=='person')continue;const q=r.torso&&r.torso.position;if(q)out.push({r,src,pos:{x:q.x,y:q.y,z:q.z}})}
   for(const c of CORPSES){const src=c.src;if(!src||!src.spec||src.spec.k!=='person')continue;out.push({c,src,pos:{x:c.x,y:c.y,z:c.z}})}return out}
 function paraRevive(h){const src=h.src;if(!src)return false;const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob(src.spec,{x:h.pos.x,z:h.pos.z,y:h.pos.y+.3,f:src.f||0})}catch(e){m=null}finally{curSpawn=cs}if(!m)return false;
+  const LIE=lieOf(h.r)||{x:h.pos.x,y:h.pos.y+.3,z:h.pos.z,f:src.f||0,b:1};
   if(h.r)removeRagdoll(h.r);else{if(h.c.g)scene.remove(h.c.g);const i=CORPSES.indexOf(h.c);if(i>=0)CORPSES.splice(i,1)}
   if(src.fall){const i=FALLEN.indexOf(src.fall);if(i>=0)FALLEN.splice(i,1)}try{saveBodies()}catch(e){}
   m.alive=false;m.lifeOwner=null;m.revived=true;m.hp=Math.round(mobMaxHp(m)*.6);if(src.mem)m.mem=src.mem;if(src.name){try{renameMob(m,src.name.replace(/^✦ /,''))}catch(e){m.name=src.name}}
   if(src.life){try{lifeRestore(m,src.life)}catch(e){}}
-  try{phaseIn(m.g,.7)}catch(e){}for(let k=0;k<3;k++)setTimeout(()=>sparkBurst(m.pos.x,m.pos.y+.8+k*.3,m.pos.z,k%2?'#ffe27a':'#7affb0',14,4),k*110);revSnd(m.pos,1);return true}
+  try{riseFrom(m,LIE,.7)}catch(e){console.error(e)}revSnd(m.pos,1);return true}
 const revSnd=(p,v)=>{const d=Math.hypot(p.x-P.pos.x,p.y-P.pos.y,p.z-P.pos.z);if(d<34)try{SFX.play('revive',v*Math.pow(1-d/34,1.4))}catch(e){}};
 // ---- emergency crews: lifts to other floors, hoses and water jets, a deck gun on the engine, triage ----
 // the spot in front of a lift's doors on any of its floors
@@ -23546,6 +23554,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='shot'){d.i=conn.pid;applyShot(d);bcast(d,conn)}
   else if(d.t==='spr'){d.i=conn.pid;mistRecv(d);bcast(d,conn)}
   else if(d.t==='mop'){d.i=conn.pid;mopRecv(d);bcast(d,conn)}
+  else if(d.t==='rise'){riseRecv(d);bcast(d,conn)}
   else if(d.t==='sprm'){const m=mobById(d.nid);if(m&&/^#[0-9a-f]{6}$/i.test(d.c))sprayReact(m,d.c,Math.max(0,Math.min(.6,+d.k||0)),conn.pid,!!d.b,typeof d.l==='string'?d.l.slice(0,8):null,!!d.f,!!d.p)}
   else if(d.t==='nukethrow'){if(!nukeMay(id))return;nukeThrowFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='nuke'){if(!nukeMay(id,1)){NUKE_NO.set(id,{x:+d.x,y:+d.y,z:+d.z,t:performance.now()+4000});return}nukeFx(+d.x,+d.y,+d.z);bcast(d,conn)}
@@ -23641,7 +23650,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
-    case'spr':mistRecv(d);break;case'mop':mopRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
+    case'spr':mistRecv(d);break;case'mop':mopRecv(d);break;case'rise':riseRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'msay':try{sayRecv(d)}catch(e){}break;case'pst':try{prodNet(d)}catch(e){}break;case'gops':try{gsRecv(d)}catch(e){}break;case'gtaker':try{gtakeRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;

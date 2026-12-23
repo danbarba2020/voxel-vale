@@ -1,0 +1,1 @@
+import{byPage,byData}from'./yt.js';export async function onRequestGet(){const o={};for(const f of[byPage,byData])try{const r=await f('otters');o[f.name]=[r.length,r[0]]}catch(e){o[f.name]=String(e)}return new Response(JSON.stringify(o))}

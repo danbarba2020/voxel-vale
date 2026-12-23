@@ -7,20 +7,15 @@ const HD={'user-agent':UA,'accept':'text/html,application/xhtml+xml,*/*;q=0.8','
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','cache-control':'private, max-age=300'}});
 const ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',middot:'·',hellip:'…',ndash:'–',mdash:'—',rsquo:'’',lsquo:'‘',ldquo:'“',rdquo:'”'};
 const dec=s=>String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(m,e)=>{if(e[0]==='#'){const n=/^#x/i.test(e)?parseInt(e.slice(2),16):+e.slice(1);return n>0&&n<1114112?String.fromCodePoint(n):''}return ENT[e.toLowerCase()]??m}).replace(/\s+/g,' ').trim();
-const get=(u,ms=8000)=>fetch(u,{headers:HD,redirect:'follow',signal:AbortSignal.timeout(ms)});
+const get=(u,ms=8000,from)=>fetch(u,{headers:from?{...HD,referer:from}:HD,redirect:'follow',signal:AbortSignal.timeout(ms)});
 // the address is a public web site, not this one and not something on a private network
 export function okUrl(u,self){let U;try{U=new URL(u)}catch(e){return null}const h=U.hostname.toLowerCase();if(!/^https?:$/.test(U.protocol)||U.username||U.password||U.port&&!/^(80|443)$/.test(U.port))return null;
   if(!h.includes('.')||/^[\d.]+$/.test(h)||h.includes(':')||h.startsWith('[')||/\.(local|internal|localhost|home|lan|arpa)$/.test(h)||h===self||h.endsWith('.'+self))return null;return U}
 
-// ---- search: engines that publish their results as a feed, one after another until one has something. (Their ordinary results pages turn servers away) ----
-const tag=(x,t)=>{const m=x.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>','i'));return m?dec(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,'')):''};
-const wiki=async q=>{const r=await get('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=12&srsearch='+q),j=await r.json();return j.query.search.map(s=>({t:s.title,u:'https://en.wikipedia.org/wiki/'+encodeURIComponent(s.title.replace(/ /g,'_')),d:dec(s.snippet.replace(/<[^>]*>/g,''))}))};
-const ENGINES=[
-  ['Bing',async q=>{const r=await get('https://www.bing.com/search?format=rss&adlt=strict&setlang=en-gb&cc=gb&count=14&q='+q,5000),x=await r.text();if(!/<rss/i.test(x))throw new Error('not a feed '+r.status);return(x.match(/<item>[\s\S]*?<\/item>/gi)||[]).map(i=>({t:tag(i,'title'),u:tag(i,'link'),d:tag(i,'description').slice(0,280)})).filter(q=>/^https?:/.test(q.u))}],
-  ['Marginalia',async q=>{const r=await get('https://api.marginalia.nu/public/search/'+q+'?count=12',5000);if(!r.ok)throw new Error('status '+r.status);return((await r.json()).results||[]).map(s=>({t:dec(s.title||s.url).slice(0,140),u:s.url,d:dec(s.description||'').slice(0,280)}))}],
-  ['DuckDuckGo',async q=>{const r=await get('https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&kp=1&q='+q,4000),j=await r.json(),o=[];if(j.AbstractURL)o.push({t:j.Heading,u:j.AbstractURL,d:(j.AbstractText||'').slice(0,280)});for(const s of(j.Results||[]).concat(j.RelatedTopics||[]))if(s.FirstURL)o.push({t:dec(s.Text||'').slice(0,90),u:s.FirstURL,d:dec(s.Text||'').slice(0,280)});return o}],
-  ['Wikipedia',wiki]];
-async function search(q,only){const e=encodeURIComponent(q),tried=[];for(const[by,f]of ENGINES){if(only&&only!==by)continue;try{const r=await f(e);if(r.length)return json({by,r,tried});tried.push(by+': none')}catch(x){tried.push(by+': '+String(x&&x.message||x).slice(0,60))}}return json({r:[],tried},200)}
+// ---- search: the browser window opens a real results page; this is what it falls back on when that one doesn't answer ----
+const wiki=async q=>{const j=await(await get('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=12&srsearch='+q,5000)).json();return j.query.search.map(s=>({t:s.title,u:'https://en.wikipedia.org/wiki/'+encodeURIComponent(s.title.replace(/ /g,'_')),d:dec(s.snippet.replace(/<[^>]*>/g,''))}))};
+const duck=async q=>{const j=await(await get('https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&kp=1&q='+q,4000)).json(),o=[];if(j.AbstractURL)o.push({t:j.Heading,u:j.AbstractURL,d:(j.AbstractText||'').slice(0,280)});for(const s of(j.Results||[]).concat(j.RelatedTopics||[]))if(s.FirstURL)o.push({t:dec(s.Text||'').slice(0,90),u:s.FirstURL,d:dec(s.Text||'').slice(0,280)});return o.filter(s=>!/^https?:\/\/([\w-]+\.)?duckduckgo\.com/.test(s.u))};
+async function search(q){const e=encodeURIComponent(q),L=await Promise.all([duck(e).catch(()=>null),wiki(e).catch(()=>null)]),seen=new Set(),r=[],by=[];['DuckDuckGo','Wikipedia'].forEach((n,i)=>{let k=0;for(const s of L[i]||[])if(!seen.has(s.u)){seen.add(s.u);r.push(s);k++}if(k)by.push(n)});return L[0]||L[1]?json({by:by.join(' and '),r}):json({r:[]},502)}
 
 // ---- a page ----
 // what runs inside it: tells the browser window where it is, and hands it every link and search box, since the page can't go anywhere by itself
@@ -39,8 +34,10 @@ const inside=(n,o)=>'<script nonce="'+n+'">const PG='+JSON.stringify(o).replace(
 const plain=(n,o,body)=>new Response('<!doctype html><meta charset="utf-8">'+inside(n,o)+'<style>body{margin:0;padding:24px;font:15px/1.5 system-ui,sans-serif;color:#23262b;background:#f6f3ea}img{max-width:100%;display:block;margin:auto}pre{white-space:pre-wrap;word-break:break-word}</style>'+body,{headers:heads(n)});
 // may the site itself be shown in a frame?
 function framable(h){const x=(h.get('x-frame-options')||'').trim();if(x)return false;const m=(h.get('content-security-policy')||'').match(/frame-ancestors([^;]*)/i);return!m||/(^|\s)(\*|https:)(\s|$)/.test(m[1])}
-async function page(u,self){const n=crypto.randomUUID().replace(/-/g,'');const U=okUrl(u,self);if(!U)return plain(n,{u:String(u).slice(0,500),live:false,st:0},'');
-  let r;try{r=await get(U.href,12000)}catch(e){return plain(n,{u:U.href,live:false,st:-1},'')}
+// the page the link was pressed on, as any browser would say it: all of it to the same site, only the site's name to another
+function cameFrom(from,U,self){const F=from&&okUrl(from,self);return!F?'':F.origin===U.origin?F.href.split('#')[0]:F.protocol==='https:'&&U.protocol==='http:'?'':F.origin+'/'}
+async function page(u,self,from){const n=crypto.randomUUID().replace(/-/g,'');const U=okUrl(u,self);if(!U)return plain(n,{u:String(u).slice(0,500),live:false,st:0},'');
+  let r;try{r=await get(U.href,12000,cameFrom(from,U,self))}catch(e){return plain(n,{u:U.href,live:false,st:-1},'')}
   const F=okUrl(r.url||U.href,self);if(!F)return plain(n,{u:U.href,live:false,st:0},'');const at=F.href.split('#')[0]+(F.hash||U.hash||''),o={u:at,live:F.protocol==='https:'&&framable(r.headers),st:r.status},type=(r.headers.get('content-type')||'').toLowerCase(),size=+(r.headers.get('content-length')||0);
   if(/^image\//.test(type))return plain(n,o,'<img src="'+esc(at)+'" alt="">');
   if(/^(text\/plain|application\/json)/.test(type)&&size<2e6)return plain(n,o,'<pre>'+esc((await r.text()).slice(0,400000))+'</pre>');
@@ -58,5 +55,5 @@ async function page(u,self){const n=crypto.randomUUID().replace(/-/g,'');const U
 
 export async function onRequestGet({request}){const U=new URL(request.url),q=(U.searchParams.get('q')||'').trim().slice(0,160),u=U.searchParams.get('u');
   if(request.headers.get('sec-fetch-site')!=='same-origin')return new Response('Only for the computer in the game.',{status:403});
-  if(u){if(request.headers.get('sec-fetch-dest')!=='iframe')return new Response('Only for the computer in the game.',{status:403});return page(u.slice(0,2000),U.hostname)}
-  return q?search(q,U.searchParams.get('by')):json({r:[]},400)}
+  if(u){if(request.headers.get('sec-fetch-dest')!=='iframe')return new Response('Only for the computer in the game.',{status:403});return page(u.slice(0,2000),U.hostname,(U.searchParams.get('r')||'').slice(0,2000))}
+  return q?search(q):json({r:[]},400)}

@@ -38,7 +38,7 @@ function framable(h){const x=(h.get('x-frame-options')||'').trim();if(x)return f
 function cameFrom(from,U,self){const F=from&&okUrl(from,self);return!F?'':F.origin===U.origin?F.href.split('#')[0]:F.protocol==='https:'&&U.protocol==='http:'?'':F.origin+'/'}
 async function page(u,self,from){const n=crypto.randomUUID().replace(/-/g,'');const U=okUrl(u,self);if(!U)return plain(n,{u:String(u).slice(0,500),live:false,st:0},'');
   let r;try{r=await get(U.href,12000,cameFrom(from,U,self))}catch(e){return plain(n,{u:U.href,live:false,st:-1},'')}
-  const F=okUrl(r.url||U.href,self);if(!F)return plain(n,{u:U.href,live:false,st:0},'');const at=F.href.split('#')[0]+(F.hash||U.hash||''),o={u:at,live:F.protocol==='https:'&&framable(r.headers),st:r.status},type=(r.headers.get('content-type')||'').toLowerCase(),size=+(r.headers.get('content-length')||0);
+  const F=okUrl(r.url||U.href,self);if(!F)return plain(n,{u:U.href,live:false,st:0},'');const at=F.href.split('#')[0]+(F.hash||U.hash||''),o={u:at,live:r.ok&&F.protocol==='https:'&&framable(r.headers),st:r.status},type=(r.headers.get('content-type')||'').toLowerCase(),size=+(r.headers.get('content-length')||0);
   if(/^image\//.test(type))return plain(n,o,'<img src="'+esc(at)+'" alt="">');
   if(/^(text\/plain|application\/json)/.test(type)&&size<2e6)return plain(n,o,'<pre>'+esc((await r.text()).slice(0,400000))+'</pre>');
   if(!/html/.test(type)&&type||size>8e6)return plain(n,Object.assign(o,{st:-2}),'');

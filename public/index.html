@@ -884,7 +884,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.650</div>
+<div class="lver">v1.651</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -16122,7 +16122,9 @@ function paxTick(){const now=performance.now(),car=P.drive||P.seat&&P.seat.pax||
   for(const e of dyn)if(e.pdKin&&!remoteDriven(e)&&!e.nb){e.pdKin=false;if(e!==P.drive){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties();e.b.velocity.set(0,0,0);e.b.wakeUp()}}
   if(MP.role)for(const r of MP.players.values()){
     for(const[nid,vid,i]of r.nr||[]){const m=mobById(nid),e=dyn.find(e=>e.vid===vid);if(m&&e&&e.veh&&(!m.ride||m.ride.net))m.ride={e,i,net:r.id,at:now}}
-    const e=r.ps&&dyn.find(e=>e.vid===r.ps[0]),q=e&&e.veh&&paxPos(e,r.ps[1]),hide=!!q&&!e.veh.show;
+    const de=!r.ps&&r.drv&&dyn.find(e=>e.vid===r.drv&&e.veh)||null,e=r.ps&&dyn.find(e=>e.vid===r.ps[0]),q=e&&e.veh&&paxPos(e,r.ps[1]),hide=de?!de.veh.show:!!q&&!e.veh.show;
+    if(de&&de.veh.show&&!(r.flags&64)){const v=de.veh,b=de.b,t=v.st.type==='bike'; // a friend on a bike is fixed to its seat, not trailing it by a hair
+      _pv.set(v.seat.x,v.seat.y,v.seat.z).applyQuaternion(_pq.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w));r.g.position.set(b.position.x+_pv.x,b.position.y+_pv.y-(t?(/scooter|skateboard/.test(v.st.variant||'')?0:.62):.55),b.position.z+_pv.z);r.g.rotation.y=vehHeading(b)}
     if(q){r.g.position.set(q.x,q.y,q.z);r.g.rotation.y=q.yaw}
     if(hide!==!!r.paxHid){r.paxHid=hide?r.g.children.filter(c=>!c.isSprite&&c.visible):(r.paxHid.forEach(c=>c.visible=true),null);if(hide)r.paxHid.forEach(c=>c.visible=false)}}
   for(const m of mobs){const R=m.ride;
@@ -17655,18 +17657,21 @@ function lcCentre(list,n){let best=null,least=0;for(const q of lcCentres()){cons
 function netDriver(e,seed){const g=new THREE.Group(),L=personLook(LC_ROLES[seed%LC_ROLES.length],seed);L.held=null;const rig=buildPerson(g,L);if(rig.legL){rig.legL.rotation.x=-1.4;rig.legR.rotation.x=-1.4}if(rig.armL){rig.armL.rotation.x=-1;rig.armR.rotation.x=-1}fpDrvAt(e.veh,g);e.m.add(g);e.netDrv=g}
 const carWant=new Map();
 function applyMobs(d){if(!Array.isArray(d.l))return;const now=performance.now(),ask=[],cars=[],ck=nck('h'),T=netClock(ck,+d.ts);
-  for(const[id,x,z,f,w,own]of d.l){const m=mobById(id);if(m){if([x,z,f].every(Number.isFinite))netPush(m,T,{x,z,f},ck);m.hosted={x,z,f,w,at:now};m.netOwner=m.keepOwn?MP.id:(own||null)}else if(now-(mobWant.get(id)||0)>3000&&ask.length<40&&!KNOCK.some(k=>k.m.nid===id)&&!DEAD_NET.some(q=>q.nid===id)){mobWant.set(id,now);ask.push(id)}}
-  for(const v of Array.isArray(d.c)?d.c:[]){const e=dyn.find(e=>e.vid===v[0]);if(e){e.hostCar=now;if(e!==P.drive&&!(e.pd&&now-e.pd<700))netCarPush(e,v,T,ck)}else if(now-(carWant.get(v[0])||0)>3000){carWant.set(v[0],now);cars.push(v[0])}}
+  for(const[id,x,z,f,w,own]of d.l)mobGot(id,mobById(id),x,z,f,w,own,T,ck,now,ask);
+  for(const v of Array.isArray(d.c)?d.c:[])carGot(v[0],dyn.find(e=>e.vid===v[0]),v,T,ck,now,cars);
   if(ask.length||cars.length)sendUp({t:'mobq',ids:ask,cars:cars.slice(0,40)})}
+function mobGot(id,m,x,z,f,w,own,T,ck,now,ask){if(m){if(Number.isFinite(x+z+f))netPush(m,T,{x,z,f},ck);const h=m.hosted||(m.hosted={});h.x=x;h.z=z;h.f=f;h.w=w;h.at=now;m.netOwner=m.keepOwn?MP.id:(own||null)}else if(now-(mobWant.get(id)||0)>3000&&ask.length<40&&!KNOCK.some(k=>k.m.nid===id)&&!DEAD_NET.some(q=>q.nid===id)){mobWant.set(id,now);ask.push(id)}}
+function carGot(id,e,v,T,ck,now,cars){if(e){e.hostCar=now;if(e!==P.drive&&!(e.pd&&now-e.pd<700))netCarPush(e,v,T,ck)}else if(now-(carWant.get(id)||0)>3000){carWant.set(id,now);cars.push(id)}}
 function netReply(d){const l=(Array.isArray(d.ids)?d.ids:[]).slice(0,40).map(mobById).filter(m=>m&&netMob(m)).map(mobEnt);
   for(const id of(Array.isArray(d.cars)?d.cars:[]).slice(0,40)){const e=dyn.find(e=>e.vid===id);if(e&&e.vst){const q=e.b.position;l.push({t:'veh',st:e.vst,vid:id,x:q.x,y:q.y,z:q.z,f:vehHeading(e.b),traffic:1,drv:e.ai&&e.vst.variant==='convertible'?1+e.ai.id%900:0})}}
   return l}
-function applyClaims(d,id){const now=performance.now(),ck=nck(id),T=netClock(ck,+d.ts);for(const[nid,x,z,f,w]of Array.isArray(d.l)?d.l.slice(0,60):[]){const m=mobById(nid);if(m&&[x,z,f].every(Number.isFinite)&&(!m.claim||m.claim.id===id||now-m.claim.at>1000)){netPush(m,T,{x,z,f},ck);m.claim={id,x,z,f,w,at:now}}}}
+function applyClaims(d,id){const now=performance.now(),ck=nck(id),T=netClock(ck,+d.ts);for(const[nid,x,z,f,w]of Array.isArray(d.l)?d.l.slice(0,60):[])claimGot(id,mobById(nid),x,z,f,w,T,ck,now)}
+function claimGot(id,m,x,z,f,w,T,ck,now){if(m&&Number.isFinite(x+z+f)&&(!m.claim||m.claim.id===id||now-m.claim.at>1000)){netPush(m,T,{x,z,f},ck);m.claim={id,x,z,f,w,at:now}}}
 // copies of people, animals and cars run by someone else glide between that player's updates, on the same clock as the player
 const NCK=new Map(),nck=id=>{let o=NCK.get(id);if(!o)NCK.set(id,o={});return o};
-function netPush(o,T,q,ck){const B=o.nb||(o.nb=[]),L=B[B.length-1];if(o.nck!==ck){o.nck=ck;B.length=0}else if(L&&T<=L.t){if(L.t-T<5000)return;B.length=0}else if(L&&(Math.hypot(q.x-L.x,q.z-L.z)>8||T-L.t>1500))B.length=0;else if(L&&T-L.t>350&&Math.hypot(q.x-L.x,q.z-L.z)>.03)B.push(Object.assign({},L,{t:T-130})); // it stood still until just now, and nothing was sent while it did
+function netPush(o,T,q,ck){const B=o.nb||(o.nb=[]),L=B[B.length-1];if(o.nck!==ck){o.nck=ck;B.length=0}else if(L&&T<=L.t){if(L.t-T<5000)return;B.length=0}else if(L&&(Math.hypot(q.x-L.x,q.z-L.z)>8||T-L.t>1500))B.length=0;else if(L&&T-L.t>350&&Math.hypot(q.x-L.x,q.z-L.z)>.03&&(B.length<2||Math.hypot(L.x-B[B.length-2].x,L.z-B[B.length-2].z)<.02))B.push(Object.assign({},L,{t:T-130})); // it stood still until just now, and nothing was sent while it did
   q.t=T;B.push(q);if(B.length>12)B.shift()}
-function netAt(o,dly){const B=o.nb,n=B&&B.length;if(!n)return null;const rt=netNow()-dly,L=B[n-1];if(n===1||rt<=B[0].t)return{a:B[0],b:B[0],u:0,v:0};let i=n-2;while(i>0&&B[i].t>rt)i--;const a=B[i],b=B[i+1],h=Math.max(1,b.t-a.t);return{a,b,u:Math.min((rt-a.t)/h,1+120/h),v:rt>L.t+120?0:Math.hypot(b.x-a.x,b.z-a.z)/h*1000}}
+function netAt(o,dly){const B=o.nb,n=B&&B.length;if(!n)return null;const rt=netNow()-dly,L=B[n-1];if(n===1||rt<=B[0].t)return{a:B[0],b:B[0],u:0,v:0};let i=n-2;while(i>0&&B[i].t>rt)i--;const a=B[i],b=B[i+1],h=Math.max(1,b.t-a.t);return{a,b,u:Math.min((rt-a.t)/h,1+330/h),v:rt>L.t+330?0:Math.hypot(b.x-a.x,b.z-a.z)/h*1000}}
 function mobGlide(m,dt,dly){const q=netAt(m,dly);if(!q){m.netP=null;return}const{a,b,u,v}=q,df=Math.atan2(Math.sin(b.f-a.f),Math.cos(b.f-a.f)),x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u,N=m.netP||(m.netP={ex:m.pos.x-x,ez:m.pos.z-z});
   const jx=N.x==null?0:N.x-x,jz=N.x==null?0:N.z-z,lim=Math.max(.25,v*dt*3);if(Math.hypot(jx,jz)>lim){N.ex+=jx;N.ez+=jz}if(Math.hypot(N.ex,N.ez)>5)N.ex=N.ez=0;const k=Math.exp(-dt*7);N.ex*=k;N.ez*=k;N.x=x;N.z=z;N.f=a.f+df*Math.min(1,u);N.v=v;m.walk=v>.2;m.t=1}
 const _nq=new THREE.Quaternion(),_nq2=new THREE.Quaternion();
@@ -17678,15 +17683,46 @@ function netCarPush(e,v,T,ck){if(v.length!==8||!v.slice(1).every(Number.isFinite
 function mobFollow(m,h,dt){const k=Math.hypot(h.x-m.pos.x,h.z-m.pos.z)>6?1:Math.min(1,dt*8);m.pos.x+=(h.x-m.pos.x)*k;m.pos.z+=(h.z-m.pos.z)*k;m.yaw+=Math.atan2(Math.sin(h.f-m.yaw),Math.cos(h.f-m.yaw))*k;m.walk=!!h.w;m.t=1}
 // everything the host runs, told to each player: only what's near that player, and only what changed (the last word a few times over, then once a second so they know it's still there)
 function nsEnt(o,a,x,z,now){const s=JSON.stringify(a),q=o._ns||(o._ns={s:'',n:0,t:0});if(s!==q.s){q.s=s;q.n=4}else if(q.n>0)q.n--;q.go=q.n>0||now-q.t>900;if(q.go)q.t=now;q.a=a;q.x=x;q.z=z;return q}
-function netStream(now){const r=v=>+v.toFixed(2),r3=v=>+v.toFixed(3),ts=+(netNow()-NET_BACK).toFixed(1),M=[],C=[];
+function netStream(now){const L=[...MP.conns.values()].filter(c=>c.open&&!binOK(c)&&!laneBusy(c));if(L.length)netStreamJ(now,L)}
+// the packed version: 20 times a second up close, 10 further off, and only what moved
+let NST=0;const HOB=new Map();
+// k: x, z and the rest, in whole steps of 1/128 of a block. Whoever receives this carries on in a straight line at the same speed until told otherwise, so something going straight is only
+// mentioned 7 times a second; the moment it turns, slows, stops or strays from that line by 4 cm it goes out at once and for the next few ticks
+function nbEnt(o,id,now,ts,car,k){const q=o._nb||(o._nb={k:null,n:0,t:0,id:null,h:0,a:null,b:null});if(q.id!==id){q.id=id;q.h=nhOf(id);q.n=4;q.a=q.b=null}else if(NHD.r[q.h]!==id)q.h=nhOf(id);
+  const a=q.a,b=q.b,moving=a&&(a.k[0]!==b.k[0]||a.k[1]!==b.k[1]);let off=!b;if(b){const u=moving?(ts-b.t)/Math.max(1,b.t-a.t):0,D=i=>Math.abs(b.k[i]+(b.k[i]-a.k[i])*u-k[i]);if(moving?D(0)>5||D(1)>5:k[0]!==b.k[0]||k[1]!==b.k[1])off=true;
+    else if(car){if((moving?D(2)>6:Math.abs(k[2]-b.k[2])>1)||[3,4,5,6].some(i=>Math.abs(k[i]-b.k[i])>(moving?110:25)))off=true}else if(Math.min(k[2]-b.k[2]&4095,b.k[2]-k[2]&4095)>(moving?10:0)||k[3]!==b.k[3]||k[4]!==b.k[4])off=true}
+  if(off)q.n=3;else if(q.n>0)q.n--;q.go=q.n>0||ts-q.t>(moving?140:900)||ts<q.t-5000;q.k=k;if(q.go){q.t=ts;q.a=b;q.b={k,t:ts}}return q}
+function netStreamB(now){const L=[];for(const c of MP.conns.values())if(c.open&&binOK(c)&&!congestedF(c)){const p=MP.players.get(c.pid);if(p&&p.target)L.push([c,p.target])}if(!L.length)return;NST++;const ts=+(netNow()-NET_BACK).toFixed(1),M=[],C=[];
+  for(const m of mobs)if(netMob(m)){const q=nbEnt(m,m.nid,now,ts,false,[Math.round(m.pos.x*128),Math.round(m.pos.z*128),yawB(m.yaw),m.walk?1:0,m.netOwner||0]);M.push(q)}
+  for(const e of dyn)if(e.traffic&&e.vid&&e!==P.drive){const p=e.b.position,o=e.b.quaternion;C.push(nbEnt(e,e.vid,now,ts,true,[Math.round(p.x*128),Math.round(p.z*128),Math.round(p.y*128),q16(o.x*32767),q16(o.y*32767),q16(o.z*32767),q16(o.w*32767)]))}
+  for(const[c,t]of L){const ox=Math.round(t.x*128),oz=Math.round(t.z*128),hk=c.hk||(c.hk=new Set()),nu=[];
+    for(const[kind,A,R0,R1,sz,max]of[[2,M,90,40,8,220],[3,C,250,110,16,110]]){const far=R0*128,near=R1*128;let l=[];
+      for(const q of A){const dx=Math.abs(q.k[0]-ox),dz=Math.abs(q.k[1]-oz);if(dx>=far||dz>=far)continue;l.push(q)}
+      if(l.length>max){l=l.sort((a,b)=>Math.hypot(a.k[0]-ox,a.k[1]-oz)-Math.hypot(b.k[0]-ox,b.k[1]-oz)).slice(0,max)}
+      l=l.filter(q=>{if(!hk.has(q.h)){hk.add(q.h);nu.push([q.h,q.id]);q.n=Math.max(q.n,4);return false}if(!q.go)return false;const dx=Math.abs(q.k[0]-ox),dz=Math.abs(q.k[1]-oz);return dx<near&&dz<near||((NST+q.h)&1)===0||q.n!==1&&q.n!==2});
+      if(kind===2&&!l.length)l=[null];let i=0;while(i<l.length){const o=bwRoom(c,18+sz*Math.min(8,l.length-i)),D=o.d;let n=o.n;D.setUint8(n,kind);const at=n+1;D.setFloat64(n+2,ts);D.setInt32(n+10,ox);D.setInt32(n+14,oz);n+=18;let k=0;
+        for(;i<l.length&&k<250&&n+sz<=1140;i++){const q=l[i];if(!q)continue;const K=q.k;D.setUint16(n,q.h);D.setInt16(n+2,q16(K[0]-ox));D.setInt16(n+4,q16(K[1]-oz));if(kind===2){D.setUint16(n+6,K[2]<<4|K[3]<<3|(!K[4]?0:K[4]==='h'?1:K[4]===c.pid?2:3));}else{D.setInt16(n+6,q16(K[2]));for(let b=0;b<4;b++)D.setInt16(n+8+b*2,K[3+b])}n+=sz;k++}
+        D.setUint8(at,k);o.n=n}}
+    if(nu.length)c.send({t:'hid',l:nu})}}
+// the lane is open but nobody's answering on it: they're still building the world, or their game is frozen. They get the odd position on the reliable lane until they're back
+const laneBusy=c=>c.nv>=3&&fastOK(c)&&!fastLive(c);
+const congestedF=c=>c.fast.bufferedAmount>9000; // already behind: anything more would only arrive late, and all of this is said again in a moment
+function mobsGot(D,n,c,ts,ox,oz){const now=performance.now(),ck=nck('h'),T=netClock(ck,ts),ask=[];for(let i=0;i<c;i++,n+=8){const e=HIDR.get(D.getUint16(n));if(!e)continue;let m=e.o;if(!m||m.nid!==e.id||!m.g||!m.g.parent)m=e.o=mobById(e.id)||null;const b=D.getUint16(n+6),w=b&7;mobGot(e.id,m,(ox+D.getInt16(n+2))/128,(oz+D.getInt16(n+4))/128,yawU(b>>4),w>>2?1:0,[null,'h',MP.id,'?'][w&3],T,ck,now,ask)}if(ask.length)sendUp({t:'mobq',ids:ask,cars:[]})}
+function carsGot(D,n,c,ts,ox,oz){const now=performance.now(),ck=nck('h'),T=netClock(ck,ts),cars=[];for(let i=0;i<c;i++,n+=16){const h=HIDR.get(D.getUint16(n));if(!h)continue;let e=h.o;if(!e||e.vid!==h.id||!e.m||!e.m.parent)e=h.o=dyn.find(e=>e.vid===h.id)||null;const q=k=>D.getInt16(n+k)/32767;carGot(h.id,e,[h.id,(ox+D.getInt16(n+2))/128,D.getInt16(n+6)/128,(oz+D.getInt16(n+4))/128,q(8),q(10),q(12),q(14)],T,ck,now,cars)}if(cars.length)sendUp({t:'mobq',ids:[],cars:cars.slice(0,40)})}
+function claimsGot(id,D,n,c,ts,ox,oz){const now=performance.now(),ck=nck(id),T=netClock(ck,ts);for(let i=0;i<Math.min(c,60);i++,n+=8){const nid=NHD.r[D.getUint16(n)];if(!nid)continue;let m=HOB.get(nid);if(!m||m.nid!==nid||!m.g||!m.g.parent){m=mobById(nid);if(HOB.size>800)HOB.clear();HOB.set(nid,m)}const b=D.getUint16(n+6);claimGot(id,m,(ox+D.getInt16(n+2))/128,(oz+D.getInt16(n+4))/128,yawU(b>>4),b>>2&1,T,ck,now)}}
+// what I'm running for the host, reported the same way. Anything it hasn't given a number to goes the long way round
+function claimsSend(mine){const c=MP.hostConn,ts=+(netNow()-NET_BACK).toFixed(1);if(binOK(c)){const rest=[],l=[];for(const q of mine){const h=HIDF.get(q[0]);h?l.push([h,q]):rest.push(q)}
+    const ox=Math.round(P.pos.x*128),oz=Math.round(P.pos.z*128);let i=0;while(i<l.length){const o=bwRoom(c,18+8*Math.min(8,l.length-i)),D=o.d;let n=o.n;D.setUint8(n,4);const at=n+1;D.setFloat64(n+2,ts);D.setInt32(n+10,ox);D.setInt32(n+14,oz);n+=18;let k=0;for(;i<l.length&&k<250&&n+8<=1140;i++,k++,n+=8){const[h,q]=l[i];D.setUint16(n,h);D.setInt16(n+2,q16(q[1]*128-ox));D.setInt16(n+4,q16(q[2]*128-oz));D.setUint16(n+6,yawB(q[3])<<4|(q[4]?8:0))}D.setUint8(at,k);o.n=n}mine=rest}
+  if(mine.length){const q={t:'mobown',ts,l:mine};lossyTo(c,q,JSON.stringify(q))}}
+function netStreamJ(now,LC_){const r=v=>+v.toFixed(2),r3=v=>+v.toFixed(3),ts=+(netNow()-NET_BACK).toFixed(1),M=[],C=[];
   for(const m of mobs)if(netMob(m))M.push(nsEnt(m,[m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0,m.netOwner],m.pos.x,m.pos.z,now));
   for(const e of dyn)if(e.traffic&&e.vid&&e!==P.drive){const q=e.b.position,o=e.b.quaternion;C.push(nsEnt(e,[e.vid,r(q.x),r(q.y),r(q.z),r3(o.x),r3(o.y),r3(o.z),r3(o.w)],q.x,q.z,now))}
-  for(const c of MP.conns.values()){const p=MP.players.get(c.pid);if(!c.open||!p||!p.target)continue;const all=!(c.nv>=2),t=p.target,near=(L,d,max)=>{let n=L.filter(q=>Math.abs(q.x-t.x)<d&&Math.abs(q.z-t.z)<d);if(n.length>max)n=n.sort((a,b)=>Math.hypot(a.x-t.x,a.z-t.z)-Math.hypot(b.x-t.x,b.z-t.z)).slice(0,max);return all?n:n.filter(q=>q.go)};
+  for(const c of LC_){const p=MP.players.get(c.pid);if(!p||!p.target)continue;const all=!(c.nv>=2),t=p.target,near=(L,d,max)=>{let n=L.filter(q=>Math.abs(q.x-t.x)<d&&Math.abs(q.z-t.z)<d);if(n.length>max)n=n.sort((a,b)=>Math.hypot(a.x-t.x,a.z-t.z)-Math.hypot(b.x-t.x,b.z-t.z)).slice(0,max);return all?n:n.filter(q=>q.go)};
     const l=near(M,90,220),k=near(C,260,110);
     if(all||!fastLive(c)){if(!congested(c))c.send({t:'mobs',ts,l:l.map(q=>q.a),c:k.map(q=>q.a)});continue}
     const head='{"t":"mobs","ts":'+ts+',"l":[';let a='',b='',n=0;const out=()=>{try{c.fast.send(head+a+'],"c":['+b+']}')}catch(e){}a=b='';n++};
     for(const q of l){if(a.length+q.s.length>1050)out();a+=(a?',':'')+q.s}for(const q of k){if(a.length+b.length+q.s.length>1050)out();b+=(b?',':'')+q.s}if(a||b||!n)out()}}
-function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;const now=performance.now(),r=v=>+v.toFixed(2);mobSendT-=dt;const send=mobSendT<=0;if(send)mobSendT=.12;for(const o of NCK.values())o.dlyF=netDelay(o);for(const p of MP.players.values())if(p.ck&&p.ck.dly!=null)p.ck.dlyF=p.ck.dly;else if(p.ck)p.ck.dlyF=120;netCars();
+function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;const now=performance.now(),r=v=>+v.toFixed(2);mobSendT-=dt;const send=mobSendT<=.002;if(send)mobSendT=MP.hostConn&&binOK(MP.hostConn)?.066:.12;for(const o of NCK.values())o.dlyF=netDelay(o);for(const p of MP.players.values())if(p.ck&&p.ck.dly!=null)p.ck.dlyF=p.ck.dly;else if(p.ck)p.ck.dlyF=120;netCars();
   if(MP.role==='host'){const at=[['h',P.pos],...[...MP.players.values()].map(p=>[p.id,p.target])];
     for(const m of mobs){if(!netMob(m))continue;const c=m.claim&&now-m.claim.at<1000?m.claim:null;let own=c?c.id:null;
       if(!own&&m.wantFor&&m.wantFor!=='h'&&!m.wantedGo){const q=MP.players.get(m.wantFor);own=q&&q.target&&Math.hypot(q.target.x-m.pos.x,q.target.z-m.pos.z)<26?m.wantFor:'h'} // never handed to a bystander
@@ -17694,16 +17730,16 @@ function netMobTick(dt){if(!MP.role)return;MP.myNet=MP.role==='host'?'h':MP.id;c
       else if(!own&&m.mood==='aggressive'){let best=30;for(const[id,q]of at){const dist=Math.hypot(q.x-m.pos.x,q.z-m.pos.z);if(dist<best){best=dist;own=id}}}
       m.netOwner=own;if(c&&c.id!=='h'&&!m.ride&&!(m.knock||m.throwT>0||m.rise))mobGlide(m,dt,nck(c.id).dlyF||200);else m.netP=null}
     if(!send)return;
-    mobSendT=MP.conns.size<4?.08:MP.conns.size<9?.1:.14;netStream(now);return}
+    mobSendT=MP.conns.size<12?.05:.066;netStreamB(now);if(now-(MP.nsJ||0)>=(MP.conns.size<4?78:MP.conns.size<9?98:138)){MP.nsJ=now;netStream(now)}return}
   for(const c of[...LC.cars])lcCarRemove(c);for(const m of[...LC.peds])lcPedRemove(m);
   if(P.drive&&P.drive.netDrv){P.drive.m.remove(P.drive.netDrv);P.drive.netDrv=null}
   for(const e of[...dyn])if(e.hostCar&&now-e.hostCar>5000&&e!==P.drive&&!(P.seat&&P.seat.pax===e))removeDyn(e);
   const mine=[];
   for(const m of[...mobs]){const h=m.hosted;if(!h&&!m.keepOwn)continue;if(h&&now-h.at>5000&&!m.keepOwn){mobGone(m);continue}
     // the player a creature is fighting or fleeing runs it, and reports back so everyone else sees the same fight
-    if(m.netOwner===MP.id||!m.netOwner&&(m.angry>0||m.flee>0)||m===P.mount){m.netP=null;mine.push([m.nid,r(m.pos.x),r(m.pos.z),r(m.yaw),m.walk?1:0]);continue}
+    if(m.netOwner===MP.id||!m.netOwner&&(m.angry>0||m.flee>0)||m===P.mount){m.netP=null;mine.push([m.nid,m.pos.x,m.pos.z,m.yaw,m.walk?1:0].map((v,i)=>i&&i<4?+v.toFixed(3):v));continue}
     if(!(m.knock||m.throwT>0||m.rise||m.ride)&&h)mobGlide(m,dt,nck('h').dlyF||200);else m.netP=null}
-  if(send&&mine.length&&MP.hostConn&&MP.hostConn.open){const q={t:'mobown',ts:+(netNow()-NET_BACK).toFixed(1),l:mine};lossyTo(MP.hostConn,q,JSON.stringify(q))}}
+  if(send&&mine.length&&MP.hostConn&&MP.hostConn.open)claimsSend(mine)}
 // ---- dropped items: everyone sees them, and one pickup removes them for all ----
 const newDid=()=>Math.random().toString(36).slice(2,10);
 function dropMsg(did,it,n,q){try{return{t:'drop',did,item:JSON.parse(JSON.stringify(Object.assign({},it,{model:undefined,count:n}))),md:it.model?mdToNet(it.model):null,x:+q.x.toFixed(2),y:+q.y.toFixed(2),z:+q.z.toFixed(2)}}catch(e){console.error(e);return null}}
@@ -19521,18 +19557,18 @@ function botPuppet(id,g,ti,w){const t=g.teams[ti]||g.teams[0],col=mgCol(t.c)||'#
 const netNow=()=>{const n=performance.now();return FRAME_TS&&n-FRAME_TS<60&&n>=FRAME_TS?FRAME_TS:n}; // the frame's own time, so a slow bit of code doesn't shift where people are drawn
 function netClock(o,ts){const now=performance.now();if(!(ts>0)){ts=now}const sm=now-ts;if(o.off!=null&&Math.abs(sm-o.off)>5000)o.off=null;o.off=o.off==null||sm<o.off?sm:o.off+(sm-o.off)*.005;const T=ts+o.off,late=Math.min(350,now-T);
   o.jit=o.jit==null?20:late>o.jit?o.jit+(late-o.jit)*.5:o.jit+(late-o.jit)*.01;const g=o.lT==null?0:T-o.lT;if(g>0&&g<400)o.gap=o.gap==null?g:o.gap+(g-o.gap)*(g>o.gap?.25:.03);if(o.lT==null||T>o.lT||o.lT-T>5000)o.lT=T;return T}
-function netDelay(o,extra=0){const now=netNow(),want=Math.max(110,Math.min(420,(o.gap||50)*1.1+(o.jit||0)*1.15+12))+extra;if(o.dly==null){o.dly=want;o.dAt=now;return want}const st=Math.max(0,Math.min(100,now-o.dAt));o.dAt=now;if(want>o.dly+6||want<o.dly-30)o.dly+=Math.max(-st*.02,Math.min(st*.1,want-o.dly));return o.dly} // changes slowly, so nobody visibly speeds up or slows down
+function netDelay(o,extra=0){const now=netNow(),want=Math.max(70,Math.min(420,(o.gap||50)*1.1+(o.jit||0)*1.15+12))+extra;if(o.dly==null){o.dly=want;o.dAt=now;return want}const st=Math.max(0,Math.min(100,now-o.dAt));o.dAt=now;if(want>o.dly+6||want<o.dly-30)o.dly+=Math.max(-st*.02,Math.min(st*.1,want-o.dly));return o.dly} // changes slowly, so nobody visibly speeds up or slows down
 function puppetPush(r,d){
   const now=performance.now(),x=+d.p[0],y=+d.p[1],z=+d.p[2];if(!isFinite(x+y+z))return;
   const T=r.nT!=null?r.nT:now;
   const B=r.buf||(r.buf=[]);
   if(B.length){const L=B[B.length-1];if(T<=L.t)return; /* stale or duplicate packet */ if(Math.hypot(x-L.x,y-L.y,z-L.z)>8)B.length=0}
-  B.push({t:T,x,y,z,f:+d.f||0});if(B.length>16)B.shift();
+  let po=poOK(d.po);if(d.fill){const L=B[B.length-1];po=L&&L.po&&d.fill?poMix(L.po,d.fill,.5):undefined}B.push({t:T,x,y,z,f:+d.f||0,po});if(B.length>16)B.shift();
 }
 function puppetSample(r){
   const B=r.buf,n=B.length;if(n===1)return B[0];
   const fly=!!(r.flags&2),dl=netDelay(r.ck||(r.ck={}),fly?50:0); // flying players are drawn a little further back, so a late packet never starves the glide
-  const rt=netNow()-dl,L=B[n-1];r.dry=rt>L.t+4;
+  const rt=netNow()-dl,L=B[n-1];r.rt=rt;r.dry=rt>L.t+4;
   if(rt>=L.t){ // starved (late packets): keep gliding along the last velocity for a moment, then hold
     const A=B[n-2],span=Math.max(1,L.t-A.t),k=Math.min(rt-L.t,180)/span;
     return{x:L.x+(L.x-A.x)*k,y:L.y+(L.y-A.y)*k*(fly?1:.5),z:L.z+(L.z-A.z)*k,f:L.f}}
@@ -19561,12 +19597,13 @@ function animPuppet(r,dt){
   if(m&&m.fl){if(r.flags&8)m.fl=null;else mobFlinchStep(m,dt)}
 }
 function animPuppet0(r,dt){
-  const prev=r.g.position.clone();
+  const prev=r.poB?r.poB.clone():r.g.position.clone();
   if(r.buf&&r.buf.length&&!r.fresh){const dry0=r.dry,s=puppetSample(r),E=r.err||(r.err={x:0,y:0,z:0});
     if(dry0&&!r.dry){E.x=prev.x-s.x;E.y=prev.y-s.y;E.z=prev.z-s.z;if(Math.hypot(E.x,E.y,E.z)>3)E.x=E.y=E.z=0} // updates are back after a gap: ease onto the real path instead of snapping to it
     const k=Math.exp(-dt*9);E.x*=k;E.y*=k;E.z*=k;r.g.position.set(s.x+E.x,s.y+E.y,s.z+E.z);r.face=s.f}
   else if(r.fresh||prev.distanceTo(r.target)>8){r.g.position.copy(r.target);r.fresh=false}else r.g.position.lerp(r.target,Math.min(1,dt*12));
-  let da=r.face-r.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));r.g.rotation.y+=da*Math.min(1,dt*12);
+  const dead=!!(r.flags&64||r.flags&8&&r.bot),po=!dead&&!r.sg&&!r.bot&&!r.fresh?puppetPose(r):null;let da=r.face-r.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));r.g.rotation.y+=da*(po?1-Math.exp(-dt*32):Math.min(1,dt*12));
+  if(po){if(r.deadRag){r.deadRag=null;r.g.visible=true}const bx=r.g.position;r.poB=(r.poB||new THREE.Vector3()).copy(bx);poseIn(r,po,dt);return}r.poNew=true;if(r.poB){r.poB=null;r.g.rotation.x=0;for(const l of[r.legL,r.legR]){const k=kneeOf(l);if(k)setKnee(k,0)}if(r._ej)try{emoteJoints(r,r,null)}catch(e){}}
   const sp=prev.distanceTo(r.g.position)/Math.max(dt,1e-3);r.spS=(r.spS||0)+(sp-(r.spS||0))*Math.min(1,dt*6);r.phase+=dt*Math.min(sp,12)*1.6;
   const sw=(r.flags&1)?Math.sin(r.phase)*Math.min(1,sp/5)*.8:0;
   r.legL.rotation.x=sw;r.legR.rotation.x=-sw;r.armL.rotation.x=-sw*.9;r.armR.rotation.x=sw*.9;r.g.rotation.x=0;
@@ -22331,9 +22368,9 @@ function bcast(msg,except){const st=STREAMY.has(msg.t);for(const c of MP.conns.v
 function sendUp(msg){if(MP.role==='host')bcast(msg);else if(MP.hostConn&&MP.hostConn.open)MP.hostConn.send(msg)}
 // Positions go on a lane of their own: unordered and never resent, so a lost or late one is skipped instead of holding up every one behind it. Used once both ends have heard each other on it
 function netFast(conn){try{const pc=conn.peerConnection;if(!pc||conn.fast)return;const ch=pc.createDataChannel('vvpos',{negotiated:true,id:77,ordered:false,maxRetransmits:0});conn.fast=ch;
-  ch.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(_){return}if(!d||typeof d!=='object')return;conn.fastAt=performance.now();if(MP.hostConn===conn)MP.quiet=0;if(!LANE.has(d.t))return;if(MP.role==='host')hostRecv(conn,d);else if(MP.hostConn===conn&&!MP.building)clientRecv(d)}}catch(e){}}
+  ch.binaryType='arraybuffer';ch.onmessage=e=>{let d;if(typeof e.data!=='string'){conn.fastAt=performance.now();if(MP.hostConn===conn)MP.quiet=0;try{binGot(conn,e.data)}catch(x){console.error(x)}if(document.hidden&&MP.role==='host')netFlush();return}try{d=JSON.parse(e.data)}catch(_){return}if(!d||typeof d!=='object')return;conn.fastAt=performance.now();if(MP.hostConn===conn)MP.quiet=0;if(!LANE.has(d.t))return;if(MP.role==='host')hostRecv(conn,d);else if(MP.hostConn===conn&&!MP.building)clientRecv(d)}}catch(e){}}
 // what may travel on that lane: things that are sent again a moment later anyway. nv: which of these messages the other end understands
-const NETV=2,LANE=new Set(['s','mobs','mobown','rgp','bkp']),STREAMY=new Set(['mobs','bots','fires','trn']),MP_TAB=Math.random().toString(36).slice(2,12);
+const NETV=3,LANE=new Set(['s','mobs','mobown','rgp','bkp']),STREAMY=new Set(['mobs','bots','fires','trn']),MP_TAB=Math.random().toString(36).slice(2,12);
 const gameVer=()=>{const e=document.querySelector('.lver');return e?e.textContent.trim():''},verNum=v=>+(String(v||'').match(/\.(\d+)/)||[])[1]||0;
 const congested=c=>{const ch=c.dataChannel;return!!ch&&ch.bufferedAmount>262144}; // this player's line is full: more only makes everything later
 const fastLive=c=>fastOK(c)&&performance.now()-(c.fastAt||-1e9)<3000&&c.fast.bufferedAmount<64000;
@@ -22341,12 +22378,54 @@ function lossyTo(c,msg,j){if(c.nv>=2&&j.length<2400&&fastLive(c))try{c.fast.send
 // a stream of poses: the ones on the way may get lost, the last one never does. Numbered, so one that was overtaken is thrown away
 let LSQ=0;const LSEEN=new Map();
 function sendStream(msg,last){LSQ=Math.max(LSQ+1,Date.now());msg.sq=LSQ;msg.so=MP.id;relayStream(msg,null,last)}
-function relayStream(msg,except,last){const L=MP.role==='host'?MP.conns.values():MP.hostConn?[MP.hostConn]:[];let j=null;for(const c of L){if(c===except||!c.open)continue;if(last)c.send(msg);else lossyTo(c,msg,j||(j=JSON.stringify(msg)))}}
+function relayStream(msg,except,last){const L=MP.role==='host'?MP.conns.values():MP.hostConn?[MP.hostConn]:[];let j=null;const q=msg.t==='rgp'&&Array.isArray(msg.p)?msg.p.flat(2):msg.t==='bkp'&&Array.isArray(msg.v)?msg.v.slice(1):null;for(const c of L){if(c===except||!c.open)continue;if(!last&&q&&MP.role==='host'){const t=MP.players.get(c.pid),g=t&&t.target;if(g&&Math.hypot(q[0]-g.x,q[2]-g.z)>130)continue}if(last)c.send(msg);else lossyTo(c,msg,j||(j=JSON.stringify(msg)))}}
 function streamOld(d){if(!(d.sq>0))return false;const k=d.t+(d.k||d.v&&d.v[0])+'|'+d.so,l=LSEEN.get(k)||0;if(d.sq<=l)return true;LSEEN.delete(k);LSEEN.set(k,d.sq);if(LSEEN.size>400)LSEEN.delete(LSEEN.keys().next().value);return false}
 const fastOK=c=>c.fast&&c.fast.readyState==='open';
+// ---- positions as packed bytes. Everything going to one player in the same moment (every other player, the people and the cars near them) shares a packet, because
+// each packet costs about 100 bytes before it says anything. A player is ~35 bytes instead of ~250, a person 8 instead of ~45, a car 16 instead of ~70
+const BXU=new Uint8Array(1100),BXD=new DataView(BXU.buffer),BXT=new TextEncoder(),BXR=new TextDecoder(),plN=id=>id==='h'?0:/^p\d+$/.test(id)?+id.slice(1):65535,plS=n=>n===0?'h':'p'+n,binOK=c=>c.nv>=3&&fastLive(c);
+let BWT=0;function bwRoom(c,need){let o=c.bo;if(!o){const u=new Uint8Array(1200);o=c.bo={u,d:new DataView(u.buffer),n:1};u[0]=0xB5}if(o.n+need>1130)bwFlush(c);if(!BWT)BWT=setTimeout(netFlush,document.hidden?0:6);return o}
+function bwFlush(c){const o=c.bo;if(!o||o.n<=1)return;try{if(fastOK(c)&&c.fast.bufferedAmount<12000)c.fast.send(o.u.subarray(0,o.n))}catch(e){}o.n=1}
+function netFlush(){clearTimeout(BWT);BWT=0;for(const c of MP.role==='host'?MP.conns.values():MP.hostConn?[MP.hostConn]:[])bwFlush(c)}
+// how your body is posed right now, a byte per joint: where it is against your position, its tilt, both arms, both legs, knees, elbows, and the hand. Everyone else plays back exactly
+// what you see yourself do (walking, jumping, swinging, reloading, rolling, dancing), eased between updates, instead of guessing a walk from where you are
+const PO_N=22,pa8=a=>Math.round(wrap1(a)*40.4),po8=v=>Math.max(-127,Math.min(127,Math.round(v*50)));
+function poseOut(p){if(P.species||P.dead)return;const q=player.position,j=P._ej&&P._ej.jt,kl=kneeOf(legL),kr=kneeOf(legR);const o=[po8(q.x-p[0]),po8(q.y-p[1]),po8(q.z-p[2]),pa8(player.rotation.x)];for(const l of[armL,armR,legL,legR])o.push(pa8(l.rotation.x),pa8(l.rotation.y),pa8(l.rotation.z));o.push(pa8(kl?kl.rotation.x:0),pa8(kr?kr.rotation.x:0),pa8(j&&j.eL&&j.eL.v||0),pa8(j&&j.eR&&j.eR.v||0),pa8(hand.rotation.x),pa8(P.stoopOn&&player.userData.rag&&player.userData.rag.head?player.userData.rag.head.rotation.x:0));return o.every(Number.isFinite)?o:undefined}
+const poMix=(a,b,u)=>a.map((v,i)=>{let d=b[i]-v;if(i>2){if(d>127)d-=253.8;else if(d<-127)d+=253.8}return v+d*u}),poOK=o=>Array.isArray(o)&&o.length===PO_N&&o.every(Number.isFinite)?o:undefined;
+function puppetPose(r){const B=r.buf,n=B&&B.length;if(!n||!B[n-1].po)return null;const rt=r.rt;if(!(rt<B[n-1].t))return B[n-1].po;let i=n-2;while(i>0&&B[i].t>rt)i--;if(i<0||!B[i].po)return B[n-1].po;const a=B[i],b=B[i+1];return b.po?poMix(a.po,b.po,Math.max(0,Math.min(1,(rt-a.t)/Math.max(1,b.t-a.t)))):a.po}
+function poseIn(r,po,dt){const k=1-Math.exp(-dt*32),o=r.poS=r.poS&&!r.poNew?poMix(r.poS,po,k):po.slice();r.poNew=false;for(let i=3;i<PO_N;i++)if(Math.abs(o[i])>127)o[i]-=Math.sign(o[i])*253.8;const A=i=>o[i]/40.4,g=r.g;if(g.rotation.order!=='YXZ')g.rotation.order='YXZ';
+  g.position.x+=o[0]/50;g.position.y+=o[1]/50;g.position.z+=o[2]/50;g.rotation.x=A(3);const sw=r.armR&&r.armL&&r.armR.position.x>r.armL.position.x;let i=4;for(const l of[sw?r.armR:r.armL,sw?r.armL:r.armR,r.legL,r.legR]){if(l)l.rotation.set(A(i),A(i+1),A(i+2));i+=3}
+  const el=Math.abs(o[18])+Math.abs(o[19])>1.5,kl=kneeOf(r.legL),kr=kneeOf(r.legR);if(kl||kr){if(kl)setKnee(kl,A(16));if(kr)setKnee(kr,A(17))}else if(!el){const j=r._jr||(r._jr={});if(j.legL!==r.legL){j.legL=r.legL;j.legR=r.legR;j.jt=null;j.jOn=undefined}const near=g.position.distanceTo(P.pos)<24;if(!j.jt&&near)j.jt={kL:mkJoint(r.legL,11,5,4),kR:mkJoint(r.legR,11,5,4)};if(j.jt){jointsOn(j,near);if(near){jointSet(j.jt.kL,A(16));jointSet(j.jt.kR,A(17))}}}
+  if(el||r._ej)try{emoteJoints(r,r,el?{kL:A(16),kR:A(17),eL:A(sw?19:18),eR:A(sw?18:19)}:null)}catch(e){}{const rg=g.userData.rag,th=A(21);if(rg&&rg.head&&(Math.abs(th)>.02||r.stoop)){r.stoop=Math.abs(th)>.02;headAbout(rg.head,r.stoop?th:0,rg.neck,r.stoop?Math.min(1,-th/.48):0)}}if(r.handG)r.handG.rotation.x=A(20)}
+const wrap1=a=>Math.atan2(Math.sin(a),Math.cos(a)),q16=v=>Math.max(-32767,Math.min(32767,Math.round(v))),PS_CORE=new Set(['t','i','ts','p','f','a','pt','k','vp','pv','po']);
+// one player's state. Rare things (a changed look, an emote, a hit) ride along as text; the update before this one rides along too, so a lost packet is filled in by the next
+function psEnc(d){const D=BXD,p=d.p,v=Array.isArray(d.vp)&&d.vp.length===8?d.vp:null,x={};let ex=0,n=0;for(const k in d)if(!PS_CORE.has(k)&&d[k]!==undefined&&!(k==='nr'&&!d.nr.length)){x[k]=d[k];ex=1}if(!Array.isArray(p)||p.length!==3)return null;
+  const pv=d.pv&&d.ts-d.pv.ts>0&&d.ts-d.pv.ts<255&&(!v||d.pv.q)?d.pv:null,xb=ex?BXT.encode(JSON.stringify(x)):null;if(xb&&xb.length>700)return null;
+  D.setUint8(n++,1);D.setUint16(n,plN(d.i));n+=2;D.setUint8(n++,(d.pt!=null?1:0)|(v?2:0)|(ex?4:0)|(pv?8:0)|(d.k&&d.k!==1?16:0)|(d.po?32:0));D.setUint8(n++,d.a&255);D.setFloat64(n,+d.ts||0);n+=8;for(const q of p){D.setFloat32(n,q);n+=4}D.setInt16(n,wrap1(+d.f||0)*10000);n+=2;
+  if(d.pt!=null)D.setInt8(n++,Math.max(-127,Math.min(127,Math.round(d.pt*80))));if(d.k&&d.k!==1){D.setFloat32(n,d.k);n+=4}
+  if(v){const id=String(v[0]).slice(0,40);D.setUint8(n++,id.length);for(let i=0;i<id.length;i++)D.setUint8(n++,id.charCodeAt(i)&127);for(let i=1;i<4;i++){D.setFloat32(n,v[i]);n+=4}for(let i=4;i<8;i++){D.setInt16(n,q16(v[i]*32767));n+=2}}
+  if(d.po)for(let i=0;i<PO_N;i++)D.setInt8(n++,d.po[i]);
+  if(xb){D.setUint16(n,xb.length);n+=2;BXU.set(xb,n);n+=xb.length}
+  if(pv){D.setUint8(n++,Math.round(d.ts-pv.ts));for(let i=0;i<3;i++){D.setInt16(n,q16((pv.p[i]-p[i])*256));n+=2}D.setInt16(n,wrap1(pv.f||0)*10000);n+=2;if(v){for(let i=1;i<4;i++){D.setInt16(n,q16((pv.q[i]-v[i])*256));n+=2}for(let i=4;i<8;i++){D.setInt16(n,q16(pv.q[i]*32767));n+=2}}}
+  return BXU.slice(0,n)}
+function psDec(D,o){let n=o.n;const d={t:'s'};d.i=plS(D.getUint16(n));n+=2;const fl=D.getUint8(n++);d.a=D.getUint8(n++);d.ts=D.getFloat64(n);n+=8;const p=d.p=[0,0,0].map((_,i)=>D.getFloat32(n+i*4));n+=12;d.f=D.getInt16(n)/10000;n+=2;if(fl&1)d.pt=D.getInt8(n++)/80;d.k=1;if(fl&16){d.k=D.getFloat32(n);n+=4}
+  if(fl&2){const L=D.getUint8(n++);let id='';for(let i=0;i<L;i++)id+=String.fromCharCode(D.getUint8(n++));const v=d.vp=[id];for(let i=0;i<3;i++){v.push(D.getFloat32(n));n+=4}for(let i=0;i<4;i++){v.push(D.getInt16(n)/32767);n+=2}}
+  if(fl&32){const q=d.po=[];for(let i=0;i<PO_N;i++)q.push(D.getInt8(n++))}
+  if(fl&4){const L=D.getUint16(n);n+=2;const x=JSON.parse(BXR.decode(new Uint8Array(D.buffer,D.byteOffset+n,L)));n+=L;for(const k in x)if(!PS_CORE.has(k))d[k]=x[k]}
+  if(fl&8){const pv=d.pv={ts:d.ts-D.getUint8(n++)};pv.p=p.map((q,i)=>q+D.getInt16(n+i*2)/256);n+=6;pv.f=D.getInt16(n)/10000;n+=2;if(fl&2){const v=d.vp;pv.q=[v[0]];for(let i=1;i<4;i++){pv.q.push(v[i]+D.getInt16(n)/256);n+=2}for(let i=0;i<4;i++){pv.q.push(D.getInt16(n)/32767);n+=2}}}
+  if(!Number.isFinite(d.ts+p[0]+p[1]+p[2]+d.k))throw new Error('bad state');o.n=n;return d}
+// people and cars go by a short number instead of their full id. The host hands the numbers out and tells each player once, on the reliable lane
+const NHD={m:new Map(),r:[],n:0};let HIDR=new Map(),HIDF=new Map();
+function nhOf(id){let h=NHD.m.get(id);if(h)return h;h=NHD.n=NHD.n>=65000?1:NHD.n+1;if(NHD.r[h]){NHD.m.delete(NHD.r[h]);for(const c of MP.conns.values())c.hk&&c.hk.delete(h)}NHD.r[h]=id;NHD.m.set(id,h);return h}
+function hidGot(d){for(const q of Array.isArray(d.l)?d.l:[]){const h=q[0]|0,id=String(q[1]),o=HIDR.get(h);if(o&&o.id!==id)HIDF.delete(o.id);HIDR.set(h,{id,o:null});HIDF.set(id,h)}}
+function binGot(conn,buf){const D=new DataView(buf),o={n:1},N=D.byteLength;if(N<2||D.getUint8(0)!==0xB5)return;const host=MP.role==='host',ok=host||MP.hostConn===conn&&!MP.building;
+  while(o.n<N){const t=D.getUint8(o.n++);if(t===1){const d=psDec(D,o);if(host)hostRecv(conn,d);else if(ok)clientRecv(d)}
+    else if(t>=2&&t<=4){const c=D.getUint8(o.n),ts=D.getFloat64(o.n+1),ox=D.getInt32(o.n+9),oz=D.getInt32(o.n+13);o.n+=17;if(t===3){if(ok&&!host)carsGot(D,o.n,c,ts,ox,oz);o.n+=c*16}else{if(ok&&(host?t===4:t===2))(host?claimsGot(conn.pid,D,o.n,c,ts,ox,oz):mobsGot(D,o.n,c,ts,ox,oz));o.n+=c*8}}
+    else return}}
+const yawB=f=>Math.round(f*651.8986)&4095,yawU=b=>b/651.8986;
 // with more than a few people on, someone far away is told about you less often: 20 times a second up close, 10 across the neighbourhood, 3 or 4 across the map
 function farSkip(c,msg,from,now){const p=MP.players.get(c.pid);if(!p||!p.target||p.fresh)return false;const d=Math.hypot(p.target.x-from.x,p.target.z-from.z),iv=d<90?0:d<220?90:270;if(!iv)return false;const m=c.rl||(c.rl={});if(now-(m[msg.i]||0)<iv)return true;m[msg.i]=now;return false}
-function sendPos(msg,except,sure,from){const thin=from&&!sure&&msg.av===undefined&&MP.role==='host'&&MP.conns.size>2;const L=MP.role==='host'?[...MP.conns.values()]:MP.hostConn?[MP.hostConn]:[],now=performance.now();let j=null;for(const c of L){if(c===except||!c.open||thin&&farSkip(c,msg,from,now))continue;if(!sure&&fastOK(c)&&now-(c.fastAt||-1e9)<3000&&c.fast.bufferedAmount<16000){if(j===null)j=JSON.stringify(msg);if(j.length<1150){try{c.fast.send(j);continue}catch(e){}}}c.send(msg)}}
+function sendPos(msg,except,sure,from){if(sure&&msg.pv)msg=Object.assign({},msg,{pv:undefined});const thin=from&&!sure&&msg.av===undefined&&MP.role==='host'&&MP.conns.size>2;const L=MP.role==='host'?[...MP.conns.values()]:MP.hostConn?[MP.hostConn]:[],now=performance.now();let j=null,en;for(const c of L){if(c===except||!c.open||thin&&farSkip(c,msg,from,now))continue;if(!sure&&binOK(c)){if(en===undefined)en=psEnc(msg);if(en){const o=bwRoom(c,en.length);o.u.set(en,o.n);o.n+=en.length;continue}}else if(!sure&&laneBusy(c)){const m=c.rl||(c.rl={}),k='b'+msg.i;if(now-(m[k]||0)<500)continue;m[k]=now}if(!sure&&fastOK(c)&&now-(c.fastAt||-1e9)<3000&&c.fast.bufferedAmount<16000){if(j===null)j=JSON.stringify(msg);if(j.length<1150){try{c.fast.send(j);continue}catch(e){}}}c.send(msg)}}
 let fastT=0;function fastTick(dt){fastT-=dt;if(fastT>0)return;fastT=.8;for(const c of MP.role==='host'?MP.conns.values():MP.hostConn?[MP.hostConn]:[])if(fastOK(c))try{c.fast.send('{"t":"hi"}')}catch(e){}}
 function mpStatus(t){MP.status=t;mpUI()}
 function mpUI(){try{mpTabs()}catch(e){}
@@ -22389,8 +22468,8 @@ async function joinGame(raw,pw){
   peer.on('open',()=>{
     if(MP.peer!==peer)return;
     const conn=peer.connect(PREFIX+code,{reliable:true});MP.hostConn=conn;
-    conn.on('open',()=>netFast(conn));conn.on('open',()=>conn.send({t:'hello',nv:NETV,v:gameVer(),tab:MP_TAB,n:MP.name,pw:pw?String(pw).slice(0,32):undefined,tk:tk||undefined,dev:ACCT.dev,aid:ACCT.tok?ACCT.id:undefined}));
-    MP.quiet=0;conn.on('data',d=>{if(MP.hostConn===conn)MP.quiet=0;clientRecv(d)});
+    conn.on('open',()=>netFast(conn));conn.on('open',()=>conn.send({t:'hello',nv:NETV,z:zipOK?1:undefined,v:gameVer(),tab:MP_TAB,n:MP.name,pw:pw?String(pw).slice(0,32):undefined,tk:tk||undefined,dev:ACCT.dev,aid:ACCT.tok?ACCT.id:undefined}));
+    MP.quiet=0;conn.on('data',d=>{if(MP.hostConn===conn)MP.quiet=0;hostGot(d)});
     conn.on('close',()=>{if(MP.hostConn!==conn)return;if(MP.role&&!MP.kicked){const code0=MP.code,pw0=MP.lastPw;leave(true);MP.rejoin={code:code0,pw:pw0,until:Date.now()+180000};log('Lost the host. Reconnecting…','err');mpStatus('Host restarting… reconnecting');rejoinTry()}});
     const giveUp=()=>{if(MP.peer===peer&&!MP.role){leave(true);mpStatus("Couldn't reach game "+code)}};
     setTimeout(()=>{if(conn.open)setTimeout(giveUp,45000);else giveUp()},15000); // connected, but a much-built world is still on its way
@@ -22404,7 +22483,7 @@ function leave(silent){if(!silent){MP.rejoin=null;NETGEN++}if(!silent&&MP.role==
   if(MP.role==='client'&&MP.hostConn&&MP.hostConn.open){try{MP.hostConn.send({t:'bye'})}catch(e){}}
   if(MP.peer){try{MP.peer.destroy()}catch(e){}}for(const o of MP.oldPeers||[])try{o.destroy()}catch(e){}MP.oldPeers=[];
   for(const id of[...MP.players.keys()])removeRemote(id);
-  NCK.clear();for(const m of mobs){m.nb=null;m.netP=null}MP.peer=null;MP.role=null;MP.conns.clear();MP.players.clear();MP.hostConn=null;MP.out=[];MP.allSleep=false;MP.color='#f0902c';
+  ZWAIT=null;NCK.clear();for(const m of mobs){m.nb=null;m.netP=null}MP.peer=null;MP.role=null;MP.conns.clear();MP.players.clear();MP.hostConn=null;MP.out=[];MP.allSleep=false;MP.color='#f0902c';
   if(!silent)MP.status='';mpUI();
 }
 // ================= SERVERS: public list, passwords, player limit, host settings =================
@@ -22541,18 +22620,27 @@ function rebuildFor(seedV,after,mode,sz){
 function hostRecv(conn,d){
   if(!d||typeof d!=='object')return;if(d.t==='ins'){try{instrRemote(d)}catch(e){}bcast(d,conn);return}
   if(d.t==='hello'){
-    if(conn.pid||conn.vetting)return;conn.nv=+d.nv||1;conn.tab=typeof d.tab==='string'?d.tab.slice(0,16):null;
+    if(conn.pid||conn.vetting)return;conn.nv=+d.nv||1;conn.zip=!!d.z;conn.tab=typeof d.tab==='string'?d.tab.slice(0,16):null;
     if(conn.tab)for(const c of[...MP.conns.values()])if(c.tab===conn.tab&&c!==conn){dropConn(c);try{c.close()}catch(e){}} // the same game coming back after losing its connection: its old self goes first
     if(!hostGate(conn,d))return;conn.vetting=true;
     vetJoin(conn,d).then(ident=>{conn.vetting=false;if(ident&&!conn.pid&&conn.open!==false)acceptJoin(conn,d,ident)}).catch(()=>{conn.vetting=false});return}
   const id=conn.pid;if(!id||!MP.conns.has(id))return;
   hostRecv2(conn,d,id)}
+// the world a new player gets is mostly text that squeezes to a fraction of its size. Whatever is sent to them meanwhile waits its turn behind it
+const zipOK=typeof CompressionStream!=='undefined'&&typeof DecompressionStream!=='undefined';
+function sendZip(conn,msg){let j=null;const plain=v=>{if(!v||typeof v!=='object')return true;if(ArrayBuffer.isView(v)||v instanceof ArrayBuffer||v instanceof Map||v instanceof Set)return false;for(const k in v)if(!plain(v[k]))return false;return true};
+  if(!(conn.nv>=3)||!conn.zip||!zipOK||!plain(msg)||(j=JSON.stringify(msg)).length<8000){conn.send(msg);return}
+  const wait=[];conn.send=m=>{wait.push(m)};const go=m=>{delete conn.send;try{conn.send(m);for(const q of wait)conn.send(q)}catch(e){console.error(e)}};
+  new Response(new Blob([j]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(b=>go({t:'z',b:new Uint8Array(b)}),()=>go(msg))}
+let ZWAIT=null;function hostGot(d){if(ZWAIT){ZWAIT.push(d);return}if(!d||d.t!=='z'){clientRecv(d);return}
+  const conn=MP.hostConn,W=ZWAIT=[],end=m=>{if(ZWAIT!==W)return;ZWAIT=null;if(MP.hostConn!==conn)return;if(m)clientRecv(m);for(let i=0;i<W.length;i++){if(ZWAIT){ZWAIT.push(...W.slice(i));return}hostGot(W[i])}};
+  new Response(new Blob([d.b]).stream().pipeThrough(new DecompressionStream('gzip'))).json().then(end,e=>{console.error(e);end(null)})}
 function acceptJoin(conn,d,ident){{
     const id='p'+(++MP.seq),c=PCOL[MP.seq%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);netFast(conn);(MP.idents||(MP.idents={}))[id]=ident;
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
-    conn.send({t:'w',nv:NETV,v:gameVer(),sid:ABSID,seed,sz:W,mode:worldMode,wx:WX.k,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
+    sendZip(conn,{t:'w',nv:NETV,v:gameVer(),sid:ABSID,seed,sz:W,mode:worldMode,wx:WX.k,d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
     MP.players.set(id,makeRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null},conn);try{roleRestore(id);ownerRestore(id)}catch(e){}try{mgOnJoin(id)}catch(e){}sysChat(cleanName(name)+' joined the server',true);
-    log(name+' joined');mpUI();hostUI();{const mv=verNum(gameVer()),tv=verNum(d.v);if(tv<mv)conn.send({t:'sys',x:'Your game is older than the host\u2019s ('+(d.v||'unknown')+', host '+gameVer()+'). Refresh to match.'});else if(tv>mv)sysChat(cleanName(name)+' has a newer version ('+String(d.v).slice(0,10)+'). Refresh to match; everyone reconnects by themselves.')}try{conn.send({t:'you',n:name,aid:ident.id||null,k:gangKey(id)})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=true;try{trustSync()}catch(e){}return;
+    log(name+' joined');mpUI();hostUI();{const mv=verNum(gameVer()),tv=verNum(d.v);if(tv<mv)conn.send({t:'sys',x:'Your game is older than the host\u2019s ('+(d.v||'unknown')+', host '+gameVer()+'). Refresh to match.'});else if(tv>mv)sysChat(cleanName(name)+' has a newer version ('+String(d.v).slice(0,10)+'). Refresh to match; everyone reconnects by themselves.')}try{conn.send({t:'you',n:name,aid:ident.id||null,k:gangKey(id)})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=2;try{trustSync()}catch(e){}return;
   }}
 function hostRecv2(conn,d,id){if(streamOld(d))return;
   if(d.t==='pg'){try{conn.send({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){const r=performance.now()-(+d.k||0);if(r>=0&&r<60000){conn.rtt=conn.rtt==null?r:conn.rtt*.7+r*.3}return}
@@ -22636,7 +22724,7 @@ function clientRecv(d){
   if(!d||typeof d!=='object')return;if(d.t==='pg'){try{sendUp({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){pingGot(d.k);return}if(d.t==='ins'){try{instrRemote(d)}catch(e){}return}
   if(MP.building&&!['w','world','full','needpw','deny','kick','you','code'].includes(d.t)){bqPush(d);return}if(streamOld(d))return;
   switch(d.t){
-    case'w':if(MP.hostConn)MP.hostConn.nv=+d.nv||1;if(verNum(d.v)&&verNum(d.v)<verNum(gameVer()))setTimeout(()=>sysChat('The host is on an older version ('+String(d.v).slice(0,10)+', you have '+gameVer()+'). Things may not line up until they refresh.'),1500);useSid(d.sid);try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
+    case'w':HIDR=new Map();HIDF=new Map();MP.gearSent='';if(MP.hostConn)MP.hostConn.nv=+d.nv||1;if(verNum(d.v)&&verNum(d.v)<verNum(gameVer()))setTimeout(()=>sysChat('The host is on an older version ('+String(d.v).slice(0,10)+', you have '+gameVer()+'). Things may not line up until they refresh.'),1500);useSid(d.sid);try{scopesClear()}catch(e){}MP.role='client';MP.id=d.i;MP.color=d.c;MP.code=d.code||MP.code;
       (sameWorld(d)?(s_,f)=>{MP.building=false;MP.bq=[];try{worldSweep();f()}catch(e){console.error(e)}}:rebuildFor)(d.seed,()=>{setWeather(d.wx,false);applyEdits(d.edits||[]);try{localStorage.setItem(PKEY(),JSON.stringify(d.progs||{}))}catch(e){}PROGS=d.progs||{};for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}for(const m of[...mobs])if(!m.guide&&!m.ambient)mobGone(m);for(const q of Array.isArray(d.ents)?d.ents.slice(0,300):[])applyEnt(q);dayT=d.d;for(const p of d.players||[])if(p.i!==MP.id&&!MP.players.has(p.i))MP.players.set(p.i,makeRemote(p.i,p.n,p.c));mpStatus('');log('Joined game '+MP.code,'ok');if(!MP.rejoin&&menuOpen)try{closeMenu(true);resumeLock()}catch(e){}},d.mode,d.sz);break;
     case'world':resetPerks();useSid(d.sid);MP.players.forEach(r=>r.target.set(0,-50,0));rebuildFor(d.seed,()=>{if(d.edits)applyEdits(d.edits);if(d.progs){try{localStorage.setItem(PKEY(),JSON.stringify(d.progs))}catch(e){}PROGS=d.progs}for(const p of Array.isArray(d.props)?d.props.slice(0,400):[])try{spawnFromNet(p)}catch(e){}for(const i of Array.isArray(d.vdone)?d.vdone:[]){const s2=cityInfo&&cityInfo.vspawns&&cityInfo.vspawns[i];if(s2)s2.done=true}makeStarter();select(0)},d.mode,d.sz);break;
     case'wx':setWeather(d.k,true);break;
@@ -22666,6 +22754,7 @@ function clientRecv(d){
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'msay':try{sayRecv(d)}catch(e){}break;case'pst':try{prodNet(d)}catch(e){}break;case'gops':try{gsRecv(d)}catch(e){}break;case'gtaker':try{gtakeRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;
+    case'hid':hidGot(d);break;
     case'rgp':try{ragRecv(d)}catch(e){}break;
     case'own':try{if(typeof d.k==='string'&&typeof d.o==='string')ownApply(d.k,d.o)}catch(e){}break;
     case'knk':try{knockRecv(d)}catch(e){}break;
@@ -22717,7 +22806,8 @@ function makeRemote(id,name,c){
 function updRemote(d){
   let r=MP.players.get(d.i);
   if(!r){if(MP.role!=='host')return;r=makeRemote(d.i,cleanName(d.n)||'Monk',d.c);MP.players.set(d.i,r)}
-  const ts=+d.ts;if(ts>0&&r.lts&&ts<=r.lts&&r.lts-ts<5000){if(d.fl&&typeof d.fl==='object'&&d.fl.f!==r.lastFid){r.lastFid=d.fl.f;try{puppetFlinch(r,+d.fl.n||10,d.fl)}catch(e){}}if(d.avl)try{remoteAvatar(r,d)}catch(e){}return} // overtaken by a newer update
+  const ts=+d.ts;if(d.pv&&r.lts&&d.pv.ts>r.lts+3&&d.pv.ts<ts&&d.pv.ts-r.lts<400)updRemote({t:'s',i:d.i,ts:d.pv.ts,p:d.pv.p,f:d.pv.f,k:d.k,a:d.a,pt:d.pt,em:d.em,ps:d.ps,nr:d.nr,vp:d.vp&&d.pv.q||undefined,fill:poOK(d.po)}); // the packet before this one never came: what it said is in here as well
+  if(ts>0&&r.lts&&ts<=r.lts&&r.lts-ts<5000){if(d.fl&&typeof d.fl==='object'&&d.fl.f!==r.lastFid){r.lastFid=d.fl.f;try{puppetFlinch(r,+d.fl.n||10,d.fl)}catch(e){}}if(d.avl)try{remoteAvatar(r,d)}catch(e){}return} // overtaken by a newer update
   if(Array.isArray(d.q)&&d.q.every(Number.isFinite))r.q=d.q.slice(0,3);
   if(ts>0)r.lts=ts;r.nT=netClock(r.ck||(r.ck={}),ts);
   if(Array.isArray(d.vp))netDriven(d.vp,r.nT,r.ck);
@@ -22739,7 +22829,7 @@ function remoteAvatar(r,d){
   const rig=buildAvatarInto(r.g,id,dye,mx,lk);
   r.avKids=r.g.children.filter(c=>!before.has(c));
   const sp=(r.spKey||'').split('|')[0];if(sp)for(const c of r.avKids)c.visible=false;
-  r.legL=rig.legL;r.legR=rig.legR;r.armL=rig.armL;r.armR=rig.armR;
+  r.legL=rig.legL;r.legR=rig.legR;r.armL=rig.armL;r.armR=rig.armR;r._jr=null;if(r.armL&&r.armR){r.armR.position.x=-Math.abs(r.armR.position.x);r.armL.position.x=Math.abs(r.armL.position.x)}r._ej=null;try{giveKnee(r.legL);giveKnee(r.legR)}catch(e){}
   try{applyRemoteGear(r)}catch(e){console.error(e)}
 }
 // ---- gear on other players: armour, hats, worn items and whatever is in their hand ----
@@ -22803,7 +22893,7 @@ function mpGearMsg(){
 function mpGearTick(dt){
   MP.gt=(MP.gt||0)+dt;
   const key=MP.role+'|'+MP.id;if(MP.gearKey!==key){MP.gearKey=key;MP.gearDirty=true}
-  if((MP.gearDirty&&MP.gt>.3)||MP.gt>10){MP.gt=0;MP.gearDirty=false;try{sendUp(mpGearMsg())}catch(e){console.error(e)}}
+  if((MP.gearDirty&&MP.gt>.3)||MP.gt>10){const all=MP.gearDirty===2;MP.gt=0;MP.gearDirty=false;try{const m=mpGearMsg(),k=key+JSON.stringify(m.g);if(all||k!==MP.gearSent){MP.gearSent=k;sendUp(m)}}catch(e){console.error(e)}}
 }
 {const ue=updateEquip;updateEquip=function(){const r=ue.apply(this,arguments);MP.gearDirty=true;return r};
  const uh=updateHand;updateHand=function(){const r=uh.apply(this,arguments);MP.gearDirty=true;return r}}
@@ -22839,7 +22929,7 @@ function mpClearGear(r){
   r.gearA=[];
 }
 function applyRemoteGear(r){
-  const d=r.gearMsg,R=r.g&&r.g.userData&&r.g.userData.rag;
+  r.handG=null;const d=r.gearMsg,R=r.g&&r.g.userData&&r.g.userData.rag;
   if(!d||!d.g||!R||!R.armL||!R.armR||!R.head)return;
   mpClearGear(r);
   const E={};for(const k of MP_GEAR_SLOTS){const it=mpDecItem(d.g[k]);if(it)E[k]=it}{let q=1;for(const k of['head','chest']){const g=gearOf(E[k]);if(g&&g.res&&g.res.plague)q*=1-g.res.plague}r.plagueRes=1-q}
@@ -22855,7 +22945,7 @@ function applyRemoteGear(r){
   dressArmor(R,E);fitHat(R,E);
   const tracked=[A.head,A.chest,A.back,A.neck,A.offhand];
   if(held){const h=mpHeldMesh(held);
-    if(h&&h.main){const hand=new THREE.Group();hand.position.set(0,-.6,.06);hand.add(h.main);main.add(hand);tracked.push(hand)}
+    if(h&&h.main){const hand=new THREE.Group();hand.position.set(0,-.6,.06);hand.add(h.main);main.add(hand);tracked.push(hand);r.handG=hand}
     if(h&&h.off){const hand=new THREE.Group();hand.position.set(0,-.6,.06);hand.add(h.off);off.add(hand);tracked.push(hand)}}
   const sp=(r.spKey||'').split('|')[0];for(const o of[A.head,A.chest,A.back,A.neck])o.visible=!sp;
   r.gearA=tracked;
@@ -22864,11 +22954,11 @@ function applyRemoteGear(r){
 function mpTick(dt,inWater){
   if(!MP.role)return;
   if(MP.out.length){const e=MP.out;MP.out=[];sendUp({t:'e',e})}
-  MP.st+=dt;if(MP.st>=1/20-.002){MP.st=Math.min(MP.st-1/20,1/20);const _fl=P.flOut;P.flOut=null;
+  const stP=MP.role==='host'?(MP.conns.size&&MP.conns.size<12&&[...MP.conns.values()].some(binOK)?1/30:1/20):MP.hostConn&&binOK(MP.hostConn)?1/30:1/20;MP.st+=dt;if(MP.st>=stP-.002){MP.st=Math.min(MP.st-stP,stP);const _fl=P.flOut;P.flOut=null;
     const _avl=avatarId==='custom'&&CUSTOM_LOOK&&((MP.avlN=(MP.avlN||0)+1)%40===1)?CUSTOM_LOOK:undefined,_dye=dyeOf(avatarId),_lk={n:MP.name,c:MP.color,av:avatarId,avm:avatarId==='custom'?CUSTOM_MIX:undefined,avl:_avl,dy:Object.keys(_dye).length?_dye:undefined,sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined};
     {const k=[_lk.n,_lk.c,_lk.av,JSON.stringify(_lk.avm||0),JSON.stringify(_dye),_lk.sp].join('|');if(k!==MP.lkK){MP.lkK=k;MP.lkN=5}}const _look=_avl||MP.lkN>0||(MP.lkT=(MP.lkT||0)+1)%20===0||(MP.role==='host'?[...MP.conns.values()].some(c=>!(c.nv>=2)):!(MP.hostConn&&MP.hostConn.nv>=2));if(MP.lkN>0)MP.lkN--;
-    const _s={t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:+(netNow()-NET_BACK).toFixed(1),fl:_fl||undefined,i:MP.id,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),q:(MP.qN=(MP.qN||0)+1)%20===0?[FPSM.fps||0,MP.role==='client'&&netPing(MP.hostConn)!=null?Math.round(netPing(MP.hostConn)):-1,MP.hostConn&&MP.hostConn.relay?1:0]:undefined};if(_look)Object.assign(_s,_lk);sendPos(_s,null,!!(_s.fl||_s.avl),P.pos)}
-  fastTick(dt);mpGearTick(dt);
+    const _s={t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:+(netNow()-NET_BACK).toFixed(1),fl:_fl||undefined,i:MP.id,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),q:(MP.qN=(MP.qN||0)+1)%20===0?[FPSM.fps||0,MP.role==='client'&&netPing(MP.hostConn)!=null?Math.round(netPing(MP.hostConn)):-1,MP.hostConn&&MP.hostConn.relay?1:0]:undefined};if(_look)Object.assign(_s,_lk);{const L=MP.lastS;_s.pv=L&&(!_s.vp||L.q&&L.q[0]===_s.vp[0])?L:undefined;MP.lastS={ts:_s.ts,p:_s.p,f:_s.f,q:_s.vp};if((_s.po=poseOut(_s.p)))MP.lastS.f=_s.f=+player.rotation.y.toFixed(3)}sendPos(_s,null,!!(_s.fl||_s.avl),P.pos)}
+  fastTick(dt);mpGearTick(dt);netFlush();
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
   for(const r of MP.players.values())animPuppet(r,dt);
 }
@@ -22906,6 +22996,7 @@ function lodPeople(){const cx=camera.position.x,cz=camera.position.z,far=Math.ma
   const cast=(o,on)=>{if(o._cs===on)return;o._cs=on;o.traverse(q=>{if(!q.isMesh)return;if(q._cs0===undefined)q._cs0=q.castShadow;q.castShadow=on&&q._cs0})};
   for(const m of mobs){if(!m.g||!m.pos)continue;const d=Math.hypot(m.pos.x-cx,m.pos.z-cz);cast(m.g,d<40);const hide=d>far&&!m.ride;
     if(hide&&!m._lh){m._lh=true;m.g.visible=false}else if(!hide&&m._lh){m._lh=false;if(!m.ride&&!m._lr)m.g.visible=true}}
+  if(MP.role)for(const r of MP.players.values())if(r.g){const n=r.g.children.length;if(r._csN!==n){r._csN=n;r.g._cs=undefined}cast(r.g,Math.hypot(r.g.position.x-cx,r.g.position.z-cz)<40)}
   for(const e of dyn){if(!e.veh||!e.m||e===P.drive)continue;const p=e.b?e.b.position:e.m.position;cast(e.m,Math.hypot(p.x-cx,p.z-cz)<45)}}
 renderer.shadowMap.autoUpdate=false;let shFrame=0;
 // first person hides your body, which also took your shadow with it. The body stays hidden from the camera but is switched on for the shadow pass only

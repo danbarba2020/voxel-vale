@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.683</div>
+<div class="lver">v1.684</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -8812,7 +8812,8 @@ function wdHit(m){const n=m.wd&&m.wd.marks?m.wd.marks.length:0;return n?Math.max
 function woundAdd(m,n,from,w){if(!m||m.dead||m.guide||m.vend||!m.rig||!m.rig.armL||!m.rig.legL)return;const k=w.k,sharp=k==='cut'||k==='stab'||k==='bullet',bare=bloodless(m),sev=Math.min(1,n/45);
   let part=w.part,side=w.side||1;if(!part){const hh=(m.rig.height||1.9)*(m.g.scale.y||1),r=w.p?(w.p[1]-m.pos.y)/hh:.6,ry=m.g.rotation.y,lx=w.p?(w.p[0]-m.pos.x)*Math.cos(ry)-(w.p[2]-m.pos.z)*Math.sin(ry):0;part=r>.8?'head':r<.43?'leg':Math.abs(lx)>.27?'arm':'torso';side=lx>=0?1:-1}
   const W=m.wd||(m.wd={leg:0,arm:0,torso:0,head:0,side:{},bleed:0,t:0,wind:0,diz:0,drip:0,marks:[],hold:null,slow:1});W[part]=Math.min(1,W[part]+.25+sev*.75);W.side[part]=side;W.t=35+sev*35;W.hold={part,side,t:9+sev*16};
-  if(!bare&&bloodOn()){if(sharp)W.bleed=Math.min(22,W.bleed+4+sev*13);else if(part==='head')W.bleed=Math.min(8,W.bleed+3);if(sharp||k==='crush'||part==='head')woundMark(m,{part,side},sharp)}
+  if(!bare&&bloodOn()){if(sharp)W.bleed=Math.min(22,W.bleed+4+sev*13);else if(part==='head')W.bleed=Math.min(8,W.bleed+3);if(sharp||k==='crush'||part==='head')woundMark(m,{part,side},sharp);
+    if(sharp&&W.odds==null&&MP.role!=='client'){W.odds=Math.random();if(W.odds<BLEED_OUT)bleedOut(m,26+Math.random()*22)}}
   if(k==='blunt'||k==='crush'){if(part==='torso')W.wind=Math.max(W.wind,k==='crush'?2.6:1.5);if(part==='head'){W.diz=Math.max(W.diz,k==='crush'?9:5);m.stunT=Math.max(m.stunT||0,k==='crush'?1.6:.8)}else m.stunT=Math.max(m.stunT||0,k==='crush'?.7:.35)}
   const hp=m.hp/(mobMaxHp(m)||60);W.slow=1-Math.min(.62,W.leg*.5+W.torso*.16+(hp<.35?.12:0));if(k==='stab'||k==='cut')W.slow=Math.min(W.slow,.87);
   const brave=m.angry>0||m.mood==='aggressive'||npcBrave(m);
@@ -8820,14 +8821,30 @@ function woundAdd(m,n,from,w){if(!m||m.dead||m.guide||m.vend||!m.rig||!m.rig.arm
   if(part==='arm'&&side>0&&sev>.3&&(m.held||m.look&&m.look.held)&&fxr()<(k==='crush'?.75:.45)){try{npcDropHeld(m)}catch(e){}}
   if(!brave&&hp<.3&&hp>0){m.fear=m.fear||{t:0};m.fear.t=7;m.fear.cower=true;m.fear.crouch=true;m.fear.x=from&&from.x||m.pos.x;m.fear.z=from&&from.z||m.pos.z;m.flee=0;if(m.lines)setTimeout(()=>{if(!m.dead)fearSay(m,WOUND_BEG[Math.floor(Math.random()*WOUND_BEG.length)])},900)}
   else if(m.lines&&Math.random()<.75&&!(performance.now()<(m.wsT||0))){m.wsT=performance.now()+2600;m.fsN=Math.max(m.fsN||0,performance.now()/1000+4);const L=(WOUND_SAY[k]||WOUND_SAY.blunt)[part];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
+// one bleeding person in ten doesn't stop: they slow down, fold over it, sink to their knees and die, unless a paramedic gets there first
+const BLEED_OUT=.1,OUT_SAY=[['It won\'t stop bleeding...','That\'s a lot of blood...','I need a doctor...','Somebody, please...'],['I feel... so cold...','I can\'t... feel my hands...','It hurts... it hurts so much...','Everything\'s going dark...'],['...please...','...tell them... I...','...can\'t... breathe...','...mum...']];
+function bleedOut(m,T){const W=m.wd;if(!W)return;W.out={t:0,T,s:0};if(MP.role==='host'&&m.nid)bcast({t:'bout',nid:m.nid,T:+T.toFixed(1)})}
+function bleedStop(m){if(MP.role==='host'&&m.nid&&m.wd&&m.wd.out)bcast({t:'bout',nid:m.nid,T:0});woundClear(m)}
+function boutRecv(d){const m=mobById(d.nid),T=+d.T||0;if(!m||m.dead)return;if(!(T>0)){woundClear(m);return}const go=()=>{if(m.wd)m.wd.out={t:0,T:Math.min(90,T),s:0}};if(m.wd)go();else setTimeout(go,400)}
+function bleedOutTick(m,W,dt){const O=W.out,n=O.t/O.T;O.t+=dt;W.bleed=Math.max(W.bleed,1);W.drip-=dt*(.4+n);W.t=Math.max(W.t,12);W.slow=Math.min(W.slow,.85-.7*Math.min(1,n/.8));
+  if(n>.4&&m.flee>0&&n<.8)m.flee=Math.min(m.flee,.01);
+  if(n>.8){m.walk=false;m.t=1;m.flee=0;m.stunT=Math.max(m.stunT||0,.3)}
+  const st=n>.8?3:n>.45?2:n>.12?1:0;if(st>O.s){O.s=st;if(MP.role!=='client'&&m.lines){m.fsN=Math.max(m.fsN||0,performance.now()/1000+6);m.bubbleT=0;const L=OUT_SAY[st-1];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
+  if(O.t>=O.T&&MP.role!=='client'){const a=m.g.rotation.y;m.hp=0;killMob(m,m.pos,{x:Math.sin(a)*.7,y:0,z:Math.cos(a)*.7})}}
 // bleeding, limping and getting better
 function woundTick(m,dt){const W=m.wd;if(!W)return;W.t-=dt;W.wind=Math.max(0,W.wind-dt);W.diz=Math.max(0,W.diz-dt);if(W.hold&&(W.hold.t-=dt)<=0)W.hold=null;
   if(W.bleed>0){W.bleed-=dt;W.drip-=dt;if(W.drip<=0&&bloodOn()&&m.pos.distanceTo(P.pos)<45){W.drip=(m.walk?.38:.75)+Math.random()*.4;const h=W.marks[W.marks.length-1],q=new THREE.Vector3(m.pos.x,m.pos.y+1,m.pos.z);if(h&&h.parent)h.getWorldPosition(q);bloodDrop(q.x,q.y,q.z)}}
+  if(W.out){bleedOutTick(m,W,dt);return}
   if(W.t<=0){for(const k of['leg','arm','torso','head'])W[k]=Math.max(0,W[k]-.34);W.slow=1-W.leg*.5;if(W.leg+W.arm+W.torso+W.head<=0)woundClear(m);else W.t=9}}
 function bloodDrop(x,y,z){if(bloodOn())bloodPut(x+(Math.random()-.5)*.06,y,z+(Math.random()-.5)*.06,0,-.4,0,.5+Math.random()*.35)}
 // how a hurt person carries themselves. Returns changes to the pose worked out so far
 function woundPose(m,rig,sp,J){const W=m.wd,T=clock.elapsedTime,s=Math.sin(m.phase),mix=(o,x,y,z,a)=>{o.rotation.x+=(x-o.rotation.x)*a;o.rotation.y+=(y-o.rotation.y)*a;o.rotation.z+=(z-o.rotation.z)*a};W.a=Math.min(1,(W.a||0)+.08);
   if(W.leg>.2){const R=W.side.leg>0,bad=R?rig.legR:rig.legL,k=W.leg;if(sp>0){bad.rotation.x=bad.rotation.x*(1-.55*k)-.05;if(R)J.kR=.1+J.kR*(1-.8*k);else J.kL=.1+J.kL*(1-.8*k);const on=Math.max(0,R?-s:s);J.bob-=on*.05*k;J.rl+=(R?-1:1)*(.05+on*.1)*k;J.ln+=.05*k}else{bad.rotation.x=-.16*k;if(R)J.kR=.3*k;else J.kL=.3*k;J.rl+=(R?1:-1)*.05*k}}
+  if(W.out){const O=W.out,n=Math.min(1,O.t/O.T),q=Math.max(0,Math.min(1,(n-.8)/.07)),e=q*q*(3-2*q),h=Math.sin(T*(3.2-1.6*n)),a=W.a*Math.min(1,.35+n*1.4),tp=Math.max(0,(n-.93)/.07);
+    const f=(.12+.42*n)*(1-.3*e)*a+h*.03+tp*.3;J.ln+=f;J.rl+=Math.sin(T*1.3)*(.03+.09*n)*(1-e*.6);J.kL+=.25*n;J.kR+=.25*n;J.bob-=.03*n;
+    if(e>0){rig.legL.rotation.x*=1-e;rig.legR.rotation.x*=1-e;J.kL+=(1.5-J.kL)*e;J.kR+=(1.5-J.kR)*e;J.bob+=(-.27-J.bob)*e}
+    rig.legL.rotation.x-=f*.92;rig.legR.rotation.x-=f*.92;
+    mix(rig.armL,-.5+h*.03,.85,0,a);mix(rig.armR,-.55-h*.03,-.85,0,a*(m._aimPose?0:1));J.eL+=(-1.25-J.eL)*a;if(!m._aimPose)J.eR+=(-1.25-J.eR)*a;if(rig.head)rig.head.rotation.x=.12+.38*n+h*.04+tp*.3;return}
   if(W.wind>0){const a=Math.min(1,W.wind);J.ln+=.55*a;J.kL+=.45*a;J.kR+=.45*a;J.bob-=.06*a;mix(rig.armL,-.62,.8,0,a);mix(rig.armR,-.62,-.8,0,a);J.eL+=(-1.15-J.eL)*a;J.eR+=(-1.15-J.eR)*a;if(rig.head)rig.head.rotation.x=.25*a;return}
   if(W.diz>0){const a=Math.min(1,W.diz*.5);J.rl+=Math.sin(T*2.6)*.1*a;J.ln+=Math.sin(T*1.7)*.07*a;if(rig.head)rig.head.rotation.x=(.18+Math.sin(T*2.1)*.12)*a}
   const H=W.hold;if(H&&!(m.punchT>0)&&!m._aimPose){const a=W.a*Math.min(1,H.t),q=Math.sin(T*6)*.02;
@@ -16712,7 +16729,7 @@ function paraPick(S,o,sc,hurtP,cp2,taken){let best=null,bc=1e9;const add=(key,po
   const dist=p=>Math.hypot(p.x-o.pos.x,p.z-o.pos.z)+Math.abs(p.y-o.pos.y)*1.5;
   if(hurtP)add('me',cp2,dist(cp2)-14,{me:true});
   for(const k of KNOCK)if(Math.hypot(k.m.pos.x-sc.x,k.m.pos.z-sc.z)<50)add(k,k.m.pos,dist(k.m.pos)-10,{k});
-  for(const m of mobs){if(m.dead||S.crew.includes(m)||!m.spec||m.spec.k!=='person'||m.guide||m.hp>=mobMaxHp(m)*.7)continue;if(Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)>50)continue;add(m,m.pos,dist(m.pos)+15*m.hp/mobMaxHp(m)-(m.burn>0?12:0),{m})}
+  for(const m of mobs){if(m.dead||S.crew.includes(m)||!m.spec||m.spec.k!=='person'||m.guide||m.hp>=mobMaxHp(m)*.7&&!(m.wd&&m.wd.out))continue;if(Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)>50)continue;add(m,m.pos,dist(m.pos)+15*m.hp/mobMaxHp(m)-(m.burn>0?12:0),{m})}
   for(const h of paraBodies()){if(Math.hypot(h.pos.x-sc.x,h.pos.z-sc.z)>50)continue;add(h.src,h.pos,dist(h.pos)-6,{body:h})}
   return best}
 function sosScene(S,dt,cp){for(const m of S.crew)if((m.dead||!mobs.includes(m))&&(m._jet||m._hose))sosFxDrop(m);
@@ -16732,13 +16749,13 @@ function sosScene(S,dt,cp){for(const m of S.crew)if((m.dead||!mobs.includes(m))&
     // nothing to deal with: walk to a spot, have a look, move on. A target that slides every frame leaves them creeping along behind it
     else act.forEach((o,i)=>{if(o.cmd&&o.cmd.type==='fight')o.cmd={type:'stay'};if(Math.abs(o.pos.y-sc.y)>2.4){sosMove(o,sc.x,sc.y,sc.z,dt,3);return}if(S.t<(o.beatT||0))return;o.beatT=S.t+4.5+i*.7;o.beat=(o.beat||0)+1;const a=o.beat*1.2+i*3.1,r=4+i*2;sosGoto(o,sc.x+Math.cos(a)*r,sc.z+Math.sin(a)*r,sc.y)})}
   else if(S.k==='ambulance'){const cp2=pidPos(S.pid),local=!S.pid||S.pid==='h',hurtP=!!(cp2&&(local?P.hp<100&&!P.dead:!S.treated)&&Math.hypot(cp2.x-sc.x,cp2.z-sc.z)<50);const taken=new Set();
-    for(const o of act){let tg=o.pt;const still=tg&&(tg.me?hurtP:tg.k?KNOCK.includes(tg.k):tg.m?!tg.m.dead&&mobs.includes(tg.m)&&tg.m.hp<mobMaxHp(tg.m):tg.body?paraBodies().some(h=>h.src===tg.body.src):false);
+    for(const o of act){let tg=o.pt;const still=tg&&(tg.me?hurtP:tg.k?KNOCK.includes(tg.k):tg.m?!tg.m.dead&&mobs.includes(tg.m)&&(tg.m.hp<mobMaxHp(tg.m)||tg.m.wd&&tg.m.wd.out):tg.body?paraBodies().some(h=>h.src===tg.body.src):false);
       if(!still||S.t>(o.ptT||0)&&!(o.treat>0)){tg=paraPick(S,o,sc,hurtP,cp2,taken);o.pt=tg;o.ptT=S.t+3}
       if(tg){taken.add(tg.key);busy=true;const fy=floorAt(Math.floor(tg.pos.x),Math.floor(tg.pos.z),tg.pos.y+.3),ty=fy!=null&&Math.abs(fy-tg.pos.y)<2?fy:tg.pos.y;const r=sosMove(o,tg.pos.x,ty,tg.pos.z,dt,2.1);
         if(o.lr)sosSay(S,o,'alift','Patient\'s upstairs, taking the lift.');
         if(r===null){o.pt=null;o.ptT=S.t+4;continue}
         if(r){o.cmd={type:'stay'};o.yaw=Math.atan2(tg.pos.x-o.pos.x,tg.pos.z-o.pos.z);o.treat=(o.treat||0)+dt;if(tg.m&&tg.m.burn>0)tg.m.burn=0;
-          if(o.treat>2.5){o.treat=0;if(tg.me){pidHeal(S.pid);S.treated=true;mobSay(o,'There you go, good as new.')}else if(tg.k){tg.k.t=tg.k.dur+5;mobSay(o,'Easy now, you took a knock.')}else if(tg.m){tg.m.hp=mobMaxHp(tg.m);mobSay(o,'You\'ll be fine.')}else if(tg.body){if(paraRevive(tg.body))mobSay(o,'Stay with us! Easy, you\'re all right now.')}if(!tg.body)try{SFX.play('bandage',.5)}catch(e){}o.pt=null;}}
+          if(o.treat>2.5){o.treat=0;if(tg.me){pidHeal(S.pid);S.treated=true;mobSay(o,'There you go, good as new.')}else if(tg.k){tg.k.t=tg.k.dur+5;mobSay(o,'Easy now, you took a knock.')}else if(tg.m){tg.m.hp=mobMaxHp(tg.m);bleedStop(tg.m);mobSay(o,'You\'ll be fine.')}else if(tg.body){if(paraRevive(tg.body))mobSay(o,'Stay with us! Easy, you\'re all right now.')}if(!tg.body)try{SFX.play('bandage',.5)}catch(e){}o.pt=null;}}
         else o.treat=0}
       else{const other=act.find(q=>q!==o&&q.pt);if(other)sosMove(o,other.pt.pos.x+1.4,other.pt.pos.y,other.pt.pos.z+1,dt,1.6)}}}
   else if(S.k==='fire'){S.unr=S.unr||new Map();S.hot=S.hot||new Set();S.fT=(S.fT||0)-dt;
@@ -23437,7 +23454,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
-    case'spr':mistRecv(d);break;
+    case'spr':mistRecv(d);break;case'bout':boutRecv(d);break;
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'msay':try{sayRecv(d)}catch(e){}break;case'pst':try{prodNet(d)}catch(e){}break;case'gops':try{gsRecv(d)}catch(e){}break;case'gtaker':try{gtakeRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;
@@ -24795,10 +24812,12 @@ function lcHijack(e,byMe){const c=e.ai;if(!c)return;const rw=lcRideWord(e);
   if(byMe&&((e.veh&&e.veh.st&&e.veh.st.livery==='police')||(c.look&&c.look.role==='police'))){P.copGrace=0;try{setCrime(P.pos.x,P.pos.z,3)}catch(er){console.error(er)}}
   const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
   const side=rv.multiplyScalar((e.veh.half.x||1)+1.6),x=b.position.x+side.x,z=b.position.z+side.z;
-  // officers already out on a job aren't in the car: nobody else appears, the ones on foot turn on you
-  const out=SOS.calls.find(S=>S.c===c&&S.k==='police'&&S.crew.some(m=>!m.dead&&mobs.includes(m)));
-  if(out){c.mate=false;lcCarRemove(c,true);for(const m of out.crew)if(!m.dead&&mobs.includes(m)){m.cmd={type:'wander'};LC.peds.push(m);lcRage(m,e,'stole our patrol car',['Oi! That\'s our car!','Stop! Police!','Get out of that car!'])}out.crew=[];return}
-  lcCarRemove(c,true);
+  // a crew already out on a job isn't in the vehicle: nobody else appears, the ones on foot turn on you. If one had climbed back in, it's them you drag out
+  const out=SOS.calls.find(S=>S.c===c&&S.crew.length);
+  if(out){const cop=out.k==='police',wh={police:'patrol car',ambulance:'ambulance',fire:'fire engine'}[out.k]||rw,L=cop?['Oi! That\'s our car!','Stop! Police!','Get out of that car!']:['Oi! That\'s our '+wh+'!','Hey! We need that!','Are you serious? People could die!'];let left=0;c.mate=false;lcCarRemove(c,true);
+    for(const m of out.crew){if(m._jet||m._hose)sosFxDrop(m);if(m.dead)continue;if(mobs.includes(m)){m.pt=null;m.cmd={type:'wander'};LC.peds.push(m);lcRage(m,e,'stole our '+wh,L)}else if(out.leaving&&!m.knock)left++}
+    out.crew=[];if(!left)return}
+  else lcCarRemove(c,true);
   {const m2=lcMateOut(c);if(m2)lcRage(m2,e,'stole our patrol car with me still in it',['Police! Get out of that car!','You\'re nicked!','Big mistake, pal!'])}
   const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.look.role||'villager',seed:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;LC.peds.push(m);if(isCop(m))m.mood='aggressive';m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,'stole my '+rw+': dragged me out of the driver\'s seat and drove off in it');{const L=(c.look.role||'')==='police'?['Oi! That\'s a police vehicle!','Stop! Police!','You\'re nicked!','Get '+(rideOff(rw)?'off':'out of')+' that '+rw+'!']:["Hey! That's my "+rw+"!",'Thief!','Help! Someone stop them!','My '+rw+'!'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}}catch(er){}finally{curSpawn=cs}}
 // carjacked driver: if you just sit in the stolen car he walks back, drags you out, and you ragdoll for a moment while he lays into you.

@@ -11,7 +11,7 @@ const name=process.argv[2]||'genBazaar',prefix=process.argv[3]||'/tmp/struct_'+n
 const cut=(a,b,keepEnd)=>{const i=html.indexOf(a);if(i<0)throw new Error('missing start: '+a);const j=html.indexOf(b,i+a.length);if(j<0)throw new Error('missing end: '+b);return html.slice(i,keepEnd?html.indexOf('\n',j):j)};
 const fn=n=>{const s=html.indexOf('function '+n+'(');if(s<0)throw new Error('no function '+n);let i=html.indexOf('(',s),pd=0;for(;i<html.length;i++){if(html[i]==='(')pd++;else if(html[i]===')'&&!--pd)break}i=html.indexOf('{',i);let d=0;for(;i<html.length;i++){if(html[i]==='{')d++;else if(html[i]==='}'){d--;if(!d)break}}return html.slice(s,i+1)}; // (skips a parameter list that itself has braces)
 const gk=html.match(/^const GK=.*(?:\n(?!function|const|let|var|\/\/).*)*/m);
-const head=[gk?gk[0]:'',cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),cut('const SH={SLAB:1','// work out the shape code for a placement')];
+const head=[gk?gk[0]:'',cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),(html.match(/^const DEC=\{.*$/m)||[''])[0],(html.match(/^const DECT=\{.*$/m)||[''])[0],cut('const SH={SLAB:1','// work out the shape code for a placement')];
 // pull in the top-level helpers the generator calls (e.g. lux(), venueFence()), a few levels deep and only at real call sites, so any generator previews
 const allFns=new Set([...html.matchAll(/^function (\w+)\(/gm)].map(m=>m[1])),have=new Set(['G','packMapC','GB','rotateMd','boxer']),order=['G','packMapC','GB','rotateMd','boxer'].map(fn),todo=[[name,0]];
 const stubbed=new Set(['tone','partColors','bodyColorWords','inB','get','getRaw','shGet','boxesOf','render','gcol','gglow','I']); // defined by the harness below

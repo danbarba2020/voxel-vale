@@ -889,7 +889,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.669</div>
+<div class="lver">v1.670</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -14297,7 +14297,7 @@ function pingText(){if(!MP.role)return'';if(MP.role==='client'){const p=MP.hostC
   let worst=null,n=0;for(const c of MP.conns.values())if(c.open&&netPing(c)!=null){n++;if(worst==null||netPing(c)>worst)worst=netPing(c)}return n?'  ping '+Math.round(worst)+' ms'+(n>1?' (slowest of '+n+')':''):'  host'}
 setInterval(()=>{try{pingTick()}catch(e){}},500);
 // ================= WANTED LEVEL: five stars, top right. Crimes in view of the police raise it; each star sends more =================
-// 1 more officers on foot · 2 patrol cars chasing you · 3 more of both · 4 police helicopters · 5 raid vans, and officers carry Police Rifles.
+// 1 one officer, after a while, and only if there isn't one about already · 2 more on foot, and patrol cars chasing you · 3 more of both · 4 police helicopters · 5 raid vans, and officers carry Police Rifles.
 // Patrol cars drive a little faster with every star. Lose them for long enough (no officer, car or helicopter close) and the stars go.
 // Every player keeps their own stars (crimes are seen where they happen) and tells the host. The host runs the living city, so it sends the
 // police after whoever is wanted: officers sent for another player are made aggressive in their spec (so every copy of them is) and are handed
@@ -14325,7 +14325,7 @@ function wantedHud(pop){if(!WANT.el){const st=document.createElement('style');st
   if(pop){WANT.el.classList.remove('pop');void WANT.el.offsetWidth;WANT.el.classList.add('pop')}}
 const isCopHeli=e=>!!(e&&e.veh&&e.vst&&e.vst.type==='heli'&&e.vst.livery==='police');
 // an officer on foot, out of sight on the pavement a block or so away, sent straight for the wanted player
-function wantedFootCop(pid,S){const R=cityInfo&&cityInfo.roads,T=pidPos(pid);if(!T)return null;for(let k=0;k<24;k++){const a=Math.random()*6.283,r=30+Math.random()*34,x=T.x+Math.cos(a)*r,z=T.z+Math.sin(a)*r;if(x<3||z<3||x>W-3||z>D-3)continue;
+function wantedFootCop(pid,S){const R=cityInfo&&cityInfo.roads,T=pidPos(pid);if(!T)return null;for(let k=0;k<24;k++){const a=Math.random()*6.283,r=(S<2?58:30)+Math.random()*(S<2?26:34),x=T.x+Math.cos(a)*r,z=T.z+Math.sin(a)*r;if(x<3||z<3||x>W-3||z>D-3)continue;
     const gy=R&&R.h?Math.round(R.h(x,z)):groundAt(Math.floor(x),Math.floor(z)),fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-T.y)>8)continue;if(!lcNoOneSees(x,fy,z))continue;
     const mine=pid==='h',spec={k:'person',t:mine?'police':'aggressive police',seed:Math.floor(Math.random()*999)};if(S>=5&&Math.random()<.6)spec.prifle=true;
     const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob(spec,{x,z,y:fy,f:Math.atan2(T.x-x,T.z-z)})}catch(e){m=null}finally{curSpawn=cs}if(!m)return null;
@@ -14383,7 +14383,9 @@ function wantedTick(dt){try{if(!MP.role||MP.role==='host')wantedHeliTick(dt)}cat
     const T=pidPos(m.wantFor);if(m.wantedGo||!T){if(!T||Math.hypot(m.pos.x-(T?T.x:m.pos.x),m.pos.z-(T?T.z:m.pos.z))>70||!T){mobGone(m);WANT.units.delete(m)}}}
   for(const[pid,S]of targets){const T=pidPos(pid),G=WANT.tg.get(pid)||WANT.tg.set(pid,{foot:0,car:0,heli:0}).get(pid);
     const hid=pid==='h'&&S<3&&WANT.unseen>2; // hiding from 1-2 stars: no fresh officers piled on
-    G.foot-=.5;if(G.foot<=0&&hid)G.foot=3;if(G.foot<=0){G.foot=S<3?14:3;const near=everyMob().filter(m=>isCop(m)&&!m.dead&&Math.hypot(m.pos.x-T.x,m.pos.z-T.z)<70).length;if(near<WANT_FOOT[S])wantedFootCop(pid,S)}
+    // word takes time to get round: nobody turns up the moment you do something small
+    if(!G.at||now-G.at>4000){G.foot=S<2?18+Math.random()*10:S<3?6:1;G.s=S}else if(S>(G.s||0))G.foot=Math.min(G.foot,S<3?5:1);G.s=S;G.at=now;
+    G.foot-=.5;if(G.foot<=0&&hid)G.foot=3;if(G.foot<=0&&S<2&&SOS.calls.some(c=>c.k==='police'&&!c.leaving&&c.sc&&Math.hypot(c.sc.x-T.x,c.sc.z-T.z)<90))G.foot=12;if(G.foot<=0){G.foot=S<2?45:S<3?14:3;const near=everyMob().filter(m=>isCop(m)&&!m.dead&&Math.hypot(m.pos.x-T.x,m.pos.z-T.z)<70).length;if(near<WANT_FOOT[S])wantedFootCop(pid,S)}
     for(const m of WANT.units)if(m.wantFor===pid&&!m.dead&&!m.wantedGo){
       if(S>=5&&!m._rifleChk){m._rifleChk=1;if(pid==='h'&&Math.random()<.6)try{npcEquip(m,'rifle',policeGun('rifle'))}catch(e){}}
       if(pid==='h'){m.angry=Math.max(m.angry||0,20);m.mood='aggressive'}
@@ -16337,7 +16339,8 @@ function patrolTick(dt){PATROL_T-=dt;if(PATROL_T>0)return;PATROL_T=1.2;if(!lcOn(
   const cars=LC.cars.filter(c=>!c.special&&!c.proxy&&c.e&&c.e.veh&&c.e.veh.st&&c.e.veh.st.livery==='police'&&!(c.patrolUntil>now));if(!cars.length)return;
   const spots=[];
   for(const m of mobs){if(m.dead||isCop(m)||!m.spec||m.spec.k!=='person'||m.ambient&&!m.angry)continue;if(m.angry>0||m.mood==='aggressive'||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!isCop(m.cmd.target)))spots.push({x:m.pos.x,y:m.pos.y,z:m.pos.z})}
-  if(P.crime&&now-P.crime.t<30000)spots.push({x:P.crime.x,y:P.pos.y,z:P.crime.z});
+  // one star is one car's job: a second only joins in once it's worse than that
+  if(P.crime&&now-P.crime.t<30000&&!(WANT.stars<2&&SOS.calls.some(S=>S.k==='police'&&!S.leaving)))spots.push({x:P.crime.x,y:P.pos.y,z:P.crime.z});
   if(!spots.length)return;
   for(const c of cars){const p=c.e.b.position;let best=null,bd=48;for(const q of spots){const d=Math.hypot(q.x-p.x,q.z-p.z);if(d<bd&&Math.abs(q.y-p.y)<8){bd=d;best=q}}
     if(!best)continue;if(SOS.calls.some(S=>S.k==='police'&&S.sc&&Math.hypot(S.sc.x-best.x,S.sc.z-best.z)<40))continue; // someone's already on it
@@ -16367,7 +16370,7 @@ function autoDispatchTick(dt){const A=AUTO_SOS;A.t-=dt;if(A.t>0)return;A.t=2;if(
   const ts=new Set(),spots=[];for(const m of mobs){if(m.dead||isCop(m)||!m.spec||m.spec.k!=='person'||m.ambient&&!m.angry)continue;if(m.angry>0||m.mood==='aggressive'||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!isCop(m.cmd.target))){ts.add(m);if(!A.trouble.has(m))A.trouble.set(m,now);if(now-A.trouble.get(m)>12000)spots.push({x:m.pos.x,y:m.pos.y,z:m.pos.z})}}
   for(const k of[...A.trouble.keys()])if(!ts.has(k))A.trouble.delete(k);
   A.ev=A.ev.filter(e=>now-e.t<20000);for(const e of A.ev)if(A.ev.filter(q=>Math.hypot(q.x-e.x,q.z-e.z)<20).length>=2)spots.push(e);
-  for(const q of spots){if(Math.hypot(q.x-px,q.z-pz)>R)continue;if(sosCovered('police',q.x,q.z,45)||n('police')>=1)continue;sosMaybe('police',{x:q.x,y:q.y,z:q.z});break}}
+  for(const q of spots){if(Math.hypot(q.x-px,q.z-pz)>R)continue;if(sosCovered('police',q.x,q.z,45)||n('police')>=1)continue;if(WANT.stars===1&&(SOS.calls.some(S=>S.k==='police'&&!S.leaving)||mobs.some(m=>isCop(m)&&!m.dead&&Math.hypot(m.pos.x-px,m.pos.z-pz)<70)))continue;sosMaybe('police',{x:q.x,y:q.y,z:q.z});break}}
 // the service you called gets the same marker as a taxi you hailed (beam + compass pin that follows the vehicle) until it arrives
 const SOS_MARK={police:['Police','#4a8aff'],ambulance:['Ambulance','#ff5a6a'],fire:['Fire brigade','#ff8a2a']};
 function sosMark(S){const c=S.c,m=SOS_MARK[S.k];if(!c||!c.e||!m)return;setWaypoint(c.e.b.position.x,c.e.b.position.z,m[0],{keep:true,col:m[1]});WPT.sos=S}

@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.713</div>
+<div class="lver">v1.714</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4802,6 +4802,8 @@ function colTick(dt){const B2=RP.B;if(!RP.R||!B2.length){if(RP.reg.size){for(con
   for(const e of B2.slice()){e.t+=dt;if(e.gone!=null){e.gone-=dt;e.m.scale.setScalar(Math.max(.01,e.gone/.8));if(e.gone<=0)colDrop(e);continue}const p=e.b.translation(),q=e.b.rotation();if(!e.rub){e.m.position.set(p.x,p.y,p.z);e.m.quaternion.set(q.x,q.y,q.z,q.w)}
     if(p.y<-12){colDrop(e);continue}if(!e.rub){const v=e.b.linvel(),sp=Math.hypot(v.x,v.y,v.z);e.still=sp<.25?(e.still||0)+dt:0;if(e.still>.7||e.b.isSleeping()||e.t>14&&sp<1.2){colRest(e);continue}if(sp>3.5)colCrush(e,p,q,sp)}
     if(!e.stay&&e.t>e.life)e.gone=.8}
+  // when it's all getting too much for the machine, what's already come to rest goes first, oldest before newest
+  RP.ms=(RP.ms||.016)*.96+dt*.04;if(tick%6===0&&B2.length>24&&RP.ms>.027){let o=null;for(const e of B2)if(!e.stay&&e.gone==null&&(e.rub||e.t>5)&&(!o||e.t>o.t))o=e;if(o)o.gone=.5}
   if(tick%40===0)for(const[k,r]of RP.reg)if(tick-r.t>240){if(r.c)RP.w.removeCollider(r.c,false);RP.reg.delete(k)}}
 // masonry landing on people and cars
 const _ci=new THREE.Quaternion(),_co=new THREE.Vector3();
@@ -4835,6 +4837,9 @@ function colBlock(x,y,z,what,end){const v0=vox[I(x,y,z)];if(!v0)return false;let
 // spreads outward a ring at a time, so one end of a street can go and take the rest with it
 function colChain(x,y,z,r,gap,what,end){r=Math.max(1,Math.min(24,r));const v0=vox[I(x,y,z)],rings=new Map();for(let a=-Math.ceil(r);a<=r;a++)for(let b=-Math.ceil(r);b<=r;b++)for(let c=-Math.ceil(r);c<=r;c++){const d=Math.hypot(a,b,c);if(d>r)continue;const X=x+a,Y=y+b,Z=z+c;if(!colCan(X,Y,Z))continue;if(what==='same'&&vox[I(X,Y,Z)]!==v0)continue;if(what==='prog'&&!PROGS[bkey(X,Y,Z)])continue;const i=Math.floor(d/1.6);let L=rings.get(i);if(!L)rings.set(i,L=[]);L.push([X,Y,Z])}
   const g=PT_GUARD,all=[],ks=[...rings.keys()].sort((a,b)=>a-b);colLoad().then(()=>ks.forEach((k,i)=>setTimeout(()=>ptGuard(g,()=>{const L=rings.get(k).filter(q=>vox[I(q[0],q[1],q[2])]);if(!L.length)return;for(const q of L)all.push(q);colRun(L,{end,crumb:[x,y,z]});colAfter(all,end)}),i*Math.max(0,gap)*1000)))}
+// a burnt or blasted tree with plenty already falling about it goes to splinters and ash where it stands. One tangled heap of whole trees is enough; dozens of them brought everything to a crawl
+const treeList=L=>{let n=0;for(const q of L)if(LEAF.has(q[3]))n++;return n>L.length*.33||L.every(q=>TREE.has(q[3]))}; // mostly leaves: a tree, whatever its trunk's made of
+function treeCrumble(list){const was=regenNote(list),n=list.length;for(const[x,y,z]of list)setV(x,y,z,0);regenQueue(was);const k=Math.min(7,2+Math.floor(n/14));for(let i=0;i<k;i++){const q=list[Math.floor(Math.random()*n)];spawnDebris(q[0]+.5,q[1]+.5,q[2]+.5,q[3],[(Math.random()-.5)*3,Math.random()*2,(Math.random()-.5)*3])}for(let i=0;i<Math.min(3,1+n/30);i++){const q=list[Math.floor(Math.random()*n)];puff(q[0]+.5,q[1]+.5,q[2]+.5,1.8+Math.random(),i?'#6f6a60':'#8b9a4f')}}
 // connectivity: detach floating components as rigid bodies; ones too big to simulate are destroyed
 function checkFloating(seeds,blast,regrow,end){
   const seen=new Set(),firm=new Set(),out=[],BODY_MAX=2600,LIMIT=120000,NB=[[0,1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,-1,0]];
@@ -4850,6 +4855,7 @@ function checkFloating(seeds,blast,regrow,end){
     for(const c of local)seen.add(c);
     if(grounded){for(const c of local)firm.add(c);continue}
     const list=[];for(const c of local){const x=c%W,z=Math.floor(c/W)%D,y=Math.floor(c/(W*D));list.push([x,y,z,vox[c]])}
+    if((blast||regrow)&&!end&&treeList(list)&&(regrow||blast.r>9||RP.B.length+dyn.length*.5>26)){treeCrumble(list);continue}
     if(list.length>24&&(blast||regrow||end||!list.every(q=>TREE.has(q[3])))){if(RP.R){colRun(list,{end:end||(blast||regrow?'back':'stay')});continue}colLoad()}colProgs(list);
     const was=regrow||(blast&&list.length>BODY_MAX)?regenNote(list):null;
     for(const[x,y,z]of list)setV(x,y,z,0);
@@ -16170,7 +16176,8 @@ function blindStep(m,dt){m.blind-=dt;m.sprA=.3;m.t=.6;m.flee=0;m.blT-=dt;if(m.bl
   if(m.blind<=0){m.blind=0;m.sprA=0;if(!(m.angry>0)&&m.mood!=='aggressive'&&!isCop(m)&&!m.vend){const at=pidPos(m.blP)||P.pos,f=m.fear||(m.fear={t:0});f.t=5+Math.random()*3;f.x=at.x;f.z=at.z;f.how='paint';f.cower=f.crouch=false;m.flee=1}}}
 function sprayReact(m,hex,k,pid,brush,law,face,pep){const now=clock.elapsedTime,at=pidPos(pid)||P.pos;if(law==='nick'){if(isCop(m)&&!m.nick)m.nick={pid,t:0,s:0,h:m.hurry};return}if(law){if(isCop(m)){m.bubbleT=0;mobSay(m,sprPick(SPR_COP));m.sprF=2.2;m.sprP=pid}return}
   const S=m.spr&&now-m.spr.t<14?m.spr:(m.spr={n:0,st:0,times:(m.spr&&m.spr.times||0)+1});const gap=now-(S.t||0);S.n+=k;S.t=now;
-  if(pep&&m.spec.k==='person'){if(m.guide||m.knock)return;S.p=(S.p||0)+k*(face?1:.4);if(m.blind>0){m.blind=Math.max(m.blind,3);if(S.p>.3){S.p=0;if(!(m.blF>0)&&Math.random()<(face?.9:.6)){m.blF=.12+Math.random()*.4;m.bubbleT=0;mobSay(m,sprPick(SPR_EYES))}}return}/* still blind from the last lot: more of it puts them down again */if(S.p>.26){S.p=0;blindMob(m,5+Math.random()*3,face?.9:.6,pid);m.mem=m.mem||{facts:[],opinions:{},log:[]};m.mem.facts=(m.mem.facts||[]).concat(['The player pepper-sprayed you in the face. It was agony and you could not see for a while.']).slice(-20);m.mem.opinions=Object.assign({},m.mem.opinions,{player:'dangerous: they pepper-sprayed you'})}return}
+  if(pep&&m.spec.k==='person'){if(m.guide||m.knock)return;if(gap>.4)S.p=0;S.p=(S.p||0)+k*(face?1:.4);const was=m.blind>0; // a quick burst blinds them; holding it on them for half a second puts them on the floor, every time
+    if(was)m.blind=Math.max(m.blind,3);else if(S.p>.18)blindMob(m,5+Math.random()*3,0,pid);if(S.p>=.5&&m.blind>0&&!(m.blF>0)){S.p=0;m.blF=.05+Math.random()*.25;if(was&&Math.random()<.5){m.bubbleT=0;mobSay(m,sprPick(SPR_EYES))}}if(!was&&m.blind>0){m.mem=m.mem||{facts:[],opinions:{},log:[]};m.mem.facts=(m.mem.facts||[]).concat(['The player pepper-sprayed you in the face. It was agony and you could not see for a while.']).slice(-20);m.mem.opinions=Object.assign({},m.mem.opinions,{player:'dangerous: they pepper-sprayed you'})}return}
   if(m.blind>0)return;
   if(m.spec.k!=='person'){if(!S.st){S.st=1;if(m!==P.mount&&!(m.angry>0)){m.flee=Math.max(m.flee||0,1.6);m.yaw=Math.atan2(m.pos.x-at.x,m.pos.z-at.z);m.walk=true;m.t=1.6}}return}
   if(m.angry>0||m.mood==='aggressive'||m.knock||npcScared(m)&&m.fear&&m.fear.how!=='paint')return;m.sprA=.55; // hand up in front of the face while it's coming at them
@@ -22008,6 +22015,14 @@ function wearGloves(it){
 }
 // ---- both hands placed on the thing they hold (first person). Points are in the rig's own space, which for these sits at the eye: x right, y up, -z ahead ----
 const FPH={on:null,x:[],r:0,ce:0},_fhU=new THREE.Vector3(0,1,0),_fhD=new THREE.Vector3();
+// a bomb that weighs as much as you do. It rests on one palm; winding up, you sink under it, get the other hand to it, heave it up beside your head and lean back, shaking, with the free arm out in front for balance. Letting go drives it forward from there
+const NKP=[[0,.2,-.17,-.6,.08,.12,0],[.3,.12,-.27,-.52,-.16,.1,.1],[.68,.27,-.03,-.45,.34,.2,-.1],[1,.33,.055,-.36,.52,.3,-.2]],NKL=[[0,-.34,-.62,-.42],[.22,.015,-.33,-.56],[.68,.15,-.1,-.5],[1,-.17,-.16,-.6]];
+function keyAt(K,u,o){let i=1;while(i<K.length-1&&u>K[i][0])i++;const a=K[i-1],b=K[i],k=Math.max(0,Math.min(1,(u-a[0])/(b[0]-a[0]))),e=k*k*(3-2*k);for(let j=1;j<a.length;j++)o[j-1]=a[j]+(b[j]-a[j])*e;return o}
+const _nk=[],_nl=[];function nukePose(ce,bob){const T=clock.elapsedTime,thr=throwT>0&&!charging,k=thr?1-throwT/.3:0,u=charging?charge:thr?1:0,p=keyAt(NKP,u,_nk),l=keyAt(NKL,u,_nl),w=charging?Math.pow(charge,1.5):0,sh=w*(Math.sin(T*31)*.0035+Math.sin(T*47+1)*.0025),sw=Math.sin(T*1.6)*.003*(1-w)+Math.abs(bob)*.006;
+  if(thr){const s=Math.sin(k*Math.PI/2);p[0]+=(.06-p[0])*s;p[1]+=(-.2-p[1])*s*s;p[2]+=(-.92-p[2])*s;p[3]+=(-.5-p[3])*s;l[0]+=(-.3-l[0])*s;l[1]+=(-.5-l[1])*s}
+  fpItem.visible=!thr;fpItem.position.set(p[0]+sh*.6,p[1]+sw+sh,p[2]);fpItem.rotation.set(p[3]+sh*1.6,p[4],p[5]+sh*2);
+  const up=Math.max(0,Math.min(1,(p[1]+.17)/.22));fpArmG.scale.setScalar(.78);fpReach(fpArmG,p[0]+.02,p[1]-.085+sw+sh,p[2]+.03+.03*up,.42-.12*up,-.72-.1*up,.6-.32*up); // the palm stays flat under it, the elbow coming in beneath the weight
+  fpArmL.userData.two=charging||thr;fpArmL.scale.setScalar(.78);const on=u>.15&&u<.8,st=u<=.68?0:(u-.68)/.32;fpReach(fpArmL,l[0]+(on?sh*.6:0),l[1]+sw+(on?sh:0),l[2],-.5+.1*st,-.62-.05*st,.62+.1*st)}
 function fpReach(arm,x,y,z,ex,ey,ez){arm.position.set(x,y,z);arm.quaternion.setFromUnitVectors(_fhU,_fhD.set(ex,ey,ez).normalize())}
 function fpBowAttach(it){const md=it.model,mx=Math.max(md.nx,md.ny,md.nz),X=Math.max(...(md.list||[[0]]).map(v=>v[0])),col=(md.list||[]).filter(v=>v[0]===X),L=(md.list||[]).filter(v=>v[0]!==X||col.length<md.ny*.6),m=modelMesh(L.length>4?(()=>{const g=G();for(const v of L)g.set(v[0],v[1],v[2],v[3]);return g.pack()})():md),s=.64/mx;m.traverse(o=>o.castShadow=false);m.scale.setScalar(s);m.rotation.y=-Math.PI/2;fpItem.add(m);
   const line=()=>{const l=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xefe6cf}));fpRig.add(l);FPH.x.push(l);return l},ar=arrowMesh();ar.traverse(o=>o.castShadow=false);{const q=ar.children[0];ar.scale.setScalar(.72);q.scale.x*=.42;q.scale.y*=.42;q.position.x*=.42;q.position.y*=.42}fpRig.add(ar);FPH.x.push(ar);
@@ -22691,7 +22706,7 @@ const arcDot=(()=>{const c=document.createElement('canvas');c.width=c.height=32;
 const arc=new THREE.Points(arcGeo,new THREE.PointsMaterial({color:0xffd76a,size:10.4*Math.min(2,devicePixelRatio||1),sizeAttenuation:false,map:arcDot,alphaTest:.5,transparent:true,opacity:.95,depthWrite:false}));arc.visible=false;arc.frustumCulled=false;scene.add(arc);
 const XBOW={n:'Crossbow',ch:1.1,sp:1.6,dmg:1.7};
 const bowStat=()=>inv[sel]&&inv[sel].gclass==='crossbow'?XBOW:BOWS[(inv[sel]&&inv[sel].bow)||'bow']||BOWS.bow;
-const chargeTime=()=>chargeKind==='bow'?bowStat().ch:1.1;
+const chargeTime=()=>chargeKind==='bow'?bowStat().ch:inv[sel]&&inv[sel].nuke?1.5:1.1;
 const launchSpeed=()=>chargeKind==='bow'?(18+charge*44)*bowStat().sp:(inv[sel]&&inv[sel].nuke)?NUKE_SPEED:7+charge*19;
 const launchGrav=()=>chargeKind==='bow'?16:24;
 function startCharge(kind){if(charging&&chargeKind===kind)return;charging=true;chargeKind=kind;charge=0;if(kind==='bow')SFX.play('draw')}
@@ -24595,7 +24610,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
     if(FPH.on)F=[0,0,0,0,0,0];
     {const c=FPH.cur||(FPH.cur=F.slice());const fast=FPH.on||act||swingT>0||throwT>0||charging||EAT,k=fast?1:1-Math.exp(-dt*(kick>.04||RL.it?38:13));for(let i=0;i<6;i++)c[i]+=(F[i]-c[i])*k;F=c}
     fpRig.rotation.set(F[0],F[1],F[2]);fpRig.position.set(F[3]+bob*.015,F[4]+Math.abs(bob)*.02,F[5]);
-    if(FPH.on){try{if(FPH.on.k==='spray')canPose(dt);else if(FPH.on.k==='lap'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006;fpItem.position.set(.2,-.235+sw,-.62);fpItem.rotation.set(1.02,-.3,-.1);fpArmG.scale.setScalar(.72);fpReach(fpArmG,.33,-.3+sw,-.52,.42,-.62,.62)}else if(FPH.on.k==='palm'){const up=charging?.06*ce:0,bk=charging?.1*ce:0,sw=Math.sin(clock.elapsedTime*1.6)*.003+Math.abs(bob)*.005;fpItem.position.set(.2,-.17+up+sw,-.6+bk);fpArmG.scale.setScalar(.78);fpReach(fpArmG,.22,-.255+up+sw,-.57+bk,.42,-.72,.6)}else if(FPH.on.k==='carry'){const up=charging?.05*ce:0,sw=Math.sin(clock.elapsedTime*1.6)*.003;fpItem.position.y=-.21+up+sw;fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-.1,-.29+up+sw,-.62,-.62,-.5,.6);fpReach(fpArmG,.14,-.29+up+sw,-.58,.62,-.5,.6)}else if(FPH.on.k==='bulk'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006,w=FPH.on.w/2,up=charging?.06*ce:0;fpItem.position.set(0,-.42+sw+up,-.72);fpItem.rotation.set(-.12,0,0);fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-w-.015,-.36+sw+up,-.66,-.3,-.6,.7);fpReach(fpArmG,w+.015,-.36+sw+up,-.66,.3,-.6,.7)}else if(FPH.on.k==='body'){const sw=Math.sin(clock.elapsedTime*1.6)*.004;fpArmL.scale.setScalar(.95);fpArmG.scale.setScalar(.95);fpReach(fpArmL,-.24,-.42+sw,-.74,-.35,-.5,.75);fpReach(fpArmG,.24,-.42+sw,-.74,.35,-.5,.75)}else if(FPH.on.k==='bow'){const dr=charging&&chargeKind==='bow';fpBowPose(dt,dr?ce:0,dr||throwT>0&&throwKind==='bow')}else fpInsPose()}catch(e){console.error(e)}}
+    if(FPH.on){try{if(FPH.on.k==='spray')canPose(dt);else if(FPH.on.k==='lap'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006;fpItem.position.set(.2,-.235+sw,-.62);fpItem.rotation.set(1.02,-.3,-.1);fpArmG.scale.setScalar(.72);fpReach(fpArmG,.33,-.3+sw,-.52,.42,-.62,.62)}else if(FPH.on.k==='palm')nukePose(ce,bob);else if(FPH.on.k==='carry'){const up=charging?.05*ce:0,sw=Math.sin(clock.elapsedTime*1.6)*.003;fpItem.position.y=-.21+up+sw;fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-.1,-.29+up+sw,-.62,-.62,-.5,.6);fpReach(fpArmG,.14,-.29+up+sw,-.58,.62,-.5,.6)}else if(FPH.on.k==='bulk'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006,w=FPH.on.w/2,up=charging?.06*ce:0;fpItem.position.set(0,-.42+sw+up,-.72);fpItem.rotation.set(-.12,0,0);fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-w-.015,-.36+sw+up,-.66,-.3,-.6,.7);fpReach(fpArmG,w+.015,-.36+sw+up,-.66,.3,-.6,.7)}else if(FPH.on.k==='body'){const sw=Math.sin(clock.elapsedTime*1.6)*.004;fpArmL.scale.setScalar(.95);fpArmG.scale.setScalar(.95);fpReach(fpArmL,-.24,-.42+sw,-.74,-.35,-.5,.75);fpReach(fpArmG,.24,-.42+sw,-.74,.35,-.5,.75)}else if(FPH.on.k==='bow'){const dr=charging&&chargeKind==='bow';fpBowPose(dt,dr?ce:0,dr||throwT>0&&throwKind==='bow')}else fpInsPose()}catch(e){console.error(e)}}
   }
   // camera
   if(P.lift)liftPose();else if(!fpItem.visible)fpItem.visible=true;

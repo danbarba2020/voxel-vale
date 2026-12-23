@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.715</div>
+<div class="lver">v1.716</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1198,12 +1198,24 @@ function frontDoorsClear(){let n=0;const D4=[[0,-1],[1,0],[0,1],[-1,0]],sol=(x,y
       if(!leaf.some(o=>o[3]&&Math.abs(o[0]-cx)+Math.abs(o[2]-cz)===1))continue;
       for(const s of[-1,1]){const v=getRaw(cx+Math.abs(dz)*s,y,cz+Math.abs(dx)*s);if(!v||isDoorId(v)||FURN.has(v))continue;for(let h=0;h<2;h++){wipe(cx,y+h,cz);put(cx,y+h,cz,v)}n++;break}}}
   return n}
+const nearRoad=(x,z,r)=>{const m=cityInfo&&cityInfo.roads&&cityInfo.roads.m;if(!m)return false;for(let a=-r;a<=r;a+=2)for(let b=-r;b<=r;b+=2)if(m[Math.max(0,Math.min(W-1,x+a))+W*Math.max(0,Math.min(D-1,z+b))])return true;return false};
+function cityRoadClear(hm){const R=cityInfo&&cityInfo.roads,m=R&&R.m;if(!m)return 0;let n=0;const lf=new Set([...LEAF,gcol('#2f6a3a')]);for(let z=1;z<D-1;z++)for(let x=1;x<W-1;x++){const k=x+W*z;if(!R.ids.has(vox[I(x,hm[k],z)]))continue;for(let y=hm[k]+1;y<=hm[k]+15&&y<H;y++){const i=I(x,y,z);if(vox[i]&&(lf.has(vox[i])||m[k]&&vox[i]===6)){vox[i]=0;SHP.delete(i);n++}}}return n}
 function cityTerrain(hm,S){
   const R=mulberry(S*31+7),seaDir=Math.floor(R()*4),M=118;
   const sea=new Uint8Array(W*D),rv=new Uint8Array(W*D),beach=new Uint8Array(W*D),kc=seaDir%2?(W>>1):(D>>1);
+  // Beyond the railway the ground rises into downland cut by valleys, then falls away to a shore of coves and low headlands on every side, and carries on down under the sea.
+  // Behind the airport it stays level right out to a rock bank at the water's edge
+  const sm2=v=>{v=v<0?0:v>1?1:v;return v*v*(3-2*v)},ap=(seaDir+1)%4,EM=M-14,BANK=[WL-3,WL-2,WL,WL+1,WL+3,WL+4];
+  const wild=(x,z,ed)=>{const near=x===ed?z:z===ed?x:W-1-x===ed?z+977:x+1931,s0=5+sm2((fbm(near*.0105,4,S+61)-.26)/.46)*36+fbm(near*.05,9,S+62)*7,t=ed-s0;let h;
+    if(t<0)h=WL-Math.min(6,.6-t*.5);
+    else{const vl=Math.abs(fbm(x*.0085+3,z*.0085,S+31)-.5)*2,vl2=Math.abs(fbm(x*.017,z*.017+5,S+32)-.5)*2,cut=.04+.96*sm2(vl/.36)*(.5+.5*sm2(vl2/.34)),A=30*(.35+.9*fbm(x*.011,z*.011,S+9))*cut;
+      h=WL+1+(CG-WL-1)*sm2(t/16)+A*sm2((t-4)/34)*sm2((EM-ed)/46)+(fbm(x*.045,z*.045,S+63)-.5)*3*sm2(t/20)*sm2((EM-ed)/30)}
+    const pv=ap%2?x-(W>>1):z-(D>>1),ae=[x,z,W-1-x,D-1-z][ap],w=sm2((Math.abs(pv)-203)/58);if(ae<EM+30&&w<1){const f=ae<6?BANK[ae]:CG;h=f+(h-f)*w}
+    return h};
+  const steep=new Uint8Array(W*D);
   for(let x=0;x<W;x++)for(let z=0;z<D;z++){
-    const ed=Math.min(x,z,W-1-x,D-1-z),out=Math.max(0,M-14-ed);
-    let h=CG+(out>0?Math.pow(out/(M-14),1.5)*30*(.55+.45*fbm(x*.012,z*.012,S+9)):0);
+    const ed=Math.min(x,z,W-1-x,D-1-z);
+    let h=ed<EM?wild(x,z,ed):CG;const h0=h;
     const along=[x,z,W-1-x,D-1-z][seaDir],coast=62+(fbm((seaDir%2?x:z)*.008,0,S+80)-.5)*26;
     if(along<coast+40){h=CG+(fbm(x*.03,z*.03,S+4)-.5)*1.5}
     {const k=seaDir%2?x:z,hOld=along<coast?((coast-along)/10>1?WL-6:CG*(1-(coast-along)/10)+(WL-6)*(coast-along)/10):h;
@@ -1212,10 +1224,13 @@ function cityTerrain(hm,S){
       if(u<0)hNew=WL-Math.min(6,1+(-u)*.38);else if(u<BW)hNew=WL+1+(CG-2-(WL+1))*Math.pow(u/BW,1.35);else if(u<BW+14)hNew=CG;
       const bw=Math.max(0,Math.min(1,(Math.abs(k-kc)-74)/14)),wgt=bw*bw*(3-2*bw);h=hOld*(1-wgt)+hNew*wgt;
       if(wgt>.5?u<0:along<coast-3)sea[x+W*z]=1;if(wgt>.5&&u>=-8&&u<BW)beach[x+W*z]=1}
-    hm[x+W*z]=Math.max(1,Math.min(H-8,Math.round(h)));
+    // near the corners the sea side's beach and the other shores run into each other
+    if(ed<EM&&along<coast+60){const o=Math.min(x,z,W-1-x,D-1-z,1e9),q=[z,x,z,x][seaDir],e2=Math.min(q,(seaDir%2?W:D)-1-q);if(e2<EM&&o<=e2){const k=sm2((EM-e2)/50),g=wild(x,z,e2);h=Math.min(h,h+(g-h)*k)}}
+    hm[x+W*z]=Math.max(1,Math.min(H-8,Math.round(h)));if(hm[x+W*z]<WL)sea[x+W*z]=1;
   }
-  for(let x=0;x<W;x++)for(let z=0;z<D;z++){const h=hm[x+W*z],k=x+W*z;biome[k]=0;bioTint[k*2]=0;bioTint[k*2+1]=0;const sandy=h<=WL+1||beach[k],top=sandy?5:1;
-    for(let y=0;y<=h;y++)vox[x+W*(z+D*y)]=y===h?top:y>h-3?(sandy?5:2):3}
+  for(let x=2;x<W-2;x++)for(let z=2;z<D-2;z++){const k=x+W*z,h=hm[k];if(h>CG+2&&Math.min(x,z,W-1-x,D-1-z)<EM){const g=Math.max(Math.abs(hm[k-2]-hm[k+2]),Math.abs(hm[k-2*W]-hm[k+2*W]));if(g>=5)steep[k]=1}}
+  for(let x=0;x<W;x++)for(let z=0;z<D;z++){const h=hm[x+W*z],k=x+W*z;biome[k]=0;bioTint[k*2]=0;bioTint[k*2+1]=0;const ae=[x,z,W-1-x,D-1-z][ap],rock=steep[k]||ae<6&&Math.abs((ap%2?x-(W>>1):z-(D>>1)))<222,sandy=!rock&&(h<=WL+1||beach[k]),top=sandy?5:rock?((x*7+z*13)%5?3:13):1;
+    for(let y=0;y<=h;y++)vox[x+W*(z+D*y)]=y===h?top:y>h-3?(sandy?5:rock?3:2):3}
   return{rv,sea,seaDir,M,beach};
 }
 function* genCityLayoutG(hm,reserved,T,S){
@@ -1284,8 +1299,10 @@ function* genCityLayoutG(hm,reserved,T,S){
   const JHm=new Map(),seaAlong=(x,z)=>[x,z,W-1-x,D-1-z][seaDir];
   for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++){const x=LX(i),z=LZ(j),dc=Math.hypot(x-cx,z-cz),A=13*Math.min(1,Math.max(0,(dc-100)/190))*Math.min(1,Math.max(0,(seaAlong(x,z)-150)/120));
     JHm.set(i*1000+j,CG+A*((fbm(x*.0065,z*.0065,S+321)-.5)*2.6+(fbm(x*.017,z*.017,S+322)-.5)*.9))}
+  // the streets that come out to the railway, the stations and the airport arrive on their level
+  const edgeJ=(i,j)=>i<=I0||i>=I1||j<=J0||j>=J1;for(const k of JHm.keys()){const i=Math.round(k/1000),j=k-i*1000;if(edgeJ(i,j))JHm.set(k,CG)}
   // keep every street a road you could drive up: no more than five blocks between neighbouring junctions
-  for(let it=0;it<40;it++)for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++)for(const[u,v]of[[1,0],[0,1]]){const a=JHm.get(i*1000+j),b=JHm.get((i+u)*1000+j+v);if(b==null)continue;const lim=[[i,j],[i-1,j],[i,j-1],[i-1,j-1],[i+u,j+v]].some(q=>!ruralAt(q[0],q[1]))?.95:4.5,df=b-a;if(Math.abs(df)>lim){const m=(Math.abs(df)-lim)/2*Math.sign(df);JHm.set(i*1000+j,a+m);JHm.set((i+u)*1000+j+v,b-m)}}
+  for(let it=0;it<40;it++)for(let i=I0-1;i<=I1+2;i++)for(let j=J0-1;j<=J1+2;j++)for(const[u,v]of[[1,0],[0,1]]){const a=JHm.get(i*1000+j),b=JHm.get((i+u)*1000+j+v);if(b==null)continue;const lim=[[i,j],[i-1,j],[i,j-1],[i-1,j-1],[i+u,j+v]].some(q=>!ruralAt(q[0],q[1]))?.95:4.5,df=b-a;if(Math.abs(df)>lim){const m=(Math.abs(df)-lim)/2*Math.sign(df);const ea=edgeJ(i,j),eb=edgeJ(i+u,j+v);if(ea&&eb)continue;if(!ea)JHm.set(i*1000+j,eb?a+2*m:a+m);if(!eb)JHm.set((i+u)*1000+j+v,ea?b-2*m:b-m)}}
   for(const[k,v]of JHm)JHm.set(k,Math.max(CG-3,Math.round(v)));
   const JH=(i,j)=>{const v=JHm.get(i*1000+j);return v==null?CG:v};
   const hf=(x,z)=>{const i=Math.floor((x-gx0)/Pt),j=Math.floor((z-gz0)/Pt),gx=x-LX(i),gz=z-LZ(j),wi=lineW(i),wj=lineW(j),u=Math.max(0,Math.min(1,(gx-wi+.5)/(Pt-wi))),v=Math.max(0,Math.min(1,(gz-wj+.5)/(Pt-wj)));
@@ -1304,6 +1321,7 @@ function* genCityLayoutG(hm,reserved,T,S){
   cityInfo.hill=HILL;
   // ---------- roads and sidewalks ----------
   const SW=3; // sidewalk width inside each block
+  const RM=cityInfo.roads.m=new Uint8Array(W*D); // every column that's road: nothing may stand in it or hang over it
   for(let x=gridX0;x<gridX1;x++)for(let z=gridZ0;z<gridZ1;z++){
     if(x<2||z<2||x>=W-2||z>=D-2||isSea(x,z))continue;
     const i=Math.floor((x-gx0)/Pt),j=Math.floor((z-gz0)/Pt),gx=x-LX(i),gz=z-LZ(j),wi=lineW(i),wj=lineW(j),onX=gx<wi,onZ=gz<wj;
@@ -1319,7 +1337,7 @@ function* genCityLayoutG(hm,reserved,T,S){
         if(jA&&along<5&&along>=1){if(g%2===0&&g>0&&g<w-1)top=C.white}else if(jB&&along>=len-5&&along<len-1){if(g%2===0&&g>0&&g<w-1)top=C.white}
         if((jA&&along===7||jB&&along===len-8)&&(onX?(along===7?g<mid:g>=mid):(along===7?g>=mid:g<mid))&&g>0&&g<w-1)top=C.white; // stop line, set back from the crossing
         if(top===C.asphalt&&(x*13+z*7)%29===0)top=C.asphalt2}
-      {const hh=hf(x,z),hi=Math.floor(hh);ground(x,z,top,hi);if(hh-hi>=.5)Sh(x,hi+1,z,top,SH.SLAB)}continue}
+      {const hh=hf(x,z),hi=Math.floor(hh);RM[x+W*z]=1;ground(x,z,top,hi);if(hh-hi>=.5)Sh(x,hi+1,z,top,SH.SLAB)}continue}
     // sidewalk ring
     const inner=Math.min(x-cb.bx,z-cb.bz,cb.ex-x,cb.ez-z);
     if(inner<SW){ground(x,z,inner===0?C.curb:((x+z)&1?C.pave:C.pave2),sideY(x,z,cb.bx,cb.bz,cb.ex,cb.ez));continue}
@@ -2275,7 +2293,7 @@ function* genCityLayoutG(hm,reserved,T,S){
   // ---------- AIRPORT: out beyond the grid on one side, levelled out of the hills: runway, taxiway, apron, terminal, control tower, hangars ----------
   try{const side=(seaDir+1)%4,vc=side%2?cx:cz,uG=side===0?gridX0:side===1?gridZ0:side===2?W-1-gridX1:D-1-gridZ1;
     const XZ=(u,v)=>side===0?[u,vc+v]:side===2?[W-1-u,vc+v]:side===1?[vc+v,u]:[vc+v,D-1-u];
-    const AG=CG,U0=6,U1=uG-1,VL=190,AS=C.asphalt,AD=C.dark,WH=C.white,YL=C.yellow,setU=(u,v,top)=>{const[x,z]=XZ(u,v);if(!inB(x,1,z))return;ground(x,z,top,AG);reserved[x+W*z]=1};
+    const RW=lineW(side%2?ci:cj),AG=CG,U0=6,U1=uG-1,VL=190,AS=C.asphalt,AD=C.dark,WH=C.white,YL=C.yellow,setU=(u,v,top)=>{const[x,z]=XZ(u,v);if(!inB(x,1,z))return;ground(x,z,top,AG);reserved[x+W*z]=1};
     for(let u=U0;u<=U1;u++)for(let v=-VL-8;v<=VL+8;v++){let top=(u+v)%13?C.grass:gcol('#5aa83c');
       const rw=u>=8&&u<=31,tw=u>=37&&u<=44,ap=u>=48&&u<=76&&Math.abs(v)<=70,cn=(u>31&&u<37||u>44&&u<48)&&(Math.abs(v)%80<6)&&Math.abs(v)<=VL-10;
       if(rw&&Math.abs(v)<=VL){top=AD;if(u===19||u===20)top=(v+1000)%10<5?WH:AD;if(u===9||u===30)top=WH;if(Math.abs(v)>VL-12&&(u-8)%3===1)top=WH}
@@ -2283,9 +2301,9 @@ function* genCityLayoutG(hm,reserved,T,S){
       else if(cn)top=AS;
       else if(ap){top=(u+v)%17?AS:C.asphalt2;if(u===62&&Math.abs(v)%40<26)top=YL}
       else if(u>=99&&u<=103&&Math.abs(v)<=72)top=(u===101&&Math.abs(v)%12<7)?YL:AS; // the kerb road along the terminal fronts
-      else if(u>76&&u<=U1&&Math.abs(v)<=6)top=AS; // the road out to the city
+      else if(u>76&&u<=U1&&v>=0&&v<RW){const g=v,mid=RW>>1,al=((uG-u)%60+60)%60;top=g===mid&&al%(RW===AV?5:6)<3&&u>108?YL:RW===AV&&(g===3||g===RW-4)&&al%8<4&&u>108?WH:(u*13+v*7)%29===0?C.asphalt2:AS} // the road out to the city: the street itself, carried on
       else if(u>=78&&u<=98&&Math.abs(v)<=64)top=(u+v)%2?C.pave:C.pave2; // forecourt under the terminals
-      setU(u,v,top)}
+      setU(u,v,top);if(u>=99&&u<=103&&Math.abs(v)<=72||u>=99&&v>=0&&v<RW){const[x,z]=XZ(u,v);if(inB(x,1,z))RM[x+W*z]=1}}
     // approach lights at both ends of the runway
     for(const e of[-1,1])for(let k=1;k<=6;k++){const[x,z]=XZ(19,e*(VL+2+k*1));if(inB(x,AG+1,z))P(x,AG+1,z,gglow(k%2?'#ffe2a0':'#ff3a2a'))}
     // terminals: three of them (A domestic departures, B international departures, C arrivals) from genAirport(), turned to face the apron whichever side of the city the airport is on
@@ -2327,12 +2345,12 @@ function* genCityLayoutG(hm,reserved,T,S){
     const N=pts.length,RY=CG,nrm=pts.map((p,i)=>{const a=pts[(i-2+N)%N],b=pts[(i+2)%N],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1;return[-dz/L,dx/L]});
     const cxg=(gridX0+gridX1)/2,czg=(gridZ0+gridZ1)/2,nearP=(x,z)=>{let b=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.hypot(p[0]-x,p[1]-z);if(d<bd){bd=d;b=i}});return b},stop=(s,q)=>nearP(cx+SV[0]*s*Pt+(SV[0]?0:q*Pt)+7,cz+SV[1]*s*Pt+(SV[0]?q*Pt:0)+7),STN=[[stop(-2,-10),'Westfield'],[stop(-10,-4),'Central'],[stop(-10,5),'Parkside'],[stop(-2,10),'Eastfield'],[stop(10,3),'Beachfront'],[stop(10,-4),'Docks']].sort((a,b)=>a[0]-b[0]),stIdx=STN.map(q=>q[0]),stNames=STN.map(q=>q[1]);
     const isRoad=id=>id===C.asphalt||id===C.asphalt2||id===C.yellow||id===C.white||id===C.dark;
-    for(let i=0;i<N;i++){const[px,pz]=pts[i],[nx,nz]=nrm[i],plat=stIdx.some(k=>Math.abs(k-i)<=24);
+    const XC=[];for(let i=0;i<N;i++){const[px,pz]=pts[i],[nx,nz]=nrm[i],plat=stIdx.some(k=>Math.abs(k-i)<=24);
       for(let o=-8;o<=8;o+=.5){const x=Math.round(px+nx*o),z=Math.round(pz+nz*o);if(!inB(x,RY+1,z))continue;const ao=Math.abs(o),k=x+W*z,road=isRoad(getRaw(x,RY,z));
-        if(ao<=4.5&&!(plat&&ao>=4)){{const sg=Math.sign(o)||1;railZone.set(k,Math.atan2(nx*sg,nz*sg))}for(let y=RY+1;y<=RY+14;y++)P(x,y,z,0);for(let y=hm[k]+1;y<RY;y++)P(x,y,z,C.stone);if(!road)P(x,RY,z,(x*7+z*3)%5?gcol('#8a8478'):gcol('#7a756a'));hm[k]=RY;reserved[k]=1;
+        if(ao<=4.5&&!(plat&&ao>=4)){{const sg=Math.sign(o)||1;railZone.set(k,Math.atan2(nx*sg,nz*sg))}for(let y=RY+1;y<=RY+14;y++)P(x,y,z,0);for(let y=hm[k]+1;y<RY;y++)P(x,y,z,C.stone);if(!road)P(x,RY,z,(x*7+z*3)%5?gcol('#8a8478'):gcol('#7a756a'));else{Sh(x,RY+1,z,C.asphalt2,SH.SLAB);if(RM[k]&&ao<1)XC.push([x,z,i])} /* where a road crosses, a deck between and beside the rails brings it up level with the top of them */hm[k]=RY;reserved[k]=1;
           if(i%3===0&&!road&&(Math.abs(ao-2)<1.6))Sh(x,RY+1,z,C.darkwood,SH.SLAB)}
         else if(plat&&ao<=8){for(let y=RY+2;y<=RY+14;y++)P(x,y,z,0);for(let y=hm[k]+1;y<=RY;y++)P(x,y,z,C.stone);P(x,RY+1,z,ao<5?C.white:((x+z)%2?C.pave:C.pave2));hm[k]=RY+1;reserved[k]=1}
-        else if(ao<=6){for(let y=RY+1;y<=RY+14;y++)P(x,y,z,0);for(let y=hm[k]+1;y<RY;y++)P(x,y,z,C.dirt);if(!road)P(x,RY,z,C.grass);hm[k]=RY;reserved[k]=1;if(ao>5.4&&!road&&!plat)Sh(x,RY+1,z,C.dark,SH.FENCE)}}
+        else if(ao<=6){for(let y=RY+1;y<=RY+14;y++)P(x,y,z,0);for(let y=hm[k]+1;y<RY;y++)P(x,y,z,C.dirt);if(!road)P(x,RY,z,C.grass);else if(RM[k]&&ao<=5.5)Sh(x,RY+1,z,C.asphalt,SH.LAYER);hm[k]=RY;reserved[k]=1;if(ao>5.4&&!road&&!plat)Sh(x,RY+1,z,C.dark,SH.FENCE)}}
       for(const o of[-3,-1,1,3]){const x=Math.round(px+nx*o),z=Math.round(pz+nz*o);if(inB(x,RY+1,z))Sh(x,RY+1,z,C.metal,SH.SLAB)}}
     // stations: platforms both sides with canopies, benches, lamps and name signs; the main one gets the station building
     const stations=[];stIdx.forEach((si,n)=>{const[px,pz]=pts[si],[nx,nz]=nrm[si],out=Math.sign(nx*(px-cxg)+nz*(pz-czg))||1;stations.push({i:si,name:stNames[n]});
@@ -2373,10 +2391,16 @@ function* genCityLayoutG(hm,reserved,T,S){
         const ox=cxB-(m2.nx>>1),oz=czB-(m2.nz>>1);for(let a=-1;a<=m2.nx;a++)for(let b=-1;b<=m2.nz;b++)ground(ox+a,oz+b,C.pave,RY+1);
         for(const v of m2.list){const X=ox+v[0],Y=RY+1+v[1],Z=oz+v[2];if(!inB(X,Y,Z))continue;if(v[3]===CARVE){P(X,Y,Z,0);continue}if(v[4]!=null){furnRot.set(I(X,Y,Z),v[4]&3);if(v[4]>3)furnVar.set(I(X,Y,Z),v[4]>>2)}P(X,Y,Z,v[3])}
         addPlace('train station',cxB,czB,RY+2,14);addPlace('railway station',cxB,czB,RY+2,14)}}});
+    // a step all along the back of each platform wherever the ground outside is lower, let into the platform itself so it never comes out over the road
+    stIdx.forEach(si=>{for(let j=si-24;j<=si+24;j++){const i=(j+N)%N,[qx,qz]=pts[i],[mx,mz]=nrm[i];if((j-si)%6===0)continue;for(const sd of[-1,1]){const x=Math.round(qx+mx*sd*8),z=Math.round(qz+mz*sd*8),ox=Math.round(qx+mx*sd*9),oz=Math.round(qz+mz*sd*9);if(!inB(x,1,z)||!inB(ox,1,oz)||getRaw(ox,RY+1,oz)&&!TREE.has(getRaw(ox,RY+1,oz))||!getRaw(ox,RY,oz))continue;if(getRaw(x,RY+1,z)&&!SHP.has(I(x,RY+1,z)))Sh(x,RY+1,z,(x+z)&1?C.pave:C.pave2,SH.SLAB)}}});
+    // one crossing per road: its middle, which way the road runs and how wide it is
+    {const G2=[];for(const[x,z,i]of XC){let g=G2.find(g=>Math.abs(g.i-i)<20||Math.abs(g.i-i)>N-20);if(!g)G2.push(g={i,x0:x,x1:x,z0:z,z1:z});g.x0=Math.min(g.x0,x);g.x1=Math.max(g.x1,x);g.z0=Math.min(g.z0,z);g.z1=Math.max(g.z1,z)}
+      cityInfo.xings=G2.map(g=>{const alongX=Math.abs(nrm[g.i][0])>.5,cxx=(g.x0+g.x1+1)/2,czz=(g.z0+g.z1+1)/2;return{x:alongX?Math.round(pts[g.i][0])+.5:cxx,z:alongX?czz:Math.round(pts[g.i][1])+.5,y:RY+1,ax:alongX?1:0,w:alongX?g.z1-g.z0+1:g.x1-g.x0+1}}).filter(q=>q.w>5)}
     // the two tracks the trains run on (two blocks either side of the middle)
     const trk=sg=>{const x=[],z=[],cum=[0];for(let i=0;i<N;i++){x.push(pts[i][0]+nrm[i][0]*2*sg+.5);z.push(pts[i][1]+nrm[i][1]*2*sg+.5);if(i)cum.push(cum[i-1]+Math.hypot(x[i]-x[i-1],z[i]-z[i-1]))}x.push(x[0]);z.push(z[0]);cum.push(cum[N-1]+Math.hypot(x[N]-x[N-1],z[N]-z[N-1]));return{x,z,cum,loop:true}};
     cityInfo.rail={y:RY+1.5,A:trk(1),B:trk(-1),stations};
   }catch(e){console.error(e)}
+  for(let k=0;k<W*D;k++)if(RM[k]&&!cityInfo.roads.ids.has(vox[k+W*D*hm[k]]))RM[k]=0; // built over since (the park, the market place)
 }
 // nothing in the city may float: every cluster of blocks that doesn't physically touch the ground (by the real shape of each block, so a top slab
 // half a block above a pillar counts as a gap) is either closed up (the shaped block at the gap becomes a full one) or taken away.
@@ -3421,6 +3445,7 @@ function* generateG(){for(const sg of stationSigns){scene.remove(sg);if(sg.mater
       if(r<.0025){const big=rand()<.4,R2=big?2:1;for(let a=1-R2;a<R2;a++)for(let c=1-R2;c<R2;c++){put(x+a,h+1,z+c,rand()<.5?TH.r3:3);if(big&&rand()<.5)put(x+a,h+2,z+c,TH.r2)}}
       continue}
     if(CT&&CT.beach&&CT.beach[x+W*z])continue; // no trees on the city beach
+    if(CT&&(nearRoad(x,z,4)||Math.min(x,z,W-1-x,D-1-z)<8))continue;
     const h=topAt(x,z),top=get(x,h,z);
     if(top!==1&&top!==3&&top!==26&&top!==5&&top!==4)continue;
     if(h<WL+2)continue;
@@ -3506,7 +3531,7 @@ function* generateG(){for(const sg of stationSigns){scene.remove(sg);if(sg.mater
       if(bigTree){for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]])if(rand()<.6)tp(x+a,h+1,z+c,6)}
     }
   }
-  if(isCityMode()&&CT){TOPM=null;yield .97;try{const t0=performance.now(),n=cityPruneFloat(hm);window.__prunems=[Math.round(performance.now()-t0),n]}catch(e){console.error(e)}}
+  if(isCityMode()&&CT){TOPM=null;yield .97;try{window.__roadclear=cityRoadClear(hm)}catch(e){console.error(e)}try{const t0=performance.now(),n=cityPruneFloat(hm);window.__prunems=[Math.round(performance.now()-t0),n]}catch(e){console.error(e)}}
   if(!TOPM)TOPM=topSweep();decorSpots=decorSpots.map(s=>{if(s[0]==='mush'){const y=topAt(s[1],s[3]);if(get(s[1],y,s[3])!==1)return null;s[2]=y+1}return s}).filter(Boolean);TOPM=null;
   decorByChunk=Array.from({length:NCX*NCZ},()=>[]);for(const sp of decorSpots)decorByChunk[Math.floor(sp[1]/CS)+NCX*Math.floor(sp[3]/CS)].push(sp);decorSpots=[];
 }
@@ -25576,13 +25601,25 @@ function trainNet(dt){if(MP.role!=='host'||!RT.trains.length)return;RT.netT=(RT.
 function trainNetApply(d){if(!Array.isArray(d.o)||!isFinite(+d.n))return;const sk=+d.n-Date.now()/1000;d.o.forEach((o,i)=>{const T=RT.trains[i];if(T&&isFinite(+o))T.off=+o+sk})}
 function trainNetReq(d){if(d.k==='sum'&&isFinite(+d.si))trainSummon(+d.si,Math.max(5,Math.min(60,+d.lead||20)));else if(d.k==='hold'){const T=RT.trains[d.i|0];if(T)T.off-=Math.max(0,Math.min(.5,+d.d||0))}RT.netT=0}
 function trainChunkOk(x,z){const city=typeof isCityMode==='function'&&isCityMode()&&cityLoadArr,cx=Math.floor(x/CS),cz=Math.floor(z/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)return true;const ci=cx+NCX*cz;return loaded.has(ci)&&(!city||cityLoadArr[ci]>=140)} // a train car only shows once the chunk under it has loaded (and dissolved in), like vehicles
+// level crossings: a post with a crossbuck and two lamps on each approach, and a barrier that comes down while a train's about
+const XING={at:null,L:[]};let XMAT=null;
+function xingBuild(){for(const q of XING.L)scene.remove(q.g);XING.L=[];XING.at=cityInfo;const X=cityInfo&&cityInfo.xings;if(!X||!X.length)return;if(!XMAT)XMAT={w:new THREE.MeshLambertMaterial({color:0xe6e2d8}),r:new THREE.MeshLambertMaterial({color:0xa8281f}),k:new THREE.MeshLambertMaterial({color:0x2b2e33}),off:new THREE.MeshLambertMaterial({color:0x3a1512}),on:new THREE.MeshBasicMaterial({color:0xff4a32})};
+  const box=(p,m,x,y,z,a,b,c)=>{const o=new THREE.Mesh(woundGeo,m);o.scale.set(a,b,c);o.position.set(x,y,z);o.castShadow=true;p.add(o);return o};
+  for(const q of X)for(const sd of[-1,1]){const g=new THREE.Group(),w=q.w,arm=new THREE.Group(),ln=w*.5-.1; // seen by a driver coming up to it: the post on the kerb to the left, the arm across that lane
+    box(g,XMAT.k,0,1.6,0,.18,3.2,.18);box(g,XMAT.k,0,.35,0,.5,.7,.5);box(g,XMAT.k,0,2.35,.06,1.1,.42,.12);const l1=box(g,XMAT.off,-.32,2.35,.16,.28,.28,.12),l2=box(g,XMAT.off,.32,2.35,.16,.28,.28,.12);for(const r of[-1,1]){const c=box(g,XMAT.w,0,3.05,.12,1.5,.2,.08);c.rotation.z=r*.62;box(g,XMAT.r,0,3.05,.1,1.62,.3,.05).rotation.z=r*.62}
+    arm.position.set(.12,1.05,.2);const N=Math.max(4,Math.round(ln));for(let i=0;i<N;i++)box(arm,i&1?XMAT.w:XMAT.r,(i+.5)*ln/N,0,0,ln/N,.16,.1);box(arm,XMAT.k,-.45,0,0,.7,.3,.2);g.add(arm);
+    const d=7.5;if(q.ax){g.position.set(q.x+sd*d,q.y,q.z+sd*(w/2+.5));g.rotation.y=sd>0?Math.PI/2:-Math.PI/2}else{g.position.set(q.x-sd*(w/2+.5),q.y,q.z+sd*d);g.rotation.y=sd>0?0:Math.PI}
+    g.visible=false;scene.add(g);XING.L.push({g,arm,l1,l2,q,k:0})}}
+function xingTick(dt){if(XING.at!==cityInfo)xingBuild();if(!XING.L.length)return;const T0=clock.elapsedTime;let last=null,shut=false;for(const o of XING.L){const q=o.q,vis=Math.hypot(q.x-camera.position.x,q.z-camera.position.z)<130&&trainChunkOk(q.x,q.z);o.g.visible=vis;
+    if(q!==last){last=q;shut=false;for(const T of RT.trains){let d=1e9;for(const c of T.cars){const p=c.userData.pose;if(p)d=Math.min(d,Math.hypot(p.x-q.x,p.z-q.z))}const key=q.x+','+q.z,D2=T.xd||(T.xd={}),was=D2[key];D2[key]=d;if(d<15||d<95&&T.st&&!T.st.dwell&&was!=null&&d<was-1e-4)shut=true}q.shut=shut?T0+1.2:q.shut||0}
+    const cl=q.shut>T0;o.k=Math.max(0,Math.min(1,o.k+(cl?dt/2.2:-dt/2.2)));if(!vis)continue;const e=o.k*o.k*(3-2*o.k);o.arm.rotation.z=(1-e)*1.5;const f=cl||o.k>.02,a=f&&T0*2.2%1<.5;o.l1.material=f&&a?XMAT.on:XMAT.off;o.l2.material=f&&!a?XMAT.on:XMAT.off}}
 function trainTick(dt){try{trainNet(dt)}catch(e){}const R=cityInfo&&cityInfo.rail;if(!R){if(RT.trains.length){for(const T of RT.trains)for(const m of T.cars)scene.remove(m);RT.trains=[];RT.built=false}for(const m of mobs)if(m.trainRide||m.trainWalk){m.trainRide=null;m.trainWalk=null}return}railBuild();
   const now=Date.now()/1000;for(const T of RT.trains){let st=trainState(T,now);
     // a train at the platform waits (up to 15s) while you're standing next to it and haven't got on
     if(st.dwell&&st.left<2&&!P.seat&&(T.hold||0)<15){const q=T.cars[1]&&T.cars[1].userData.pose;if(q&&Math.hypot(P.pos.x-q.x,P.pos.z-q.z)<16&&Math.abs(P.pos.y-q.y)<4){T.off-=dt;T.hold=(T.hold||0)+dt;st=trainState(T,now);if(MP.role==='client'){T.hq=(T.hq||0)+dt;if(T.hq>.25){sendUp({t:'trnq',k:'hold',i:RT.trains.indexOf(T),d:+T.hq.toFixed(3)});T.hq=0}}}}else if(!st.dwell)T.hold=0;
     const prev=T.st;T.st=st;T.s=st.s;
     for(let k=0;k<4;k++){const q=carPose(T,st.s,k),m=T.cars[k];m.position.set(q.x,q.y+(RT.carMd.ny*.25)/2,q.z);m.rotation.set(0,q.yaw,0);T.cars[k].userData.pose=q;m.visible=(P.seat&&P.seat.train===T)||trainChunkOk(q.x,q.z)}
-    try{trainNpcTick(dt,T,st,prev,now)}catch(e){console.error(e)}
+    try{trainNpcTick(dt,T,st,prev,now)}catch(e){console.error(e)}if(T===RT.trains[RT.trains.length-1])try{xingTick(dt)}catch(e){console.error(e)}
     // the train is solid to you and to people on the line
     if(!(P.seat&&P.seat.train===T))for(let k=0;k<4;k++){const q=T.cars[k].userData.pose,dx=P.pos.x-q.x,dz=P.pos.z-q.z,c=Math.cos(q.yaw),sn=Math.sin(q.yaw),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
       if(Math.abs(lx)<1.5&&Math.abs(lz)<5.8&&P.pos.y<q.y+4&&P.pos.y>q.y-1.5){const push=(1.55-Math.abs(lx))*Math.sign(lx||1);P.pos.x+=push*c;P.pos.z-=push*sn;

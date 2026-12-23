@@ -10,7 +10,8 @@ const html=fs.readFileSync(path.join(__dirname,'..','public','index.html'),'utf8
 const name=process.argv[2]||'genBazaar',prefix=process.argv[3]||'/tmp/struct_'+name,angles=(process.argv[4]||'0,2').split(',').map(Number),text=process.argv[5]||'',cutaway=Object.fromEntries((process.argv[6]||'').split(',').filter(Boolean).map(q=>{const[k,v]=q.split('=');return[k,v.split('-').map(Number)]}));
 const cut=(a,b,keepEnd)=>{const i=html.indexOf(a);if(i<0)throw new Error('missing start: '+a);const j=html.indexOf(b,i+a.length);if(j<0)throw new Error('missing end: '+b);return html.slice(i,keepEnd?html.indexOf('\n',j):j)};
 const fn=n=>{const s=html.indexOf('function '+n+'(');if(s<0)throw new Error('no function '+n);let i=html.indexOf('(',s),pd=0;for(;i<html.length;i++){if(html[i]==='(')pd++;else if(html[i]===')'&&!--pd)break}i=html.indexOf('{',i);let d=0;for(;i<html.length;i++){if(html[i]==='{')d++;else if(html[i]==='}'){d--;if(!d)break}}return html.slice(s,i+1)}; // (skips a parameter list that itself has braces)
-const head=[cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),cut('const SH={SLAB:1','// work out the shape code for a placement')];
+const gk=html.match(/^const GK=.*(?:\n(?!function|const|let|var|\/\/).*)*/m);
+const head=[gk?gk[0]:'',cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),cut('const SH={SLAB:1','// work out the shape code for a placement')];
 // pull in the top-level helpers the generator calls (e.g. lux(), venueFence()), a few levels deep and only at real call sites, so any generator previews
 const allFns=new Set([...html.matchAll(/^function (\w+)\(/gm)].map(m=>m[1])),have=new Set(['G','packMapC','GB','rotateMd','boxer']),order=['G','packMapC','GB','rotateMd','boxer'].map(fn),todo=[[name,0]];
 const stubbed=new Set(['tone','partColors','bodyColorWords','inB','get','getRaw','shGet','boxesOf','render','gcol','gglow','I']); // defined by the harness below
@@ -19,7 +20,7 @@ while(todo.length){const[n,dep]=todo.shift();if(have.has(n)||stubbed.has(n)||!al
   if(dep<3)for(const m of src.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)){const w=m[1];if(allFns.has(w)&&!have.has(w)&&!local(w))todo.push([w,dep+1])}}
 const game=head.concat(order).join('\n');
 const stubs=`
-const CARVE=255,gcol=h=>colorId(h),glassCol=h=>colorId(h),gglow=h=>colorIdGlow(h),tone=(h,f)=>{const n=parseInt(String(h).slice(1),16);let r=n>>16&255,g=n>>8&255,b=n&255;const k=v=>Math.round(Math.max(0,Math.min(255,f>1?v+(255-v)*Math.min(1,f-1):v*f)));return'#'+[r,g,b].map(k).map(v=>v.toString(16).padStart(2,'0')).join('')};
+const CARVE=255,pc_=h=>colorId(h),gcol=h=>colorId(h),glassCol=h=>colorId(h),gglow=h=>colorIdGlow(h),tone=(h,f)=>{const n=parseInt(String(h).slice(1),16);let r=n>>16&255,g=n>>8&255,b=n&255;const k=v=>Math.round(Math.max(0,Math.min(255,f>1?v+(255-v)*Math.min(1,f-1):v*f)));return'#'+[r,g,b].map(k).map(v=>v.toString(16).padStart(2,'0')).join('')};
 const partColors=()=>({}),bodyColorWords=()=>[],W=4096,D=4096,H=256,CS=16,NCX=256,I=(x,y,z)=>0,inB=()=>true,LEAF=new Set(),NONSOLID=new Set([38]),HLEAF=new Map(),DECOR=103,DECOR_T=104,undoRec=null,MP={},editsOn=false;
 let MODEL=new Map(),MSH=new Map();
 `;

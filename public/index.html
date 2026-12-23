@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.691</div>
+<div class="lver">v1.692</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -7240,19 +7240,20 @@ function seatMount(){const m=P.mount;if(!m)return;if(m.tag)m.tag.visible=false;i
   riderAim(!!(inv[sel]&&inv[sel].type==='gun'&&!sheathed))}
 // on a bike, a mount or in an open seat, the upper body turns to where you're looking: head first, then the shoulders, and with a gun out the arm points it there, right round behind you if need be. Hips, legs and the hand on the bars stay with the ride
 let RDT=.016;const _raQ=new THREE.Quaternion(),_raP=new THREE.Quaternion(),_raY=new THREE.Vector3(0,1,0),_raX=new THREE.Vector3(1,0,0),RIDEA={t:0,h:0,s:0,k:0,tk:-1,b:null};
-function riderReset(){const G=player.userData.rag,B=RIDEA.b;if(!B||!G)return;RIDEA.b=null;RIDEA.t=RIDEA.h=RIDEA.k=0;legL.position.copy(B[0]);legR.position.copy(B[1]);if(G.head){G.head.rotation.y=0;G.head.rotation.x=0}}
+function riderReset(){const G=player.userData.rag,B=RIDEA.b;if(!B||!G)return;RIDEA.b=null;RIDEA.t=RIDEA.h=RIDEA.k=0;legL.position.copy(B[0]);legR.position.copy(B[1]);if(G.head){G.head.rotation.set(0,0,0);headPivotFix(G.head)}}
 function riderAim(gun){const G=player.userData.rag;if(!G||P.dead)return;if(!RIDEA.b)RIDEA.b=[legL.position.clone(),legR.position.clone()];const d=raycaster.ray.direction,base=player.rotation.y;let rel=Math.atan2(d.x,d.z)-base;rel=Math.atan2(Math.sin(rel),Math.cos(rel));if(Math.abs(rel)>2.5&&RIDEA.s&&Math.sign(rel)!==RIDEA.s)rel+=RIDEA.s*6.2832;else RIDEA.s=Math.sign(rel)||1; // looking straight behind: stay turned the way you already are
   const el=Math.asin(Math.max(-1,Math.min(1,d.y)));if(RIDEA.tk!==tick){RIDEA.tk=tick;const dt=Math.min(.05,RDT||.016),tw=gun?Math.max(-1.45,Math.min(1.45,rel*.8)):Math.max(-.7,Math.min(.7,rel*.3)),k=Math.min(1,dt*11);RIDEA.t+=(tw-RIDEA.t)*k;const hw=Math.max(-1.25,Math.min(1.25,rel-RIDEA.t));RIDEA.h+=(hw-RIDEA.h)*k;RIDEA.k+=((gun?1:0)-RIDEA.k)*k}const T=RIDEA.t;
   player.rotation.y=base+T;const c=Math.cos(-T),n=Math.sin(-T);[legL,legR].forEach((l,i)=>{const b=RIDEA.b[i];l.position.set(b.x*c+b.z*n,b.y,-b.x*n+b.z*c);l.quaternion.premultiply(_raQ.setFromAxisAngle(_raY,-T))});
   armL.quaternion.premultiply(_raQ.setFromAxisAngle(_raY,-T*.92));if(Math.abs(T)>.9)armL.rotateX((Math.abs(T)-.9)*.35);
-  if(G.head){G.head.rotation.y=RIDEA.h;G.head.rotation.x=-el*.7}
+  if(G.head){G.head.quaternion.setFromAxisAngle(_raY,RIDEA.h).multiply(_raQ.setFromAxisAngle(_raX,-el*.7));headPivotFix(G.head)}
   if(RIDEA.k>.01){const r=Math.max(-1.9,Math.min(1.9,rel-T));_raP.setFromAxisAngle(_raY,r).multiply(_raQ.setFromAxisAngle(_raX,-Math.PI/2-el+kick*.35));if(RIDEA.k<.99)armR.quaternion.premultiply(_raQ.setFromAxisAngle(_raY,-T*.92));armR.quaternion.slerp(_raP,RIDEA.k)}else armR.quaternion.premultiply(_raQ.setFromAxisAngle(_raY,-T*.92))}
 function seatPlayer(){
   const e=P.drive;if(!e)return;const v=e.veh,b=e.b,bp=b.interpolatedPosition||b.position,bq=b.interpolatedQuaternion||b.quaternion;
   _q.set(bq.x,bq.y,bq.z,bq.w);_v3.copy(v.seat).applyQuaternion(_q);
   const rideOff=(v.st.type==='bike'&&v.st.variant!=='scooter'&&v.st.variant!=='skateboard')?.62:v.st.type==='bike'?0:.55;
   P.pos.set(bp.x+_v3.x,bp.y+_v3.y-rideOff,bp.z+_v3.z);P.vel.set(0,0,0);P.face=v.hd;
-  player.position.copy(P.pos);player.rotation.set(0,v.hd,0);player.visible=v.show;
+  player.position.copy(P.pos);player.rotation.set(0,v.hd,0);player.visible=v.show&&(!fp||CAM_BODY); // this also runs on the frames between steps, so it mustn't bring your body back in first person: that was the third arm
+ 
   const sp=seatFor(v.st);
   if(sp.ride){const ph=clock.elapsedTime*Math.min(12,Math.abs(v.v)*1.6),pedal=v.st.variant==='bicycle'||v.st.variant==='unicycle'?Math.sin(ph)*.45:0;legL.rotation.set(-.75+pedal,0,.05);legR.rotation.set(-.75-pedal,0,-.05);armL.rotation.set(-1.25,0,.1);armR.rotation.set(-1.25,0,-.1);player.rotation.z=-(keys.KeyA?1:keys.KeyD?-1:0)*.12*Math.min(1,Math.abs(v.v)/6)}
   else if(sp.board){player.rotation.y=v.hd+Math.PI/2;// the player's left arm sits on +x and left leg on -x, so for arms out and feet apart the z turns are: armL +, armR -, legL -, legR +
@@ -9333,7 +9334,7 @@ function updateMobs(dt){
     if(m.noFight>clock.elapsedTime){m.angry=0;if(m.mood==='aggressive')m.mood='neutral'}
     if(m.spec.k==='person'&&dpl<24&&(m.angry>0||m.mood==='aggressive'))try{npcNerve(m,dpl)}catch(e){}
     const copCh=!!P.drive&&m.angry>0&&dpl<70&&isCop(m)&&copsWantPlayer()&&npcWeapon(m).kind==='gun';
-    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.wantFor&&m.wantFor!=='h')&&!(m.sleepT>0)&&!(m.stunT>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun')&&(dpl<5||npcSeesP(m)||clock.elapsedTime-(m.seenAt||-99)<(m.angry>0?12:6));
+    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.wantFor&&m.wantFor!=='h')&&!(m.sleepT>0)&&!(m.stunT>0)&&!(m.blind>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun')&&(dpl<5||npcSeesP(m)||clock.elapsedTime-(m.seenAt||-99)<(m.angry>0?12:6));
     // knocked off balance mid-fight: they stay facing you. Their daily routine used to take over for that moment and turn them away
     const reel=!hostile&&m.stunT>0&&(m.angry>0||m.mood==='aggressive')&&!(m.fear&&m.fear.t>0)&&!(m.flee>0);
     if(reel){m.walk=false;m.t=1;m.turnT=0;m.turnTo=null}
@@ -9375,7 +9376,8 @@ function updateMobs(dt){
     if(m.wd)try{woundTick(m,dt)}catch(e){m.wd=null}
     sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.smart&&m.hurry)||m.disNav?1.9:1)*(m.wd?m.wd.slow:1):0;
     if(m.patT>clock.elapsedTime&&m.patO&&!hostile){sp=0;m.walk=false;m.t=.5;const w=Math.atan2(m.patO.pos.x-p.x,m.patO.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(w-m.yaw),Math.cos(w-m.yaw))*Math.min(1,dt*5)}
-    if(m.sprF>0&&!hostile&&!(m.fear&&m.fear.t>0)&&!m.talking){sprayStep(m,dt);sp=m.walk?m.speed*1.5:0}
+    if(m.blind>0&&!(m.sleepT>0)){blindStep(m,dt);if(m.knock)continue;sp=m.walk?m.speed*.6:0}
+    else if(m.sprF>0&&!hostile&&!(m.fear&&m.fear.t>0)&&!m.talking){sprayStep(m,dt);sp=m.walk?m.speed*1.5:0}
     // cowering means staying put. If they've stopped being scared, started fighting, or something else has taken charge of them, they get up properly instead of sliding along in a crouch
     if(m.fear&&m.fear.cower){const f=m.fear;if(f.tk!==tick)f.t-=dt;if(hostile||!(f.t>0))f.cower=f.crouch=false;else{sp=0;m.walk=false}}
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
@@ -9476,7 +9478,8 @@ function copAimed(m,d){if(m.dead||P.dead||wantedOff())return;const now=performan
   if(m._aimT>=1.1){P.copGrace=0;m.angry=Math.max(m.angry||0,30);m.mood='aggressive';m.flee=0;setCrime(P.pos.x,P.pos.z,1)}}
 // NPC heads are built hanging off their back-left-bottom corner; rotating them as-is swings the head round that corner and off the neck. Shift the head so any turn or nod pivots about the middle of the neck instead.
 const _hpV=new THREE.Vector3();
-function headPivotFix(h){const k=h&&h.userData&&h.userData.pv;if(!k)return;_hpV.set(k.cx,0,k.cz).applyQuaternion(h.quaternion);h.position.set(k.px+k.cx-_hpV.x,k.py-_hpV.y,k.pz+k.cz-_hpV.z)}
+function headPivotFix(h){if(h&&h.userData&&h.parent===player&&!h.userData.pv){const q=h.position;h.userData.pv={cx:-q.x,cz:-q.z,px:q.x,py:q.y,pz:q.z}} // your own head hangs the same way, centred over the neck
+  const k=h&&h.userData&&h.userData.pv;if(!k)return;_hpV.set(k.cx,0,k.cz).applyQuaternion(h.quaternion);h.position.set(k.px+k.cx-_hpV.x,k.py-_hpV.y,k.pz+k.cz-_hpV.z)}
 function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
     m.phase+=dt*(sp>0?sp*3.2:0);const s=Math.sin(m.phase),cc=Math.cos(m.phase);
     if(m.spec.k==='person'){const sw=sp>0?.7:0;rig.legL.rotation.x=s*sw;rig.legR.rotation.x=-s*sw;rig.armL.rotation.x=-s*sw*.8;rig.armR.rotation.x=s*sw*.8-(m.look.held?.25:0);
@@ -15825,6 +15828,9 @@ function paintModel(hex){const g=G(),c=pc_(hex),cd=gcol(tone(hex,.84)),m=pc_('#c
   for(let y=0;y<11;y++)g.cyl('y',0,y,0,3,1,()=>y<1||y>9?md:(y>=3&&y<=7?(y===5?cd:c):m));g.cyl('y',0,11,0,2,1,()=>m);g.box(-1,12,-1,2,2,2,c);g.set(0,13,1,pc_('#1d1f24'));return g}
 IT.paintcan=t=>{const col=parseColors(' '+String(t||'').toLowerCase()+' ')[0]||PAINT_COLS[0];return{g:paintModel(col),type:'paint',name:'Paint Can',extra:{paint:col}}};
 ITEM_RE.unshift(['paintcan',/paint ?(can|bucket|gun|sprayer|pot|tin)|spray ?(can|paint|gun)|aerosol|graffiti can/]);
+// pepper spray is the same can in the hand, but it only does anything to living things, and what it does is blind them
+function pepperModel(){const g=G(),k=pc_('#23262b'),kd=pc_('#1a1c20'),r=pc_('#c8332c'),w=pc_('#e2ddd0');for(let y=0;y<11;y++)g.cyl('y',0,y,0,2.5,1,()=>y<1||y>9?kd:y===4||y===7?w:y>4&&y<7?r:k);g.cyl('y',0,11,0,2,1,()=>kd);g.box(-1,12,-1,2,2,2,r);g.box(-1,14,-1,2,1,3,r);g.set(0,13,1,kd);return g}
+IT.pepperspray=()=>({g:pepperModel(),type:'paint',name:'Pepper Spray',extra:{paint:'#d08a45',pep:1}});ITEM_RE.unshift(['pepperspray',/(pepper|bear|cs|defen[cs]e)[ -]?spray|tear ?gas can/]);
 let BRUSH_HEX=null;
 // the paintbrush is a paint can you have to be close up for: same colours, same scroll, hold to paint, laid on in strokes instead of sprayed
 {const _b=IT.paintbrush;IT.paintbrush=t=>{const r=_b(t);r.type='paint';r.name=r.name||'Paintbrush';r.extra=Object.assign({},r.extra,{paint:parseColors(' '+String(t||'').toLowerCase()+' ')[0]||'#d8352a',brush:1});return r}}
@@ -15881,7 +15887,7 @@ function mistTick(dt){
   L.length=n;PMIST.im.count=n;PMIST.im.visible=n>0;PMIST.im.instanceMatrix.needsUpdate=true;PMIST.im.instanceColor.needsUpdate=true}
 function mistRecv(d){if(!d||d.i===MP.id)return;const v=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite)?new THREE.Vector3(a[0],a[1],a[2]):null,o=v(d.o),b=d.b?v(d.b):null,q=v(d.d);if(!o||!q||!/^#[0-9a-f]{6}$/i.test(d.c)||b&&b.distanceTo(o)>16||o.distanceTo(P.pos)>90)return;PMIST.from.set(d.i,{o,b,d:q.normalize(),c:d.c,w:!!d.w,em:(PMIST.from.get(d.i)||{em:0}).em,end:performance.now()+190})}
 function paintHud(){if(!paintHudEl){paintHudEl=document.createElement('div');paintHudEl.id='paintHud';paintHudEl.style.cssText="position:fixed;left:50%;bottom:150px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(10,14,30,.7);border:1px solid rgba(255,255,255,.14);color:#e8ecf6;font:600 13px 'Pixelify Sans',sans-serif;pointer-events:none;z-index:4";document.body.appendChild(paintHudEl)}
-  const it=inv[sel];if(!it||it.type!=='paint'||P.dead||menuOpen){paintHudEl.hidden=true;return}paintHudEl.hidden=false;const hex=it.paint||paintPal()[0];
+  const it=inv[sel];if(!it||it.type!=='paint'||it.pep||P.dead||menuOpen){paintHudEl.hidden=true;return}paintHudEl.hidden=false;const hex=it.paint||paintPal()[0];
   paintHudEl.innerHTML='';const sw=document.createElement('i');sw.style.cssText='width:16px;height:16px;border-radius:4px;border:1px solid rgba(255,255,255,.6);background:'+hex;const t=document.createElement('span');t.textContent=paintName(hex)+' · Shift+scroll to change color, Shift+'+(inv[sel]&&inv[sel].brush?'click for wide strokes':'spray for a wide spray');paintHudEl.append(sw,t)}
 const cleanPal=a=>Array.isArray(a)?a.filter(h=>/^#[0-9a-f]{6}$/i.test(h)).map(h=>h.toLowerCase()).slice(0,24):null;
 function paintPal(){try{const g=gameOf(myId());if(g&&g.pal&&g.pal.length)return g.pal;if(MG.pal&&MG.pal.length)return MG.pal}catch(e){}return PAINT_COLS}
@@ -15891,7 +15897,7 @@ function palEditor(parent,pal,onChange){const box=document.createElement('div');
   const draw=()=>{box.textContent='';cur.forEach((h,i)=>{const w=document.createElement('label');w.className='pal';w.style.background=h;w.title=paintName(h)+' (click to change, right-click to remove)';const ip=document.createElement('input');ip.type='color';ip.value=h;ip.oninput=()=>{w.style.background=ip.value};ip.onchange=()=>{cur[i]=ip.value;onChange(cur.slice())};w.appendChild(ip);w.oncontextmenu=e=>{e.preventDefault();if(cur.length>2){cur.splice(i,1);onChange(cur.slice());draw()}};box.appendChild(w)});
     if(cur.length<24){const a=document.createElement('button');a.type='button';a.className='pal add';a.textContent='+';a.title='Add a color';a.onclick=()=>{cur.push('#ffffff');onChange(cur.slice());draw()};box.appendChild(a)}
     const r=document.createElement('button');r.type='button';r.className='btn sm';r.textContent='Reset';r.onclick=()=>{cur=PAINT_COLS.slice();onChange(null);draw()};box.appendChild(r)};draw();return box}
-let paintIconT=0;function paintCycle(d){const it=inv[sel];if(!it||it.type!=='paint')return;const PAL=paintPal();let i=PAL.indexOf(it.paint);i=((i<0?0:i)+d+PAL.length)%PAL.length;it.paint=PAL[i];paintHud();if(!it.brush&&CAN.sh<=0)CAN.sh=.62;
+let paintIconT=0;function paintCycle(d){const it=inv[sel];if(!it||it.type!=='paint'||it.pep)return;const PAL=paintPal();let i=PAL.indexOf(it.paint);i=((i<0?0:i)+d+PAL.length)%PAL.length;it.paint=PAL[i];paintHud();if(!it.brush&&CAN.sh<=0)CAN.sh=.62;
   clearTimeout(paintIconT);paintIconT=setTimeout(()=>{it.model=it.brush?brushModel(it.paint):paintModel(it.paint).pack();it.icon=makeIcon(it.model);try{updateHand();renderBar()}catch(e){try{afterInv()}catch(_){}}},140)}
 // recolour the main colour of a model, keeping its shading, windows, tyres and lights
 function paintObject(root,hex){const tg=new THREE.Color(hex),tl=.3*tg.r+.59*tg.g+.11*tg.b||.01;let did=false;
@@ -15904,17 +15910,28 @@ function paintObject(root,hex){const tg=new THREE.Color(hex),tl=.3*tg.r+.59*tg.g
     ca.needsUpdate=true;did=true});return did}
 // paints what's in front of you and says where that is; null when there's nothing there (the paint just goes into the air)
 function paintAt(){const it=inv[sel];if(!it||it.type!=='paint')return null;const hex=it.paint||PAINT_COLS[0],wide=keys.ShiftLeft||keys.ShiftRight,RG=it.brush?4.2:9;
+  if(it.pep){const m=aimMob(5.5);if(!m)return null;try{sprayHit(m,hex,false,true)}catch(e){console.error(e)}return new THREE.Vector3(m.pos.x,m.pos.y+(m.spec.k==='person'?1.55:.7),m.pos.z)}
   if(aim.e&&aim.point&&aim.point.distanceTo(P.pos)<RG&&aim.e.kind!=='debris'&&aim.e.kind!=='rag'){const e=aim.e;if(e.paint!==hex&&paintEnt(e,hex)){e.paint=hex;if(e.net)e.net.paint=hex;if(MP.role&&e.pid&&!MP.applying)sendUp({t:'paint',k:e.pid,hex})}return aim.point}
   const m=aimMob(RG);if(m){if(!m.guide&&m.paint!==hex&&paintObject(m.g,hex))m.paint=hex;try{sprayHit(m,hex,it.brush)}catch(e){console.error(e)}return new THREE.Vector3(m.pos.x,m.pos.y+1,m.pos.z)}
   if(aim.hit){const h=aim.hit,c=new THREE.Vector3(h.x+.5,h.y+.5,h.z+.5);if(c.distanceTo(P.pos)>RG+.4)return null;const id=colorId(hex),cells=wide?[]:[[h.x,h.y,h.z]];
     if(wide)for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let q=-1;q<=1;q++){const x=h.x+a,y=h.y+b,z=h.z+q,v=get(x,y,z);if(!v||v===38||FURN.has(v)||v===CARVE)continue;if(!get(x+1,y,z)||!get(x-1,y,z)||!get(x,y+1,z)||!get(x,y-1,z)||!get(x,y,z+1)||!get(x,y,z-1))cells.push([x,y,z])}
-    for(const[x,y,z]of cells){const v=get(x,y,z);if(!v||v===38||FURN.has(v)||v===CARVE||v===id)continue;setV(x,y,z,id)}const r=raycaster.ray;return r.origin.clone().addScaledVector(r.direction,Math.max(.6,c.sub(r.origin).dot(r.direction)-.4))}return null}
+    for(const[x,y,z]of cells){const v=get(x,y,z);if(!v||v===38||FURN.has(v)||v===CARVE||v===id)continue;const sh=shGet(x,y,z);setV(x,y,z,id);if(sh)setShape(x,y,z,sh)/* a half block stays a half block */}const r=raycaster.ray;return r.origin.clone().addScaledVector(r.direction,Math.max(.6,c.sub(r.origin).dot(r.direction)-.4))}return null}
 // ---- being sprayed: nobody takes it well, but nobody dies over it. They flinch and throw a hand up, then depending on who they are they give you an earful, shove you, laugh or clear off. People nearby pass comment, and the police give one warning before it's an offence
 const SPR_1=['Hey! What are you doing?!','Is that PAINT?!','What the...?!','Oi! Stop it!','My clothes!','You did NOT just do that.'],SPR_2={tell:['Do you know what this jacket cost?!','You\'re paying for this!','What is WRONG with you?','Grow up!','I\'ve got an interview in an hour!','That had better wash out!'],run:['Get away from me!','Leave me alone!','You\'re crazy!','I\'m going, I\'m going!'],shove:['Back OFF!','Do that again. I dare you.','Try that one more time.'],like:['...Actually, I kind of like it.','Ha! Do the other side.','Huh. It suits me.','You missed a bit.']},SPR_BY=['Did they just spray someone?','Ha! Look at the state of that.','That\'s just rude.','Somebody call someone!','Kids these days...','Oh my God.','I saw that!'],SPR_COP=['Put the can down. Now.','That\'s enough! Put it away!','Spray one more person and you\'re coming with me.'],SPR_BACK=['You painted ME?','Again with the paint?!'];
 const sprPick=L=>L[Math.floor(Math.random()*L.length)];const SPRQ={};
-function sprayHit(m,hex,brush){if(!m||m.dead)return;const now=performance.now();SPRQ.k=(SPRQ.m===m?SPRQ.k||0:0)+.07;SPRQ.m=m;sprayLaw(m,.07);if(MP.role==='client'){if(now-(SPRQ.t||0)<220)return;SPRQ.t=now;sendUp({t:'sprm',nid:m.nid,c:hex,k:+SPRQ.k.toFixed(2),b:brush?1:0});SPRQ.k=0}else{sprayReact(m,hex,.07,'h',brush);SPRQ.k=0}}
-function sprayReact(m,hex,k,pid,brush,law){const now=clock.elapsedTime,at=pidPos(pid)||P.pos;if(law){if(isCop(m)){m.bubbleT=0;mobSay(m,sprPick(SPR_COP));m.sprF=2.2;m.sprP=pid}return}
+const sprFace=m=>{const o=raycaster.ray.origin,d=raycaster.ray.direction,q=d.x*d.x+d.z*d.z;if(q<.02)return true;const t=((m.pos.x-o.x)*d.x+(m.pos.z-o.z)*d.z)/q;return o.y+d.y*t-m.pos.y>1.3*(m.g.scale.y||1)};
+function sprayHit(m,hex,brush,pep){if(!m||m.dead)return;const now=performance.now(),f=sprFace(m)?1:0;SPRQ.k=(SPRQ.m===m?SPRQ.k||0:0)+.07;SPRQ.m=m;sprayLaw(m,.07,pep);if(MP.role==='client'){if(now-(SPRQ.t||0)<220)return;SPRQ.t=now;sendUp({t:'sprm',nid:m.nid,c:hex,k:+SPRQ.k.toFixed(2),b:brush?1:0,f,p:pep?1:0});SPRQ.k=0}else{sprayReact(m,hex,.07,'h',brush,null,f,pep);SPRQ.k=0}}
+// it's in their eyes: hands to the face, staggering about with no idea where they're going, and quite likely over they go
+const SPR_EYES=['My eyes!','I can\'t see!','It\'s in my eyes!','Argh, my face!'];
+function blindMob(m,t,fall,pid){m.blind=Math.max(m.blind||0,t);m.blP=pid;m.blT=0;m.blF=Math.random()<fall?.5+Math.random()*1.3:0;m.sprF=0;m.sprS=0;m.path=null;m.sit=false;m.talking=false;if(m.fear)m.fear.t=0,m.fear.cower=m.fear.crouch=false;m.bubbleT=0;mobSay(m,sprPick(SPR_EYES))}
+function blindStep(m,dt){m.blind-=dt;m.sprA=.3;m.t=.6;m.flee=0;m.blT-=dt;if(m.blT<=0){m.blT=.4+Math.random()*.8;m.blY=m.yaw+(Math.random()-.5)*2.8;m.blW=Math.random()<.8}
+  m.yaw+=Math.atan2(Math.sin(m.blY-m.yaw),Math.cos(m.blY-m.yaw))*Math.min(1,dt*4);m.walk=m.blW;
+  if(m.blF>0&&(m.blF-=dt)<=0){m.blF=0;m.blind=Math.max(m.blind,1.4);const a=m.yaw+(Math.random()-.5)*1.2;knockMob(m,{x:Math.sin(a)*2.3,y:1.1,z:Math.cos(a)*2.3},4.4+Math.random()*2);return}
+  if(m.blind<=0){m.blind=0;m.sprA=0;if(!(m.angry>0)&&m.mood!=='aggressive'&&!isCop(m)&&!m.vend){const at=pidPos(m.blP)||P.pos,f=m.fear||(m.fear={t:0});f.t=5+Math.random()*3;f.x=at.x;f.z=at.z;f.how='paint';f.cower=f.crouch=false;m.flee=1}}}
+function sprayReact(m,hex,k,pid,brush,law,face,pep){const now=clock.elapsedTime,at=pidPos(pid)||P.pos;if(law){if(isCop(m)){m.bubbleT=0;mobSay(m,sprPick(SPR_COP));m.sprF=2.2;m.sprP=pid}return}
   const S=m.spr&&now-m.spr.t<14?m.spr:(m.spr={n:0,st:0,times:(m.spr&&m.spr.times||0)+1});const gap=now-(S.t||0);S.n+=k;S.t=now;
+  if(pep&&m.spec.k==='person'){if(m.guide||m.knock)return;S.p=(S.p||0)+k*(face?1:.4);if(m.blind>0){m.blind=Math.max(m.blind,3);return}if(S.p>.26){S.p=0;blindMob(m,5+Math.random()*3,face?.75:.5,pid);m.mem=m.mem||{facts:[],opinions:{},log:[]};m.mem.facts=(m.mem.facts||[]).concat(['The player pepper-sprayed you in the face. It was agony and you could not see for a while.']).slice(-20);m.mem.opinions=Object.assign({},m.mem.opinions,{player:'dangerous: they pepper-sprayed you'})}return}
+  if(m.blind>0)return;
   if(m.spec.k!=='person'){if(!S.st){S.st=1;if(m!==P.mount&&!(m.angry>0)){m.flee=Math.max(m.flee||0,1.6);m.yaw=Math.atan2(m.pos.x-at.x,m.pos.z-at.z);m.walk=true;m.t=1.6}}return}
   if(m.angry>0||m.mood==='aggressive'||m.knock||npcScared(m)&&m.fear&&m.fear.how!=='paint')return;m.sprA=.55; // hand up in front of the face while it's coming at them
   if(!S.st){S.st=1;m.fsN=Math.max(m.fsN||0,performance.now()/1000+5);m.bubbleT=0;m.path=null;m.sit=false;m.sprF=1.4;m.sprP=pid;mobSay(m,m.guide?'Not the outfit!':sprPick(S.times>1&&Math.random()<.6?SPR_BACK:SPR_1));
@@ -15922,6 +15939,7 @@ function sprayReact(m,hex,k,pid,brush,law){const now=clock.elapsedTime,at=pidPos
     // anyone near enough to see turns to look, and one or two say so
     let c=0;for(const o of mobs){if(o===m||o.dead||!o.spec||o.spec.k!=='person'||o.guide||o.vend||isCop(o)||o.talking||o.conv||npcScared(o)||o.angry>0||Math.hypot(o.pos.x-m.pos.x,o.pos.z-m.pos.z)>9||!sightClear(o.pos.x,o.pos.y+1.5,o.pos.z,m.pos.x,m.pos.y+1.2,m.pos.z,.5))continue;o.sprF=1.6+Math.random();o.sprP=pid;if(c<2&&Math.random()<.6){c++;const q=o;setTimeout(()=>{if(!q.dead&&mobs.includes(q)&&!npcScared(q))mobSay(q,sprPick(SPR_BY))},700+Math.random()*1400)}}
     if(m.guide||m.vend){S.st=2}return}
+  if(!S.e&&S.n>.45){S.e=1;if(!m.vend&&Math.random()<(face?.3:.1)){S.st=2;blindMob(m,2.6+Math.random()*2,.7,pid);return}}
   if(S.st===1&&S.n>.85){S.st=2;const brave=FEAR_BRAVE.test((m.look&&m.look.role)||''),r=Math.random();S.how=isCop(m)?'tell':brave?(r<.65?'shove':'tell'):r<.36?'tell':r<.7?'run':r<.86?'shove':'like';m.fsN=performance.now()/1000+6;m.bubbleT=0;mobSay(m,isCop(m)?sprPick(SPR_COP):sprPick(SPR_2[S.how]));
     if(S.how==='run'){const f=m.fear||(m.fear={t:0});f.t=5+Math.random()*3;f.x=at.x;f.z=at.z;f.how='paint';f.cower=f.crouch=false;m.flee=1}else{m.sprF=S.how==='shove'?3.2:2.8;m.sprP=pid;if(S.how==='shove')m.sprS=1}}
   else if(S.st===2&&S.n>3.4){S.st=3;if(S.how==='like'||isCop(m))return;const f=m.fear||(m.fear={t:0});f.t=7;f.x=at.x;f.z=at.z;f.how='paint';f.cower=f.crouch=false;m.flee=1;m.sprF=0;m.bubbleT=0;mobSay(m,sprPick(['I\'m calling the police!','That\'s it, I\'m leaving!','Somebody stop them!']))}}
@@ -15930,7 +15948,8 @@ function sprayStep(m,dt){const p=m.pos,q=pidPos(m.sprP)||P.pos,dx=q.x-p.x,dz=q.z
   if(m.sprS&&Math.abs(q.y-p.y)<1.6){if(d<1.7){m.sprS=0;m.punchT=.24;m.sprF=Math.max(m.sprF,1.2);const e={t:'shv',to:m.sprP,x:+(dx/(d||1)).toFixed(2),z:+(dz/(d||1)).toFixed(2)};if(!m.sprP||m.sprP==='h'||m.sprP===myId())sprayShoved(e);else bcast(e)}else if(d<7&&m.sprF>0)m.walk=true}}
 function sprayShoved(e){if(e.to&&e.to!=='h'&&e.to!==myId()||P.dead||P.drive||P.mount)return;P.vel.x+=e.x*8;P.vel.z+=e.z*8;P.vel.y=Math.max(P.vel.y,2.2);P.ground=false;shake=Math.max(shake,.3);SFX.play('hitBlunt',.35);sprayHeld=false}
 // the law, on the machine of whoever's holding the can: an officer who sees it warns you, and if you carry on it's one star
-function sprayLaw(m,k){if(wantedOff()||m.spec.k!=='person'||m.guide)return;const now=clock.elapsedTime,L=SPRQ.law||(SPRQ.law={t:-99,n:0,w:-99});if(now-L.t>20)L.n=0;L.t=now;let c=isCop(m)?m:null;if(!c)for(const o of mobs)if(isCop(o)&&!o.dead&&!o.knock&&o.pos.distanceTo(P.pos)<20&&sightClear(o.pos.x,o.pos.y+1.5,o.pos.z,P.pos.x,P.pos.y+1.2,P.pos.z,.5)){c=o;break}if(!c)return;
+function sprayLaw(m,k,pep){if(wantedOff()||m.spec.k!=='person'||m.guide)return;const now=clock.elapsedTime,L=SPRQ.law||(SPRQ.law={t:-99,n:0,w:-99});if(now-L.t>20)L.n=0;L.t=now;let c=isCop(m)?m:null;if(!c)for(const o of mobs)if(isCop(o)&&!o.dead&&!o.knock&&o.pos.distanceTo(P.pos)<20&&sightClear(o.pos.x,o.pos.y+1.5,o.pos.z,P.pos.x,P.pos.y+1.2,P.pos.z,.5)){c=o;break}if(!c)return;
+  if(pep){if(now-(L.p||-99)>6){L.p=now;P.copGrace=0;try{setCrime(P.pos.x,P.pos.z,1)}catch(e){console.error(e)}}return}
   if(now-L.w>25){L.w=now;L.n=0;if(MP.role==='client')sendUp({t:'sprm',nid:c.nid,c:'#ffffff',k:0,l:'warn'});else sprayReact(c,'#ffffff',0,'h',false,'warn');return}
   if(now-L.w<1.6)return;L.n+=k*(c===m?1.8:1);if(L.n>1.1){L.n=0;L.w=now-20;P.copGrace=0;try{setCrime(P.pos.x,P.pos.z,1)}catch(e){console.error(e)}}}
 function paintTick(dt){strokeTick(dt);mopTick(dt);if(sprayHeld&&inv[sel]&&inv[sel].type==='paint'&&!P.dead&&!menuOpen&&!invOpen){sprayT-=dt;if(sprayT<=0){sprayT=.07;CAN.to=paintAt()}if(!inv[sel].brush)SFX.play('spray',.5);if(!fp&&!P.drive)faceAim()}else sprayHeld=false;if(tick%15===0)paintHud()}
@@ -23525,7 +23544,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='shot'){d.i=conn.pid;applyShot(d);bcast(d,conn)}
   else if(d.t==='spr'){d.i=conn.pid;mistRecv(d);bcast(d,conn)}
   else if(d.t==='mop'){d.i=conn.pid;mopRecv(d);bcast(d,conn)}
-  else if(d.t==='sprm'){const m=mobById(d.nid);if(m&&/^#[0-9a-f]{6}$/i.test(d.c))sprayReact(m,d.c,Math.max(0,Math.min(.6,+d.k||0)),conn.pid,!!d.b,typeof d.l==='string'?d.l.slice(0,8):null)}
+  else if(d.t==='sprm'){const m=mobById(d.nid);if(m&&/^#[0-9a-f]{6}$/i.test(d.c))sprayReact(m,d.c,Math.max(0,Math.min(.6,+d.k||0)),conn.pid,!!d.b,typeof d.l==='string'?d.l.slice(0,8):null,!!d.f,!!d.p)}
   else if(d.t==='nukethrow'){if(!nukeMay(id))return;nukeThrowFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='nuke'){if(!nukeMay(id,1)){NUKE_NO.set(id,{x:+d.x,y:+d.y,z:+d.z,t:performance.now()+4000});return}nukeFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='rgf'){rgRecv(d);bcast(d,conn)}
@@ -24665,7 +24684,7 @@ const CAM_BT=new THREE.Vector3();
 const VEND={mobs:new Map(),at:null};
 // ---- what things cost, in pounds, as they would in a real shop. Cheap things come in the packs they'd be sold in: key:price[:how many you get] ----
 const _priceT=`apple:5:12 banana:5:15 carrot:5:20 watermelon:6:2 cheese:5:2 bread:5:3 cookie:5:6 donut:6:4 cake:18 coffee:7:2 burger:9 hotdog:7 sandwich:5 pizza:13 icecream:5:2 croissant:6:3 muffin:6:2 bagel:7:2 pretzel:5:2 pie:7 cupcake:9:3 brownie:7:2 waffle:8 toast:5:2 hotchocolate:5 fries:5 kebab:10 taco:9:2 burrito:10 friedchicken:11 drumstick:6:2 sausage:6:4 steak:24 nachos:9 soda:5:3 subsandwich:8 orange:5:10 lemon:5:10 grapes:5:2 strawberry:6:2 pear:5:10 peach:5:6 plum:5:10 cherries:6:2 blueberries:6:2 pineapple:5:2 coconut:5:3 mango:6:4 kiwifruit:5:12 avocado:5:5 tomato:5:12 corn:5:6 potato:5:20 mushroom:5:12 broccoli:5:5 egg:5:12 milk:5:3 honey:7 lollipop:5:8 candycane:5:8 chocolatebar:5:3 gummybears:5:3 cottoncandy:5 marshmallow:5:2 macaron:9:4 milkshake:6 popcorn:6 smoothie:6 lemonade:5:2 energydrink:5:3 juice:5:3 waterbottle:5:6 sushi:12 ramen:13 spaghetti:12 soup:7 salad:8 ricebowl:9 dumplings:8 onigiri:6:2 fishandchips:12 bacon:6:4 crisps:5:4 cereal:5 friedegg:5:2 omelette:8 chocolatecake:24 pancake:9
- lantern:28 flashlight:24 umbrella:16 shovel:29 pickaxe:42 hoe:24 trowel:9 hammer:18 wrench:15 screwdriver:8 saw:17 crowbar:22 drill:95 nailgun:260 mop:14 paintbrush:7 paintcan:32 weldtorch:180 hose:26 fishingrod:65 fishingnet:28 walkietalkie:55 candle:6:3 tablelamp:35 lamp:60
+ lantern:28 flashlight:24 umbrella:16 shovel:29 pickaxe:42 hoe:24 trowel:9 hammer:18 wrench:15 screwdriver:8 saw:17 crowbar:22 drill:95 nailgun:260 mop:14 paintbrush:7 paintcan:32 pepperspray:28 weldtorch:180 hose:26 fishingrod:65 fishingnet:28 walkietalkie:55 candle:6:3 tablelamp:35 lamp:60
  book:10 potion:35 orb:85 gem:950 trophy:45 necklace:480 ring:1450 coin:35 key:6 eightball:12 rubberduck:5 guitar:220 tablet:420 remote:15 camera:560 phone:650 balloon:5:6 teddy:24 ball:8 yoyo:9 cannonball:75 snowball:5:16 horseshoe:14
  skateboard:75 baseball:12 tennisball:7:4 golfball:22:12 bowlingball:95 volleyball:22 rugbyball:24 tennisracket:85 golfclub:120 hockeystick:60 pingpongball:6:6`;
 const VEND_PRICE={},VEND_PACK={};for(const q of _priceT.trim().split(/\s+/)){const[k,p,n]=q.split(':');VEND_PRICE[k]=Math.round(p*100);if(n)VEND_PACK[k]=+n}
@@ -24686,7 +24705,7 @@ const GOODS={
 const SHOP_STOCK={
   survival:['#Fire and lava','gear:firesuit','gear:alusuit','gear:lavasuit','gear:firehelm','extinguisher','#Snow and ice','gear:snowsuit','gear:arcticsuit','gear:snowboots','beanie','#Flood','gear:wetsuit','gear:drysuit','gear:lifevest','gear:wellies','#Chemicals and disease','gear:hazmat','gear:chemsuit','gear:gasmask','gear:respirator','#Storms','gear:stormsuit','gear:climbhelm','#Everything at once','gear:spacesuit','#Kit','flashlight','lantern','walkietalkie','binoculars','compass','grapple','parachute','backpack','waterbottle','energydrink'],
   clothes:['#Tops','tee','btee','rtee','polo','shirt','bshirt','jersey','tank','#Jumpers and jackets','hoodie','ghoodie','phoodie','jumper','cardigan','denimj','blazer','coat','leatherj','#Bottoms','jeans','bjeans','chinos','joggers','shorts','skirt','trousers','dungarees','#Shoes','trainers','btrainers','rtrainers','shoes','loafers','sandals','slippers','gear:wellies','gear:snowboots','#Hats and extras','cap','beanie','cowboy','tophat','santahat','backpack','cape','umbrella','gear:leathers','gear:crashhelm'],
-  armoury:['#Light armor','set:padded','set:leather','set:studded','#Mail and plate','set:chainmail','set:bronze','set:iron','set:steel','set:knight','set:samurai','shield','#Showpieces','set:golden','set:obsidian','set:diamond','set:dragon','set:netherite','#Blades','dagger','rapier','longsword','katana','baxe','scythe','#Heavy hitters','mace','flail','whammer','sledge','#Reach','spear','staff','bow','cbow','ammo:arrows'],
+  armoury:['#Light armor','set:padded','set:leather','set:studded','#Mail and plate','set:chainmail','set:bronze','set:iron','set:steel','set:knight','set:samurai','shield','#Showpieces','set:golden','set:obsidian','set:diamond','set:dragon','set:netherite','#Blades','dagger','rapier','longsword','katana','baxe','scythe','#Heavy hitters','mace','flail','whammer','sledge','#Reach','spear','staff','bow','cbow','ammo:arrows','#Self defense','pepperspray'],
   super:['#Fruit and veg','apple','banana','orange','lemon','pear','peach','plum','grapes','strawberry','cherries','blueberries','pineapple','coconut','mango','kiwifruit','watermelon','avocado','tomato','carrot','potato','corn','broccoli','mushroom','#Bakery','bread','croissant','bagel','muffin','cookie','donut','cake','chocolatecake','#Fridge','milk','egg','cheese','bacon','sausage','steak','sushi','salad','#Cupboard','cereal','honey','soup','spaghetti','crisps','popcorn','chocolatebar','gummybears','marshmallow','#Drinks','waterbottle','soda','juice','lemonade','energydrink','#Household','mop','candle','balloon','flashlight','umbrella'],
   coffee:['#Drinks','coffee','hotchocolate','milkshake','smoothie','juice','waterbottle','#Bakery','croissant','muffin','cookie','brownie','cupcake','donut','bagel','#Lunch','sandwich','toast','soup'],
   corner:['milk','bread','egg','cheese','banana','apple','sandwich','crisps','chocolatebar','gummybears','popcorn','soda','energydrink','juice','coffee','waterbottle','icecream','umbrella','flashlight','candle','balloon']};
@@ -24695,7 +24714,7 @@ const VEND_FOOD=[['bakery',['bread','croissant','bagel','pretzel','toast','cooki
   ['noodle',['ramen','sushi','onigiri','dumplings','ricebowl','spaghetti','soup','salad','omelette','juice','waterbottle']],
   ['sweets',['icecream','milkshake','smoothie','waffle','pancake','donut','cookie','lollipop','candycane','chocolatebar','gummybears','cottoncandy','marshmallow','macaron','popcorn']],
   ['grocer',['apple','banana','orange','lemon','pear','peach','plum','grapes','strawberry','cherries','blueberries','pineapple','coconut','mango','kiwifruit','watermelon','avocado','tomato','carrot','potato','corn','broccoli','mushroom','egg','milk','cheese','honey']]];
-const VEND_GOODS=[['Hardware',['#Hand tools','hammer','screwdriver','wrench','saw','crowbar','hatchet','sledge','#Garden','shovel','pickaxe','hoe','trowel','hose','chainsaw','#Power tools','drill','nailgun','weldtorch','#Decorating and cleaning','paintbrush','paintcan','mop','#Safety and light','hardhat','flashlight','lantern','extinguisher']],
+const VEND_GOODS=[['Hardware',['#Hand tools','hammer','screwdriver','wrench','saw','crowbar','hatchet','sledge','#Garden','shovel','pickaxe','hoe','trowel','hose','chainsaw','#Power tools','drill','nailgun','weldtorch','#Decorating and cleaning','paintbrush','paintcan','mop','#Safety and light','hardhat','flashlight','lantern','extinguisher','pepperspray']],
   ['Sports',['#Balls','football','basketball','rugbyball','volleyball','baseball','tennisball','golfball','bowlingball','pingpongball','#Kit','batb','batc','tennisracket','golfclub','hockeystick','gloves','frisbee','#Wheels','skateboard','skates','gear:crashhelm','#Fishing and archery','fishingrod','fishingnet','bow','cbow','ammo:arrows','#Wear','jersey','joggers','trainers','gear:wetsuit','gear:lifevest']],
   ['Gadgets',['phone','tablet','camera','headphones','walkietalkie','binoculars','compass','flashlight','remote','drill','grapple','jetpack']],
   ['Toys',['teddy','ball','yoyo','rubberduck','eightball','balloon','snowball','waterg','foamg','frisbee','skateboard','gummybears','lollipop']],

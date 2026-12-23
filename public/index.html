@@ -889,7 +889,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.671</div>
+<div class="lver">v1.672</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3569,15 +3569,25 @@ function worldColour(id,x,y,z,out){
 // ---------- lean world geometry ----------
 // Block and furniture geometry is the bulk of what the graphics chip reads every frame. Positions stay full precision; colour, normal,
 // shading, material and edge flags go in single bytes, which cuts each vertex from 64 bytes to 28 with no visible difference.
-function packGeo(g){const A=g.attributes,P=A.position;if(!P||!P.count||g.userData.packed)return g;const n=P.count;
-  const N=A.normal;if(N){const a=N.array,o=new Int8Array(n*4);for(let i=0;i<n;i++){o[i*4]=Math.round(a[i*3]*127);o[i*4+1]=Math.round(a[i*3+1]*127);o[i*4+2]=Math.round(a[i*3+2]*127)}
+function packGeo(g){return runGen(packGen(g))}
+// runs a sliced build to the end in one go
+function runGen(g){for(;;){const r=g.next();if(r.done)return r.value}}
+// the box and sphere round a shape, straight from the numbers (three.js goes through a vector object per corner)
+function geoBounds(g){const P=g.attributes.position,a=P.array;if(P.isInterleavedBufferAttribute||P.itemSize!==3||!P.count){g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();return}
+  const n=P.count*3;let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;for(let i=0;i<n;i+=3){const x=a[i],y=a[i+1],z=a[i+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,cz=(z0+z1)/2;let r=0;for(let i=0;i<n;i+=3){const x=a[i]-cx,y=a[i+1]-cy,z=a[i+2]-cz,q=x*x+y*y+z*z;if(q>r)r=q}
+  g.boundingBox=new THREE.Box3(new THREE.Vector3(x0,y0,z0),new THREE.Vector3(x1,y1,z1));g.boundingSphere=new THREE.Sphere(new THREE.Vector3(cx,cy,cz),Math.sqrt(r))}
+function* packGen(g){const A=g.attributes,P=A.position;if(!P||!P.count||g.userData.packed)return g;const n=P.count,STEP=24000;
+  const N=A.normal;if(N){const a=N.array,o=new Int8Array(n*4);for(let b=0;b<n;b+=STEP){if(b)yield;const e=Math.min(n,b+STEP);for(let i=b;i<e;i++){o[i*4]=Math.round(a[i*3]*127);o[i*4+1]=Math.round(a[i*3+1]*127);o[i*4+2]=Math.round(a[i*3+2]*127)}}
     g.setAttribute('normal',new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(o,4),3,0,true))}
   const C=A.color,ca=C&&C.array;let lit=!!ca;for(let i=0;lit&&i<ca.length;i++)if(ca[i]>1)lit=false; // over-bright colours keep full precision
-  const ao=A.ao,kd=A.kind,sk=A.sky,ed=A.edg,o=new Uint8Array(n*12),ib=new THREE.InterleavedBuffer(o,12),put=(name,size,off,norm)=>g.setAttribute(name,new THREE.InterleavedBufferAttribute(ib,size,off,norm));
-  for(let i=0;i<n;i++){const j=i*12;if(lit){o[j]=Math.round(ca[i*3]*255);o[j+1]=Math.round(ca[i*3+1]*255);o[j+2]=Math.round(ca[i*3+2]*255)}
-    if(ao)o[j+3]=Math.round(ao.array[i]*255);if(kd)o[j+4]=kd.array[i];if(sk)o[j+5]=sk.array[i];if(ed){const e=ed.array;o[j+8]=e[i*4];o[j+9]=e[i*4+1];o[j+10]=e[i*4+2];o[j+11]=e[i*4+3]}}
-  if(lit)put('color',3,0,true);if(ao)put('ao',1,3,true);if(kd)put('kind',1,4,false);if(sk)put('sky',1,5,false);if(ed)put('edg',4,8,false);
-  g.computeBoundingBox();g.userData.packed=true;return g}
+  const ao=A.ao,kd=A.kind,sk=A.sky,ed=A.edg,aa=ao&&ao.array,ka=kd&&kd.array,sa=sk&&sk.array,ea=ed&&ed.array,o=new Uint8Array(n*12),ib=new THREE.InterleavedBuffer(o,12),put=(name,size,off,norm)=>g.setAttribute(name,new THREE.InterleavedBufferAttribute(ib,size,off,norm));
+  for(let b=0;b<n;b+=STEP){if(n>STEP)yield;const e=Math.min(n,b+STEP);
+    if(lit)for(let i=b;i<e;i++){const j=i*12;o[j]=Math.round(ca[i*3]*255);o[j+1]=Math.round(ca[i*3+1]*255);o[j+2]=Math.round(ca[i*3+2]*255)}
+    if(aa)for(let i=b;i<e;i++)o[i*12+3]=Math.round(aa[i]*255);if(ka)for(let i=b;i<e;i++)o[i*12+4]=ka[i];if(sa)for(let i=b;i<e;i++)o[i*12+5]=sa[i];
+    if(ea)for(let i=b;i<e;i++){const j=i*12;o[j+8]=ea[i*4];o[j+9]=ea[i*4+1];o[j+10]=ea[i*4+2];o[j+11]=ea[i*4+3]}}
+  if(n>STEP)yield;if(lit)put('color',3,0,true);if(ao)put('ao',1,3,true);if(kd)put('kind',1,4,false);if(sk)put('sky',1,5,false);if(ed)put('edg',4,8,false);
+  geoBounds(g);g.userData.packed=true;return g}
 // three.js only tests a bounding sphere, which for a tall or flat chunk is far bigger than the chunk: test the box too, so chunks that
 // are really off screen (or outside the shadow area) are not drawn
 {const F=THREE.Frustum.prototype,sphere=F.intersectsObject,box=new THREE.Box3();
@@ -4361,32 +4371,38 @@ function sprTick(dt){const cp=camera.position;let near=1e9,nj=null,any=false;
 const _pmR=new THREE.Matrix4();
 function partMat(pr,x,y,z,ang){if(!pr._L){const inner=pr.m.children[0];pr.m.updateMatrix();inner.updateMatrix();const L=new THREE.Matrix4().compose(pr.c,pr.m.quaternion,pr.m.scale);L.multiply(inner.matrix);pr._L=L;pr._G=inner.geometry}
   const M=new THREE.Matrix4().makeRotationY(ang);M.setPosition(x+.5,y,z+.5);M.multiply(pr._L);return[pr._G,M]}
-function buildChunkFurn(ci){
-  if(chunkFurn[ci]){worldGroup.remove(chunkFurn[ci]);chunkFurn[ci].geometry&&chunkFurn[ci].geometry.dispose();chunkFurn[ci]=null}
+// both can be built a slice at a time. What was there stays up until the new one is ready, and if a newer build starts in the meantime the older one is dropped
+const FURNV=new Map(),INTV=new Map();
+function buildChunkFurn(ci,noInt){runGen(buildChunkFurnGen(ci,noInt))}
+function* buildChunkFurnGen(ci,noInt){const wg=worldGroup,ver=(FURNV.get(ci)||0)+1;FURNV.set(ci,ver);
   const cx=ci%NCX,cz=Math.floor(ci/NCX),top=Math.min(H,(chunkTop[ci]||H)+16);let grp=null;const parts=[],tlF=[],nowS=performance.now()/1000;let anyBorn=false;
-  for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const id=vox[I(x,y,z)];if(!FURN.has(id)||id===37||id===DECOR||(id===DECOR_T&&!STREET_DEC((furnVar.get(I(x,y,z))||0)&31)))continue;if(slideAnim.size&&SLIDE_IDS.has(id)&&slideAnim.has(I(x,y,z)))continue;
+  for(let x=cx*CS;x<cx*CS+CS;x++){if(x&1)yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const id=vox[I(x,y,z)];if(!FURN.has(id)||id===37||id===DECOR||(id===DECOR_T&&!STREET_DEC((furnVar.get(I(x,y,z))||0)&31)))continue;if(slideAnim.size&&SLIDE_IDS.has(id)&&slideAnim.has(I(x,y,z)))continue;
     let rot=furnRot.get(I(x,y,z))||0,ang=rot*Math.PI/2;if(id===36){for(const[dx,dz]of[[0,-1],[-1,0],[0,1],[1,0]])if(get(x+dx,y,z+dz)===37){ang=Math.atan2(dx,dz);break}}
     let fv=0;if(id===DECOR||id===DECOR_T)fv=(furnVar.get(I(x,y,z))||0)&31;else if(id===40||id===47)fv=(furnVar.get(I(x,y,z))||0)&3;else if(id===48){fv=(furnVar.get(I(x,y,z))||0)&31;if(LIT48.has(fv))torches.add(I(x,y,z));if(LIVE48.has(fv))SP48.set(I(x,y,z),fv)}if(id===64){fv=tlMirror(x,y,z,rot);tlF.push([x,y,z,rot&3,fv])}if(id===57){ang=0;for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]]){const n=get(x+dx,y,z+dz);if(n===57||(n&&!FURN.has(n)&&n!==38))fv|=bit}}
-    const pr=furnMesh(id,fv);if(!pr)continue;const pm=partMat(pr,x,y,z,ang);let bt=0;if(NEWFURN.size){const k=I(x,y,z),t=NEWFURN.get(k);if(t===-1){bt=nowS;NEWFURN.set(k,bt)}else if(t>0){if(nowS-t>3)NEWFURN.delete(k);else bt=t}}pm.born=bt;if(bt)anyBorn=true;parts.push(pm)}
-  if(parts.length){const geo=mergeGeos(parts);if(anyBorn){const bn=new Float32Array(geo.attributes.position.count);let o=0;for(const pt of parts){const c=pt[0].attributes.position.count;if(pt.born)bn.fill(pt.born,o,o+c);o+=c}geo.setAttribute('born',new THREE.Float32BufferAttribute(bn,1))}const mm=new THREE.Mesh(packGeo(geo),furnMat);mm.castShadow=false;mm.receiveShadow=true;worldGroup.add(mm);chunkFurn[ci]=mm;cullChunk(ci)}
-  tlChunk(ci,tlF);buildChunkInt(ci);
+    const pr=furnMesh(id,fv);if(!pr)continue;const pm=partMat(pr,x,y,z,ang);let bt=0;if(NEWFURN.size){const k=I(x,y,z),t=NEWFURN.get(k);if(t===-1){bt=nowS;NEWFURN.set(k,bt)}else if(t>0){if(nowS-t>3)NEWFURN.delete(k);else bt=t}}pm.born=bt;if(bt)anyBorn=true;parts.push(pm)}}
+  const geo=parts.length?yield*mergeGen(parts):null;if(geo){yield;yield*packGen(geo)}if(FURNV.get(ci)!==ver||wg!==worldGroup){if(geo)geo.dispose();return}
+  if(chunkFurn[ci]){worldGroup.remove(chunkFurn[ci]);chunkFurn[ci].geometry&&chunkFurn[ci].geometry.dispose();chunkFurn[ci]=null}
+  if(geo){if(anyBorn){const bn=new Float32Array(geo.attributes.position.count);let o=0;for(const pt of parts){const c=pt[0].attributes.position.count;if(pt.born)bn.fill(pt.born,o,o+c);o+=c}geo.setAttribute('born',new THREE.Float32BufferAttribute(bn,1))}const mm=new THREE.Mesh(packGeo(geo),furnMat);mm.castShadow=false;mm.receiveShadow=true;worldGroup.add(mm);chunkFurn[ci]=mm;cullChunk(ci)}
+  tlChunk(ci,tlF);if(!noInt){yield;yield*buildChunkIntGen(ci)}
 }
 // interior decor (decor ids 103/104) is drawn only in the chunks round you: a furnished city has hundreds of thousands of pieces, and you only see them up close
-const chunkInt=[],INT_R=2;let intAt=-1,intQ=[];
+const chunkInt=[],INT_R=2;let intAt=-1,intQ=[],intJob=null;
 function intNear(ci){if(!P||!P.pos)return false;const cx=ci%NCX,cz=Math.floor(ci/NCX),px=Math.floor(P.pos.x/CS),pz=Math.floor(P.pos.z/CS);return Math.max(Math.abs(cx-px),Math.abs(cz-pz))<=INT_R}
 function dropChunkInt(ci){const m=chunkInt[ci];if(m){worldGroup.remove(m);m.geometry.dispose();chunkInt[ci]=null}sprChunk(ci,[])}
-function buildChunkInt(ci){dropChunkInt(ci);if(!intNear(ci)||!loaded.has(ci)&&!chunkMeshes[ci])return;
+function* buildChunkIntGen(ci){const wg=worldGroup,ver=(INTV.get(ci)||0)+1;INTV.set(ci,ver);if(!intNear(ci)||!loaded.has(ci)&&!chunkMeshes[ci]){dropChunkInt(ci);return}
   const cx=ci%NCX,cz=Math.floor(ci/NCX),top=Math.min(H,(chunkTop[ci]||H)+16),parts=[];
   const jets=[];
-  for(let x=cx*CS;x<cx*CS+CS;x++)for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const k=I(x,y,z),id=vox[k];if(id!==DECOR&&id!==DECOR_T)continue;
+  for(let x=cx*CS;x<cx*CS+CS;x++){if(x&1)yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const k=I(x,y,z),id=vox[k];if(id!==DECOR&&id!==DECOR_T)continue;
     if(id===DECOR_T){const fv=furnVar.get(k)||0,t=fv&31;if(t>=15&&t<=17)jets.push({x:x+.5,y:y+(t===17?.2:.5),z:z+.5,t,a:(fv>>5)*Math.PI/8});if(STREET_DEC(t))continue}
-    const pr=furnMesh(id,furnVar.get(k)||0);if(!pr)continue;parts.push(partMat(pr,x,y,z,((furnRot.get(k)||0)&3)*Math.PI/2))}
-  if(parts.length){const mm=new THREE.Mesh(packGeo(mergeGeos(parts)),worldMat);mm.receiveShadow=true;worldGroup.add(mm);chunkInt[ci]=mm}sprChunk(ci,jets)}
+    const pr=furnMesh(id,furnVar.get(k)||0);if(!pr)continue;parts.push(partMat(pr,x,y,z,((furnRot.get(k)||0)&3)*Math.PI/2))}}
+  const geo=parts.length?yield*mergeGen(parts):null;if(geo){yield;yield*packGen(geo)}if(INTV.get(ci)!==ver||wg!==worldGroup){if(geo)geo.dispose();return}dropChunkInt(ci);if(!intNear(ci)||!loaded.has(ci)&&!chunkMeshes[ci]){if(geo)geo.dispose();return}
+  if(geo){const mm=new THREE.Mesh(packGeo(geo),worldMat);mm.receiveShadow=true;worldGroup.add(mm);chunkInt[ci]=mm}sprChunk(ci,jets)}
 function intTick(){if(!P||!P.pos)return;const at=Math.floor(P.pos.x/CS)+Math.floor(P.pos.z/CS)*NCX;
   if(at!==intAt){intAt=at;for(let ci=0;ci<chunkInt.length;ci++)if(chunkInt[ci]&&!intNear(ci))dropChunkInt(ci);
     const px=Math.floor(P.pos.x/CS),pz=Math.floor(P.pos.z/CS);intQ=[];for(let dx=-INT_R;dx<=INT_R;dx++)for(let dz=-INT_R;dz<=INT_R;dz++){const x=px+dx,z=pz+dz;if(x<0||z<0||x>=NCX||z>=NCZ)continue;const ci=x+z*NCX;if(!chunkInt[ci]&&loaded.has(ci))intQ.push(ci)}
     intQ.sort((a,b)=>(Math.abs(a%NCX-px)+Math.abs(Math.floor(a/NCX)-pz))-(Math.abs(b%NCX-px)+Math.abs(Math.floor(b/NCX)-pz)))}
-  if(intQ.length){const ci=intQ.shift();if(!chunkInt[ci]&&loaded.has(ci))buildChunkInt(ci)}}
+  if(!intJob&&intQ.length){const ci=intQ.shift();if(!chunkInt[ci]&&loaded.has(ci))intJob=buildChunkIntGen(ci)}
+  if(intJob){const t0=performance.now();try{while(performance.now()-t0<1.5)if(intJob.next().done){intJob=null;break}}catch(e){intJob=null;console.error(e)}}}
 const getVis=(x,y,z)=>{const v=get(x,y,z);if(v&&SHP.size&&shGet(x,y,z))return 0;return FURN.has(v)||GLASS_IDS.has(v)?0:v};
 // glass gets its own see-through pass: the solid mesh treats it as air (so what's behind is drawn), the glass mesh draws only glass
 const glassMat=voxelMaterial({transparent:true,opacity:.38,depthWrite:false},{df:DFU.glass}),chunkGlass=[];
@@ -4399,7 +4415,7 @@ function buildChunk(ci){
       if(waterChunks.has(ci)){const gw=(x,y,z)=>getRaw(x,y,z)===38?38:0;const wm=new THREE.Mesh(packGeo(mesh(gw,(id,x,y,z,o)=>{o[0]=.2;o[1]=.58;o[2]=.9},cx*CS,cx*CS+CS,0,H,cz*CS,cz*CS+CS,()=>3)),waterMat);wm.renderOrder=2;worldGroup.add(wm);chunkWater[ci]=wm}
       if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
       {const gg=packGeo(mesh(getGlass,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS));if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;worldGroup.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
-      buildChunkFurn(ci)}
+      buildChunkFurn(ci,r.ni)}
     if((SHP.size&&shpChunk[ci])||chunkShp[ci])buildChunkShapes(ci);cityMask(ci,1);return}}
   const cx=ci%NCX,cz=Math.floor(ci/NCX),old=chunkMeshes[ci];
   if(old){worldGroup.remove(old);disposeCM(old)}
@@ -4424,7 +4440,7 @@ function* buildChunkStagedGen(ci){
     yield}
   if(waterChunks.has(ci)){const gw=(x,y,z)=>getRaw(x,y,z)===38?38:0;const wm=new THREE.Mesh(packGeo(mesh(gw,(id,x,y,z,o)=>{o[0]=.2;o[1]=.58;o[2]=.9},x0,x0+CS,0,H,z0,z0+CS,()=>3)),waterMat);wm.renderOrder=2;wg.add(wm);chunkWater[ci]=wm;yield}
   {const gg=packGeo(mesh(getGlass,terrainColour,x0,x0+CS,0,yTop,z0,z0+CS));if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;wg.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
-  yield;buildChunkFurn(ci);yield;
+  yield;yield*buildChunkFurnGen(ci);yield;
   const sm=yield*buildChunkShapesGen(ci);if(sm){wg.add(sm);chunkShp[ci]=sm}
   yield;if(!chunkDecor[ci])buildChunkDecor(ci);
   // fold the ground strips into one mesh so a chunk costs a single draw call (and one shadow draw) again
@@ -4455,9 +4471,9 @@ let RG_SOFT=false;const RGSOFT=new Set(),RGWATCH=new Set();
 const rgPending=ci=>dirty.has(ci)||RGSOFT.has(ci)||!!(streamJob&&streamJob.ci===ci);
 // A single block edit (shooting a wall, digging, building) only remeshes the 16-block slice of the chunk it's in.
 // The first edit splits that chunk's ground mesh into slices; later edits redo one or two slices instead of the whole tower.
-const SECT=16,DIRTY_Y=new Map();
+const SECT=16,DIRTY_Y=new Map(),FDIRTY=new Set();
 function markDirtyY(x,y,z,other){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(!loaded.has(ci))continue;if(ci!==Math.floor(x/CS)+NCX*Math.floor(z/CS)&&Math.floor((x)/CS)===cx&&Math.floor(z/CS)===cz)continue;
-  if(RG_SOFT){RGSOFT.add(ci);continue}dirty.add(ci);const r=DIRTY_Y.get(ci);if(r==='all')continue;if(!r)DIRTY_Y.set(ci,{y0:y,y1:y,other:!!other});else{r.y0=Math.min(r.y0,y);r.y1=Math.max(r.y1,y);r.other=r.other||!!other}}}
+  if(RG_SOFT){RGSOFT.add(ci);continue}dirty.add(ci);const r=DIRTY_Y.get(ci);if(r==='all')continue;const ni=!other||other===3;if(!r)DIRTY_Y.set(ci,{y0:y,y1:y,other:!!other,ni});else{r.ni=r.ni&&ni;r.y0=Math.min(r.y0,y);r.y1=Math.max(r.y1,y);r.other=r.other||!!other}}}
 function sectMesh(cx,cz,y0,y1){const g=(()=>{MESH_WORLD=true;try{return packGeo(mesh(getVis,terrainColour,cx*CS,cx*CS+CS,y0,y1,cz*CS,cz*CS+CS))}finally{MESH_WORLD=false}})();const m=new THREE.Mesh(g,chunkMat);m.castShadow=m.receiveShadow=true;m.userData.y0=y0;return m}
 function sectRebuild(ci,r){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H,chunkTop[ci]+2);let grp=chunkMeshes[ci];
   if(!grp||!grp.userData.sect){if(grp){worldGroup.remove(grp);disposeCM(grp)}grp=new THREE.Group();grp.userData.sect=true;for(let y=0;y<yTop;y+=SECT)grp.add(sectMesh(cx,cz,y,Math.min(yTop,y+SECT)));worldGroup.add(grp);chunkMeshes[ci]=grp;return}
@@ -4482,6 +4498,7 @@ function streamChunks(budget){
   let n=0;
   // a chunk that took a while to rebuild is the only one this frame
   {const t0=performance.now();for(const ci of dirty){buildChunk(ci);dirty.delete(ci);if(++n>=Math.min(budget,2)||budget<100&&performance.now()-t0>4)break}}
+  if(FDIRTY.size)for(const ci of FDIRTY){FDIRTY.delete(ci);if(loaded.has(ci)&&!dirty.has(ci)){if(streamJob&&streamJob.ci===ci)dirty.add(ci);else buildChunkFurn(ci,true)}}
   // new chunks stream on a time budget (a token bucket of ~6ms a frame), so fast travel through heavy city chunks
   // spreads the work out evenly instead of spiking whole frames and shaking the camera
   if(budget>=100){while(n<budget&&streamQueue.length){const ci=streamQueue.pop()[1];if(!loaded.has(ci)){buildChunk(ci);n++}}return}
@@ -4506,7 +4523,7 @@ function slideStart(x,y,z,id){const k=I(x,y,z),mir=id===72||id===73,open=id===71
   const full=(mir?1:-1)*1,old=slideAnim.get(k);let from=open?0:full;if(old){from=old.off;scene.remove(old.g)}
   const piv=new THREE.Group(),m=pr.m.clone();m.position.copy(pr.c);piv.position.set(x+.5,y,z+.5);piv.rotation.y=(furnRot.get(k)||0)*Math.PI/2;piv.add(m);scene.add(piv);
   slideAnim.set(k,{g:piv,m,cx:pr.c.x,from,to:open?full:0,t:0,off:from,x,z});m.position.x=pr.c.x+from}
-function updateSlides(dt){if(!slideAnim.size)return;for(const[k,a]of slideAnim){a.t+=dt;const u=Math.min(1,a.t/.42),e=u*u*(3-2*u);a.off=a.from+(a.to-a.from)*e;a.m.position.x=a.cx+a.off;if(u>=1){scene.remove(a.g);slideAnim.delete(k);markDirty(a.x,a.z)}}}
+function updateSlides(dt){if(!slideAnim.size)return;for(const[k,a]of slideAnim){a.t+=dt;const u=Math.min(1,a.t/.42),e=u*u*(3-2*u);a.off=a.from+(a.to-a.from)*e;a.m.position.x=a.cx+a.off;if(u>=1){scene.remove(a.g);slideAnim.delete(k);FDIRTY.add(Math.floor(a.x/CS)+NCX*Math.floor(a.z/CS))}}}
 // cells whose block was put there after the world was made (placed, spawned, programmed, loaded from a save): breaking one gives a block that isn't "found", so vendors won't buy it
 const PLACED=new Set();let RG_ON=false;
 // the spawn area: what the world was made with there can't be blown up, dug out, burnt or collapsed. Doors still work, and what players build there is theirs to remove
@@ -4515,7 +4532,7 @@ function safeKeeps(x,y,z,id){if(!SAFE.r||!editsOn||RG_ON||WBUSY||!inSafe(x,z))re
 let safeT=0;function safeNote(){const n=performance.now();if(n>safeT){safeT=n+4000;genDone('The spawn area is protected',false)}}
 let RT_EDIT=false;
 function setV(x,y,z,id){
-  if(!inB(x,y,z)||safeKeeps(x,y,z,id))return;RT_EDIT=true;const k=I(x,y,z);if(RP.reg.size&&vox[k]!==id)colDirty(x,y,z);EDITK.add(k);if(id&&!RG_ON)PLACED.add(k);else if(!id)PLACED.delete(k);if(vox[k]===id)return;if(MP.role==='host'&&!MP.applying)ownLocal(k,vox[k],id);if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|((SHP.get(k)||0)<<8));if(SLIDE_IDS.has(id)&&DOOR_FLIP[vox[k]]===id)slideStart(x,y,z,id);const oldV=vox[k];vox[k]=id;own[k]=0;markDirtyY(x,y,z,GLASS_IDS.has(oldV)||GLASS_IDS.has(id)||oldV===38||id===38||FURN.has(oldV)||FURN.has(id));if(SHP.size&&SHP.has(k)){SHP.delete(k);const sc=shCi(x,z);shpChunk[sc]=Math.max(0,shpChunk[sc]-1)}if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56||id&&(OWS.lamps.has(k)||OWS.white.has(k)))torches.add(k);else torches.delete(k);
+  if(!inB(x,y,z)||safeKeeps(x,y,z,id))return;RT_EDIT=true;const k=I(x,y,z);if(RP.reg.size&&vox[k]!==id)colDirty(x,y,z);EDITK.add(k);if(id&&!RG_ON)PLACED.add(k);else if(!id)PLACED.delete(k);if(vox[k]===id)return;if(MP.role==='host'&&!MP.applying)ownLocal(k,vox[k],id);if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|((SHP.get(k)||0)<<8));if(SLIDE_IDS.has(id)&&DOOR_FLIP[vox[k]]===id)slideStart(x,y,z,id);const oldV=vox[k];vox[k]=id;own[k]=0;markDirtyY(x,y,z,(GLASS_IDS.has(oldV)||GLASS_IDS.has(id)||oldV===38||id===38||FURN.has(oldV)||FURN.has(id))&&(oldV===DECOR||oldV===DECOR_T||id===DECOR||id===DECOR_T?1:3));if(SHP.size&&SHP.has(k)){SHP.delete(k);const sc=shCi(x,z);shpChunk[sc]=Math.max(0,shpChunk[sc]-1)}if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56||id&&(OWS.lamps.has(k)||OWS.white.has(k)))torches.add(k);else torches.delete(k);
   if(id===38)waterChunks.add(Math.floor(x/CS)+NCX*Math.floor(z/CS));
   if(id){const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);if(y+1>chunkTop[ci])chunkTop[ci]=Math.min(H-1,y+1)}
   if(MP.role&&!MP.applying){const v=encEdit(k,id);MP.out.push(PT_GUARD?[k,v,PT_GUARD]:[k,v]);if(MP.role==='host')MP.log.set(k,v)}
@@ -4534,10 +4551,11 @@ const shType=c=>(c&15)|(((c>>8)&3)<<4),shRot=c=>(c>>4)&3,shA=c=>(c>>6)&1,shB=c=>
 function shReset(){SHP=new Map();shpChunk=new Uint16Array(NCX*NCZ)}
 const shCi=(x,z)=>Math.floor(x/CS)+NCX*Math.floor(z/CS);
 function shGet(x,y,z){if(!SHP.size||x<0||z<0||x>=W||z>=D||y<0||y>=H)return 0;const ci=shCi(x,z);if(!shpChunk[ci])return 0;return SHP.get(I(x,y,z))||0}
+let SH_QUIET=false; // set while a floor is furnished in the background: the whole building is redrawn once, through the slow queue, when it's done
 function setShape(x,y,z,code,fromNet){if(!inB(x,y,z)||SHP.get(I(x,y,z))&&safeKeeps(x,y,z,-1))return;const k=I(x,y,z),old=SHP.get(k)||0;if(old===code)return;const ci=shCi(x,z);
   if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|(old<<8));
   if(code){if(!old)shpChunk[ci]++;SHP.set(k,code)}else if(old){SHP.delete(k);shpChunk[ci]=Math.max(0,shpChunk[ci]-1)}
-  markDirty(x,z);const id=vox[k];if(!id)return;const v={i:encV(id),s:code};
+  if(!SH_QUIET)markDirty(x,z);const id=vox[k];if(!id)return;const v={i:encV(id),s:code};
   if(MP.role&&!MP.applying){MP.out.push(PT_GUARD?[k,v,PT_GUARD]:[k,v]);if(MP.role==='host')MP.log.set(k,v)}
   if(editsOn)EDITS.set(k,code?v:encEdit(k,id))}
 // neighbour "connects" test for walls, fences, panes and bars
@@ -6766,8 +6784,8 @@ function vehStyle(v,t,seed){
   return Object.assign({},v,{mods:parseMods(t),colors,stripes:/stripe|racing|race/.test(t),flames:/flame|hot ?rod/.test(t),spoiler:!/no spoiler/.test(t),rim:pc.wheel||pc.rim,tyre:pc.tyre,roof:pc.roof,glass:pc.window||pc.glass,lights:pc.headlight||pc.light,seat:pc.seat,basket:/basket/.test(t)});
 }
 // removes stray 1-3 voxel bits that touch nothing else (they read as floating debris on a vehicle)
-function dropSpecks(md,max=3){if(!md||!md.list||md.list.length<60)return md;const S=new Map();md.list.forEach((v,i)=>S.set(v[0]+','+v[1]+','+v[2],i));const comp=new Int32Array(md.list.length).fill(-1),sizes=[];
-  for(let i=0;i<md.list.length;i++){if(comp[i]>=0)continue;const id=sizes.length;let n=0;const q=[i];comp[i]=id;while(q.length){const j=q.pop();n++;const[a,b,c]=md.list[j];for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){const k=S.get((a+dx)+','+(b+dy)+','+(c+dz));if(k!=null&&comp[k]<0){comp[k]=id;q.push(k)}}}sizes.push(n)}
+function dropSpecks(md,max=3){if(!md||!md.list||md.list.length<60)return md;const S=new Map(),whole=md.list.every(v=>Number.isInteger(v[0])&&Number.isInteger(v[1])&&Number.isInteger(v[2])),K=whole?(a,b,c)=>a+2048+(b+2048)*4096+(c+2048)*16777216:(a,b,c)=>a+','+b+','+c;md.list.forEach((v,i)=>S.set(K(v[0],v[1],v[2]),i));const comp=new Int32Array(md.list.length).fill(-1),sizes=[];
+  for(let i=0;i<md.list.length;i++){if(comp[i]>=0)continue;const id=sizes.length;let n=0;const q=[i];comp[i]=id;while(q.length){const j=q.pop();n++;const[a,b,c]=md.list[j];for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){const k=S.get(K(a+dx,b+dy,c+dz));if(k!=null&&comp[k]<0){comp[k]=id;q.push(k)}}}sizes.push(n)}
   if(sizes.length<2)return md;return Object.assign({},md,{list:md.list.filter((v,i)=>sizes[comp[i]]>max)})}
 // ---- tank tracks: a loop of tread links circulates round each track pod, driven by how fast each side is really moving ----
 const TRK={zr:2,zf:30,cy:3,R:2.5,pitch:1.5,xs:[9,-9]}; // voxel space: pod centres at x=+9 (the tank's left) and x=-9; the loop runs between z=2 and z=30
@@ -6820,8 +6838,10 @@ function tankTrackTick(dt){
     T.ph[0]+=sl/v.sc*dt;T.ph[1]+=sr/v.sc*dt;tankTrackPose(T)}
 }
 const VCACHE=new Map();
+const vehKey=st=>st._ck?st._ck+'|'+st.type+'|'+(st.variant||'')+'|'+JSON.stringify(st.colors||[])+'|'+JSON.stringify(st.mods||{scale:1}):null;
 function spawnVehicle(st,at){srvGate('veh');
-  const mods=st.mods||{scale:1},bt=st.wingsOf||st.type,wst=Object.assign({},st,{_rotor:bt==='heli'&&!st.shapeOf&&!st.custom?{}:null,_prop:bt==='plane'&&!st.shapeOf&&!st.custom&&st.variant!=='jet'?{}:null,type:bt,_wheels:(['car','race','tractor','lorry','plane'].includes(bt)||st.shapeOf||(bt==='bike'&&!st.wingsOf&&['bicycle','unicycle','motorbike','scooter','skateboard'].includes(st.variant)))?[]:null});const vck=st._ck?st._ck+'|'+st.type+'|'+(st.variant||'')+'|'+JSON.stringify(st.colors||[])+'|'+JSON.stringify(mods):null,vhit=vck&&VCACHE.get(vck);let md;if(vhit){md=vhit.md;if(vhit.wheels)wst._wheels=vhit.wheels.map(w=>Object.assign({},w));if(vhit.seat)wst._seatAbs=vhit.seat;if(vhit.rotor&&wst._rotor)Object.assign(wst._rotor,vhit.rotor);if(vhit.prop&&wst._prop)Object.assign(wst._prop,vhit.prop)}else{md=(st.shapeOf?genShapeVeh:st.custom&&VEH_CUSTOM[st.custom]?VEH_CUSTOM[st.custom]:VEH_GEN[bt])(wst);if(!md)return null;md=dropSpecks(md);if(wst._wheels&&wst._wheels.length)md=carveWheels(md,wst._wheels);if(st.wingsOf){const ny0=md.ny;md=addWings(md,st.colors&&st.colors[1]);md._fyK=ny0/md.ny}md=modifyModel(md,mods);if(vck){VCACHE.set(vck,{md,wheels:wst._wheels&&wst._wheels.map(w=>Object.assign({},w)),seat:wst._seatAbs,rotor:wst._rotor&&Object.assign({},wst._rotor),prop:wst._prop&&Object.assign({},wst._prop)});if(VCACHE.size>80)VCACHE.delete(VCACHE.keys().next().value)}}
+  const mods=st.mods||{scale:1},bt=st.wingsOf||st.type,wst=Object.assign({},st,{_rotor:bt==='heli'&&!st.shapeOf&&!st.custom?{}:null,_prop:bt==='plane'&&!st.shapeOf&&!st.custom&&st.variant!=='jet'?{}:null,type:bt,_wheels:(['car','race','tractor','lorry','plane'].includes(bt)||st.shapeOf||(bt==='bike'&&!st.wingsOf&&['bicycle','unicycle','motorbike','scooter','skateboard'].includes(st.variant)))?[]:null});const vck=vehKey(st),vhit=vck&&VCACHE.get(vck);let md;if(vhit){md=vhit.md;if(vhit.wheels)wst._wheels=vhit.wheels.map(w=>Object.assign({},w));if(vhit.seat)wst._seatAbs=vhit.seat;if(vhit.rotor&&wst._rotor)Object.assign(wst._rotor,vhit.rotor);if(vhit.prop&&wst._prop)Object.assign(wst._prop,vhit.prop)}else{md=(st.shapeOf?genShapeVeh:st.custom&&VEH_CUSTOM[st.custom]?VEH_CUSTOM[st.custom]:VEH_GEN[bt])(wst);if(!md)return null;md=dropSpecks(md);if(wst._wheels&&wst._wheels.length)md=carveWheels(md,wst._wheels);if(st.wingsOf){const ny0=md.ny;md=addWings(md,st.colors&&st.colors[1]);md._fyK=ny0/md.ny}md=modifyModel(md,mods);if(vck){VCACHE.set(vck,{md,wheels:wst._wheels&&wst._wheels.map(w=>Object.assign({},w)),seat:wst._seatAbs,rotor:wst._rotor&&Object.assign({},wst._rotor),prop:wst._prop&&Object.assign({},wst._prop)});if(VCACHE.size>80)VCACHE.delete(VCACHE.keys().next().value)}}
+  if(at&&at.prep)return md;
   let info=st.type==='bike'?VEH_INFO[st.variant==='bicycle'?'bike':st.variant]:VEH_INFO[st.type];if(st.wingsOf){const bi=bt==='bike'?VEH_INFO[st.variant==='bicycle'?'bike':st.variant]:VEH_INFO[bt];info=Object.assign({},VEH_INFO.plane,{sc:bi&&bi.sc,max:30})}if(st.custom&&VEH_INFO_C[st.custom])info=Object.assign({},info,VEH_INFO_C[st.custom]);if(mods.broken)info=Object.assign({},info,{max:info.max*.5,acc:info.acc*.6});const sc=(info.sc||1/6)*(mods.scale||1);let x,z,y;
   if(at){x=at.x;y=at.y;z=at.z}
   else{
@@ -13706,7 +13726,8 @@ function lifeTick(m,dt,dpl){
   if(d<=stop){m.walk=false;m.path=null;if(c.type==='routine'){routineArrived(m);return true}if(c.type==='fight')return true;if(c.type==='goto'){m.home.set(p.x,p.y,p.z);m.cmd={type:'stay'};if(c.label!=='scene'&&Math.random()<.7)mobSay(m,c.label&&c.label!=='there'&&c.label!=='you'?['Here we are: the '+c.label+'.','Made it to the '+c.label+'!'][Math.floor(Math.random()*2)]:['Here!','Made it.','This spot?'][Math.floor(Math.random()*3)]);saveLife()}return true}
   // plan a route (and re-plan if stuck or the target moved)
   m.navT=(m.navT||0)-dt;const moved=m.path&&Math.hypot(m.path.tx-tx,m.path.tz-tz)>4;
-  if(!m.path||moved||m.navT<=0&&(m.stuck||0)>.5){m.navT=1.5;m.stuck=0;const r=navPath(p.x,p.y,p.z,tx,tz,d>120?4000:9000);m.path=r?{pts:r.pts,i:0,tx,tz,reached:r.reached}:{pts:[],i:0,tx,tz,reached:false}}
+  const plan=!m.path||moved||m.navT<=0&&(m.stuck||0)>.5,wait=plan&&navBusy();if(wait&&!m.path){m.walk=false;return true}
+  if(plan&&!wait){m.navT=1.5;m.stuck=0;const r=navPath(p.x,p.y,p.z,tx,tz,d>120?4000:9000);m.path=r?{pts:r.pts,i:0,tx,tz,reached:r.reached}:{pts:[],i:0,tx,tz,reached:false}}
   const P2=m.path;while(P2.i<P2.pts.length&&Math.hypot(P2.pts[P2.i].x-p.x,P2.pts[P2.i].z-p.z)<.5)P2.i++;
   const wp=P2.pts[P2.i]||{x:tx,z:tz};m.walk=true;turn(wp.x,wp.z,P2.pts.length?10:6);
   // no route (or it has run out): heading straight for the place is fine across open ground, but the moment there's a wall in the way they give up on it instead of marching into it
@@ -13836,17 +13857,22 @@ function surfY(x,z,gy){if(!SHP.size||gy<1)return gy;const ix=Math.floor(x),iz=Ma
 function floorAt(x,z,yRef,loose){const y0=Math.floor(yRef+.01);for(let y=y0+2;y>=Math.max(1,y0-8);y--){if(NAV_SOLID(getRaw(x,y-1,z))&&NAV_PASS(getRaw(x,y,z))&&NAV_PASS(getRaw(x,y+1,z))){if(!loose&&(NAV_BULK.has(getRaw(x,y,z))&&!(getRaw(x,y,z)===48&&pass48(x,y,z))||NAV_BULK.has(getRaw(x,y+1,z))&&getRaw(x,y+1,z)!==63))return null;return y}}return null}
 // is this spot taken up by something solid?
 const inBulk=(x,y,z)=>{const a=getRaw(Math.floor(x),Math.floor(y+.05),Math.floor(z));return NAV_BULK.has(a)&&!(a===48&&pass48(Math.floor(x),Math.floor(y+.05),Math.floor(z)))}
-function navPath(sx,sy,sz,tx,tz,maxN=9000){
+const NAV_DX=[1,-1,0,0,1,1,-1,-1],NAV_DZ=[0,0,1,-1,1,-1,1,-1],NAVN=160*160,NAV={g:new Float32Array(NAVN),Y:new Int16Array(NAVN),from:new Int32Array(NAVN),fy:new Int16Array(NAVN),fv:new Int16Array(NAVN),hf:[],hk:[],at:0,ms:0};
+// working out a route can cost a few ms, so once a frame has spent its share on them the next person waits a frame
+const navBusy=()=>NAV.at===FRAME_T0&&NAV.ms>2.5;
+function navPath(sx,sy,sz,tx,tz,maxN=9000){const t0=performance.now();try{return navPath0(sx,sy,sz,tx,tz,maxN)}finally{if(NAV.at!==FRAME_T0){NAV.at=FRAME_T0;NAV.ms=0}NAV.ms+=performance.now()-t0}}
+function navPath0(sx,sy,sz,tx,tz,maxN){
   sx=Math.floor(sx);sz=Math.floor(sz);tx=Math.floor(tx);tz=Math.floor(tz);const y0=floorAt(sx,sz,sy,true);if(y0==null)return null;
-  const pad=24,x0=Math.max(1,Math.min(sx,tx)-pad),z0=Math.max(1,Math.min(sz,tz)-pad),x1=Math.min(W-2,Math.max(sx,tx)+pad),z1=Math.min(D-2,Math.max(sz,tz)+pad),w=x1-x0+1,d=z1-z0+1;if(w*d>160*160)return null;
-  const K=(x,z)=>(x-x0)+w*(z-z0),g=new Float32Array(w*d).fill(1e9),Y=new Int16Array(w*d).fill(-1),from=new Int32Array(w*d).fill(-1),heap=[];
-  const push=(k,f)=>{heap.push([f,k]);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p}};
-  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){const l=i*2+1,r=l+1;let m=i;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m}}return top};
-  const h=(x,z)=>Math.hypot(x-tx,z-tz);const s=K(sx,sz);g[s]=0;Y[s]=y0;push(s,h(sx,sz));let best=s,bh=h(sx,sz),n=0;
-  const DIRS=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
-  while(heap.length&&n++<maxN){const[,k]=pop();const x=x0+k%w,z=z0+((k/w)|0),y=Y[k];const hh=h(x,z);if(hh<bh){bh=hh;best=k}if(hh<1.2)break;
-    for(const[dx,dz,c]of DIRS){const nx=x+dx,nz=z+dz;if(nx<x0||nz<z0||nx>x1||nz>z1)continue;const ny=floorAt(nx,nz,y);if(ny==null||ny-y>1||y-ny>3)continue;
-      if(dx&&dz){const fa=floorAt(x+dx,z,y),fb=floorAt(x,z+dz,y);if(fa!==y||fb!==y||ny!==y)continue}const nk=K(nx,nz),door=getRaw(nx,ny,nz)===58||getRaw(nx,ny,nz)===68||getRaw(nx,ny,nz)===70||getRaw(nx,ny,nz)===72||getRaw(nx,ny+1,nz)===60,ng=g[k]+c+(door?2:0)+(NAV_SEAT.has(getRaw(nx,ny,nz))?7:0)+(ny!==y?.5:0)+(ny<=WL?6:0);
+  const pad=24,x0=Math.max(1,Math.min(sx,tx)-pad),z0=Math.max(1,Math.min(sz,tz)-pad),x1=Math.min(W-2,Math.max(sx,tx)+pad),z1=Math.min(D-2,Math.max(sz,tz)+pad),w=x1-x0+1,d=z1-z0+1;if(w*d>NAVN)return null;
+  const K=(x,z)=>(x-x0)+w*(z-z0),{g,Y,from,fy,fv,hf,hk}=NAV,wd=w*d;g.fill(1e9,0,wd);Y.fill(-1,0,wd);from.fill(-1,0,wd);fy.fill(-1,0,wd);hf.length=hk.length=0;
+  const push=(k,f)=>{let i=hf.length;hf.push(f);hk.push(k);while(i>0){const p=(i-1)>>1;if(hf[p]<=f)break;hf[i]=hf[p];hk[i]=hk[p];i=p}hf[i]=f;hk[i]=k};
+  let pf=0;const pop=()=>{const k=hk[0],f=hf.pop(),q=hk.pop(),n=hf.length;pf=n?hf[0]:f;if(n){let i=0;for(;;){let m=i*2+1;if(m>=n)break;if(m+1<n&&hf[m+1]<hf[m])m++;if(hf[m]>=f)break;hf[i]=hf[m];hk[i]=hk[m];i=m}hf[i]=f;hk[i]=q}return k};
+  // the same square is asked about from every side, nearly always at the same height, so the last answer is kept
+  const fl=(x,z,y)=>{const k=(x-x0)+w*(z-z0);if(fy[k]===y){const v=fv[k];return v<0?null:v}const v=floorAt(x,z,y);fy[k]=y;fv[k]=v==null?-1:v;return v};
+  const h=(x,z)=>Math.sqrt((x-tx)*(x-tx)+(z-tz)*(z-tz));const s=K(sx,sz);g[s]=0;Y[s]=y0;push(s,h(sx,sz));let best=s,bh=h(sx,sz),n=0;
+  while(hf.length&&n<maxN){const k=pop(),x=x0+k%w,z=z0+((k/w)|0),y=Y[k],hh=h(x,z),gk=g[k];if(pf>gk+hh+.01)continue;n++;if(hh<bh){bh=hh;best=k}if(hh<1.2)break; // (a shorter way here was already followed)
+    for(let q=0;q<8;q++){const dx=NAV_DX[q],dz=NAV_DZ[q],c=q<4?1:1.414,nx=x+dx,nz=z+dz;if(nx<x0||nz<z0||nx>x1||nz>z1)continue;const nk=k+dx+w*dz;if(gk+c>=g[nk])continue;const ny=fl(nx,nz,y);if(ny==null||ny-y>1||y-ny>3)continue;
+      if(q>3&&(ny!==y||fl(x+dx,z,y)!==y||fl(x,z+dz,y)!==y))continue;const id=getRaw(nx,ny,nz),door=id===58||id===68||id===70||id===72||getRaw(nx,ny+1,nz)===60,ng=gk+c+(door?2:0)+(NAV_SEAT.has(id)?7:0)+(ny!==y?.5:0)+(ny<=WL?6:0);
       if(ng<g[nk]){g[nk]=ng;Y[nk]=ny;from[nk]=k;push(nk,ng+h(nx,nz))}}}
   const pts=[];let k=best;while(k>=0&&k!==s){pts.push({x:x0+k%w+.5,y:Y[k],z:z0+((k/w)|0)+.5});k=from[k]}pts.reverse();
   // thin the path: keep turns only
@@ -15535,15 +15561,18 @@ const _furnModel0=furnModel;furnModel=function(id,v){
   }
   return _furnModel0(id,v)};
 // one mesh per chunk for all its furniture instead of one per piece
-function mergeGeos(parts){const g0=parts[0][0],names=Object.keys(g0.attributes);let nv=0,ni=0;for(const[g]of parts){nv+=g.attributes.position.count;ni+=g.index?g.index.count:g.attributes.position.count}
-  const arrs={};for(const n of names){const a=g0.attributes[n];arrs[n]=new a.array.constructor(nv*a.itemSize)}const idx=nv>65535?new Uint32Array(ni):new Uint16Array(ni);let vo=0,io=0;const v=new THREE.Vector3(),nm=new THREE.Matrix3();
-  for(const[g,M]of parts){nm.getNormalMatrix(M);const cnt=g.attributes.position.count;
-    for(const n of names){const a=g.attributes[n];if(!a)continue;const s=a.itemSize,dst=arrs[n];
-      if(n==='position'){for(let i=0;i<cnt;i++){v.fromBufferAttribute(a,i).applyMatrix4(M);dst[(vo+i)*3]=v.x;dst[(vo+i)*3+1]=v.y;dst[(vo+i)*3+2]=v.z}}
-      else if(n==='normal'){for(let i=0;i<cnt;i++){v.fromBufferAttribute(a,i).applyMatrix3(nm).normalize();dst[(vo+i)*3]=v.x;dst[(vo+i)*3+1]=v.y;dst[(vo+i)*3+2]=v.z}}
+function mergeGeos(parts){return runGen(mergeGen(parts))}
+function* mergeGen(parts){const g0=parts[0][0],names=Object.keys(g0.attributes);let nv=0,ni=0;for(const[g]of parts){nv+=g.attributes.position.count;ni+=g.index?g.index.count:g.attributes.position.count}
+  const arrs={};for(const n of names){const a=g0.attributes[n];arrs[n]=new a.array.constructor(nv*a.itemSize)}const idx=nv>65535?new Uint32Array(ni):new Uint16Array(ni);let vo=0,io=0,since=0;const v=new THREE.Vector3(),nm=new THREE.Matrix3();
+  for(const[g,M]of parts){nm.getNormalMatrix(M);const cnt=g.attributes.position.count,e=M.elements,q=nm.elements;if((since+=cnt)>5000){since=0;yield}
+    for(const n of names){const a=g.attributes[n];if(!a)continue;const s=a.itemSize,dst=arrs[n],src=a.isInterleavedBufferAttribute||a.normalized?null:a.array;let o=vo*3;
+      if(n==='position'){if(src)for(let i=0,k=0;i<cnt;i++,k+=3,o+=3){const x=src[k],y=src[k+1],z=src[k+2];dst[o]=e[0]*x+e[4]*y+e[8]*z+e[12];dst[o+1]=e[1]*x+e[5]*y+e[9]*z+e[13];dst[o+2]=e[2]*x+e[6]*y+e[10]*z+e[14]}
+        else for(let i=0;i<cnt;i++,o+=3){v.fromBufferAttribute(a,i).applyMatrix4(M);dst[o]=v.x;dst[o+1]=v.y;dst[o+2]=v.z}}
+      else if(n==='normal'){if(src)for(let i=0,k=0;i<cnt;i++,k+=3,o+=3){const x=src[k],y=src[k+1],z=src[k+2],a0=q[0]*x+q[3]*y+q[6]*z,a1=q[1]*x+q[4]*y+q[7]*z,a2=q[2]*x+q[5]*y+q[8]*z,l=1/(Math.sqrt(a0*a0+a1*a1+a2*a2)||1);dst[o]=a0*l;dst[o+1]=a1*l;dst[o+2]=a2*l}
+        else for(let i=0;i<cnt;i++,o+=3){v.fromBufferAttribute(a,i).applyMatrix3(nm).normalize();dst[o]=v.x;dst[o+1]=v.y;dst[o+2]=v.z}}
       else dst.set(a.array.subarray(0,cnt*s),vo*s)}
     if(g.index){const ia=g.index.array;for(let i=0;i<g.index.count;i++)idx[io+i]=ia[i]+vo;io+=g.index.count}else{for(let i=0;i<cnt;i++)idx[io+i]=vo+i;io+=cnt}vo+=cnt}
-  const out=new THREE.BufferGeometry();for(const n of names){const a=g0.attributes[n];out.setAttribute(n,new THREE.BufferAttribute(arrs[n],a.itemSize,a.normalized))}out.setIndex(new THREE.BufferAttribute(idx,1));out.computeBoundingSphere();return out}
+  const out=new THREE.BufferGeometry();for(const n of names){const a=g0.attributes[n];out.setAttribute(n,new THREE.BufferAttribute(arrs[n],a.itemSize,a.normalized))}out.setIndex(new THREE.BufferAttribute(idx,1));if(nv>20000)yield;geoBounds(out);return out}
 // ================= PAINT CAN: scroll to pick a colour, hold click to spray blocks, props, vehicles and creatures =================
 const PAINT_COLS=['#e8242c','#f08a24','#f2d03a','#8fd14f','#2f8a3a','#2ac4b0','#3fa9f5','#2a5bd1','#7d3cc8','#d14fa8','#ff8ac0','#8a5a3a','#f4f4f4','#a8adb5','#5a616d','#1d1f24'];
 const PAINT_N=['Red','Orange','Yellow','Lime','Green','Teal','Sky blue','Blue','Purple','Magenta','Pink','Brown','White','Silver','Grey','Black'];
@@ -17673,7 +17702,7 @@ function updateHolos(dt){holoT-=dt;const refresh=holoT<=0;if(refresh)holoT=.35;c
     PT_CUR=was;for(const k of[...holoMesh.keys()])if(!seen.has(k))holoDrop(k)}
   for(const[k,o]of holoMesh){const T=ptTarget(k);if(!T)continue;o.g.position.set(T.pos.x,T.pos.y+.5+o.lift+Math.sin(now/600)*.05,T.pos.z);if(o.spins)o.g.rotation.y+=dt*.8}}
 // ================= LATE JOINERS: spawned vehicles, creatures and sea life go in the welcome message; driven vehicles move for everyone =================
-{const _sv=spawnVehicle;spawnVehicle=function(st,at){const e=_sv.call(this,st,at);if(e){e.vst=st;if(at&&at.keep)e.keep=at.keep;if(at&&at.vname)e.vname=String(at.vname).slice(0,40);e.vid=(at&&at.vid)||Math.random().toString(36).slice(2,10)}return e}}
+{const _sv=spawnVehicle;spawnVehicle=function(st,at){const e=_sv.call(this,st,at);if(at&&at.prep)return e;if(e){e.vst=st;if(at&&at.keep)e.keep=at.keep;if(at&&at.vname)e.vname=String(at.vname).slice(0,40);e.vid=(at&&at.vid)||Math.random().toString(36).slice(2,10)}return e}}
 function netEnts(noAmb){const r=v=>+v.toFixed(2),out=[];
   for(const e of dyn)if(e.veh&&e.vst&&!e.traffic&&e.m&&e.m.parent){const p=e.b.position;out.push({t:'veh',st:e.vst,vid:e.vid,x:r(p.x),y:r(p.y),z:r(p.z),f:r(vehHeading(e.b)),paint:e.paint,keep:e.keep||undefined,vname:e.vname})}
   for(const m of mobs)if(netMob(m)&&!(noAmb&&m.ambient))out.push(mobEnt(m));
@@ -23950,7 +23979,7 @@ function disStreetY(x,z){const st=cityInfo&&cityInfo.roads&&cityInfo.roads.G!=nu
 // zombies that can't see you yet still shuffle your way, routing round buildings rather than into walls
 function disMarch(m,dt){if(!m.march)return false;let T0=null,bd=1e9;for(const q of disPeople()){if(q.dead)continue;const dd=Math.hypot(q.x-m.pos.x,q.z-m.pos.z);if(dd<bd){bd=dd;T0=q}}if(!T0)return false; // the nearest living player, whoever's game it is
   const d=bd;let tx=T0.x,tz=T0.z;
-  if(d>6){m.mPathT=(m.mPathT||0)-dt;if(!m.mPath||m.mPathT<=0){m.mPathT=2.5+Math.random();try{const r=navPath(m.pos.x,m.pos.y,m.pos.z,tx,tz,3000);m.mPath=r&&r.pts&&r.pts.length?{pts:r.pts,i:0}:null}catch(e){m.mPath=null}}
+  if(d>6){m.mPathT=(m.mPathT||0)-dt;if((!m.mPath||m.mPathT<=0)&&!navBusy()){m.mPathT=2.5+Math.random();try{const r=navPath(m.pos.x,m.pos.y,m.pos.z,tx,tz,3000);m.mPath=r&&r.pts&&r.pts.length?{pts:r.pts,i:0}:null}catch(e){m.mPath=null}}
     const Q=m.mPath;if(Q){while(Q.i<Q.pts.length&&Math.hypot(Q.pts[Q.i].x-m.pos.x,Q.pts[Q.i].z-m.pos.z)<.8)Q.i++;const w=Q.pts[Q.i];if(w){tx=w.x;tz=w.z}}}else m.mPath=null;
   const want=Math.atan2(tx-m.pos.x,tz-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*2);m.walk=true;m.t=1;return true}
 // ---- townsfolk: when disaster strikes they hurry to the civic square, then talk it over once they're safe ----
@@ -23996,7 +24025,7 @@ function disNpc(m,dt){
   if(S.climb){m.walk=false;m.t=1;m.vy=0;const fy=S.top;p.y=Math.min(fy+.2,p.y+dt*2.4);m.yaw=S.wy;if(p.y>=fy){const st=1.4+Math.random()*2.5,sj=(Math.random()-.5)*3,nx=p.x+Math.sin(S.wy)*st+Math.cos(S.wy)*sj,nz=p.z+Math.cos(S.wy)*st-Math.sin(S.wy)*sj,f=floorAt(Math.floor(nx),Math.floor(nz),fy+1);p.set(nx,f!=null?f:fy,nz);S.climb=false;S.how='there';S.x=p.x;S.z=p.z}return true}
   const dx=S.x-p.x,dz=S.z-p.z,d=Math.hypot(dx,dz);
   if(S.how!=='there'&&d>1.1){
-    m.disPathT=(m.disPathT||0)-dt;if(!m.disPath||m.disPathT<=0&&(m.stuck||0)>1){m.disPathT=2;const r=navPath(p.x,p.y,p.z,S.x,S.z,6000);m.disPath=r?{pts:r.pts,i:0}:{pts:[],i:0}}
+    m.disPathT=(m.disPathT||0)-dt;if(!m.disPath||m.disPathT<=0&&(m.stuck||0)>1&&!navBusy()){m.disPathT=2;const r=navPath(p.x,p.y,p.z,S.x,S.z,6000);m.disPath=r?{pts:r.pts,i:0}:{pts:[],i:0}}
     const P2=m.disPath;while(P2.i<P2.pts.length&&Math.hypot(P2.pts[P2.i].x-p.x,P2.pts[P2.i].z-p.z)<.5)P2.i++;const wp=P2.pts[P2.i]||{x:S.x,z:S.z};
     const want=Math.atan2(wp.x-p.x,wp.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*8);m.walk=true;m.t=1;m.flee=0;
     if(!m.disShout&&Math.random()<dt*.15){m.disShout=1;mobSay(m,S.how==='roof'?['Get up high!','Climb!','Up on the roofs!'][Math.floor(Math.random()*3)]:S.how==='in'?['Get inside!','Find shelter!','Indoors, now!'][Math.floor(Math.random()*3)]:['Get away from the buildings!','Out into the open!','To the square!'][Math.floor(Math.random()*3)])}
@@ -24228,7 +24257,7 @@ const LC_FLEET=[['sedan',3],['hatch',2.5],['estate',1],['suv',1.5],['van',1],['p
   ['bin lorry',.3,1,'refuse',6.5],['delivery van',1,0,'delivery'],['ice cream van',.18,1,'chef',7],['lorry',.35,0,null,8],['motorbike',1.1,0,null,13],['scooter',.5,0,'delivery',10]];
 const LC_MATE=.3; // share of patrol cars with a second officer in the passenger seat
 function lcPickKind(){let t=Math.random()*LC_FLEET.reduce((a,f)=>a+f[1],0);for(const f of LC_FLEET){t-=f[1];if(t<=0)return f}return LC_FLEET[0]}
-const LC_CARS=['sedan','sedan','hatch','estate','suv','van','pickup','coupe','sports','convertible','mpv','saloon','sedan','hatch'],LC_COLS=['red','blue','white','black','silver','grey','green','yellow','orange','navy','maroon','teal','white','black'];
+const LC_READY=new Set(),LC_CARS=['sedan','sedan','hatch','estate','suv','van','pickup','coupe','sports','convertible','mpv','saloon','sedan','hatch'],LC_COLS=['red','blue','white','black','silver','grey','green','yellow','orange','navy','maroon','teal','white','black'];
 function lcOn(){return isCityMode()&&cityInfo&&cityInfo.roads&&MP.role!=='client'}
 function lcInGrid(x,z){const g=cityInfo&&cityInfo.ground;return!g||(x>=g.x0-8&&x<=g.x1+8&&z>=g.z0-8&&z<=g.z1+8)}
 function lcRoad(x,z){const R=cityInfo.roads,X=Math.floor(x),Z=Math.floor(z),y=R.h?Math.floor(R.h(x,z)):R.G;for(let dy=1;dy>=-1;dy--)if(R.ids.has(getRaw(X,y+dy,Z)))return true;return false}
@@ -24263,12 +24292,16 @@ function lcPlan(c){const R=cityInfo.roads,p=c.e.b.position;
     const o=lcPick(opts);if(o==null){c.d=-c.d;c.wps=[{x:p.x+c.d*4,z:lcLaneH(j,c.d),uturn:1}];return}
     if(o==='S')c.wps=[E,{x:c.d>0?x0+wi+.5:x0-.5,z}];else{const lx=lcLaneV(inn,o);c.wps=[E,{x:lx,z,turn:1},{x:lx,z:o>0?lcLZ(j)+lcW(j)+.5:lcLZ(j)-.5}];c.next={ax:'V',line:inn,d:o}}}}
 function lcPick(opts){if(!opts.length)return null;let t=opts.reduce((a,o)=>a+o[1],0)*Math.random();for(const o of opts){t-=o[1];if(t<=0)return o[0]}return opts[0][0]}
-function lcSpawnCar(force){const R=cityInfo.roads;for(let tries=0;tries<(force?60:30);tries++){
+// a kind and colour of car not seen lately has to be modelled, meshed and boxed, and all of it in the frame it appears was a visible stall: it's got ready first, a piece at a time
+function lcPrep(){const q=LC.prep;if(!q)return true;try{if(!q.md){q.md=spawnVehicle(q.st,{prep:true})||{};LC.t=.03;LC.turn=false;return false}if(!q.meshed){q.meshed=true;if(q.md.grid)modelMesh(q.md);LC.t=.03;LC.turn=false;return false}
+    if(!q.boxed){q.boxed=true;if(q.md.grid&&!GREEDY_C.get(q.md.grid)){GREEDY_C.set(q.md.grid,greedy(q.md.grid,q.md.nx,q.md.ny,q.md.nz));LC.t=.03;LC.turn=false;return false}}}catch(e){LC.prep=null}return true}
+function lcSpawnCar(force){if(!force&&!lcPrep())return null;const R=cityInfo.roads;for(let tries=0;tries<(force?60:30);tries++){
     const ax=Math.random()<.5?'V':'H',d=Math.random()<.5?1:-1,ang=Math.random()*6.283,r=force?force.r0+Math.random()*(force.r1-force.r0):35+Math.random()*80,ctr=force?force.at:(LC.at||P.pos),tx=ctr.x+Math.cos(ang)*r,tz=ctr.z+Math.sin(ang)*r;
     let x,z,line;if(ax==='V'){line=Math.round((tx-R.gx0-lcW(0)/2)/R.Pt);x=lcLaneV(line,d);const j=Math.floor((tz-R.gz0)/R.Pt),off=tz-lcLZ(j);if(off<lcW(j)+6||off>R.Pt-6)continue;z=tz}
     else{line=Math.round((tz-R.gz0-lcW(0)/2)/R.Pt);z=lcLaneH(line,d);const i=Math.floor((tx-R.gx0)/R.Pt),off=tx-lcLX(i);if(off<lcW(i)+6||off>R.Pt-6)continue;x=tx}
     if(!lcInGrid(x,z)||!lcRoad(x,z)||(force?!lcNoOneSees(x,lcGY(x,z),z):lcSeen(x,z)))continue;if(LC.cars.some(c=>Math.hypot(c.e.b.position.x-x,c.e.b.position.z-z)<14))continue;
-    const fl=force&&force.fl||lcPickKind(),kind=fl[0],col=LC_COLS[Math.floor(Math.random()*LC_COLS.length)];let st=null;try{const t0=' a '+(fl[2]?'':col+' ')+kind+' ',v0=detectVehicle(t0);if(v0&&/^(car|lorry|bike)$/.test(v0.type)){st=vehStyle(v0,t0);st._ck=t0}}catch(e){}if(!st)continue;
+    const pre=force?null:LC.prep,fl=pre?pre.fl:force&&force.fl||lcPickKind(),kind=fl[0],col=pre?pre.col:LC_COLS[Math.floor(Math.random()*LC_COLS.length)];let st=pre?pre.st:null;if(!pre)try{const t0=' a '+(fl[2]?'':col+' ')+kind+' ',v0=detectVehicle(t0);if(v0&&/^(car|lorry|bike)$/.test(v0.type)){st=vehStyle(v0,t0);st._ck=t0}}catch(e){}if(!st){if(pre)LC.prep=null;continue}
+    if(!force){if(pre)LC.prep=null;else if(!LC_READY.has(st._ck)||!VCACHE.has(vehKey(st))){LC_READY.add(st._ck);LC.prep={fl,col,st};LC.t=.03;LC.turn=false;return null}}
     const hd=ax==='V'?(d>0?0:Math.PI):(d>0?Math.PI/2:-Math.PI/2);let e=null;const cs=curSpawn;try{curSpawn=null;e=spawnVehicle(st,{x,y:lcGY(x,z)+2,z,f:hd})}catch(er){e=null}finally{curSpawn=cs}if(!e)return;
     e.traffic=true;const b=e.b;b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);e.veh.hd=hd;b.position.y=lcGY(x,z)+(e.veh.bottom||e.veh.half.y);
     const g=new THREE.Group(),lkT=fl[3]||LC_ROLES[Math.floor(Math.random()*LC_ROLES.length)],lkS=Math.floor(Math.random()*999),Lk=personLook(lkT,lkS),bikeT=/motorbike|scooter/.test(kind);Lk.held=null;const seen=e.veh.st.variant==='convertible'||bikeT;const rig=seen?buildPerson(g,Lk):{};if(rig.legL){rig.legL.rotation.x=-1.4;rig.legR.rotation.x=-1.4}if(rig.armL){rig.armL.rotation.x=-1;rig.armR.rotation.x=-1}
@@ -24668,11 +24701,11 @@ function towerFloor(b,f){const fh=b.fh||5,ox=b.x+(b.w>>1),oz=b.z+(b.d>>1),solidA
     floor(fn){for(let u=0;u<w;u++)for(let v=0;v<d;v++)if(can(u,0,v)){const c=fn(u,v);if(c)put(x0+u,y,z0+v,col(c))}},
     edge(h,fn,step){for(let u=0;u<w;u++)for(let v=0;v<d;v++)if((u===0||v===0||u===w-1||v===d-1)&&(u+v)%step===0&&!getRaw(x0+u,y+h,z0+v)){const c=fn(u,v);if(c&&can(u,h,v)){put(x0+u,y+h,z0+v,c);setShape(x0+u,y+h,z0+v,shCode(SH.VSLAB,v===0?2:v===d-1?0:u===0?3:1,0,0),true)}}},
     wall(k,step){for(let u=2;u<w-2;u+=step)for(const v of[0,d-1]){const Z=z0+v+(v?1:-1),q=getRaw(x0+u,y+2,Z);if(solidAt(x0+u,y+2,Z)&&!GLASS_IDS.has(q)&&!getRaw(x0+u,y+2,z0+v)&&can(u,2,v)){furnRot.set(I(x0+u,y+2,z0+v),v?2:0);furnVar.set(I(x0+u,y+2,z0+v),k);put(x0+u,y+2,z0+v,DECOR_T)}}}};
-  const ap=MP.applying,eo=editsOn;MP.applying=true;editsOn=false;try{const top=!lvl(f+1),o=TF_ORDER.slice(),r2=mulberry(b.seed+5);for(let i=o.length-1;i>0;i--){const j=Math.floor(r2()*(i+1));[o[i],o[j]]=[o[j],o[i]]}
+  const ap=MP.applying,eo=editsOn;MP.applying=true;editsOn=false;SH_QUIET=true;try{const top=!lvl(f+1),o=TF_ORDER.slice(),r2=mulberry(b.seed+5);for(let i=o.length-1;i>0;i--){const j=Math.floor(r2()*(i+1));[o[i],o[j]]=[o[j],o[i]]}
     const k=top?(b.seed%3?'penthouse':'boss'):o[(f-2)%o.length];TFLOORS[k](t);b.th=b.th||{};b.th[f]=k;
     if(fh>=5){const cc=gcol({arcade:'#15101f',jazz:'#1f1622',cinema:'#1a1216',servers:'#20252c',aquarium:'#122a42',bowling:'#231a30',boss:'#1f2126'}[k]||'#ebe7de');for(let u=0;u<w;u++)for(let v=0;v<d;v++){const X=x0+u,Z=z0+v;if(flat(u,v)&&!(L&&X>=L.x-1&&X<=L.x+2&&Z>=L.z-1&&Z<=L.z+2)&&!getRaw(X,y+4,Z)&&!EDITK.has(I(X,y+4,Z)))put(X,y+4,Z,cc)}} // a ceiling, so you never see the underside of the floor above
     for(let u=2;u<w;u+=4)for(let v=2;v<d;v+=4){let c=0;for(let h=3;h<7&&!c;h++)if(solidAt(x0+u,y+h+1,z0+v))c=h;if(c&&flat(u,v)&&!getRaw(x0+u,y+c,z0+v)&&!EDITK.has(I(x0+u,y+c,z0+v))){furnRot.set(I(x0+u,y+c,z0+v),0);furnVar.set(I(x0+u,y+c,z0+v),DECT.ceillight);put(x0+u,y+c,z0+v,DECOR_T)}}
-  }finally{MP.applying=ap;editsOn=eo}return true}
+  }finally{MP.applying=ap;editsOn=eo;SH_QUIET=false}return true}
 // every room has to be reachable from the lift: if a shaft or a piece of furniture has cut one off, a second doorway is opened in the partition
 function openRooms(b,L,y){const s=sosFront(L),X=Math.floor(s.x),Z=Math.floor(s.z),stand=(a,c)=>a>=b.x&&c>=b.z&&a<b.x+b.w&&c<b.z+b.d&&floorAt(a,c,y)===y,roof=(a,c)=>{for(let u=2;u<9;u++)if(getRaw(a,y+u,c))return true;return false};if(!stand(X,Z))return;
   for(let t=0;t<4;t++){const seen=new Set([X+','+Z]),st=[[X,Z]];while(st.length){const[a,c]=st.pop();for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){const k=(a+dx)+','+(c+dz);if(!seen.has(k)&&stand(a+dx,c+dz)){seen.add(k);st.push([a+dx,c+dz])}}}
@@ -24685,7 +24718,7 @@ function lazyFurnTick(){if(NEWFURN.size){const t=performance.now()/1000;for(cons
   const redraw=()=>{for(let x=b.x;x<=b.x+b.w;x+=8)for(let z=b.z;z<=b.z+b.d;z+=8)softDirty(x,z);softDirty(b.x+b.w,b.z+b.d)}; // whatever just changed has to be re-meshed to be seen
   if(!b.lift){b.lift=true;try{liftColumn(b)}catch(e){console.error(e)}redraw();return}
   if(b.done<b.total){const fh=b.fh||4,f0=b.done,f1=Math.min(b.total,f0+1);let own=false;if(b.kind==='office'&&b.total>=6&&f0>=2)try{own=towerFloor(b,f0)}catch(e){console.error(e)}if(!own)try{furnishInterior(A,{x0:b.x-1,y0:G+fh*f0,z0:b.z-1,x1:b.x+b.w,y1:G+fh*f1+3,z1:b.z+b.d,maxY:G+1+fh*(f1-1)},b.kind,b.seed+f0*31)}catch(e){console.error(e)}b.done=f1;
-    const Lf=b.liftAt&&LIFTS.find(q=>q.x===b.liftAt[0]&&q.z===b.liftAt[1]);if(Lf){liftKeepClear(Lf,G+fh*f0+1);if(b.kind==='flats'||b.kind==='home')for(const y of Lf.ys)if(b.done>=b.total)try{openRooms(b,Lf,y)}catch(e){console.error(e)}}if(b.done>=b.total)redraw();return}
+    const Lf=b.liftAt&&LIFTS.find(q=>q.x===b.liftAt[0]&&q.z===b.liftAt[1]);if(Lf){liftKeepClear(Lf,G+fh*f0+1);if(b.kind==='flats'||b.kind==='home')for(const y of Lf.ys)if(b.done>=b.total)try{openRooms(b,Lf,y)}catch(e){console.error(e)}}if(b.done>=b.total||bd<3&&b.done%4===0)redraw();return}
   redraw()}
 // LIFTS: a real lift. An enclosed 2x2 shaft runs up the building with sliding doors on every floor; the car travels between floors
 // (doors close, it rides up or down the open shaft, a chime, doors open). Call it from any floor at the doors.

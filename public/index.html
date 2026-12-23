@@ -889,7 +889,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.673</div>
+<div class="lver">v1.674</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6199,10 +6199,13 @@ const gcol=(()=>{const c=new Map();return h=>{if(ECTX)return ecol(h);h=String(h|
 const glassCol=h=>{const n=COL.length,id=gcol(h);return id>=n||GLASS_IDS.has(id)?id:11};
 const gglow=(()=>{const c=new Map();return h=>{h=String(h||'#fff4c2').toLowerCase();if(!c.has(h))c.set(h,colorIdGlow(h));return c.get(h)}})();
 function tone(h,f){const c=new THREE.Color(h);if(f>1)c.lerp(new THREE.Color(1,1,1),Math.min(1,f-1));else c.multiplyScalar(f);return'#'+c.getHexString()}
+// where a voxel is, as one whole number (a text key took several times as long to make, look up and take apart again); text only for something over 500 across
+const GK=(x,y,z)=>{x=Math.round(x);y=Math.round(y);z=Math.round(z);return x>=-512&&x<512&&y>=-512&&y<512&&z>=-512&&z<512?(x+512)|(y+512)<<10|(z+512)<<20:x+','+y+','+z};
+const GKD=k=>typeof k==='number'?[(k&1023)-512,(k>>10&1023)-512,(k>>20&1023)-512]:k.split(',').map(Number);
 function G(){const m=new Map();const o={m,
-  set:(x,y,z,c)=>{if(c==null)return;m.set(Math.round(x)+','+Math.round(y)+','+Math.round(z),c)},
-  get:(x,y,z)=>m.get(Math.round(x)+','+Math.round(y)+','+Math.round(z)),
-  del:(x,y,z)=>m.delete(Math.round(x)+','+Math.round(y)+','+Math.round(z)),
+  set:(x,y,z,c)=>{if(c==null)return;m.set(GK(x,y,z),c)},
+  get:(x,y,z)=>m.get(GK(x,y,z)),
+  del:(x,y,z)=>m.delete(GK(x,y,z)),
   box:(x0,y0,z0,w,h,d,c)=>{for(let x=x0;x<x0+w;x++)for(let y=y0;y<y0+h;y++)for(let z=z0;z<z0+d;z++)o.set(x,y,z,typeof c==='function'?c(x,y,z):c)},
   fill:(x0,y0,z0,x1,y1,z1,c)=>{for(let x=Math.min(x0,x1);x<=Math.max(x0,x1);x++)for(let y=Math.min(y0,y1);y<=Math.max(y0,y1);y++)for(let z=Math.min(z0,z1);z<=Math.max(z0,z1);z++)o.set(x,y,z,typeof c==='function'?c(x,y,z):c)},
   cyl:(axis,cx,cy,cz,r,len,c)=>{const R=Math.ceil(r);for(let k=0;k<len;k++)for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++){if(a*a+b*b>r*r+.3)continue;const cc=typeof c==='function'?c(a,b,k,Math.hypot(a,b)):c;if(axis==='x')o.set(cx+k,cy+a,cz+b,cc);else if(axis==='z')o.set(cx+a,cy+b,cz+k,cc);else o.set(cx+a,cy+k,cz+b,cc)}},
@@ -6210,8 +6213,9 @@ function G(){const m=new Map();const o={m,
   line:(a,b,c,t=1)=>{const n=Math.max(1,Math.ceil(Math.max(...a.map((v,i)=>Math.abs(b[i]-v)))));const off=Math.floor((t-1)/2);for(let i=0;i<=n;i++){const p=a.map((v,k)=>Math.round(v+(b[k]-v)*i/n));for(let q=0;q<t;q++)for(let r=0;r<t;r++){const X=p[0]+q-off,Z=p[2]+r-off;o.set(X,p[1],Z,typeof c==='function'?c(X,p[1],Z):c)}}},
   pack:()=>packMapC(m)};return o}
 function packMapC(m){ // like packMap but keeps CARVE cells for structures
-  if(!m.size)return null;let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];const list=[];
-  for(const[k,id]of m){if(!id)continue;const c=k.split(',').map(Number);for(let i=0;i<3;i++){mn[i]=Math.min(mn[i],c[i]);mx[i]=Math.max(mx[i],c[i])}list.push([c[0],c[1],c[2],id])}
+  if(!m.size)return null;let ax=1e9,ay=1e9,az=1e9,bx=-1e9,by=-1e9,bz=-1e9;const list=[];
+  for(const[k,id]of m){if(!id)continue;let x,y,z;if(typeof k==='number'){x=(k&1023)-512;y=(k>>10&1023)-512;z=(k>>20&1023)-512}else[x,y,z]=k.split(',').map(Number);if(x<ax)ax=x;if(x>bx)bx=x;if(y<ay)ay=y;if(y>by)by=y;if(z<az)az=z;if(z>bz)bz=z;list.push([x,y,z,id])}
+  const mn=[ax,ay,az],mx=[bx,by,bz];
   const nx=mx[0]-mn[0]+1,ny=mx[1]-mn[1]+1,nz=mx[2]-mn[2]+1,grid=new Uint8Array(nx*ny*nz);
   for(const v of list){v[0]-=mn[0];v[1]-=mn[1];v[2]-=mn[2];if(v[3]!==CARVE)grid[v[0]+nx*(v[2]+nz*v[1])]=v[3]}
   return{nx,ny,nz,grid,list,min:mn};
@@ -6847,9 +6851,11 @@ function tankTrackTick(dt){
     T.ph[0]+=sl/v.sc*dt;T.ph[1]+=sr/v.sc*dt;tankTrackPose(T)}
 }
 const VCACHE=new Map();
+const VRAW=new Map(); // a model part way through being made (see lcPrep)
 const vehKey=st=>st._ck?st._ck+'|'+st.type+'|'+(st.variant||'')+'|'+JSON.stringify(st.colors||[])+'|'+JSON.stringify(st.mods||{scale:1}):null;
 function spawnVehicle(st,at){srvGate('veh');
-  const mods=st.mods||{scale:1},bt=st.wingsOf||st.type,wst=Object.assign({},st,{_rotor:bt==='heli'&&!st.shapeOf&&!st.custom?{}:null,_prop:bt==='plane'&&!st.shapeOf&&!st.custom&&st.variant!=='jet'?{}:null,type:bt,_wheels:(['car','race','tractor','lorry','plane'].includes(bt)||st.shapeOf||(bt==='bike'&&!st.wingsOf&&['bicycle','unicycle','motorbike','scooter','skateboard'].includes(st.variant)))?[]:null});const vck=vehKey(st),vhit=vck&&VCACHE.get(vck);let md;if(vhit){md=vhit.md;if(vhit.wheels)wst._wheels=vhit.wheels.map(w=>Object.assign({},w));if(vhit.seat)wst._seatAbs=vhit.seat;if(vhit.rotor&&wst._rotor)Object.assign(wst._rotor,vhit.rotor);if(vhit.prop&&wst._prop)Object.assign(wst._prop,vhit.prop)}else{md=(st.shapeOf?genShapeVeh:st.custom&&VEH_CUSTOM[st.custom]?VEH_CUSTOM[st.custom]:VEH_GEN[bt])(wst);if(!md)return null;md=dropSpecks(md);if(wst._wheels&&wst._wheels.length)md=carveWheels(md,wst._wheels);if(st.wingsOf){const ny0=md.ny;md=addWings(md,st.colors&&st.colors[1]);md._fyK=ny0/md.ny}md=modifyModel(md,mods);if(vck){VCACHE.set(vck,{md,wheels:wst._wheels&&wst._wheels.map(w=>Object.assign({},w)),seat:wst._seatAbs,rotor:wst._rotor&&Object.assign({},wst._rotor),prop:wst._prop&&Object.assign({},wst._prop)});if(VCACHE.size>80)VCACHE.delete(VCACHE.keys().next().value)}}
+  const mods=st.mods||{scale:1},bt=st.wingsOf||st.type,wst=Object.assign({},st,{_rotor:bt==='heli'&&!st.shapeOf&&!st.custom?{}:null,_prop:bt==='plane'&&!st.shapeOf&&!st.custom&&st.variant!=='jet'?{}:null,type:bt,_wheels:(['car','race','tractor','lorry','plane'].includes(bt)||st.shapeOf||(bt==='bike'&&!st.wingsOf&&['bicycle','unicycle','motorbike','scooter','skateboard'].includes(st.variant)))?[]:null});const vck=vehKey(st),vhit=vck&&VCACHE.get(vck);let md;if(vhit){md=vhit.md;if(vhit.wheels)wst._wheels=vhit.wheels.map(w=>Object.assign({},w));if(vhit.seat)wst._seatAbs=vhit.seat;if(vhit.rotor&&wst._rotor)Object.assign(wst._rotor,vhit.rotor);if(vhit.prop&&wst._prop)Object.assign(wst._prop,vhit.prop)}else{const raw=vck&&VRAW.get(vck);if(raw){VRAW.delete(vck);Object.assign(wst,raw.wst);md=raw.md}else{md=(st.shapeOf?genShapeVeh:st.custom&&VEH_CUSTOM[st.custom]?VEH_CUSTOM[st.custom]:VEH_GEN[bt])(wst);if(!md)return null;if(at&&at.prep===1&&vck){if(VRAW.size>8)VRAW.clear();VRAW.set(vck,{md,wst});return null}}
+    if(!raw||!raw.clean)md=dropSpecks(md);if(at&&at.prep===2&&vck){VRAW.set(vck,{md,wst,clean:true});return null}if(wst._wheels&&wst._wheels.length)md=carveWheels(md,wst._wheels);if(st.wingsOf){const ny0=md.ny;md=addWings(md,st.colors&&st.colors[1]);md._fyK=ny0/md.ny}md=modifyModel(md,mods);if(vck){VCACHE.set(vck,{md,wheels:wst._wheels&&wst._wheels.map(w=>Object.assign({},w)),seat:wst._seatAbs,rotor:wst._rotor&&Object.assign({},wst._rotor),prop:wst._prop&&Object.assign({},wst._prop)});if(VCACHE.size>80)VCACHE.delete(VCACHE.keys().next().value)}}
   if(at&&at.prep)return md;
   let info=st.type==='bike'?VEH_INFO[st.variant==='bicycle'?'bike':st.variant]:VEH_INFO[st.type];if(st.wingsOf){const bi=bt==='bike'?VEH_INFO[st.variant==='bicycle'?'bike':st.variant]:VEH_INFO[bt];info=Object.assign({},VEH_INFO.plane,{sc:bi&&bi.sc,max:30})}if(st.custom&&VEH_INFO_C[st.custom])info=Object.assign({},info,VEH_INFO_C[st.custom]);if(mods.broken)info=Object.assign({},info,{max:info.max*.5,acc:info.acc*.6});const sc=(info.sc||1/6)*(mods.scale||1);let x,z,y;
   if(at){x=at.x;y=at.y;z=at.z}
@@ -17569,7 +17575,7 @@ const TV_KINDS=[
    for(const x of[-21,19]){g.line([x,0,-4],[x+1,4,0],S);g.line([x,0,3],[x+1,4,0],S)}g.set(0,4,-2,gglow('#ff4a3a'));return g}],
 ];
 // kinds are drawn facing -z; the picture shows on a TV's +z side, so turn them round
-function tvMirror(g){const g2=G();for(const[k2,c]of g.m){const[x,y,z]=k2.split(',').map(Number);g2.set(x,y,-z,c)}g2._scrY0=g._scrY0;return g2}
+function tvMirror(g){const g2=G();for(const[k2,c]of g.m){const[x,y,z]=GKD(k2);g2.set(x,y,-z,c)}g2._scrY0=g._scrY0;return g2}
 function tvKindOf(t){t=' '+String(t||'').toLowerCase()+' ';for(const K of TV_KINDS)if(K[1].test(t))return K;return null}
 const TV_INFO=new Map();
 function tvInfo(t){const K=tvKindOf(t),key=K?K[0]:'tv';if(TV_INFO.has(key))return TV_INFO.get(key);const g=K?tvMirror(K[4]('')):PF.tv('').g;const md=g.pack();const y0=g._scrY0!=null?g._scrY0:7;const info={ax:0,ay:(y0+13.5-md.min[1])-md.ny/2,az:K?(2-md.min[2])-md.nz/2+.05:-((-1-md.min[2])-md.nz/2)+.05,ny:md.ny};TV_INFO.set(key,info);return info}
@@ -24312,7 +24318,7 @@ function lcPlan(c){const R=cityInfo.roads,p=c.e.b.position;
     if(o==='S')c.wps=[E,{x:c.d>0?x0+wi+.5:x0-.5,z}];else{const lx=lcLaneV(inn,o);c.wps=[E,{x:lx,z,turn:1},{x:lx,z:o>0?lcLZ(j)+lcW(j)+.5:lcLZ(j)-.5}];c.next={ax:'V',line:inn,d:o}}}}
 function lcPick(opts){if(!opts.length)return null;let t=opts.reduce((a,o)=>a+o[1],0)*Math.random();for(const o of opts){t-=o[1];if(t<=0)return o[0]}return opts[0][0]}
 // a kind and colour of car not seen lately has to be modelled, meshed and boxed, and all of it in the frame it appears was a visible stall: it's got ready first, a piece at a time
-function lcPrep(){const q=LC.prep;if(!q)return true;try{if(!q.md){q.md=spawnVehicle(q.st,{prep:true})||{};LC.t=.03;LC.turn=false;return false}if(!q.meshed){q.meshed=true;if(q.md.grid)modelMesh(q.md);LC.t=.03;LC.turn=false;return false}
+function lcPrep(){const q=LC.prep;if(!q)return true;try{if(!q.md){q.n=(q.n||0)+1;if(!VCACHE.has(vehKey(q.st))&&q.n<3){spawnVehicle(q.st,{prep:q.n});LC.t=.03;LC.turn=false;return false}q.md=spawnVehicle(q.st,{prep:3})||{};LC.t=.03;LC.turn=false;return false}if(!q.meshed){q.meshed=true;if(q.md.grid)modelMesh(q.md);LC.t=.03;LC.turn=false;return false}
     if(!q.boxed){q.boxed=true;if(q.md.grid&&!GREEDY_C.get(q.md.grid)){GREEDY_C.set(q.md.grid,greedy(q.md.grid,q.md.nx,q.md.ny,q.md.nz));LC.t=.03;LC.turn=false;return false}}}catch(e){LC.prep=null}return true}
 function lcSpawnCar(force){if(!force&&!lcPrep())return null;const R=cityInfo.roads;for(let tries=0;tries<(force?60:30);tries++){
     const ax=Math.random()<.5?'V':'H',d=Math.random()<.5?1:-1,ang=Math.random()*6.283,r=force?force.r0+Math.random()*(force.r1-force.r0):35+Math.random()*80,ctr=force?force.at:(LC.at||P.pos),tx=ctr.x+Math.cos(ang)*r,tz=ctr.z+Math.sin(ang)*r;
@@ -24831,8 +24837,8 @@ function liftGo(L,i,net){if(L.busy||i===L.cur||i<0||i>=L.ys.length)return;const 
   setTimeout(()=>{const dur=1.2+Math.abs(L.ys[i]-L.ys[from])/5;L.cabA={y0:L.ys[from],y1:L.ys[i],y:L.ys[from],t:0,dur,dir:Math.sign(L.ys[i]-L.ys[from])};if(rider&&liftInside(L))P.liftRide={L};liftSnd(L,'liftRun',.8,dur);
     if(!net)liftFloor(L,from,false);
     setTimeout(()=>{if(!net)liftFloor(L,i,true);L.cur=i;L.cabA=null;if(P.liftRide&&P.liftRide.L===L){P.pos.y=L.ys[i]+.02;P.vel.set(0,0,0);P.liftRide=null}liftSnd(L,'liftStop',.9);setTimeout(()=>{if(!net)liftDoors(L,i,true);L.busy=false;liftSnd(L,'liftDoor',.8)},280)},dur*1000)},800)}
-function liftRideTick(dt){const cp=camera.position;for(const L of LIFTS){const a=L.cabA;let y=L.ys[L.cur];if(a){a.t+=dt;const u=Math.min(1,a.t/a.dur);y=a.y=a.y0+(a.y1-a.y0)*u*u*(3-2*u)}
-    const near=Math.abs(cp.x-L.x-1)<26&&Math.abs(cp.z-L.z-1)<26&&Math.abs(cp.y-y)<26;if(!near){if(L.cab&&L.cab.visible){if(Math.hypot(cp.x-L.x,cp.z-L.z)>60)liftCabDrop(L);else L.cab.visible=false}continue}
+function liftRideTick(dt){const cp=camera.position;let made=0;for(const L of LIFTS){const a=L.cabA;let y=L.ys[L.cur];if(a){a.t+=dt;const u=Math.min(1,a.t/a.dur);y=a.y=a.y0+(a.y1-a.y0)*u*u*(3-2*u)}
+    const rg=L.cab?22:P.drive?7:15,near=Math.abs(cp.x-L.x-1)<rg&&Math.abs(cp.z-L.z-1)<rg&&Math.abs(cp.y-y)<rg&&(L.cab||P.liftRide||!made++);if(!near){if(L.cab&&L.cab.visible){if(Math.hypot(cp.x-L.x,cp.z-L.z)>60)liftCabDrop(L);else L.cab.visible=false}continue}
     const g=liftCab(L);g.visible=true;g.position.y=y;const want=liftIsOpen(L)?1:0;L.o+=Math.max(-dt/.5,Math.min(dt/.5,want-L.o));const e=L.o*L.o*(3-2*L.o);for(const q of L.leaf){q.visible=e<.985;q.position.x=q.userData.u*(.491+e*.99)}
     let k=L.cur;if(a){k=0;let b=1e9;L.ys.forEach((q,i)=>{const d=Math.abs(q-y);if(d<b){b=d;k=i}})}liftDisp(L,k,a?a.dir:0,a?Math.floor(performance.now()/170)%3:0);L.pdraw(k)}
   const r=P.liftRide;if(!r)return;const L=r.L;if(P.dead||P.drive||!L.cabA){P.liftRide=null;return}P.pos.y=L.cabA.y+.02;P.vel.set(0,0,0);P.pos.x=Math.max(L.x+.36,Math.min(L.x+1.64,P.pos.x));P.pos.z=Math.max(L.z+.36,Math.min(L.z+1.64,P.pos.z));P.ground=true}

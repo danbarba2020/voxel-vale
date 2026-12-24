@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.729</div>
+<div class="lver">v1.730</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3555,9 +3555,9 @@ scene.add(sun,sun.target);
 // centre and light direction for fading shadows out before the edge of that box (see voxelMaterial)
 const SHFADE={c:{value:new THREE.Vector3()},l:{value:new THREE.Vector3(0,1,0)},f:{value:new THREE.Vector2(SHHALF*.615,SHHALF*.9)}};let SHH=SHHALF;
 const SUNDIR=new THREE.Vector3(.55,1,.35).normalize(),LIGHTDIR=SUNDIR.clone();
-const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{sunDir:{value:SUNDIR},uTop:{value:new THREE.Color()},uMid:{value:new THREE.Color()},uHor:{value:new THREE.Color()},uNight:{value:0}},
+const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{sunDir:{value:SUNDIR},uTop:{value:new THREE.Color()},uMid:{value:new THREE.Color()},uHor:{value:new THREE.Color()},uNight:{value:0},uClr:{value:1},uMn:{value:1}},
   vertexShader:'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}',
-  fragmentShader:'uniform vec3 sunDir,uTop,uMid,uHor;uniform float uNight;varying vec3 vP;float h3(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.71)))*43758.55);}void main(){vec3 d=normalize(vP);float h=d.y;vec3 c=mix(uHor,uMid,smoothstep(0.,.22,h));c=mix(c,uTop,smoothstep(.22,.85,h));if(h<0.)c=uHor;float s=max(dot(d,sunDir),0.);float up=smoothstep(-.1,.05,sunDir.y);c+=vec3(1.,.82,.55)*(pow(s,600.)*3.+pow(s,18.)*.3)*up;float m=max(dot(d,-sunDir),0.);c+=vec3(.85,.9,1.)*(smoothstep(.9994,.9997,m)*1.4+pow(m,40.)*.08)*uNight;vec3 g=floor(d*220.);float st=step(.9965,h3(g))*smoothstep(.02,.3,h)*uNight;c+=vec3(st)*(.6+.4*h3(g+1.));gl_FragColor=vec4(c,1.);}'}));
+  fragmentShader:'uniform vec3 sunDir,uTop,uMid,uHor;uniform float uNight,uClr,uMn;varying vec3 vP;float h3(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.71)))*43758.55);}void main(){vec3 d=normalize(vP);float h=d.y;vec3 c=mix(uHor,uMid,smoothstep(0.,.22,h));c=mix(c,uTop,smoothstep(.22,.85,h));if(h<0.)c=uHor;float s=max(dot(d,sunDir),0.);float up=smoothstep(-.1,.05,sunDir.y);c+=vec3(1.,.82,.55)*(pow(s,130.)*.55+pow(s,18.)*.3)*up*uClr;float m=max(dot(d,-sunDir),0.);c+=vec3(.85,.9,1.)*(pow(m,260.)*.16+pow(m,40.)*.08)*uNight*uClr*uMn;vec3 g=floor(d*220.);float st=step(.9965,h3(g))*smoothstep(.02,.3,h)*uNight;c+=vec3(st)*(.6+.4*h3(g+1.));gl_FragColor=vec4(c,1.);}'}));
 sky.renderOrder=900;scene.add(sky); // last of the solid things, at the far plane: its shader only runs where sky really shows
 // far-off islands and mountains out at sea, so the horizon is never empty water
 const horizon=new THREE.Group();scene.add(horizon);
@@ -3579,6 +3579,31 @@ const PLDIR=new THREE.Vector3(-.45,.42,-.79).normalize();const planet=(()=>{
   const mat=new THREE.ShaderMaterial({uniforms:{uL:{value:L}},vertexShader:'attribute vec3 color;varying vec3 vC,vN,vS;void main(){vC=color;vN=mat3(modelMatrix)*normal;vS=mat3(modelMatrix)*normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'uniform vec3 uL;varying vec3 vC,vN,vS;void main(){float s=smoothstep(-.12,.5,dot(normalize(vS),uL)),f=.62+.38*max(0.,dot(normalize(vN),uL));gl_FragColor=vec4(vC*(.05+.95*s*f),1.);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}'});
   const g=new THREE.Group(),tilt=new THREE.Group(),m=new THREE.Mesh(geo,mat);tilt.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),PLDIR.clone().negate());tilt.rotateZ(-.3);m.rotation.y=.5;tilt.add(m);g.add(tilt);g.visible=false;g.userData.m=m;scene.add(g);return g})();
+// the sun and the moon, built of blocks the same way. They hang at the very back of the sky, behind every hill and cloud, and always show you the same face, so their blocks are put in back-to-front order once and need no depth of their own
+const SKYB=(()=>{
+  const h3=(x,y,z)=>{const v=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;return v-Math.floor(v)},n3=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),u=x-X,v=y-Y,w=z-Z;let r=0;for(let k=0;k<8;k++){const i=k&1,j=k>>1&1,l=k>>2;r+=h3(X+i,Y+j,Z+l)*(i?u:1-u)*(j?v:1-v)*(l?w:1-w)}return r};
+  const build=(M,size,at,rot,gl,sh)=>{const Q=new THREE.Quaternion().setFromEuler(rot),F=[],S=size/M,cc=new THREE.Color(),v3=new THREE.Vector3(),U=sky.material.uniforms;
+    for(let x=-M;x<=M;x++)for(let y=-M;y<=M;y++)for(let z=-M;z<=M;z++){const c=at(x,y,z);if(!c)continue;cc.set(c);
+      for(const[dx,dy,dz]of[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){if(at(x+dx,y+dy,z+dz))continue;const n=new THREE.Vector3(dx,dy,dz).applyQuaternion(Q);if(n.z<-.12)continue;
+        const ux=dy?1:dz?1:0,uz=dx?1:0,vy=dy?0:1,vz=dy?1:0,flip=(-uz*vy)*dx+(-ux*vz)*dy+(ux*vy)*dz<0,P=[];for(const[p,q]of[[-1,-1],[1,-1],[1,1],[-1,1]])P.push(v3.set(x+dx*.5+ux*p*.5,y+dy*.5+vy*q*.5,z+dz*.5+uz*p*.5+vz*q*.5).applyQuaternion(Q).multiplyScalar(S).clone());
+        const o=v3.set(x,y,z).applyQuaternion(Q),k=sh(n,o,Math.hypot(x,y,z));F.push({P,flip,d:o.z+n.z*.5,r:cc.r*k,g:cc.g*k,b:cc.b*k})}}
+    F.sort((a,b)=>a.d-b.d);const pos=[],col=[],idx=[];F.forEach((f,i)=>{for(const p of f.P){pos.push(p.x,p.y,p.z);col.push(f.r,f.g,f.b)}const v=i*4;if(f.flip)idx.push(v,v+2,v+1,v,v+3,v+2);else idx.push(v,v+1,v+2,v,v+2,v+3)});
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);
+    // where it's faint (cloud, daylight, the last sliver at the horizon) it fades into the very colour of the sky behind it
+    const m=new THREE.Mesh(g,new THREE.ShaderMaterial({depthWrite:false,fog:false,uniforms:{uTop:U.uTop,uMid:U.uMid,uHor:U.uHor,uA:{value:1},uTint:{value:new THREE.Color(1,1,1)},uDir:{value:new THREE.Vector3()},uClr:U.uClr,uGl:{value:gl}},
+      vertexShader:'attribute vec3 color;varying vec3 vC,vW;void main(){vC=color;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;gl_Position.z=gl_Position.w;}',
+      fragmentShader:'uniform vec3 uTop,uMid,uHor,uTint,uDir,uGl;uniform float uA,uClr;varying vec3 vC,vW;void main(){vec3 d=normalize(vW);float h=d.y;vec3 c=mix(uHor,uMid,smoothstep(0.,.22,h));c=mix(c,uTop,smoothstep(.22,.85,h));c+=uGl*pow(max(dot(d,uDir),0.),130.)*uClr;gl_FragColor=vec4(mix(c,vC*uTint,uA*smoothstep(-.03,.004,h)),1.);}'}));
+    m.renderOrder=901;m.visible=false;scene.add(m);return m};
+  // the sun: white-hot patches swimming in gold, darker spots, a rough edge where flares lift off
+  const sunC=(x,y,z)=>{const d=Math.hypot(x,y,z),R=7.2;if(d>R+(n3(x*.55+20,y*.55,z*.55)>.66?1.1:0))return 0;const n=n3(x*.42+3,y*.42+8,z*.42)+(h3(x,y,z)-.5)*.16;return n>.62?'#fff6c4':n>.5?'#ffe68a':n>.36?'#ffd35c':n>.27?'#ffbc40':'#f59a2c'};
+  // the moon: pale dust, dark seas, and craters knocked a block deep with a bright rim round them
+  const CR=[[.25,.55,.8,.3],[-.55,.3,.78,.24],[.6,-.1,.79,.22],[-.15,-.55,.82,.34],[.45,-.6,.66,.2],[-.75,-.25,.6,.22],[.02,.05,1,.17],[-.3,.8,.52,.2],[.82,.4,.42,.2]].map(([x,y,z,r])=>{const l=Math.hypot(x,y,z);return[x/l,y/l,z/l,r]}),mQ=new THREE.Quaternion().setFromEuler(new THREE.Euler(.42,-.55,.12)),mv=new THREE.Vector3();
+  const moonC=(x,y,z)=>{const d=Math.hypot(x,y,z),R=9.3;if(d>R)return 0;mv.set(x,y,z).applyQuaternion(mQ).divideScalar(d||1);let rim=0,pit=0;for(const c of CR){const a=Math.acos(Math.min(1,mv.x*c[0]+mv.y*c[1]+mv.z*c[2]));if(a<c[3])pit=1;else if(a<c[3]+.12)rim=1}if(pit&&d>R-1.35)return 0;
+    const j=h3(x,y,z);if(pit)return j>.5?'#8b9099':'#7f848d';if(rim)return j>.5?'#e9ebee':'#dcdfe4';const n=n3(x*.21+11,y*.21+5,z*.21+2);return n<.42?(j>.5?'#969ba5':'#8c919b'):j>.66?'#d3d6db':j>.33?'#c7cad0':'#bcc0c7'};
+  const sunM=build(9,30,sunC,new THREE.Euler(.42,-.6,.1),new THREE.Vector3(.85,.7,.47),(n,o)=>.8+.2*n.z+.05*n.y),mL=new THREE.Vector3(-.45,.5,.74).normalize(),
+    moonM=build(10,28,moonC,new THREE.Euler(.42,-.55,.12),new THREE.Vector3(),(n,o,d)=>(.5+.55*Math.max(0,n.dot(mL)))*(.55+.45*Math.max(0,Math.min(1,.35+o.dot(mL)/(d||1)))));
+  const put=(m,dir,a)=>{m.visible=a>.004&&dir.y>-.12;if(!m.visible)return;m.material.uniforms.uA.value=Math.min(1,a);m.material.uniforms.uDir.value.copy(dir);m.position.copy(camera.position).addScaledVector(dir,380);m.up.set(0,1,0);m.lookAt(camera.position)},D=new THREE.Vector3(),lo=new THREE.Color('#ff9a52'),hi=new THREE.Color(1,1,1);
+  return{sun:sunM,moon:moonM,tick(){const sp=worldMode==='space';sky.material.uniforms.uMn.value=sp?0:1;const cl=sp?1:sky.material.uniforms.uClr.value,e=SUNDIR.y;sunM.material.uniforms.uTint.value.copy(lo).lerp(hi,sp?1:smooth(.0,.3,e));put(sunM,SUNDIR,cl);put(moonM,D.copy(SUNDIR).negate(),sp?0:cl*Math.min(1,.25+sky.material.uniforms.uNight.value))}}})();
 function farHeight(x,z,S){
   const ox=Math.max(0,-x,x-W),oz=Math.max(0,-z,z-D),db=Math.hypot(ox,oz);if(db<110)return -1;
   const wx=x+(fbm(x*.004,z*.004,S+900)-.5)*160,wz=z+(fbm(x*.004,z*.004,S+930)-.5)*160;
@@ -4940,7 +4965,7 @@ function setWeather(k,notify){k=WX_SET.has(k)?k:'normal';const was=WX.k;WX.k=k;i
 function hostSetWeather(k){if(k==='natural'){SRV.cfg.weather=k;SRV.cfg.wxNow=WX.k;WXN.on=true;WXN.left=20+Math.random()*60;srvSaveCfg();return}WXN.on=false;if(!WX_SET.has(k))k='normal';SRV.cfg.weather=k;srvSaveCfg();setWeather(k,true);if(MP.role==='host')bcast({t:'wx',k})}
 const cWxGrey=new THREE.Color(0x707a86),cWxStorm=new THREE.Color(0x3a4350),cWxSnow=new THREE.Color(0xb4bfcb),cWxFlash=new THREE.Color(0xdfe9ff),_wxC=new THREE.Color();
 function wxSky(u,day){
-  const g=Math.min(1,WX.gray*1.75);
+  const g=Math.min(1,WX.gray*1.75);u.uClr.value=Math.max(0,1-g*1.25);
   if(g>.005){ // overcast: the sky fades toward a flat grey that still follows the time of day
     const base=WX.k==='thunder'?cWxStorm:(WX.k==='snow'||WX.k==='blizzard')?cWxSnow:cWxGrey;
     _wxC.copy(base).multiplyScalar(.12+.88*day);
@@ -4988,7 +5013,7 @@ function updateSky(dt){
   const ang=(dayT-.25)*Math.PI*2;SUNDIR.set(Math.cos(ang)*.8,Math.sin(ang),.45).normalize();
   const e=SUNDIR.y,day=smooth(-.12,.22,e),dusk=Math.max(0,1-Math.abs(e+.02)/.22)*.85,night=1-smooth(-.2,.02,e);
   const u=sky.material.uniforms;mix3(0,day,dusk,u.uTop.value);mix3(1,day,dusk,u.uMid.value);mix3(2,day,dusk,u.uHor.value);u.uNight.value=night;wxSky(u,day);
-  if(worldMode==='space'){u.uTop.value.setHex(0x000003);u.uMid.value.setHex(0x01020a);u.uHor.value.setHex(0x06080f);u.uNight.value=1;if(planet.visible){planet.position.copy(camera.position).addScaledVector(PLDIR,380);planet.userData.m.rotation.y+=dt*.01}}
+  if(worldMode==='space'){u.uTop.value.setHex(0x000003);u.uMid.value.setHex(0x01020a);u.uHor.value.setHex(0x06080f);u.uNight.value=1;if(planet.visible)planet.userData.m.rotation.y+=dt*.01}
   scene.fog.color.copy(u.uHor.value);renderer.setClearColor(u.uHor.value);if(horizon.children[0])horizon.children[0].material.color.setRGB(.35+.65*day,.38+.62*day,.5+.5*day);
   if(e>0){LIGHTDIR.copy(SUNDIR);sun.intensity=.72*smooth(0,.22,e);sun.color.setHex(0xffb070).lerp(cW,smooth(.05,.35,e))}
   else{LIGHTDIR.copy(SUNDIR).negate();sun.intensity=.3*smooth(0,.2,-e);sun.color.setHex(0x9db4ff)}
@@ -26805,7 +26830,7 @@ function frame(ts){requestAnimationFrame(frame);if(!WREADY||WBUSY||PREWARM)retur
   let left=0;if(raw>.055&&SLOW_RAW>.055)left=Math.min(raw,MP.role==='host'&&MP.players.size?.5:.25)-FRAME_DT;SLOW_RAW=raw;const lim=raw*(MP.role==='host'&&MP.players.size?750:500);
   let d=FRAME_DT;for(;;){const t0=performance.now();NET_BACK=Math.max(0,left)*1000;simStep(d);const now=performance.now();if(left<=.004||now-FRAME_T0+(now-t0)>lim)break;d=Math.min(.05,left);left-=d}
   NET_BACK=0;
-  const _p1=PERF?performance.now():0;try{memTick(raw)}catch(e){}try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();drawFrame()}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}if(DBG.on)try{dbgFrame(raw)}catch(e){DBG.on=false;console.error(e)}}
+  const _p1=PERF?performance.now():0;try{memTick(raw)}catch(e){}try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(planet.visible)planet.position.copy(camera.position).addScaledVector(PLDIR,380);SKYB.tick();occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();drawFrame()}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}if(DBG.on)try{dbgFrame(raw)}catch(e){DBG.on=false;console.error(e)}}
 // a hidden tab gets no frames, and page timers drop to one a second: while anyone in a shared game is tabbed out, a worker's clock keeps the world going, without drawing it
 const BGW={w:null,last:0,n:0,cost:0},NLQ=[];
 function netLater(f,ms){if(document.hidden&&BGW.w)NLQ.push([performance.now()+ms,f]);else setTimeout(f,ms)}

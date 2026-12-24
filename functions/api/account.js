@@ -56,6 +56,11 @@ export async function onRequest({request,env}){
       if(add.length){const n=(await db.prepare('SELECT COUNT(*) n FROM spawned WHERE rid=?').bind(w.rid).first()).n,now=Date.now();if(n<4000)await db.batch(add.map((q,i)=>db.prepare('INSERT INTO spawned (rid,name,cat,t) VALUES (?,?,?,?) ON CONFLICT(rid,name) DO UPDATE SET t=excluded.t').bind(w.rid,q[0],q[1],now+i)))}
       if(b.quiet)return json({ok:true});
       const r=await db.prepare('SELECT name,cat,t FROM spawned WHERE rid=? ORDER BY t DESC LIMIT 4000').bind(w.rid).all();return json({ok:true,own:OWN.has(w.rid),list:(r.results||[]).map(q=>[q.name,q.cat,q.t])})}
+    // a new password needs the old one, and signs every other computer out
+    if(op==='password'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);if(await limited(db,'pw:'+w.rid,6,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
+      const nx=String(b.next||'');if(nx.length<6||nx.length>100)return json({error:'Passwords need 6 to 100 characters'},400);const row=await db.prepare('SELECT pw,salt FROM accounts WHERE rid=?').bind(w.rid).first();
+      if(!row||await pbk(String(b.old||''),row.salt)!==row.pw)return json({error:'That is not your current password'},401);const salt=rnd(16);
+      await db.prepare('UPDATE accounts SET pw=?,salt=? WHERE rid=?').bind(await pbk(nx,salt),salt,w.rid).run();await db.prepare('DELETE FROM sessions WHERE rid=? AND tok<>?').bind(w.rid,await sha(b.token)).run();return json({ok:true})}
     if(op==='logout'){if(/^[a-f0-9]{64}$/.test(String(b.token||'')))await db.prepare('DELETE FROM sessions WHERE tok=?').bind(await sha(b.token)).run();return json({ok:true})}
     if(op==='rename'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);const[n,err]=checkName(b.name);if(err)return json({error:err},400);
       if(await limited(db,'rn:'+w.rid,6,3600e3))return json({error:'Too many name changes. Try later.'},429);

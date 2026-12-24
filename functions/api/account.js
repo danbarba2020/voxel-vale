@@ -3,14 +3,17 @@
 // Tickets: a joining player asks for a one-time ticket; the host redeems it to learn a salted hash of the joiner's IP (never the IP itself),
 // their account ID and device ID, so bans survive new accounts.
 const H={'content-type':'application/json','cache-control':'no-store'};
+const CATS=new Set(['Props','Items','Weapons','Wearables','Vehicles','Buildings','Animals','People']);
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:H});
-const ID0=100000;let ready=false;
+// Player IDs count up from 100: the first account is 100, the next 101. OWN: the game's own accounts, which see the whole spawner
+const ID0=99,OWN=new Set([1,2]);let ready=false;
 async function setup(db){if(ready)return;
   await db.prepare('CREATE TABLE IF NOT EXISTS accounts (rid INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lname TEXT NOT NULL UNIQUE, pw TEXT NOT NULL, salt TEXT NOT NULL, created INTEGER, renamed INTEGER)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS sessions (tok TEXT PRIMARY KEY, rid INTEGER NOT NULL, created INTEGER)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS tickets (tk TEXT PRIMARY KEY, iph TEXT, rid INTEGER, dev TEXT, created INTEGER)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT)').run();
-  await db.prepare('CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER, t INTEGER)').run();ready=true}
+  await db.prepare('CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER, t INTEGER)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS spawned (rid INTEGER NOT NULL, name TEXT NOT NULL, cat TEXT, t INTEGER, PRIMARY KEY (rid,name))').run();ready=true}
 const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const rnd=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return hex(a)};
 const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
@@ -21,7 +24,7 @@ const BAD=['fuck','shit','cunt','bitch','nigg','faggot','retard','rapist','nazi'
 const BADW=['sex','cum','anal','arse','dick','cock','tits','boob','piss','prick','fag','paki','dyke','kys','bastard','rape','chink','nonce','smeg'];
 function norm(t){return String(t).toLowerCase().replace(/0/g,'o').replace(/[1!|]/g,'i').replace(/3/g,'e').replace(/[4@]/g,'a').replace(/[5$]/g,'s').replace(/7/g,'t')}
 function badName(n){const t=norm(n),flat=t.replace(/[^a-z]/g,'');if(BAD.some(w=>flat.includes(w)))return true;const words=t.split(/[^a-z]+/).filter(Boolean);return words.some(w=>BADW.includes(w)||BADW.some(b=>w===b+'s'))}
-function checkName(n){n=String(n||'').replace(/\s+/g,' ').trim();if(n.length<3)return[null,'Names need at least 3 characters'];if(n.length>16)return[null,'Names can be up to 16 characters'];if(!/^[A-Za-z0-9 _-]+$/.test(n))return[null,'Use letters, numbers, spaces, _ or - only'];if(/^(gu[e3][s5][t7]|p[l1i][a4]y[e3]r)[s5]?\d*$/i.test(n.replace(/[ _-]/g,''))||/^(admin|moderator|mod|host|server|system|bimajin|anthropic|claude)$/i.test(n))return[null,'That name is reserved'];if(/^\d{6,9}$/.test(n))return[null,'Names need at least one letter'];if(badName(n))return[null,"That name isn't allowed"];return[n,null]}
+function checkName(n){n=String(n||'').replace(/\s+/g,' ').trim();if(n.length<3)return[null,'Names need at least 3 characters'];if(n.length>16)return[null,'Names can be up to 16 characters'];if(!/^[A-Za-z0-9 _-]+$/.test(n))return[null,'Use letters, numbers, spaces, _ or - only'];if(/^(gu[e3][s5][t7]|p[l1i][a4]y[e3]r)[s5]?\d*$/i.test(n.replace(/[ _-]/g,''))||/^(admin|moderator|mod|host|server|system|bimajin|anthropic|claude)$/i.test(n))return[null,'That name is reserved'];if(/^\d+$/.test(n))return[null,'Names need at least one letter'];if(badName(n))return[null,"That name isn't allowed"];return[n,null]}
 async function limited(db,key,max,win){const now=Date.now(),r=await db.prepare('SELECT n,t FROM attempts WHERE k=?').bind(key).first();if(r&&now-r.t<win&&r.n>=max)return true;if(!r||now-r.t>=win)await db.prepare('INSERT INTO attempts (k,n,t) VALUES (?,1,?) ON CONFLICT(k) DO UPDATE SET n=1,t=excluded.t').bind(key,now).run();else await db.prepare('UPDATE attempts SET n=n+1 WHERE k=?').bind(key).run();return false}
 async function who(db,tok){if(!/^[a-f0-9]{64}$/.test(String(tok||'')))return null;const s=await db.prepare('SELECT a.rid,a.name FROM sessions s JOIN accounts a ON a.rid=s.rid WHERE s.tok=?').bind(await sha(tok)).first();return s?{id:ID0+s.rid,rid:s.rid,name:s.name}:null}
 async function newSession(db,rid){const tok=rnd(32);await db.prepare('INSERT INTO sessions (tok,rid,created) VALUES (?,?,?)').bind(await sha(tok),rid,Date.now()).run();return tok}
@@ -29,7 +32,7 @@ export async function onRequest({request,env}){
   if(!env.DB)return json({error:'Accounts need the DB binding'},503);
   if(request.method!=='POST')return json({error:'method not allowed'},405);
   const db=env.DB;try{await setup(db)}catch(e){return json({error:'db setup failed'},500)}
-  let b;try{b=JSON.parse((await request.text()).slice(0,3000))}catch(e){return json({error:'bad json'},400)}
+  let b;try{b=JSON.parse((await request.text()).slice(0,6000))}catch(e){return json({error:'bad json'},400)}
   const ip=request.headers.get('cf-connecting-ip')||request.headers.get('x-forwarded-for')||'0.0.0.0',ipk='ip:'+(await sha(ip)).slice(0,24);
   const op=String(b.op||'');
   try{
@@ -43,10 +46,16 @@ export async function onRequest({request,env}){
       try{await db.prepare('UPDATE accounts SET name=?,lname=? WHERE rid=?').bind(name,name.toLowerCase(),row.rid).run()}catch(e){await db.prepare('DELETE FROM accounts WHERE rid=?').bind(row.rid).run();if(/unique/i.test(String(e&&e.message)))return json({error:'Someone already has that name'},409);throw e}
       return json({ok:true,id:ID0+row.rid,name,token:await newSession(db,row.rid)})}
     if(op==='login'){if(await limited(db,ipk+':login',12,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
-      const u=String(b.user||'').trim();let row=null;if(/^\d{6,9}$/.test(u))row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE rid=?').bind(+u-ID0).first();if(!row)row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE lname=?').bind(u.toLowerCase()).first();
+      const u=String(b.user||'').trim();let row=null;if(/^\d{3,9}$/.test(u))row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE rid=?').bind(+u-ID0).first();if(!row)row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE lname=?').bind(u.toLowerCase()).first();
       if(!row||await pbk(String(b.password||''),row.salt)!==row.pw)return json({error:'Wrong name/ID or password'},401);
-      return json({ok:true,id:ID0+row.rid,name:row.name,token:await newSession(db,row.rid)})}
-    if(op==='me'){const w=await who(db,b.token);return w?json({ok:true,id:w.id,name:w.name}):json({error:'signed out'},401)}
+      return json({ok:true,id:ID0+row.rid,name:row.name,own:OWN.has(row.rid),token:await newSession(db,row.rid)})}
+    if(op==='me'){const w=await who(db,b.token);return w?json({ok:true,id:w.id,name:w.name,own:OWN.has(w.rid)}):json({error:'signed out'},401)}
+    // everything this account has ever spawned, on any server. Sent new names, it adds them; either way it answers with the lot
+    if(op==='spawned'){const w=await who(db,b.token);if(!w)return json({error:'signed out'},401);
+      const add=(Array.isArray(b.add)?b.add:[]).slice(0,40).map(q=>Array.isArray(q)?[String(q[0]||'').toLowerCase().replace(/[^a-z0-9 '$€.,&+#-]/g,'').trim().slice(0,60),CATS.has(q[1])?q[1]:'Items']:null).filter(q=>q&&q[0]&&!badName(q[0]));
+      if(add.length){const n=(await db.prepare('SELECT COUNT(*) n FROM spawned WHERE rid=?').bind(w.rid).first()).n,now=Date.now();if(n<4000)await db.batch(add.map((q,i)=>db.prepare('INSERT INTO spawned (rid,name,cat,t) VALUES (?,?,?,?) ON CONFLICT(rid,name) DO UPDATE SET t=excluded.t').bind(w.rid,q[0],q[1],now+i)))}
+      if(b.quiet)return json({ok:true});
+      const r=await db.prepare('SELECT name,cat,t FROM spawned WHERE rid=? ORDER BY t DESC LIMIT 4000').bind(w.rid).all();return json({ok:true,own:OWN.has(w.rid),list:(r.results||[]).map(q=>[q.name,q.cat,q.t])})}
     if(op==='logout'){if(/^[a-f0-9]{64}$/.test(String(b.token||'')))await db.prepare('DELETE FROM sessions WHERE tok=?').bind(await sha(b.token)).run();return json({ok:true})}
     if(op==='rename'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);const[n,err]=checkName(b.name);if(err)return json({error:err},400);
       if(await limited(db,'rn:'+w.rid,6,3600e3))return json({error:'Too many name changes. Try later.'},429);

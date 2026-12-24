@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.737</div>
+<div class="lver">v1.738</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5108,6 +5108,42 @@ const SFX=(()=>{
       if(Math.random()<.3+.2*lv){const o=Math.floor(R(.012,.05)*sr),f=R(120,190),q=R(.016,.03),g=R(.25,.55);let a=0,b=0;const c=1-Math.exp(-P2*f*2.6/sr),h=1-Math.exp(-P2*f*.6/sr);for(let i=o;i<N;i++){const t=(i-o)/sr;if(t>.16)break;const n=Math.random()*2-1;a+=(n-a)*c;b+=(a-b)*h;d[i]+=((a-b)*3.2+Math.sin(P2*f*(1-.25*Math.min(1,t/.05))*t)*.7)*g*Math.min(1,t/.002)*Math.exp(-t/q)}}}
     let pk=0,y=0;const c=1-Math.exp(-P2*(gl?1150:R(850,1350))/sr);for(let i=0;i<N;i++){y+=(Math.tanh(d[i]*(gl?2.3:1.5))-y)*c;d[i]=y*Math.min(1,(N-i)/(sr*.03));pk=Math.max(pk,Math.abs(d[i]))}for(let i=0;i<N;i++)d[i]*=.9/pk;return d}
   function bodyBuf(lv){const L=BHB[lv]||(BHB[lv]=[]);if(L.length<9){const d=bodyWave(lv,ctx.sampleRate),b=ctx.createBuffer(1,d.length,ctx.sampleRate);b.getChannelData(0).set(d);L.push(b);return b}const b=L.splice(Math.floor(Math.random()*6),1)[0];L.push(b);return b} // whatever was just heard goes to the back of the queue
+  // Eating and drinking. Each food has its own texture (crisp, juicy, soft, meaty, slurped) with a first bite, chews and a swallow; each drink depends on what it's in.
+  // Built from what really makes the noise: brittle bits snapping, wet lips parting, bubbles in liquid and the throat closing. No two come out the same
+  const MTH={};function mouthWave(k,sr){const R=(a,b)=>a+Math.random()*(b-a),P2=Math.PI*2,LEN={crispBite:.3,crispChew:.2,juicyBite:.36,juicyChew:.26,softBite:.22,softChew:.22,meatBite:.32,meatChew:.24,slurp:.5,sip:.44,straw:.56,can:.62,gulp:.3,glug:.34,pill:.4,draw:.62,exhale:.6},N=Math.floor(sr*(LEN[k]||.3)),d=new Float32Array(N);
+    // noise through a two-pole band filter, with its own loudness shape
+    const bp=(t0,len,f0,f1,q,g,sh)=>{const o=Math.floor(t0*sr),n=Math.min(N-o,Math.floor(len*sr));let lo=0,b=0;for(let i=0;i<n;i++){const u=i/n,f=2*Math.sin(Math.PI*Math.min(sr*.16,f0*Math.pow(f1/f0,u))/sr);lo+=f*b;const h=Math.random()*2-1-lo-b/q;b+=f*h;d[o+i]+=b*g*sh(u,i/sr)}};
+    const dec=(a,c)=>(u,t)=>Math.min(1,t/a)*Math.exp(-t/c)*(1-u*u*u),hump=(p=1)=>u=>Math.pow(Math.sin(Math.PI*Math.min(1,u)),p);
+    const crk=(t,g,f,c)=>bp(t,c*7,f,f*.8,R(1.1,2),g,dec(.0002,c)); // something brittle giving way
+    const cracks=(n,t0,len,f0,f1,g,c0,c1,pw=1)=>{for(let i=0;i<n;i++)crk(t0+len*Math.pow(Math.random(),pw),g*(.12+Math.pow(Math.random(),3)),f0*Math.pow(f1/f0,Math.random()),R(c0,c1))};
+    const bub=(t0,g,f,rise,c)=>{const o=Math.floor(t0*sr),n=Math.min(N-o,Math.floor(c*6*sr));let ph=0;for(let i=0;i<n;i++){const t=i/sr;ph+=f*(1+rise*Math.min(1,t/(c*3)))/sr;d[o+i]+=Math.sin(ph*P2)*g*Math.min(1,t/.0012)*Math.exp(-t/c)}}; // an air bubble in liquid
+    const lips=(t,g)=>{bp(t,.012,R(900,1500),R(600,900),1.4,g,dec(.0004,.0022));bub(t+.001,g*.2,R(480,760),.4,R(.003,.005))}; // wet lips or tongue coming unstuck
+    const jaw=(t,g)=>bp(t,.09,R(170,230),R(110,140),1.2,g,dec(.006,.022));
+    const throat=(t,g)=>{bp(t,.016,R(620,820),420,1.6,g*.5,dec(.001,.004));bp(t+.012,.12,R(300,360),R(170,210),1.7,g*1.5,hump(1.4));bp(t+.05,.09,R(420,520),R(760,920),2.2,g*.5,hump(1.2));bub(t+R(.095,.115),g*.45,R(210,260),R(.35,.6),R(.009,.013));bp(t+.12,.03,R(900,1200),600,1.3,g*.3,dec(.001,.006))}; // the tongue pushes, the throat closes over it, and it opens again
+    const slurp=(t0,len,f0,f1,g,wet)=>{let a=0,tg=.5,nx=0;const o=Math.floor(t0*sr),W2=new Float32Array(N);for(let i=o;i<N;i++){if(i>=nx){tg=Math.random()<.3?R(0,.15):R(.4,1);nx=i+sr*R(.006,.026)}a+=(tg-a)*.006*48000/sr;W2[i]=a}
+      bp(t0,len,f0,f1,1.1,g,(u,t)=>Math.min(1,u*5)*Math.min(1,(1-u)*7)*W2[Math.min(N-1,o+Math.floor(t*sr))]);bp(t0,len,f0*2.3,f1*2.1,.9,g*.35,(u,t)=>Math.min(1,u*5)*Math.min(1,(1-u)*7)*W2[Math.min(N-1,o+Math.floor(t*sr))]);
+      for(let t=t0+.02;t<t0+len*.93;t+=R(.004,.03)/wet)bub(t,g*R(.1,.5),f0*R(.45,1.25),R(.2,.9),R(.002,.006))}; // air and liquid dragged in together: it flutters, it doesn't hiss
+    if(k==='crispBite'){jaw(0,1);crk(.004,1.5,R(1500,2300),.004);cracks(46,.002,.15,1500,6200,1.5,.0006,.0022,1.5);cracks(14,0,.12,600,1500,1.1,.002,.004,1.4);cracks(12,.13,.12,2400,6000,.4,.0005,.0015)}
+    else if(k==='crispChew'){jaw(0,.9);cracks(24,.004,.11,900,3400,1.1,.0008,.0028,1.3);bp(0,.1,480,300,.9,.5,hump(1.2))}
+    else if(k==='juicyBite'){jaw(0,1.2);for(let i=0;i<3;i++)crk(.003+i*R(.004,.009),R(1,1.8),R(900,2300),R(.004,.007));cracks(34,.006,.14,700,3600,1.2,.001,.0035,1.5);bp(.015,.18,2300,850,.8,.42,dec(.01,.07));for(let i=0;i<6;i++)bub(R(.06,.24),R(.06,.16),R(650,1500),.6,R(.003,.006));lips(R(.24,.29),.35)}
+    else if(k==='juicyChew'){jaw(0,.8);cracks(13,.004,.1,500,1900,.8,.0015,.004,1.2);bp(.01,.15,760,360,1,.75,(u,t)=>hump(1.1)(u)*(.7+.3*Math.sin(t*R(230,260))));for(let i=0;i<6;i++)bub(R(.03,.17),R(.06,.16),R(520,1200),.6,R(.003,.007));lips(R(.17,.21),.4)}
+    else if(k==='softBite'){lips(.004,.5);bp(.006,.15,560,240,.9,1,hump(1.1));bp(.02,.1,1500,900,.8,.13,hump(1.4));jaw(.02,.7)}
+    else if(k==='softChew'){bp(0,.09,300,620,1.6,.9,hump(1.2));bp(.06,.12,600,270,1.6,1,hump(1.3));for(let i=0;i<3;i++)lips(R(.04,.17),R(.1,.28));jaw(.01,.45)}
+    else if(k==='meatBite'){jaw(0,1);for(let t=.01;t<.19;t+=R(.007,.018))bp(t,.022,R(520,1500),R(380,900),1.3,R(.35,1)*(1-t*2.4),dec(.001,.005));bp(.01,.2,480,230,.9,.8,hump(1.2));lips(R(.22,.26),.4)}
+    else if(k==='meatChew'){jaw(0,.7);bp(0,.1,260,560,1.5,.9,hump(1.1));bp(.07,.13,540,220,1.5,1.1,hump(1.2));for(let i=0;i<5;i++)lips(R(.02,.19),R(.12,.36));cracks(5,.01,.12,420,1100,.5,.002,.005)}
+    else if(k==='slurp'){slurp(0,R(.32,.4),R(720,860),R(1250,1600),1,1.5);lips(.42,.7)}
+    else if(k==='sip'){slurp(0,R(.26,.34),R(1150,1350),R(1700,2100),.8,1);lips(.36,.45)}
+    else if(k==='straw'){slurp(.01,R(.42,.5),R(620,760),R(900,1100),.8,1.9);bp(0,.46,2300,2900,2.4,.12,u=>Math.min(1,u*8)*Math.min(1,(1-u)*8))}
+    else if(k==='can'){crk(.004,1.6,R(2600,3200),.003);bp(.003,.05,1300,800,1.6,1.1,dec(.0004,.009));bp(.012,.2,6200,3600,.7,.6,dec(.003,.05));bp(.05,.55,R(5200,6200),7000,.6,.07,(u,t)=>Math.min(1,t/.03)*(1-u)*(.5+.5*Math.random()))}
+    else if(k==='glug'){bub(.004,.5,R(230,290),R(.3,.5),R(.022,.03));bp(.004,.11,R(520,640),380,1.3,.7,hump(1.1));bub(R(.035,.05),.28,R(380,460),.4,R(.01,.016));throat(.1,.9)}
+    else if(k==='draw'){bp(0,.58,R(900,1100),R(1500,1800),.8,.8,u=>Math.pow(u,.7)*Math.min(1,(1-u)*6));cracks(16,.05,.48,2500,5500,.3,.0005,.0015)}
+    else if(k==='exhale')bp(0,.58,R(1000,1200),R(480,560),.7,.8,u=>Math.min(1,u*9)*Math.pow(1-u,1.6));
+    else if(k==='pill'){bub(.002,.12,R(1500,1900),.05,.003);crk(.002,.4,R(2000,2600),.002);throat(.11,1)}
+    else throat(.005,1);
+    // a closed mouth muffles what goes on inside it
+    const cut=1-Math.exp(-P2*({crispBite:7500,crispChew:2900,juicyBite:5200,juicyChew:1900,softBite:1300,softChew:820,meatBite:1700,meatChew:950,slurp:2300,sip:3600,straw:2000,can:7000,draw:3800,exhale:2200}[k]||900)*R(.88,1.14)/sr);let hp=0,pk=0,la=0,lb=0;const c=1-Math.exp(-P2*70/sr),fo=sr*.02;for(let i=0;i<N;i++){la+=(d[i]-la)*cut;lb+=(la-lb)*cut;hp+=(lb-hp)*c;d[i]=Math.tanh((lb-hp)*1.1)*Math.min(1,(N-i)/fo);pk=Math.max(pk,Math.abs(d[i]))}for(let i=0;i<N;i++)d[i]*=.9/(pk||1);return d}
+  function mouth(k,v){const L=MTH[k]||(MTH[k]=[]);let b;if(L.length<6){const d=mouthWave(k,ctx.sampleRate);b=ctx.createBuffer(1,d.length,ctx.sampleRate);b.getChannelData(0).set(d);L.push(b)}else{b=L.splice(Math.floor(Math.random()*4),1)[0];L.push(b)}
+    const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;s.playbackRate.value=.94+Math.random()*.12;g.gain.value=v;s.connect(g).connect(out||master);s.start()}
   function heavy(fn){getBus();out=bus;try{fn()}finally{out=null}}
   // A flame is one unbroken roar, not a sound per puff: a flamethrower sends out 16 puffs a second, and a tick for each of them sounded like pellets.
   // This keeps a single loop of burning noise going (a low rumble that gutters, some hiss, the odd crackle). Every puff just holds it open a moment
@@ -5187,7 +5223,7 @@ const SFX=(()=>{
     gunHeavy:(v=1)=>WSND.gun('cannon',v),
     flame:(v=1)=>flame(v),
     fuse:(v=1)=>{nz(2.4,5200,3800,.95,.12*v,'highpass');nz(2.4,2600,2200,.9,.06*v,'bandpass')},
-    gulp:(v=1)=>{tn(.09,420,260,.18*v,'sine');tn(.09,380,240,.16*v,'sine',.16);tn(.1,350,220,.14*v,'sine',.32)},
+    gulp:(v=1)=>mouth('gulp',.26*v),mouth:(v=1,k='softChew')=>mouth(k,.26*v),
     shot:(v=1)=>{nz(.14,2600,500,.8,.55*v,'lowpass');tn(.1,170,45,.45*v);nz(.05,6000,3000,1,.18*v,'highpass')},
     heavy:(v=1)=>{nz(.35,900,90,.7,.7*v,'lowpass');tn(.25,90,30,.6*v)},
     laser:(v=1)=>{tn(.14,1800,260,.16*v,'sawtooth');tn(.14,1200,200,.1*v,'square')},
@@ -11667,9 +11703,16 @@ function genGrappleItem(cols){const g=G(),body=gcol((cols&&cols[0])||'#3a3e46'),
   g.box(-1,0,0,3,6,3,(x,y)=>y%2?dk:gcol('#2a2d33'));g.box(-2,6,-1,5,4,9,body);g.box(-1,7,8,3,2,3,st);g.box(-2,5,1,1,3,1,dk);g.box(2,7,1,1,2,5,acc);
   g.cyl('x',0,8,3,1.6,1,(a,b,k,d)=>d<1?acc:st);for(const[dy,dz]of[[2,1],[-2,1],[0,2]]){g.line([0,8,11],[0,8+dy,11+dz],st);g.set(0,8+dy+(dy>0?-1:dy<0?1:0),12+dz,st)}g.box(-1,7,11,3,3,1,st);return g.pack()}
 let EAT=null,HUNGER=100,HUNGER_G=null;
-const isDrink=it=>!!(it.drink||/coffee|\btea\b|latte|potion|juice|milk|soda|water|drink|cola|smoothie|beer|wine|elixir|lemonade|cocoa|hot chocolate/i.test(it.name||''));
+const isDrink=it=>!!(it.drink||/\b(coffee|tea|latte|potion|juice|\w*milk(?! choc)|milkshake|soda|water|\w*drink|cola|smoothie|beer|wine|elixir|lemonade|cocoa|hot chocolate)s?\b/i.test(it.name||''));
 function eatColour(it){if(it.crumb)return it.crumb;try{const l=it.model&&it.model.list;if(l&&l.length)return colHex(l[Math.floor(l.length*.6)][3])}catch(e){}return'#d8a050'}
-function eatItem(it){if(eatCd>0||(EAT&&EAT.it===it))return;const drink=isDrink(it),dur=drink?1.15:Math.min(2,.85+(it.heal||10)/45);EAT={it,slot:sel,t:0,dur,drink,col:eatColour(it),hold:!(coarse||lockFailed),chew:.12}}
+// what each food feels like to bite, and what each drink comes in
+const EAT_FEEL=[['pill',/pill|tablet|capsule|aspirin|paracetamol|ibuprofen|antibiotic/],['slurp',/ramen|noodle|spaghetti|pasta/],['crisp',/crisp|chips|nacho|toast|cereal|cracker|cookie|biscuit|pretzel|popcorn|waffle|taco|bacon|fried chicken|nugget|\bnuts?\b|peanut|almond|granola|tortilla|cone\b|candy cane|hard candy|lollipop|chocolate bar|brittle|fish and/],['juicy',/apple(?! ?pie)|pear|carrot|celery|salad|lettuce|cucumber|radish|pepper|onion|pickle|broccoli|corn|melon|pineapple|potato(?!.*jacket)|cherr|grape|orange|tangerine|clementine|satsuma|lemon|lime|peach|nectarine|plum|mango|kiwi|strawberr|berr|tomato|fruit|cabbage|turnip|beet/],['meat',/steak|beef|meat|pork|ham\b|sausage|hot ?dog|kebab|chicken|turkey|lamb|rib|jerky|venison|mutton|fish|salmon|cod\b|sushi|shrimp|prawn|lobster|crab|burger|gumm|toffee|caramel|mushroom/]];
+const eatFeel=it=>{if(it.drug)return/^(weed|joint|hash|crack|opium|spice|dmt|nitrous)$/.test(it.drug)?'smoke':it.drug==='shrooms'?'soft':'pill';const n=(it.name||'').toLowerCase();if(/pie|muffin|cake|jacket|smoothie/.test(n))return'soft';for(const[k,r]of EAT_FEEL)if(r.test(n))return k;return'soft'};
+const drinkFeel=it=>{const n=(it.name||'').toLowerCase();return/honey/.test(n)?'soft':/coffee|\btea\b|latte|espresso|cappuccino|mocha|americano|cocoa|hot choc|soup|stew|broth/.test(n)?'sip':/smoothie|shake|coconut|lemonade|slush|iced|frapp|bubble tea/.test(n)?'straw':/energy drink|soda|\bcola\b|\bbeer|\bcan\b|root beer/.test(n)?'can':'glug'};
+// [when, sound, loudness, crumbs]: a bite, chews at a natural pace, and a swallow at the end
+function eatSeq(it,drink,dur){const R=(a,b)=>a+Math.random()*(b-a);if(drink){const k=drinkFeel(it);if(k==='sip'||k==='straw')return[[.08,k,.8,1],[k==='sip'?.5:.6,'gulp',.75],[k==='sip'?.72:.82,k,.65,1]];if(k==='can')return[[.01,'can',.75],[.42,'glug',.85,1],[.8,'glug',.8,1]];if(k==='glug')return[[.1,k,.9,1],[.45,k,.85,1],[.8,k,.8,1]];return[[.08,'softBite',.8,1],[.4,'softChew',.8],[.75,'softChew',.7]]}
+  const k=eatFeel(it),L=[];if(k==='smoke')return[[.05,'draw',.7]];if(k==='pill')return[[Math.max(.1,dur-.35),'pill',.8,1]];L.push([.1,k==='slurp'?k:k+'Bite',k==='crisp'?.95:.9,2]);let t=k==='slurp'?.62:.44,n=0;const c=(k==='slurp'?'soft':k)+'Chew';while(t<dur-.16){L.push([t,c,(.8-.07*Math.min(4,n++))*R(.85,1.05),1]);t+=R(.27,.34)}return L}
+function eatItem(it){if(eatCd>0||(EAT&&EAT.it===it))return;const drink=isDrink(it),dur=drink?1.15:Math.min(2,.85+(it.heal||10)/45);EAT={it,slot:sel,t:0,dur,drink,col:eatColour(it),hold:!(coarse||lockFailed),seq:eatSeq(it,drink,dur)}}
 // ---- what each drug does. dur seconds; spd/dealt/taken multiply speed, damage you deal and damage you take; regen hp/s; od = doses at once before an overdose.
 // fx: sat/con/bri multipliers, blur px, sep sepia, hue fixed shift, cyc hue cycling deg/s, wob tilt deg, shk shake, zm zoom pulse. down = the comedown after.
 const DRUGS={
@@ -11793,10 +11836,10 @@ function drugPitch(m){if(SJ.panel)return true;const it=drugHeld();if(!it||!m||m.
 function mouthPos(out){if(fp){out.copy(camera.position).addScaledVector(raycaster.ray.direction,.55);out.y-=.2;return out}out.set(P.pos.x+Math.sin(P.face)*.32,P.pos.y+1.45*(P.sizeK||1),P.pos.z+Math.cos(P.face)*.32);return out}
 const _mouth=new THREE.Vector3();
 function updateEat(dt){if(!(EAT&&EAT.drink)&&fpItem.userData.eatTilt){fpItem.userData.eatTilt=0;fpItem.rotation.x=-.55;fpItem.position.y=.02}if(!EAT)return;if(P.dead||P.drive||inv[sel]!==EAT.it||sel!==EAT.slot||invOpen||menuOpen){EAT=null;return}
-  EAT.t+=dt;EAT.chew-=dt;
-  if(EAT.chew<=0){EAT.chew=EAT.drink?.34:.23;SFX.play(EAT.drink?'gulp':'crunch',.35+Math.random()*.25);mouthPos(_mouth);if(!EAT.drink)sparkBurst(_mouth.x,_mouth.y,_mouth.z,EAT.col,fp?2:4,fp?1.1:1.6);else if(Math.random()<.5)sparkBurst(_mouth.x,_mouth.y,_mouth.z,EAT.col,1,.6)}
+  EAT.t+=dt;
+  while(EAT.seq.length&&EAT.t>=EAT.seq[0][0]){const q=EAT.seq.shift();SFX.play('mouth',q[2],q[1]);if(!q[3])continue;mouthPos(_mouth);if(!EAT.drink)sparkBurst(_mouth.x,_mouth.y,_mouth.z,EAT.col,fp?2:4,fp?1.1:1.6);else if(Math.random()<.5)sparkBurst(_mouth.x,_mouth.y,_mouth.z,EAT.col,1,.6)}
   if(EAT.t>=EAT.dur){const it=EAT.it,dr=EAT.drink;EAT=null;eatCd=.2;consume(it);if(it.drug)try{drugTake(it)}catch(e){console.error(e)}if(DIS.k==='plague'&&DIS.inf.includes(myId())&&/medic|pill|potion|tablet|antibiotic|cure|remedy|bandage|first.?aid|syrup|vaccine|elixir|tonic|aspirin|paracetamol|ibuprofen|capsule|med ?kit/i.test(it.name||'')){if(!MP.role||MP.role==='host')disCure(myId());else sendUp({t:'discure'});genDone('The fever breaks. You\u2019re cured of the plague.',false,'tip')}setHP(Math.min(100,P.hp+(it.heal||10)));if(hungerRate())HUNGER=Math.min(100,HUNGER+(it.food||Math.round(Math.max(6,Math.min(60,(it.heal||10)*1.7)))));
-    SFX.play(dr?'gulp':'crunch',.7);sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#7affb0',6,1.4);updateHunger(0)}}
+    {const fl=dr?'':eatFeel(it);if(fl!=='pill')SFX.play('mouth',dr?.8:.6,fl==='smoke'?'exhale':'gulp')}sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#7affb0',6,1.4);updateHunger(0)}}
 // ---- hunger: a minigame can make players hungry; eat to keep going ----
 function hungerRate(){try{const g=gameOf(myId());return g&&g.hunger?({slow:.11,normal:.22,fast:.45}[g.hunger]||0):0}catch(e){return 0}}
 function updateHunger(dt){const r=hungerRate(),el=$('hgw');if(!el)return;let gid=null;try{const g=gameOf(myId());gid=g?g.id:null}catch(e){}if(gid!==HUNGER_G){HUNGER_G=gid;HUNGER=100}

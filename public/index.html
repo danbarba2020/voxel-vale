@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.736</div>
+<div class="lver">v1.737</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4439,6 +4439,15 @@ const getVis=(x,y,z)=>{const v=get(x,y,z);if(v&&SHP.size&&shGet(x,y,z))return 0;
 // glass gets its own see-through pass: the solid mesh treats it as air (so what's behind is drawn), the glass mesh draws only glass
 const glassMat=voxelMaterial({transparent:true,opacity:.38,depthWrite:false},{df:DFU.glass}),chunkGlass=[];
 const getGlass=(x,y,z)=>{const v=get(x,y,z);return GLASS_IDS.has(v)&&!(SHP.size&&shGet(x,y,z))?v:0};
+// thin panes and other shaped pieces of glass belong in the see-through pass too, joined onto the chunk's glass blocks. GLSH: the chunks that have some
+const GLSH=new Set();
+function shGlass(ci){if(!shpChunk[ci])return null;const cx=ci%NCX,cz=Math.floor(ci/NCX),A=shArrays(),top=Math.min(H,chunkTop[ci]+2);
+  for(let z=cz*CS;z<cz*CS+CS;z++)for(let x=cx*CS;x<cx*CS+CS;x++)for(let y=0,k=I(x,0,z);y<top;y++,k+=W*D){const id=vox[k];if(!id||!GLASS_IDS.has(id))continue;const code=SHP.get(k);if(code)shEmit(A,x,y,z,code,id,true)}return A}
+function putGlass(ci,yTop,wg,A){const cx=ci%NCX,cz=Math.floor(ci/NCX);let g=mesh(getGlass,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS);if(A===undefined)A=shGlass(ci);
+  if(A&&A.idx.length){GLSH.add(ci);const n0=g.attributes.position.count,n1=A.pos.length/3,o=new THREE.BufferGeometry();
+    for(const[k,z,src]of[['position',3,A.pos],['normal',3,A.nor],['color',3,A.clr],['ao',1,A.aos],['kind',1,A.kinds],['sky',1,null],['edg',4,A.edg]]){const a=new Float32Array((n0+n1)*z);a.set(g.attributes[k].array);if(src)a.set(src,n0*z);o.setAttribute(k,new THREE.BufferAttribute(a,z))}
+    const ix=new Uint32Array(g.index.count+A.idx.length);ix.set(g.index.array);for(let i=0,b=g.index.count;i<A.idx.length;i++)ix[b+i]=A.idx[i]+n0;o.setIndex(new THREE.BufferAttribute(ix,1));o.computeBoundingSphere();g.dispose();g=o}else GLSH.delete(ci);
+  g=packGeo(g);if(!g.attributes.position||!g.attributes.position.count){g.dispose();return}const m=new THREE.Mesh(g,glassMat);m.renderOrder=1;m.receiveShadow=true;wg.add(m);chunkGlass[ci]=m}
 const disposeCM=m=>{if(m.isGroup){for(const k of m.children)k.geometry.dispose()}else m.geometry.dispose()};
 function buildChunk(ci){
   let fresh=!loaded.has(ci);if(streamJob&&streamJob.ci===ci){if(streamJob.old)for(const q of streamJob.old){worldGroup.remove(q);try{disposeCM(q)}catch(e){}}streamJob=null;fresh=true} // a sliced build in flight is replaced by this full one
@@ -4446,8 +4455,9 @@ function buildChunk(ci){
       if(chunkWater[ci]){worldGroup.remove(chunkWater[ci]);chunkWater[ci].geometry.dispose();chunkWater[ci]=null}
       if(waterChunks.has(ci)){const gw=(x,y,z)=>getRaw(x,y,z)===38?38:0;const wm=new THREE.Mesh(packGeo(mesh(gw,(id,x,y,z,o)=>{o[0]=.2;o[1]=.58;o[2]=.9},cx*CS,cx*CS+CS,0,H,cz*CS,cz*CS+CS,()=>3)),waterMat);wm.renderOrder=2;worldGroup.add(wm);chunkWater[ci]=wm}
       if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
-      {const gg=packGeo(mesh(getGlass,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS));if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;worldGroup.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
+      putGlass(ci,yTop,worldGroup);
       buildChunkFurn(ci,r.ni)}
+    else if(shpChunk[ci]||GLSH.has(ci)){const A=shGlass(ci);if(A&&A.idx.length||GLSH.has(ci)){if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}putGlass(ci,Math.min(H,chunkTop[ci]+2),worldGroup,A)}}
     if((SHP.size&&shpChunk[ci])||chunkShp[ci])buildChunkShapes(ci);cityMask(ci,1);return}}
   const cx=ci%NCX,cz=Math.floor(ci/NCX),old=chunkMeshes[ci];
   if(old){worldGroup.remove(old);disposeCM(old)}
@@ -4456,7 +4466,7 @@ function buildChunk(ci){
   const yTop=Math.min(H,chunkTop[ci]+2),m=new THREE.Mesh((()=>{MESH_WORLD=true;try{return packGeo(mesh(getVis,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS))}finally{MESH_WORLD=false}})(),worldMat);
   m.castShadow=m.receiveShadow=true;worldGroup.add(m);chunkMeshes[ci]=m;
   if(chunkGlass[ci]){worldGroup.remove(chunkGlass[ci]);chunkGlass[ci].geometry.dispose();chunkGlass[ci]=null}
-  {const gg=packGeo(mesh(getGlass,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS));if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;worldGroup.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
+  putGlass(ci,yTop,worldGroup);
   {const lD=lateD(ci),lR=cullR(),far=lD>lR.furn+CS*3;if(far&&!chunkFurn[ci])LATEF.add(ci);else buildChunkFurn(ci);if(lD>lR.shp+CS*3&&!chunkShp[ci]){if(shpChunk[ci])LATES.add(ci)}else buildChunkShapes(ci)}
   if(fresh){loaded.add(ci);buildChunkDecor(ci)}
   cityMask(ci,1);
@@ -4471,7 +4481,7 @@ function* buildChunkStagedGen(ci){
     if(g.attributes.position&&g.attributes.position.count){const m=new THREE.Mesh(g,chunkMat);m.castShadow=m.receiveShadow=true;ter.add(m)}else g.dispose();
     yield}
   if(waterChunks.has(ci)){const gw=(x,y,z)=>getRaw(x,y,z)===38?38:0;const wm=new THREE.Mesh(packGeo(mesh(gw,(id,x,y,z,o)=>{o[0]=.2;o[1]=.58;o[2]=.9},x0,x0+CS,0,H,z0,z0+CS,()=>3)),waterMat);wm.renderOrder=2;wg.add(wm);chunkWater[ci]=wm;yield}
-  {const gg=packGeo(mesh(getGlass,terrainColour,x0,x0+CS,0,yTop,z0,z0+CS));if(gg.attributes.position&&gg.attributes.position.count){const gm=new THREE.Mesh(gg,glassMat);gm.renderOrder=1;gm.receiveShadow=true;wg.add(gm);chunkGlass[ci]=gm}else gg.dispose()}
+  putGlass(ci,yTop,wg);
   yield;const lD=lateD(ci),lR=cullR();if(lD>lR.furn+CS*3){LATEF.add(ci);tlChunk(ci,[])}else yield*buildChunkFurnGen(ci);yield;
   if(lD>lR.shp+CS*3){if(shpChunk[ci])LATES.add(ci)}else{const sm=yield*buildChunkShapesGen(ci);if(sm){wg.add(sm);chunkShp[ci]=sm}}
   yield;if(!chunkDecor[ci])buildChunkDecor(ci);
@@ -4661,15 +4671,18 @@ function buildChunkShapes(ci){if(chunkShp[ci]){worldGroup.remove(chunkShp[ci]);c
 // generator form: yields once per column of blocks so a chunk can be built a slice at a time; returns the mesh (not yet added to the scene)
 function* buildChunkShapesGen(ci){LATES.delete(ci);if(!shpChunk[ci])return null;
   const cx=ci%NCX,cz=Math.floor(ci/NCX),A=shArrays();
-  for(let x=cx*CS;x<cx*CS+CS;x++){yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=0,k=I(x,0,z),top=Math.min(H,chunkTop[ci]+2);y<top;y++,k+=W*D){const id=vox[k];if(!id)continue;const code=SHP.get(k);if(!code)continue;
+  for(let x=cx*CS;x<cx*CS+CS;x++){yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=0,k=I(x,0,z),top=Math.min(H,chunkTop[ci]+2);y<top;y++,k+=W*D){const id=vox[k];if(!id)continue;const code=SHP.get(k);if(!code||GLASS_IDS.has(id))continue;
     shEmit(A,x,y,z,code,id)}}
   return A.idx.length?shGeoMesh(A):null}
 const shArrays=()=>({pos:[],nor:[],clr:[],aos:[],kinds:[],edg:[],idx:[]});
-function shEmit(A,x,y,z,code,id){const{pos,nor,clr,aos,kinds,edg,idx}=A,c=[0,0,0];
+// glass only: true when this face is pressed against another piece of glass, which would otherwise show as a line through the pane
+function shGlHid(bs,b,x,y,z,nx,ny,nz){const a=nx?0:ny?1:2,s=nx+ny+nz>0,pl=b[s?a+3:a],u=(a+1)%3,w=(a+2)%3,hit=(L,p)=>{for(const q of L)if(q!==b&&q[s?a:a+3]===p&&q[u]<=b[u]&&q[u+3]>=b[u+3]&&q[w]<=b[w]&&q[w+3]>=b[w+3])return true;return false};
+  if(hit(bs,pl))return true;if(pl!==(s?16:0))return false;const X=x+nx,Y=y+ny,Z=z+nz;if(!GLASS_IDS.has(get(X,Y,Z)))return false;const c=shGet(X,Y,Z);return c?hit(shBoxes(c,X,Y,Z,false),s?0:16):true}
+function shEmit(A,x,y,z,code,id,gls){const{pos,nor,clr,aos,kinds,edg,idx}=A,c=[0,0,0];
     terrainColour(id,x,y,z,c);const kd=kindOf(id);
-    for(const bx of shBoxes(code,x,y,z,false)){const x0=x+bx[0]/16,y0=y+bx[1]/16,z0=z+bx[2]/16,x1=x+bx[3]/16,y1=y+bx[4]/16,z1=z+bx[5]/16;
+    const bs=shBoxes(code,x,y,z,false);for(const bx of bs){const x0=x+bx[0]/16,y0=y+bx[1]/16,z0=z+bx[2]/16,x1=x+bx[3]/16,y1=y+bx[4]/16,z1=z+bx[5]/16;
       const F=[[1,0,0,x1,[[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]]],[-1,0,0,x0,[[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]]],[0,1,0,y1,[[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]]],[0,-1,0,y0,[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]]],[0,0,1,z1,[[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]]],[0,0,-1,z0,[[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]]]];
-      for(const[nx,ny,nz,pl,vs]of F){// skip faces flush against a full opaque neighbour
+      for(const[nx,ny,nz,pl,vs]of F){if(gls&&shGlHid(bs,bx,x,y,z,nx,ny,nz))continue;// skip faces flush against a full opaque neighbour
         if((nx>0&&pl===x+1)||(nx<0&&pl===x)||(ny>0&&pl===y+1)||(ny<0&&pl===y)||(nz>0&&pl===z+1)||(nz<0&&pl===z)){if(shSolidFull(x+nx,y+ny,z+nz)&&getVis(x+nx,y+ny,z+nz)!==11)continue}
         const base=pos.length/3,sh=ny<0?.72:ny>0?1:(nx?.86:.93);
         for(const v of vs){pos.push(v[0],v[1],v[2]);nor.push(nx,ny,nz);clr.push(c[0]*sh,c[1]*sh,c[2]*sh);aos.push(1);kinds.push(kd);edg.push(0,0,0,0)}
@@ -11246,22 +11259,69 @@ function genPagoda(t){const C=scheme(t,{wall:'#b3263a',trim:'#22252b',roof:'#2a5
 function genIgloo(t){const g=GB(),R=6,snow=gcol('#f4f8ff'),ice=gcol('#d8ecff');for(let x=-R;x<=R;x++)for(let y=0;y<=R;y++)for(let z=-R;z<=R;z++){const d=Math.hypot(x,y*1.05,z);if(d<=R+.4&&d>R-.8)g.set(x,y,z,(y+((x+z)>>1))%2?snow:ice);else if(d<=R-.8&&y>0)g.set(x,y,z,CARVE)}
   for(let z=-R-3;z<=-R+1;z++)for(let x=-2;x<=2;x++)for(let y=0;y<=3;y++){const e=Math.abs(x)===2||y===3;g.set(x,y,z,e?snow:(y===0?snow:CARVE))}g.fur(2,1,2,36);g.fur(2,1,3,37);g.set(-2,1,1,23);return g.packB()}
 // the bank: a columned front, a marble hall with a long counter, the manager's office with the camera desk, and a vault behind a steel door
-function genBank(t){const C=scheme(t,{wall:'#eeeae2',trim:'#c9b07a',roof:'#8a8a8a',door:'#3a2a1a'}),g=GB(),W=23,D=16,H2=7,m1=gcol('#efece4'),m2=gcol('#cfc8b6'),grn=gcol('#24493c'),wood=gcol('#5a3a26'),st=gcol('#7b8492'),stD=gcol('#565e6b'),gold=gcol('#d9b45a'),brass=gcol('#c9a24a'),red=gcol('#8a1f2a'),cash=gcol('#5a9a5a'),box=(x0,y0,z0,x1,y1,z1,c)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)g.set(x,y,z,c)};
-  for(let x=-2;x<=W+1;x++)for(let z=-5;z<=D;z++)g.set(x,0,z,54);for(let x=0;x<W;x++)for(let z=0;z<D;z++)g.set(x,0,z,z>=11&&x>9?(x+z)%2?st:stD:z>=11?wood:(x+z)%2?m1:m2);
-  for(let x=0;x<W;x++)for(let z=0;z<D;z++){if(x&&z&&x<W-1&&z<D-1)continue;for(let y=1;y<=H2;y++){const a=x===0||x===W-1?z:x,win=(z===0||z<9&&(x===0||x===W-1))&&a%4===2&&y>=2&&y<=5;g.set(x,y,z,y===H2||y===1?C.trim:win?11:C.wall)}}
-  box(9,1,0,13,4,0,brass);for(let x=10;x<=12;x++)for(let y=1;y<=3;y++)g.set(x,y,0,CARVE);
-  for(const x of[2,6,16,20])for(let y=1;y<=H2;y++)g.sh(x,y,-3,C.trim,SH.ROUND);box(0,H2+1,-4,W-1,H2+1,-1,C.trim);for(let k=0;k<4;k++)box(2+k*3,H2+2+k,-4,W-3-k*3,H2+2+k,-3,k%2?C.trim:C.wall);g.set(11,H2+4,-5,gold);box(0,H2+1,0,W-1,H2+1,D-1,C.roof);for(let x=0;x<W;x++)for(let z=0;z<D;z++)if(!x||!z||x===W-1||z===D-1)g.set(x,H2+2,z,C.trim);
-  // counter, tills behind glass, the staff gate at the end
-  for(let x=1;x<=16;x++){g.set(x,1,7,x%4===0?brass:wood);if(x%4===0)for(let y=2;y<=3;y++)g.set(x,y,7,brass);else if(x%4!==2)g.sh(x,2,7,11,SH.PANE)}for(const x of[6,10]){g.dec(x,2,7,DEC.register,2);g.dec(x,1,9,DEC.officechair,2)}box(19,1,7,21,1,7,wood);box(19,2,7,21,2,7,brass);
-  // the back wall, office and vault
-  for(let x=1;x<W-1;x++)for(let y=1;y<=H2-1;y++)g.set(x,y,11,x===4&&y<=3?CARVE:(x===14||x===15)&&y<=3?st:x>9?(y===4&&(x===14||x===15)?brass:stD):y===1?wood:m1);for(let z=12;z<D-1;z++)for(let y=1;y<=H2-1;y++)g.set(9,y,z,stD);for(const x of[13,16])for(let y=1;y<=4;y++)g.set(x,y,11,brass);
-  g.dec(6,1,13,DEC.desk,3);g.dec(7,1,13,DEC.officechair,3);g.dec(1,1,14,DEC.filing,1);g.dec(1,1,13,DEC.filing,1);g.dec(8,1,14,DEC.tallplant,0);g.dec(2,1,12,DEC.stool,1);g.dec(3,2,14,DECT.walltv,2,true);g.dec(4,2,14,DECT.walltv,2,true);g.dec(3,1,14,DEC.desk,2);g.dec(6,3,14,DECT.frame,2,true);
-  for(let x=10;x<W-1;x++)for(let y=1;y<=4;y++)g.set(x,y,14,(x+y)%2?st:brass);for(let z=12;z<14;z++)for(let y=1;y<=4;y++)g.set(W-2,y,z,(z+y)%2?st:brass);for(const[x,z,c]of[[11,13,gold],[13,13,cash],[16,13,cash],[18,13,gold],[20,13,cash],[20,12,cash],[10,12,cash]]){g.set(x,1,z,c);if(c===gold)g.sh(x,2,z,gold,SH.SLAB)}
-  // the hall
-  box(9,0,2,13,0,5,red);for(const x of[8,14])for(const z of[3,5])g.sh(x,1,z,brass,SH.POST);g.dec(2,1,1,DEC.sofa2,0);g.dec(20,1,1,DEC.sofa2,0);g.dec(5,1,1,DEC.tallplant,0);g.dec(17,1,1,DEC.tallplant,0);g.dec(1,1,5,DEC.vending,1);g.dec(21,1,5,DEC.lobbytable,3);g.dec(11,5,1,DECT.clock,0,true);
-  for(const[x,z]of[[5,4],[11,4],[17,4],[5,9],[11,9],[17,9],[5,13],[12,13],[18,13]])g.dec(x,H2,z,DECT.ceillight,0,true);
-  const md=g.packB();if(!md)return md;const o=md.min||[0,0,0],V=[];const pt=(k,x,z,dx=0,dz=-1)=>V.push({x:x-o[0]+.5,z:z-o[2]+.5,dx,dz,kind:'pt:'+k,n:V.length,ki:0});pt('out',11,-3);pt('enter',11,2);pt('counter',10,5,0,1);pt('gate',18,7);pt('cctv',4,13,0,1);pt('office',5,12);pt('vault',14,9,0,1);pt('vin',15,12);pt('vd1',14,11);pt('vd2',15,11);pt('teller1',6,8);pt('teller2',10,8);pt('guard1',3,3,1,0);pt('guard2',19,9);
-  [[18,13],[11,13],[13,13],[16,13],[20,12],[10,12]].forEach((q,i)=>pt('loot'+i,...q));[[8,5],[12,4],[4,5],[16,5]].forEach((q,i)=>pt('cust'+i,...q,0,1));md.vend=V.map(q=>Object.assign(q,{bank:'bank'}));return md}
+// the city bank: brick and stone like the coffee shop, two stories of arched windows either side of a stone doorway with a clock over it.
+// Inside, a hall open to the roof with a gallery round the back; the counter and tellers; offices and the vault behind; desks for loans upstairs
+function genBank(t){const g=GB(),W=29,D=22,FH=7,RF=14,mid=14,CZ=10,BZ=14,brick=()=>14,st=gcol('#cfc7b6'),stD=gcol('#b7ae9b'),grn=gcol('#35473f'),grnD=gcol('#2b3a34'),cream=gcol('#e9e0cc'),wal=gcol('#6a4a32'),walL=gcol('#7d5a3e'),oak=[gcol('#8a6444'),gcol('#7e5a3c'),gcol('#946d4b')],brs=gcol('#c9a24a'),rug=gcol('#48695f'),rugD=gcol('#2f4a44'),m1=gcol('#b3ab98'),m2=gcol('#8d938c'),pl=gcol('#e2dccb'),stl=gcol('#7b8492'),stlD=gcol('#565e6b'),ir=gcol('#2f3338'),cash=gcol('#5a9a5a'),gold=gcol('#d9b45a'),lit=gglow('#ffe0a8'),pav=gcol('#b8b2a5'),pav2=gcol('#aca698'),gls=11;
+  const ply=(x,z)=>oak[(x+Math.floor(z/3)*2)%3],PX=[0,5,10,18,23,28],pier=x=>PX.includes(x),door=x=>Math.abs(x-mid)<=1,inVault=(x,z)=>x>=17&&z>=BZ,stair=(x,z)=>x<=2&&z>=3&&z<=9,hall=(x,z)=>z<CZ+1&&!(x<=2&&z>=CZ);
+  // the pavement in front, a strip of stone up to the door
+  for(let x=-1;x<=W;x++)for(let z=-6;z<=D;z++)g.set(x,0,z,Math.abs(x-mid)<=2&&z<0?((x+z)&1?st:stD):(x+z)&1?pav:pav2);
+  // ---- shell ----
+  for(let x=0;x<W;x++)for(let z=0;z<D;z++){const ex=x===0||x===W-1,ez=z===0||z===D-1,e=ex||ez;
+    g.set(x,0,z,e?stD:inVault(x,z)?((x+z)&1?stl:stlD):z>=BZ?ply(x,z):x===1||x===W-2||z===1||z===CZ-1?m2:(x>>1)+(z>>1)&1?m1:cream);
+    for(let y=1;y<RF;y++){let id=CARVE;const Y=y-FH;
+      if(e){id=y===1?st:brick();
+        if(z===0){const bay=!pier(x)&&(x<10||x>18),u=x<10?(x%5):((x-18)%5);
+          if(bay){if(y>=2&&y<=5)id=gls;else if(y===6)id=grn;else if(Y>=1&&Y<=4)id=gls;else if(Y===5)id=u===2||u===3?gls:st;}
+          else if(x>10&&x<18){if(y<=5)id=door(x)?(y<=3?CARVE:y===4?grn:gls):Math.abs(x-mid)===2?grnD:st;else if(y===6)id=st;else if(Math.abs(x-mid)<=2)id=Y>=1&&Y<=4?(Math.abs(x-mid)===2?st:gls):Y===5?st:brick();}}
+        else if(ez){if(Y>=2&&Y<=4&&x%5>1&&x>1&&x<W-2)id=gls;if(x===6&&y<=3)id=grnD}
+        else if(ex){const u=z%5;if(z>1&&z<D-2&&u>=2){if(Y>=1&&Y<=4)id=gls;else if(y>=2&&y<=5&&x&&z<CZ)id=gls}}}
+      else if(y===FH&&!hall(x,z)&&!stair(x,z))id=ply(x,z);
+      g.set(x,y,z,id)}
+    g.set(x,RF,z,e?st:pl)}
+  // ---- the front: brick piers with stone feet and capitals, a string course, sills and keystones, and a deep stone cornice under a parapet ----
+  for(const x of PX)for(let y=1;y<=RF;y++)g.sh(x,y,-1,y===1||y===FH||y===RF?st:y===FH-1||y===RF-1?stD:brick(),SH.PILASTER,2);
+  for(let x=0;x<W;x++){if(!pier(x)&&(x<10||x>18)){g.sh(x,FH,-1,st,SH.SLAB,0,1);g.sh(x,1,-1,st,SH.SLAB,0,1)}g.sh(x,RF,-1,st,SH.SLAB,0,1);if(pier(x))continue}
+  for(const c of[2.5,7.5,20.5,25.5])for(const x of[Math.floor(c),Math.ceil(c)])g.sh(x,FH+6,-1,stD,SH.SLAB,0,1);
+  for(let x=-1;x<=W;x++)for(const z of[-1,D])if(x<0||x>=W||z===D)g.sh(x,RF,z,st,SH.SLAB,0,1);for(let z=0;z<D;z++)for(const x of[-1,W])g.sh(x,RF,z,st,SH.SLAB,0,1);
+  for(let x=0;x<W;x++)for(let z=0;z<D;z++){const e=x===0||x===W-1||z===0||z===D-1;if(!e){g.sh(x,RF+1,z,gcol('#6a6d70'),SH.CARPET);continue}const c=z===0?Math.abs(x-mid):99,h=c<=2?3:c<=4?2:1;for(let k=1;k<=h;k++)g.set(x,RF+k,z,c<=1&&k<3?st:brick());g.sh(x,RF+h+1,z,st,SH.SLAB)}
+  // the doorway: round stone columns carrying a stone hood, a clock in the gable above it, a lamp either side
+  for(const x of[mid-3,mid+3]){g.set(x,1,-2,st);for(let y=2;y<=5;y++)g.sh(x,y,-2,cream,SH.ROUND);g.set(x,6,-2,st);g.set(x,6,-1,st)}for(let x=mid-3;x<=mid+3;x++){g.set(x,6,-1,st);g.set(x,6,-2,st);g.sh(x,FH,-2,stD,SH.SLAB);g.sh(x,FH,-1,stD,SH.SLAB)}for(let x=mid-1;x<=mid+1;x++)g.set(x,FH,-1,st);g.sh(mid,FH+1,-1,st,SH.SLAB);
+  g.dec(mid,RF+2,-1,DECT.clock,0,true);for(const x of[mid-4,mid+4])g.sh(x,4,-1,lit,SH.POST);
+  // out front: clipped hedges in stone troughs, benches, two small trees in pots
+  for(const x0 of[1,20])for(let x=x0;x<x0+8;x++){g.set(x,1,-5,stD);g.sh(x,2,-5,7,SH.SLAB)}for(const x of[4,24])g.fur(x,1,-3,44,2);for(const x of[9,19]){g.set(x,1,-5,st);g.dec(x,1,-3,DEC.tallplant,0)}
+  // ---- the hall ----
+  for(let z=1;z<=CZ-2;z++)for(let x=mid-1;x<=mid+1;x++)g.sh(x,1,z,x===mid?rug:rugD,SH.CARPET);
+  for(const x of[mid-3,mid+3])for(const z of[4,6,8]){g.sh(x,1,z,ir,SH.POST)}
+  for(const x of[5,6,7])g.dec(x,1,1,DEC.sofa2,0);g.dec(6,1,3,DEC.coffeetable,0);g.dec(4,1,1,DEC.tallplant,0);g.dec(8,1,1,DECT.floorlamp,0,true);for(const x of[21,22,23])g.dec(x,1,1,DEC.sofa2,0);g.dec(22,1,3,DEC.coffeetable,0);g.dec(20,1,1,DECT.floorlamp,0,true);g.dec(24,1,1,DEC.tallplant,0);
+  for(const z of[4,6])g.dec(W-2,1,z,DEC.lobbytable,3);g.dec(W-2,3,5,DECT.poster,3,true);g.dec(W-2,3,6,DECT.frame,3,true);
+  // two columns hold up the front of the gallery
+  for(const x of[9,19])for(let y=1;y<FH;y++)g.set(x,y,CZ+1,y===1||y===FH-1?st:cream);
+  // the counter: panelled walnut under a stone top, brass posts, glass between the three windows, and the staff gate at the end
+  for(let x=3;x<=19;x++){const w=x===6||x===11||x===16,p=x===3||x===8||x===13||x===19;g.sh(x,5,CZ,wal,SH.SLAB,0,1);if(w){g.dec(x,1,CZ,DEC.register,2);g.dec(x,1,CZ+2,DEC.officechair,2);continue}g.set(x,1,CZ,p?walL:wal);if(p){for(let y=2;y<=4;y++)g.sh(x,y,CZ,brs,SH.POST)}else for(let y=2;y<=4;y++)g.sh(x,y,CZ,gls,SH.PANE,1)}
+  for(let x=22;x<=27;x++)g.set(x,1,CZ,x&1?walL:wal);g.sh(22,2,CZ,brs,SH.POST);g.dec(25,2,CZ,DECT.plant,0,true);
+  // ---- behind it: a walnut dado, the camera office, the manager's office and the vault ----
+  for(let x=1;x<W-1;x++)for(let y=1;y<FH;y++){const d1=x===4&&y<=3,d2=x===12&&y<=3,vd=(x===21||x===22)&&y<=3,r=Math.hypot(x-21.5,y-2.6);g.set(x,y,BZ,d1||d2?CARVE:x>=17?(vd?stl:r<3.1?(r>2.2?brs:ir):y===FH-1||y===1?ir:stlD):y<=2?(x&1?wal:walL):y===3?walL:pl)}
+  for(let z=BZ+1;z<D-1;z++)for(let y=1;y<FH;y++){g.set(8,y,z,y===1?wal:pl);g.set(16,y,z,z&&y===1?ir:stlD)}
+  g.dec(4,1,D-2,DEC.desk,2);g.dec(3,1,D-2,DEC.desk,2);for(const x of[2,3,4,5])g.dec(x,3,D-2,DECT.walltv,2,true);g.dec(4,1,D-4,DEC.officechair,2);g.dec(1,1,16,DEC.filing,1);g.dec(1,1,17,DEC.filing,1);g.dec(7,1,19,DEC.cabinet,3);g.dec(7,1,16,DEC.cooler,3);g.dec(2,1,D-2,DEC.tallplant,0);
+  g.dec(12,1,18,DEC.desk,0);g.dec(12,1,19,DEC.officechair,2);for(const x of[10,14])g.dec(x,1,16,DEC.armchair,x===10?1:3);for(const x of[10,11,13,14])g.dec(x,1,D-2,DEC.shelf,2);g.dec(9,1,D-2,DEC.tallplant,0);g.dec(15,1,18,DEC.safe,3);g.dec(9,3,17,DECT.frame2,1,true);g.dec(15,4,18,DECT.frame,3,true);for(let x=11;x<=13;x++)for(let z=16;z<=17;z++)g.sh(x,1,z,rug,SH.CARPET);
+  // the vault: deposit boxes on every wall
+  for(let x=17;x<W-1;x++)for(let y=1;y<=5;y++)g.set(x,y,D-2,(x+y)%2?stl:brs);for(let z=BZ+1;z<D-2;z++)for(let y=1;y<=5;y++){g.set(W-2,y,z,(z+y)%2?stl:brs);g.set(17,y,z,(z+y)%2?brs:stl)}for(let x=17;x<W-1;x++)for(let z=BZ+1;z<D-1;z++)g.set(x,FH-1,z,stlD);
+  const LT=[[26,19],[18,19],[19,16],[26,16],[24,19],[20,19]];LT.forEach(([x,z],i)=>{g.set(x,1,z,i<2?gold:cash);if(i<2)g.sh(x,2,z,gold,SH.SLAB)});
+  // ---- the stairs up the left wall, and the gallery ----
+  for(let k=0;k<7;k++)for(const x of[1,2]){g.sh(x,1+k,3+k,k&1?walL:wal,SH.STAIRS,2);for(let y=1;y<=k;y++)g.set(x,y,3+k,wal)}for(let k=0;k<7;k++){g.sh(3,2+k,3+k,ir,SH.BARS,1);if(k)g.sh(3,1+k,3+k,ir,SH.BARS,1)}
+  const U=FH+1;for(let x=3;x<W-1;x++)g.sh(x,U,CZ+1,brs,SH.RAIL,0);for(let x=3;x<W-1;x++){g.sh(x,FH,CZ,wal,SH.SLAB,0,1)}for(let z=CZ;z<=CZ;z++)g.sh(3,U,z,brs,SH.RAIL,1);
+  // loan desks along the front of the gallery, each with two chairs for the customers
+  for(const x of[7,13,19]){g.dec(x,U,15,DEC.desk,0);g.dec(x+1,U,15,DEC.desk,0);g.dec(x,U,16,DEC.officechair,2);for(const a of[0,1])g.fur(x+a,U,13,40,0);g.dec(x+1,U+1,15,DEC.laptop,0);g.dec(x,U+1,15,DECT.plant,0,true);for(let a=-1;a<=2;a++)for(let z=13;z<=16;z++)if(!g.get(x+a,U,z)||g.get(x+a,U,z)===CARVE)g.sh(x+a,U,z,a===-1||a===2?rugD:rug,SH.CARPET)}
+  // a meeting room behind glass at the end
+  for(let z=CZ+2;z<D-1;z++)if(z!==14&&z!==15)for(let y=U;y<=U+3;y++)y===U?g.set(22,y,z,wal):g.sh(22,y,z,gls,SH.PANE,0);for(let z=CZ+2;z<D-1;z++)g.set(22,U+4,z,wal);
+  g.dec(25,U,16,DEC.diningset,0);g.dec(25,U,17,DEC.diningset,0);for(const z of[16,17]){g.fur(24,U,z,40,1);g.fur(26,U,z,40,3)}g.fur(25,U,15,40,0);g.fur(25,U,18,40,2);g.dec(W-2,U+2,17,DECT.whiteboard,3,true);g.dec(23,U,D-2,DEC.tallplant,0);g.dec(26,U,D-2,DEC.cabinet,2);
+  for(const x of[5,6,10,11,16,17])g.dec(x,U,D-2,x%5===0||x===16?DEC.filing:DEC.shelf,2);g.dec(1,U,D-2,DEC.tallplant,0);for(const z of[14,15,16])g.dec(1,U,z,DEC.sofa2,1);g.dec(3,U,15,DEC.coffeetable,0);g.dec(1,U,18,DEC.cooler,1);g.dec(20,U,D-2,DEC.tallplant,0);
+  // ---- light: a glass roof over the hall, three globes on long cords, and lamps everywhere else ----
+  for(let x=5;x<=23;x++)for(let z=3;z<=8;z++){const e=x===5||x===23||z===3||z===8;if(e){g.set(x,RF+1,z,ir);g.set(x,RF,z,ir)}else{g.set(x,RF,z,CARVE);g.set(x,RF+1,z,(x-5)%3===0?ir:gls)}}
+  for(const[x,z,y0]of[[9,5,8],[14,6,7],[19,5,8]]){g.sh(x,y0,z,lit,SH.ROUND);for(let y=y0+1;y<=RF;y++)g.sh(x,y,z,ir,SH.POST)}
+  for(const[x,z]of[[6,12],[11,12],[16,12],[24,12],[4,17],[12,17],[21,17],[25,17]])g.dec(x,FH-1-(x>16&&z===17?1:0),z,DECT.ceillight,0,true);for(const[x,z]of[[3,13],[8,14],[14,14],[20,14],[8,18],[14,18],[25,14],[25,18]])g.dec(x,RF-1,z,DECT.ceillight,0,true);
+  for(const x of[8,14,20])g.dec(x,FH+2,D-2,DECT.frame2,2,true);
+  return bankPts(g.packB(),'bank',[['out',14,-4],['enter',14,2],['counter',11,9,0,1],['gate',20,9],['cctv',4,19,0,1],['office',12,16],['vault',21,12,0,1],['vin',21,16],['vd1',21,14],['vd2',22,14],['teller1',6,12],['teller2',11,12],['guard1',8,4,1,0],['guard2',24,11],...LT.map((q,i)=>['loot'+i,...q]),['cust0',6,8,0,1],['cust1',16,8,0,1],['cust2',18,4,0,1],['cust3',22,5,0,1]])}
 const bankPts=(md,bank,L)=>{if(!md)return md;const o=md.min||[0,0,0];md.vend=L.map(([k,x,z,dx=0,dz=-1],n)=>({x:x-o[0]+.5,z:z-o[2]+.5,dx,dz,kind:'pt:'+k,n,ki:0,bank}));return md};
 // the savings bank: one brick storey under a slate roof, one guard, a short counter and an old vault at the back
 function genSavings(t){const C=scheme(t,{wall:'#9c4a3a',trim:'#d9d2c2',roof:'#4c525b',door:'#2f4a3c'}),g=GB(),W=17,D=13,H2=5,brick=14,sto=gcol('#d9d2c2'),grn=gcol('#2f4a3c'),wood=gcol('#6a4630'),plas=gcol('#e9e2d2'),st=gcol('#7b8492'),stD=gcol('#565e6b'),brass=gcol('#b0935a'),cash=gcol('#5a9a5a'),box=(x0,y0,z0,x1,y1,z1,c)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)g.set(x,y,z,c)};
@@ -13267,7 +13327,7 @@ function genAirport(t){
   // columns down the middle of every terminal
   for(let k=0;k<3;k++)for(let z=ZS[k]+6;z<=ZS[k]+30;z+=6)for(const x of[11,21]){if(Math.abs(z-ZS[k]-18)<2)continue;b(x,x,1,R(z)-1,z,z,pale);g.set(x,1,z,TT[k].c)}
   // =================== interiors ===================
-  const gold=gcol('#d9b45a'),rope=gcol('#a8261f'),glassB=gcol('#9fc3d6'),pot=gcol('#4a8a3a');
+  const gold=gcol('#d9b45a'),rope=gcol('#a8261f'),glassB=11,pot=gcol('#4a8a3a');
   const rail=(x0,x1,z,id)=>{for(let x=x0;x<=x1;x++)sh(x,1,z,id,SH.RAIL,0)},railZ=(x,z0,z1,id)=>{for(let z=z0;z<=z1;z++)sh(x,1,z,id,SH.RAIL,1)};
   const board=(x,z,y,r)=>DC(x,z,7,r,y,true); // flight information screen, hung in the air
   const plant=(x,z)=>DC(x,z,20,0);
@@ -19453,6 +19513,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
       {const cur=gameOf(pid);if(cur&&!mgExitOk(cur,pid)){delete MG.games[id];return mgTell(pid,mgExitNo(cur))}}for(const g2 of Object.values(MG.games))delete g2.pl[pid];MG.games[id].pl[pid]=0;if(op.p&&typeof op.p==='object')mgApply({op:'edit',id,p:op.p},pid);if(Array.isArray(op.pal))mgApply({op:'pal',id,pal:op.pal},pid);break} // set up first, then everyone is told about it
     case'edit':{if(!mgCanEdit(g,pid))return;const p=op.p||{};if('n'in p)g.n=String(p.n).slice(0,28)||g.n;for(const k of['pvp','ff','chat','ded','wanted'])if(k in p)g[k]=!!p[k];if('cash'in p&&mgRole(pid)==='super')g.cash=Math.max(0,Math.min(1000000000,Math.round(+p.cash||0)));if('wallet'in p&&mgRole(pid)==='super')g.wallet=String(p.wallet||'').replace(/[<>&`\u0000-\u001f]/g,'').trim().slice(0,24);if('hunger'in p)g.hunger=['slow','normal','fast'].includes(p.hunger)?p.hunger:'';if('goal'in p)g.goal=Math.max(0,Math.min(200,+p.goal||0));if('tlim'in p){g.tlim=Math.max(30,Math.min(900,+p.tlim||180));g.rs=Date.now()}if('max'in p)g.max=Math.max(2,Math.min(24,+p.max||8));if('bots'in p)g.bots=!!p.bots;if('lives'in p)g.lives=Math.max(0,Math.min(99,Math.round(+p.lives||0)));if('rd'in p)g.rd=Math.max(0,Math.min(60,Math.round((+p.rd||0)*2)/2));if('exit'in p)g.exit=MG_EXIT[p.exit]?p.exit:'any';if('skill'in p)g.skill=BOT_SKILL[p.skill]?p.skill:'normal';
       if(Array.isArray(p.teams)&&p.teams.length>=1&&p.teams.length<=6){g.teams=p.teams.map(mgCleanTeam);if(g.teams.every(t=>t.dm!=null))delete g.dm;g.score=g.teams.map((_,i)=>g.score[i]||0);for(const k in g.pl)if(g.pl[k]>=g.teams.length)g.pl[k]=mgBalance(g)}break}
+    case'reset':{if(!g||!mgCanEdit(g,pid))return;mgRoundEnd(g,pname(pid)+' reset the game.');break}
     case'del':{if(!mgCanEdit(g,pid))return;delete MG.games[op.id];if(MG.def===op.id)MG.def=null;break}
     case'join':{if(!g)return;{const cur=gameOf(pid);if(cur&&cur!==g&&!mgExitOk(cur,pid))return mgTell(pid,mgExitNo(cur))}if(g.pl[pid]==null&&mgHumans(g).length>=mgMax(g))return mgTell(pid,g.n+' is full ('+mgMax(g)+' players)');for(const g2 of Object.values(MG.games))delete g2.pl[pid];const tm=Number.isInteger(op.team)&&op.team>=0&&op.team<g.teams.length?op.team:mgBalance(g);g.pl[pid]=tm;break}
     case'leave':{{const cur=gameOf(pid);if(cur&&!mgExitOk(cur,pid))return mgTell(pid,mgExitNo(cur))}for(const g2 of Object.values(MG.games))delete g2.pl[pid];break}
@@ -19505,8 +19566,10 @@ function wantedOff(){if(MG.wanted===false)return true;const g=gameOf(myId());ret
 function mgMe(){const g=gameOf(myId());return g?{g,t:g.teams[g.pl[myId()]]||g.teams[0],ti:g.pl[myId()]}:null}
 function mgApplySelf(){timeLock=!!MG.freeze;if(MG.blood===false)bloodClear();if(MG.limit&&!MP.applying)SPAWN_LIMIT=MG.limit;const me=mgMe(),key=me?me.g.id+':'+me.ti+':'+JSON.stringify(me.t)+':'+(me.g.round||0):'';if(key===MGX.key){mgHud();return}const was=MGX.key;MGX.key=key;
   if(me&&!was){MGX.stash={inv:inv.slice(),bag:bag.slice(),equip:Object.assign({},equip),species:P.species,abil:[...ABIL],pos:P.pos.clone(),av:avatarId}}
-  if(me){const want=me.t.av||(MGX.stash&&MGX.stash.av)||avatarId;if(want!==avatarId)try{applyAvatar(want,true)}catch(e){}GEN_QUIET=true;try{mgGear(me)}finally{GEN_QUIET=false}mgTeleport(me);{const rk=me.g.id+':'+(me.g.round||0);if(rk!==MGX.rk){MGX.rk=rk;MGX.countT=0;MGX.countPos=P.pos.clone()}}}
-  else if(MGX.stash){let carry=0;if(MGX.wTpl){walletSave(true);MGX.wTpl=null}else for(const A of[inv,bag])for(const it of A)if(it&&it.type==='currency'&&!it.mg)carry+=Math.round(it.value*it.count*(RATE[it.cur]||0));else if(it&&it.type==='moneybag'&&!it.mg)carry+=it.value*(it.count||1);setTimeout(()=>{if(carry>0){giveMoney(cashBreak(carry));try{afterInv()}catch(e){}}},0);const s=MGX.stash;MGX.stash=null;MGX.spawnTok=0;for(let i=0;i<inv.length;i++)inv[i]=s.inv[i]||null;for(let i=0;i<bag.length;i++)bag[i]=s.bag[i]||null;Object.assign(equip,s.equip);if(s.av&&s.av!==avatarId)try{applyAvatar(s.av)}catch(e){}P.mgSpd=1;setPlayerSize(1);P.mgArmor=1;P.mgFly=false;setSpecies(s.species||null,true);try{renderBar();updateHand();updateEquip();if(invOpen)renderInv()}catch(e){}genDone('Left the minigame',false,'tip')}
+  if(me){const want=me.t.av||(MGX.stash&&MGX.stash.av)||avatarId;if(want!==avatarId)try{applyAvatar(want,true)}catch(e){}{const gk=me.g.id+':'+me.ti+':'+JSON.stringify(me.t),again=MGX.gk===gk;MGX.gk=gk;if(again){try{copsForget()}catch(e){}if(P.dead)try{respawn()}catch(e){console.error(e)}}
+    // a new round in a Drug Empire game never touches what you're carrying: that's your progress
+    if(again&&cartelOn())setHP(100);else{GEN_QUIET=true;try{mgGear(me)}finally{GEN_QUIET=false}}}mgTeleport(me);{const rk=me.g.id+':'+(me.g.round||0);if(rk!==MGX.rk){MGX.rk=rk;MGX.countT=0;MGX.countPos=P.pos.clone()}}}
+  else if(MGX.stash){MGX.gk=null;let carry=0;if(MGX.wTpl){walletSave(true);MGX.wTpl=null}else for(const A of[inv,bag])for(const it of A)if(it&&it.type==='currency'&&!it.mg)carry+=Math.round(it.value*it.count*(RATE[it.cur]||0));else if(it&&it.type==='moneybag'&&!it.mg)carry+=it.value*(it.count||1);setTimeout(()=>{if(carry>0){giveMoney(cashBreak(carry));try{afterInv()}catch(e){}}},0);const s=MGX.stash;MGX.stash=null;MGX.spawnTok=0;for(let i=0;i<inv.length;i++)inv[i]=s.inv[i]||null;for(let i=0;i<bag.length;i++)bag[i]=s.bag[i]||null;Object.assign(equip,s.equip);if(s.av&&s.av!==avatarId)try{applyAvatar(s.av)}catch(e){}P.mgSpd=1;setPlayerSize(1);P.mgArmor=1;P.mgFly=false;setSpecies(s.species||null,true);try{renderBar();updateHand();updateEquip();if(invOpen)renderInv()}catch(e){}genDone('Left the minigame',false,'tip')}
   mgHud()}
 function mgGear(me){if(MGX.wTpl)walletSave(true);const t=me.t;for(let i=0;i<inv.length;i++)inv[i]=null;for(let i=0;i<bag.length;i++)bag[i]=null;MGX.giving=true;try{const list=mgLoadList(t.load);if(t.rand){const pool=RAND_WEAPONS.slice().sort(()=>Math.random()-.5);list.push(pool[0],pool[1])}for(const x of list)try{tryGenerate(x)}catch(e){}}finally{MGX.giving=false}
   P.mgSpd=t.spd;setPlayerSize(t.size);P.mgArmor=100/t.hp;P.mgFly=t.fly;setHP(100);setSpecies(t.sp?{a:(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0],t:t.sp}:null,true);try{renderBar();updateHand();if(invOpen)renderInv()}catch(e){}try{cartelGear(me)}catch(e){}}
@@ -21326,6 +21389,7 @@ function mgPage(){const root0=$('mgBody');if(!root0)return;root0.textContent='';
   for(const g of Object.values(MG.games)){const row=mgEl('div','mgrow',null,s2);const n=mgHumans(g).length,nb=Object.keys(g.pl).length-n;const info=mgEl('div','mginfo',null,row);mgEl('span','mgname',g.n,info);mgEl('small',null,(MG_TPL[g.tpl]||MG_TPL.custom).n+' · '+n+'/'+mgMax(g)+' players'+(nb?' + '+nb+' bot'+(nb>1?'s':''):'')+' · by '+(g.ownerName&&g.owner!==myId()&&g.owner!=='h'&&!(MP.players&&MP.players.has(g.owner))?g.ownerName:pname(g.owner))+(MG.def===g.id?' · ★ default':''),info);const act=mgEl('div','mgact',null,row);
     if(g!==mine)mgBtn(act,'Join','go sm',()=>mgSend({op:'join',id:g.id}));if(mgCanEdit(g,me))mgBtn(act,MGX.edit===g.id?'Done':'Settings','sm',()=>{MGX.edit=MGX.edit===g.id?null:g.id;mgPage()});
     if(admin)mgBtn(act,MG.def===g.id?'★':'☆','sm',()=>mgSend({op:'setdef',id:MG.def===g.id?null:g.id})).title='Players who join the server go straight into the default minigame';
+    if(mgCanEdit(g,me)){const r=mgBtn(act,'Reset','sm',()=>{if(r.dataset.arm){mgSend({op:'reset',id:g.id});r.dataset.arm='';r.textContent='Reset'}else{r.dataset.arm=1;r.textContent='Sure?';setTimeout(()=>{r.dataset.arm='';r.textContent='Reset'},2500)}});r.title='Scores, lives and players start over. Settings and Drug Empire progress stay as they are'}
     if(mgCanEdit(g,me)){const d=mgBtn(act,'Delete','sm danger',()=>{if(d.dataset.arm){mgSend({op:'del',id:g.id})}else{d.dataset.arm=1;d.textContent='Sure?';setTimeout(()=>{d.dataset.arm='';d.textContent='Delete'},2500)}})}
     if(MGX.edit===g.id)mgEditor(s2,g)}
   if(!Object.keys(MG.games).length)mgEl('div','hsnote','Nothing running yet. Open the Create tab to start one.',s2);return}

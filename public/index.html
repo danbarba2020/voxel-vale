@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.738</div>
+<div class="lver">v1.739</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -8826,15 +8826,26 @@ function bubbleFit(m){const sp=m.bubble;if(!sp||typeof camera==='undefined'||!ca
   const d=-_bfV.z;if(d<.3)return;const lim=d*Math.tan(camera.fov*Math.PI/360)*.9,room=lim-_bfV.y;if(room>=u.h0)return;
   const f=Math.max(.55,room/u.h0);let h=u.h0*f;if(room<h){const low=Math.min(.5,h-room,u.y0-((m.rig&&m.rig.height)||2)-.1);if(low>0)sp.position.y=u.y0-low}
   sp.scale.set(u.w0*f,h,1)}
-function mobSay(m,text){if(m&&m.lines&&m.lines.includes(text)&&!npcAngry(m)&&(npcHurting(m)||npcScared(m)||npcOnDuty(m)))return; // nobody bleeding or terrified asks where the gift shop is
-  text=noEmoji(text);
+// a long remark is shown a sentence at a time, never as one big block over the screen
+function sayParts(t,n=48){t=String(t).replace(/\s+/g,' ').trim();if(t.length<=n+6)return[t];const out=[];let cur='';const cl=t.match(/[^.!?…;,]+[.!?…;,]+["'”’)]*\s*|[^.!?…;,]+$/g)||[t];
+  for(let c of cl){if((cur+c).trim().length<=n){cur+=c;if(/[.!?…]["'”’)]*\s*$/.test(c)&&cur.length>n*.55){out.push(cur.trim());cur=''}continue}if(cur.trim()){out.push(cur.trim());cur=''}while(c.trim().length>n){const k=c.lastIndexOf(' ',n);if(k<8)break;out.push(c.slice(0,k).trim());c=c.slice(k+1)}cur=c}
+  if(cur.trim()){const l=out[out.length-1];if(l&&cur.trim().length<15&&l.length+cur.length<n+16)out[out.length-1]=l+' '+cur.trim();else out.push(cur.trim())}return out}
+const sayTime=t=>Math.max(1.9,1+t.length*.055);
+function bubbleTick(m,dt){if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){const q=m.sayQ;if(q&&q.length&&!m.dead)bubblePut(m,q.shift());else bubbleOff(m)}}if(m.bubble)try{bubbleFit(m)}catch(e){}}
+function bubbleOff(m){m.sayQ=null;m.bubbleT=0;if(m.bubble){m.g.remove(m.bubble);m.bubble.material.map.dispose();m.bubble=null}}
+// true while somebody near you is already speaking, or you're in a conversation yourself: everyone with nothing important to say waits their turn
+function voiceBusy(me,pal){const now=performance.now();for(const o of mobs){if(o===me||o===pal||o.dead)continue;if((o.bubble||o.talking||o._lcT&&now-o._lcT<9000||o.conv&&o.conv.lead&&!o.conv.wait)&&Math.abs(o.pos.y-P.pos.y)<6&&o.pos.distanceTo(P.pos)<17)return true}return false}
+// returns how long it takes to say. whole: keep it in one bubble
+function mobSay(m,text,whole){if(m&&m.lines&&m.lines.includes(text)&&!npcAngry(m)&&(npcHurting(m)||npcScared(m)||npcOnDuty(m)))return; // nobody bleeding or terrified asks where the gift shop is
+  text=noEmoji(text);const L=whole?[text]:sayParts(text),T=L.reduce((a,t)=>a+Math.max(L.length>1?0:3,sayTime(t)),0);m.sayQ=L.slice(1);m.sayOnly=L.length<2;bubblePut(m,L[0]);return T}
+function bubblePut(m,text){
   if(m.bubble){m.g.remove(m.bubble);m.bubble.material.map.dispose()}
   const c=document.createElement('canvas'),F="600 34px 'Pixelify Sans', sans-serif";let g=c.getContext('2d');g.font=F;
   const words=String(text).split(/\s+/),lines=[];let cur='';for(const w0 of words){const t2=cur?cur+' '+w0:w0;if(g.measureText(t2).width>440&&cur){lines.push(cur);cur=w0}else cur=t2}if(cur)lines.push(cur);if(lines.length>6){lines.length=6;lines[5]=lines[5].replace(/[,;:.!?]?$/,'…')}
   const LH=40,bh=lines.length*LH+22;c.width=512;c.height=bh+26;g=c.getContext('2d');g.font=F;const w=Math.min(500,Math.max(...lines.map(l=>g.measureText(l).width))+36);
   g.fillStyle='#ffffff';g.fillRect(256-w/2,6,w,bh);g.beginPath();g.moveTo(244,6+bh);g.lineTo(256,24+bh);g.lineTo(268,6+bh);g.fill();
   g.fillStyle='#1d1f24';g.textAlign='center';g.textBaseline='middle';lines.forEach((l,i)=>g.fillText(l,256,6+11+LH/2+i*LH));
-  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,depthWrite:false,transparent:true}));sp.scale.set(2.6,2.6*c.height/512,1);sp.center.set(.5,0);sp.renderOrder=951;sp.position.y=(m.rig.height||2)+.78;m.g.add(sp);m.bubble=sp;m.bubbleT=Math.max(3.5,String(text).length*.07);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,depthWrite:false,transparent:true}));sp.scale.set(2.6,2.6*c.height/512,1);sp.center.set(.5,0);sp.renderOrder=951;sp.position.y=(m.rig.height||2)+.78;m.g.add(sp);m.bubble=sp;m.bubbleT=Math.max(m.sayOnly?3:0,sayTime(text));if(m.pos&&!m.talking&&!(m._lcT&&performance.now()-m._lcT<20000)&&!(m.conv&&m.conv.join))sp.scale.multiplyScalar(.8); // people you're only overhearing take up less of the view
 }
 
 // ragdoll with a skeleton: limited cone-twist joints at shoulders/hips/neck, and limbs that collide with each other so the body can't fold through itself
@@ -9299,7 +9310,7 @@ function riseAt(K,t){const n=K.length-1;t=Math.max(0,Math.min(K[n][0],t));let i=
 function riseStart(m,back,yw){const g=m.g,L=g.userData.rag,sc=g.scale.y||1;m.yaw=yw;m.rise={t:0,K:back?RISE_BACK:RISE_FRONT,h:(L.legL?L.legL.position.y:.7)*sc,order:g.rotation.order};g.rotation.order='YXZ';riseStep(m,0)}
 function riseEnd(m){const R=m.rise;if(!R)return;m.rise=null;const g=m.g,L=g.userData.rag;g.rotation.set(0,m.yaw,0);g.rotation.order=R.order;g.position.copy(m.pos);for(const k of['legL','legR','armL','armR'])if(L[k])L[k].rotation.x=0}
 function riseStep(m,dt){const R=m.rise,K=R.K,g=m.g,L=g.userData.rag;R.t+=dt*(R.rate||1);m.walk=false;
-  if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){g.remove(m.bubble);m.bubble=null}}if(m.bubble)try{bubbleFit(m)}catch(e){}
+  bubbleTick(m,dt)
   if(R.t>=K[K.length-1][0]){riseEnd(m);m.stunT=.5;return}
   const[,a,hy,hz,leg,arm]=riseAt(K,R.t);
   const f=(hz-Math.sin(a))*R.h,y=(hy-Math.cos(a))*R.h+(hy<.3?.12:0)*(1-Math.min(1,R.t/1.2));
@@ -9637,7 +9648,7 @@ function updateMobs(dt){
     if(m.flA)mobUnflinch(m);if(m.seat&&(m.throwT>0||m.rise||m.ride||m.trainRide))seatDrop(m);if(m.throwT>0){riseEnd(m);throwStep(m,dt);continue}if(m.rise){riseStep(m,dt);continue}mobMartialStep(m,dt);
     if(m.yaw!==m.yaw)m.yaw=0;if(!(Number.isFinite(m.pos.x)&&Number.isFinite(m.pos.y)&&Number.isFinite(m.pos.z))){if(m.seat)seatDrop(m);m.path=null;m.vy=0;m.pos.copy(m._ok||m.home)}else(m._ok||(m._ok=new THREE.Vector3())).copy(m.pos); // one bad number must never spread from person to person
     if((m.emT=(m.emT||Math.random()*.3)-dt)<=0){m.emT=.3;try{mobFree(m)}catch(e){}}
-    const p=m.pos,rig=m.rig;m.t-=dt;if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){m.g.remove(m.bubble);m.bubble=null}}if(m.bubble)try{bubbleFit(m)}catch(e){}
+    const p=m.pos,rig=m.rig;m.t-=dt;bubbleTick(m,dt);
     if(m.ride)continue;if(m.trainRide){if(RT.trains.includes(m.trainRide.T))continue;m.trainRide=null}
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&!(m.onJob>clock.elapsedTime)&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
@@ -9669,7 +9680,7 @@ function updateMobs(dt){
     if(m===P.mount){sp=mountMove(m,dt)}else{
     if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);if(!(m.sleepT>0))m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5); // someone lying down stays put (their head follows you instead, see mobAnim)
      
-      if(npcAngry(m)&&!m.guide&&!m.vend&&m.spec.k==='person'){if(clock.elapsedTime-(m.said||0)>6){m.said=clock.elapsedTime;mobSay(m,angryLine(m))}}else if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/\bstole my /.test(m.grudge.what)?(w=>['You! Where\'s my '+w+'?!',w==='car'?'Car thief!':'Thief!','Don\'t you dare come near me.'])((m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[0,'car'])[1]):(m.wd||m.hp<mobMaxHp(m)*.8||/stab|cut|shot|shoot|knife|attack|hit/i.test(m.grudge.what))?['Stay back! Please!','Get away from me!','Somebody help me!']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45){m.said=clock.elapsedTime;
+      if(npcAngry(m)&&!m.guide&&!m.vend&&m.spec.k==='person'){if(clock.elapsedTime-(m.said||0)>6){m.said=clock.elapsedTime;mobSay(m,angryLine(m))}}else if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/\bstole my /.test(m.grudge.what)?(w=>['You! Where\'s my '+w+'?!',w==='car'?'Car thief!':'Thief!','Don\'t you dare come near me.'])((m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[0,'car'])[1]):(m.wd||m.hp<mobMaxHp(m)*.8||/stab|cut|shot|shoot|knife|attack|hit/i.test(m.grudge.what))?['Stay back! Please!','Get away from me!','Somebody help me!']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45&&(m.mood==='aggressive'||!voiceBusy(m))){m.said=clock.elapsedTime;
         if(m.guide||m.vend||m.mood==='aggressive'||(m.look&&CREATURE_BODY.has(m.look.body))||m.spec.k!=='person')mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)]);
         else if(!m.conv&&!m.talking&&clock.elapsedTime>talkNext&&Math.random()<.6){talkNext=clock.elapsedTime+9;ownLine(m,'greet')}}}
     else if(m.adz&&m.adz.out){}
@@ -15207,14 +15218,14 @@ const NLINES={p:new Map(),ask:new Map(),busy:false};
 async function ownFetch(role){const n=performance.now();if(NLINES.busy||n-(NLINES.ask.get(role)||-1e9)<240000)return;NLINES.busy=true;NLINES.ask.set(role,n);
   try{const r=await fetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'lines',mode:'lines',role,heard:HEARD.list.s.slice(-400)})}),j=await r.json().catch(()=>({}));if(Array.isArray(j.lines)){const L=j.lines.filter(q=>q&&q.say&&!HEARD.list.s.includes(q.id)).map(q=>({id:+q.id||0,k:String(q.k),say:String(q.say).slice(0,140)}));if(L.length)NLINES.p.set(role,L)}}catch(e){}finally{NLINES.busy=false}}
 // says something of their own (greet, work, rest, home). With nothing fresh to say they keep quiet: silence beats hearing the same line again
-function ownLine(m,kind){if(npcHurting(m)||npcOnDuty(m)||m.conv||m.talking||m.dead||npcScared(m)||m.angry>0||m.wd&&m.wd.out||!m.pos||m.pos.distanceTo(P.pos)>30)return false;
+function ownLine(m,kind){if(npcHurting(m)||npcOnDuty(m)||m.conv||m.talking||m.dead||npcScared(m)||m.angry>0||m.wd&&m.wd.out||!m.pos||m.pos.distanceTo(P.pos)>16||voiceBusy(m))return false;
   if(!AI.ok||AI.mode!=='cloud'){if(kind==='greet')mobSay(m,smallTalk(m));return kind==='greet'}
   const role=roleOf(m),L=NLINES.p.get(role),i=L?L.findIndex(q=>q.k===kind):-1;if(!L||L.length<4||i<0)ownFetch(role);if(i<0)return false;const q=L.splice(i,1)[0];HEARD.add('s',q.id);mobSay(m,q.say);m.mem=m.mem||{facts:[],opinions:{},log:[]};m.mem.said=(m.mem.said||[]).concat(q.say).slice(-3);return true}
 // ---------- NPC chit-chat ----------
 // every conversation is written fresh by the same AI the player talks to; with no AI available, people simply don't stop to chat
 let convCd=0,chatBusy=false,chatNext=0;const CHAT_SAID=[];
 const CHAT_SCHEMA={type:'object',properties:{lines:{type:'array',items:{type:'object',properties:{who:{type:'integer'},say:{type:'string'}},required:['who','say']}}},required:['lines']};
-const CHAT_SYS=`Write a short, natural overheard conversation (3 to 6 lines) between two characters A (who 0) and B (who 1) who just bumped into each other in Blockwise, a cheerful voxel sandbox world. Use their character sheets: their jobs, moods, memories and opinions. Write how real people actually talk: casual, specific, each line answering the one before. Make it worth eavesdropping on: each one's personality and way_of_talking should be obvious from any single line. Let them disagree, misunderstand, gossip about someone by name, or be dead serious about something ridiculous and oddly specific. No small talk about weather or being busy, no catchphrases, job cliches or narrating what their job does. Each line max 18 words. already_said lists lines overheard around town recently: pick a different subject and do not reuse them. Reply JSON {lines:[{who,say}]}.`;
+const CHAT_SYS=`Write a short, natural overheard conversation (3 or 4 lines) between two characters A (who 0) and B (who 1) who just bumped into each other in Blockwise, a cheerful voxel sandbox world. Use their character sheets: their jobs, moods, memories and opinions. Write how real people actually talk: casual, specific, each line answering the one before. Make it worth eavesdropping on: each one's personality and way_of_talking should be obvious from any single line. Let them disagree, misunderstand, gossip about someone by name, or be dead serious about something ridiculous and oddly specific. No small talk about weather or being busy, no catchphrases, job cliches or narrating what their job does. Each line max 10 words, often fewer. already_said lists lines overheard around town recently: pick a different subject and do not reuse them. Reply JSON {lines:[{who,say}]}.`;
 const chatSheet=m=>{m.mem=m.mem||{facts:[],opinions:{},log:[]};return{name:m.name.replace(/^✦ /,''),what:ROLE_TITLE(roleOf(m)),...npcPersona(m),mood:m.mood,memories:(m.mem.facts||[]).slice(-4),opinions:m.mem.opinions||{},you_said_earlier:m.mem.said}};
 const chatClean=m=>{const q=m.mem||{};return!(q.facts||[]).length&&!Object.keys(q.opinions||{}).length&&!(q.log||[]).length&&!m.alive};
 const chatPair=(a,b)=>{const t=m=>m.name+'|'+(m.look&&m.look.role||m.spec.a||''),A=t(a),B=t(b);return{ra:roleOf(a),rb:roleOf(b),pa:psHash(A,1)%PS_A.length,pb:psHash(B,1)%PS_A.length,wa:psHash(A,2)%PS_B.length,wb:psHash(B,2)%PS_B.length,night:dayT<.22||dayT>.78?1:0}};
@@ -15249,15 +15260,16 @@ function joinConv(text){if(!AI.ok)return false;const now=performance.now(),fx=-M
     C.lines=lines;C.wait=false});return true}
 function convTick(dt){try{staffTick(dt)}catch(e){console.error(e)}if((sitT-=dt)<=0){sitT=.35;try{sitterTick()}catch(e){console.error(e)}}convCd-=dt;for(const st of STATIONS){const o=st.userData.owner;if(!o||o.dead||!mobs.includes(o)||o.station!==st||!o.rt||o.rt.st!=='work'||o.pos.distanceTo(st.position)>4){STATIONS.delete(st);scene.remove(st);if(o&&o.station===st)o.station=null}}
   for(const m of mobs){const C=m.conv;if(!C)continue;const o=C.other;if(m.dead||o.dead||!mobs.includes(o)){m.conv=null;continue}if(npcScared(m)||npcScared(o)||npcOnDuty(m)||npcOnDuty(o)||npcHurting(m)||npcHurting(o)){m.conv=null;o.conv=null;continue}const you=C.join&&P.pos.distanceTo(m.pos)<12,want=Math.atan2((you?P.pos.x:o.pos.x)-m.pos.x,(you?P.pos.z:o.pos.z)-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);m.walk=false;m.t=1;
-    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){const ln=C.lines.shift();if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m,say=ln.say.slice(0,150);mobSay(sp,say);C.t=2.6+say.length*.045;sp.bubbleT=C.t+.8;chatNote(C,m,o,sp,say);if(C.join)gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a')}}}
+    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){if(!C.join&&voiceBusy(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}const ln=C.lines.shift();if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;chatNext=Math.max(chatNext,clock.elapsedTime+12+Math.random()*10);continue}const sp=ln.who===1?o:m,say=ln.say.slice(0,150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join)gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a')}}}
   if(convCd>0)return;convCd=2.5;
   if(!AI.ok||chatBusy||clock.elapsedTime<chatNext)return;
-  const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.vend&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<25&&(m.chatCd||0)<clock.elapsedTime);
+  const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.vend&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<15&&Math.abs(m.pos.y-P.pos.y)<4&&(m.chatCd||0)<clock.elapsedTime);
+  if(idle.length<2||voiceBusy())return; // one conversation at a time, or you can't follow any of them
   for(let i=0;i<idle.length;i++)for(let j=i+1;j<idle.length;j++){const a=idle[i],b=idle[j];if(a.pos.distanceTo(b.pos)>6||Math.random()<.5)continue;
     a.chatCd=b.chatCd=clock.elapsedTime+45+Math.random()*40;const C={other:b,lead:true,t:.3,lines:[],wait:true},D={other:a,lead:false};a.conv=C;b.conv=D;
     chatBusy=true;chatNext=clock.elapsedTime+25;
     aiChat(a,b).catch(()=>null).then(L=>{chatBusy=false;if(a.conv!==C)return;
-      const lines=(Array.isArray(L)?L:[]).slice(0,6).map(l=>({who:l&&l.who?1:0,say:String(l&&l.say||'')})).filter(l=>l.say);
+      const lines=(Array.isArray(L)?L:[]).slice(0,5).map(l=>({who:l&&l.who?1:0,say:String(l&&l.say||'')})).filter(l=>l.say);
       if(!lines.length){a.conv=null;if(b.conv===D)b.conv=null;return}
       C.lines=lines;C.wait=false;CHAT_SAID.push(...lines.map(l=>l.say.slice(0,90)));CHAT_SAID.splice(0,CHAT_SAID.length-12)});
     return}}
@@ -17552,7 +17564,7 @@ function airDown(S,dt,A,vb,dust){const e=S.c.e,p=e.b.position,gy=A.y+vb,hgt=p.y-
 // ---- people getting in: they walk to the side door and climb up into it, and only then are they gone from view. While they do, they're moved by hand so there's nothing for them to trip over or walk off
 function airGrip(m){const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);const k=LC.peds.indexOf(m);if(k>=0)LC.peds.splice(k,1);sosFxDrop(m);riseEnd(m);m.path=null;m.walk=false;m.cmd={type:'stay'};if(m.g.parent!==scene)scene.add(m.g)}
 function airPose(m,x,y,z,yw,leg,arm,dt){m.pos.set(x,y,z);const g=m.g,L=g.userData.rag||{};g.position.copy(m.pos);const d=Math.atan2(Math.sin(yw-m.yaw),Math.cos(yw-m.yaw));m.yaw+=d*Math.min(1,dt*7);g.rotation.set(0,m.yaw,0);if(L.legL){L.legL.rotation.x=leg;L.legR.rotation.x=-leg}if(L.armL){L.armL.rotation.x=arm!=null?arm:-leg*.7;L.armR.rotation.x=arm!=null?arm:leg*.7}
-  if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){g.remove(m.bubble);m.bubble=null}else try{bubbleFit(m)}catch(e){}}}
+  bubbleTick(m,dt)}
 function airClimb(S,m,pat){airGrip(m);(S.climb||(S.climb=[])).push({m,pat,u:0,x:m.pos.x,y:m.pos.y,z:m.pos.z})}
 function airClimbTick(S,dt){const e=S.c.e,p=e.b.position,h=S.hd||0,vb=e.veh.bottom||e.veh.half.y||1;for(const c of S.climb.slice()){const m=c.m,rx=Math.cos(h),rz=-Math.sin(h),sd=(c.x-p.x)*rx+(c.z-p.z)*rz>=0?1:-1,w=(e.veh.half.x||1)+.35,dx=p.x+rx*sd*w,dz=p.z+rz*sd*w,L=Math.hypot(dx-c.x,dz-c.z),t1=Math.max(.05,L/2.5);c.u+=dt;
     if(c.u<t1){const k=c.u/t1;airPose(m,c.x+(dx-c.x)*k,c.y,c.z+(dz-c.z)*k,L>.3?Math.atan2(dx-c.x,dz-c.z):m.yaw,Math.sin(c.u*9)*.6,null,dt);continue}
@@ -19153,12 +19165,12 @@ function applyEnt(d){const was=MP.applying;MP.applying=true;try{const paint=/^#[
 // A networked person's speech comes from whoever runs them (the host, or the player they're fighting or following), plus anything said to a
 // player who is talking to them right now. Everyone else's copy stays quiet on its own, so nobody sees a line the others don't.
 const SAY_NET={last:new Map()};
-{const _say=mobSay;mobSay=function(m,text){
+{const _say=mobSay;mobSay=function(m,text,whole){
   if(!MP.role||MP.applying||!m||!m.nid||!m.spec)return _say.apply(this,arguments);
   const now=performance.now(),runs=MP.role==='host'?(!m.netOwner||m.netOwner==='h'):m.netOwner===MP.id,direct=m.talking||(m._lcT&&now-m._lcT<20000);
   if(!runs&&!direct)return; // another game is speaking for them
-  _say.apply(this,arguments);const t=String(text||'').slice(0,240),k=m.nid+'|'+t;if(now-(SAY_NET.last.get(k)||0)<700)return;SAY_NET.last.set(k,now);if(SAY_NET.last.size>300)SAY_NET.last.clear();
-  try{sendUp({t:'msay',nid:m.nid,s:t})}catch(e){}}}
+  const took=_say.apply(this,arguments),t=String(text||'').slice(0,240),k=m.nid+'|'+t;if(now-(SAY_NET.last.get(k)||0)<700)return took;SAY_NET.last.set(k,now);if(SAY_NET.last.size>300)SAY_NET.last.clear();
+  try{sendUp({t:'msay',nid:m.nid,s:t})}catch(e){}return took}}
 
 
 // ---- WHO RUNS LOOSE THINGS (like Roblox's network ownership) ----
@@ -21773,7 +21785,7 @@ function chatStyle(pid){const g=pid&&gameOf(pid);if(g&&g.teams&&g.teams[g.pl[pid
 const LOCAL_CHAT_R=30,LC_HEAR=16,PB={bubble:null};
 // whoever was talking has left the car: their speech bubble doesn't stay behind in it
 function sayOff(h){if(!h||!h.bubble)return;if(h.g)h.g.remove(h.bubble);h.bubble.material.map.dispose();h.bubble=null;h.bubbleT=0}
-function chatBubble(g,h,holder,text){holder.g=g;holder.rig={height:h};mobSay(holder,String(text).slice(0,120));const sp=holder.bubble,ms=(holder.bubbleT+1.5)*1000;setTimeout(()=>{if(holder.bubble===sp&&sp){g.remove(sp);sp.material.map.dispose();holder.bubble=null}},ms)}
+function chatBubble(g,h,holder,text){holder.g=g;holder.rig={height:h};mobSay(holder,String(text).slice(0,120),true);const sp=holder.bubble,ms=(holder.bubbleT+1.5)*1000;setTimeout(()=>{if(holder.bubble===sp&&sp){g.remove(sp);sp.material.map.dispose();holder.bubble=null}},ms)}
 const LC_GREET=/\b(hi|hello|hey|hiya|howdy|yo|greetings|sup|good (morning|afternoon|evening|day)|what'?s up)\b/i,LC_ALL=/\b(everyone|everybody|anyone|anybody|someone|somebody|guys|folks|people|y'?all|you all)\b/i,LC_HELP=/\b(help|please|need|emergency|hurt|stuck|lost|fire|thief|stop|careful|watch out|look out|follow|come|stay|wait)\b/i;
 const lcRx=n=>new RegExp('(^|[\\s,.!?@])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([\\s,.!?]|$)','i');
 // who hears it and finds it relevant: named, addressed by job, asked of the room, a greeting, a question or a plea, and close enough
@@ -23483,7 +23495,7 @@ function melee(kind,it){faceAim();
 // a solid blunt hit (fists in gloves, knuckledusters, bats, clubs, pans, batons, hammers) sometimes puts someone on the floor as a ragdoll
 const BLUNT_RE=/club|\bbat\b|frying pan|\bpan\b|skillet|knuckle|glove|hammer|crowbar|mace|rolling pin|baton|nightstick|truncheon|cudgel|flail|nunchuck|maul|morning star|wrench|shovel|golf club/i;
 // out cold: legs go, down like a sack, and they stay there a good while before coming round
-function gloveKO(m,ux,uz){if(m.dead||!mobs.includes(m))return;m.bubbleT=0;m.wasKO=true;try{const q=mobSay;if(knockMob(m,{x:ux*3.4,y:1.5,z:uz*3.4},5)){if(m.bubble){m.g.remove(m.bubble);m.bubble=null}const k=KNOCK[KNOCK.length-1];if(k){k.dur=9+Math.random()*7;k.ko=true}SFX.play('hitGlove',1)}}catch(e){console.error(e)}}
+function gloveKO(m,ux,uz){if(m.dead||!mobs.includes(m))return;m.bubbleT=0;m.wasKO=true;try{const q=mobSay;if(knockMob(m,{x:ux*3.4,y:1.5,z:uz*3.4},5)){bubbleOff(m);const k=KNOCK[KNOCK.length-1];if(k){k.dur=9+Math.random()*7;k.ko=true}SFX.play('hitGlove',1)}}catch(e){console.error(e)}}
 function meleeFloor(m,a,ux,uz){if(/glove/i.test(inv[sel]&&inv[sel].name||''))return; // they've got their own knockout
   if(!m||m.dead||m.mount||!mobs.includes(m))return;const it=inv[sel],n=it&&it.name||'';if(!(BLUNT_RE.test(n)||(it&&/mace|hammer|flail/.test(it.mclass||''))))return;
   const ch=(a.type==='slam'?.6:a.type==='spin'?.4:.22)+(/bat|club|hammer|maul|mace/i.test(n)?.12:0)+(m.hp<(m.hpMax||100)*.4?.15:0);if(Math.random()>ch)return;

@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.726</div>
+<div class="lver">v1.727</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5117,6 +5117,7 @@ function explode(px,py,pz,r,quiet,nuke){try{crumb('explosion')}catch(_){}
     if(e.gas&&!e.blown){if(L<r*2.1)setTimeout(()=>gasBlow(e),120+Math.random()*260);continue}
     if(e.kind==='bomb'){if(!VEH_BLAST&&e.fuse!=null&&L<r*1.8)e.fuse=Math.min(e.fuse,.12+Math.random()*.25);continue}
     if(e.veh&&!e.veh.dead){const k=Math.max(0,1-L/(r*2.6));if(!VEH_BLAST&&e.veh.info&&e.veh.info.air){const q=L||1;e.blast={x:dx/q,y:dy/q,z:dz/q,k,t:performance.now()}}if(e.ai&&e.traffic&&!VEH_BLAST&&k>.15){try{const c=e.ai;lcDriverEject(c,k>.6);lcCarRemove(c,true)}catch(_){}}if(e.b.type===CANNON.Body.KINEMATIC&&k>.15&&e!==P.drive){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties()}damageVehicle(e,((40+r*38)*k*k*(VEH_BLAST?.35:1)+(VEH_BLAST?0:30*k))*(VEH_BLAST?1:SHELL_MUL))}
+    if(e.veh&&!e.veh.dead){const tk=tipK(e.veh),pw=Math.max(0,1-L/(r*2.2))*Math.min(2.2,r/2.6)*tk;if(pw>.3)vehRoll(e,dx+(Math.random()-.5)*.6,dz+(Math.random()-.5)*.6,2.6+Math.min(6,pw*4.5),2+Math.min(7,pw*4.5))}
     e.b.wakeUp();const f=e.b.mass*Math.min(16,r*5/(L+1));
     e.b.applyImpulse(new CANNON.Vec3(dx/(L+.01)*f,(dy/(L+.01)+.7)*f,dz/(L+.01)*f),new CANNON.Vec3((Math.random()-.5)*.6,(Math.random()-.5)*.6,(Math.random()-.5)*.6));
   }
@@ -7140,7 +7141,7 @@ function enterVehicle(e){try{crumb('got in a vehicle')}catch(_){}
   if(P.dead||P.floored||P.drive||e.veh.dead)return;if(e.display){genDone('Display model. Buy your own from the dealer inside',true);return}
   if(remoteDriven(e)||(e.vid&&MP.role&&[...MP.players.values()].some(r=>r.drv===e.vid))){paxBoard(e);return} // someone else is at the wheel: get in beside them
   if(RIDE.c&&RIDE.c.e===e){const ct=cityCarTarget();if(ct)ct.run();else genDone(RIDE.state==='coming'?'Your taxi is still on its way. Catch up to it and press E to jump in':'That is your taxi: get in as a passenger',false);return} // the cab you ordered: ride in the back, don't carjack the driver
-  if(e.toppled&&!e._up){liftBike(e);return}
+  if(e.toppled&&!e._up){if(e.veh.st.type==='bike')liftBike(e);else vehShove(e);return}
   if(e.toppled)bikeRight(e);if(e.ai)lcHijack(e,true);if(isCopHeli(e))heliOust(e,'police',true);else if(isMedHeli(e))heliOust(e,'pilot',true);P.drive=e;e.veh.lp=null;e.veh.mv=null;e.veh.prevVy=0;P.fly=false;if(hook)hook=null;cancelCharge();const rolling=COAST.delete(e);e.coast=false;if(!rolling)e.veh.v=0;e.veh.hd=vehHeading(e.b);
   if(e.veh.info.air||!e.veh.info.water){e.b.type=CANNON.Body.KINEMATIC;e.b.velocity.set(0,0,0);e.b.angularVelocity.set(0,0,0)}
   wasFp=fp;vehCamEnter(e);SFX.play('draw',.6);
@@ -7274,7 +7275,7 @@ function vehCollide(e,nx,nz,dt){dt=Math.max(.001,Math.min(.05,dt||.016));
     const along0=(nx-qp.x)*qs+(nz-qp.z)*qc,reach=hx*Math.abs(cs*qs-sn*qc)+hz*Math.abs(sn*qs+cs*qc);let lev=(Math.max(-qz,along0-reach)+Math.min(qz,along0+reach))/2/qz;if(Math.abs(lev)<.3)lev=lev<0?-.3:.3;
     const twist=Math.max(-5,Math.min(5,lev*(ax*qc-az*qs)*closing*rQ*.9));
     const tx=sn*v.v-qv.x-ax*closing,tz=cs*v.v-qv.z-az*closing; // how fast they slide along each other
-    const bk2=w.st.type==='bike',ej=bk2?5:EJECT_SPEED; // nobody stays on a bike through a proper hit
+    const bk2=w.st.type==='bike',ej=bk2?5:(v.heavy||0)===2&&!w.heavy?4.5:hv?8:EJECT_SPEED; // nobody stays on a bike through a proper hit
     if(c&&(light||closing<ej)){
       // MINOR KNOCK on a car with a driver: they stay in their seat. The car skids a little, stops for a moment, then drives on
       const knock=fresh||closing>cr.pk+2.5,dd=knock?Math.max(0,hardOf(closing)-(fresh?0:hardOf(cr.pk))):0;cr.pk=Math.max(cr.pk,closing);
@@ -7292,6 +7293,9 @@ function vehCollide(e,nx,nz,dt){dt=Math.max(.001,Math.min(.05,dt||.016));
       vehNoCol(qb,450);qb.wakeUp(); // let the shove carry it instead of the contact solver eating the speed
       qb.velocity.set(qv.x+(ax*j*rQ*SHOVE+tx*.2*rQ)*push,Math.max(qb.velocity.y,.8+closing*.05*push),qv.z+(az*j*rQ*SHOVE+tz*.2*rQ)*push);
       w.spin=twist*push;
+      // caught in the flank hard enough and it goes over: a straight nudge from behind won't do it, a tank hardly cares where it hits
+      if(!bike&&!bk2){const flank=Math.max(Math.abs(ax*qc-az*qs),hv?.62:0),hitV=j*rQ*SHOVE*flank*tipK(w)*(.85+Math.random()*.3),need=hv&&(v.heavy||0)===2?6:14.4;if(hitV>need){const sd=Math.abs(ax*qc-az*qs)<.35?(Math.random()<.5?1:-1):0;vehRoll(q,ax+qc*sd*1.4,az-qs*sd*1.4,Math.min(7.5,2.8+(hitV-need)*.22),1.6+Math.min(3.5,closing*.12))}
+        if(hw&&Math.abs(side)>.72&&closing>15&&!e.coast){const kx=-ax,kz=-az,kw=Math.min(6,2.5+(closing-13)*.25);queueMicrotask(()=>vehRoll(e,kx,kz,kw,2.4))}}
       if(closing>=3)vehImpact((nx+qp.x)/2,b.position.y+v.half.y*.6,(nz+qp.z)/2,closing,'car',!e.coast);
       // bumps are free (nothing under closing speed 6) and a flat-out crash into an equal car leaves both driveable (about 15% off theirs, 8% off yours at top speed).
       // One crash can never take more than half of the other car's health or 30% of yours, however heavy you are. The shoved car is excused from the hard-slam rule for a few seconds
@@ -7318,7 +7322,8 @@ function driveStep(dt,ghost){
   const e=ghost||P.drive;if(!e)return;
   if(e.veh.st.mods&&e.veh.st.mods.broken&&Math.random()<dt*6)puff(e.b.position.x,e.b.position.y+e.veh.half.y,e.b.position.z,.8,'#3a3a3a');
   if(!dyn.includes(e)){if(ghost)COAST.delete(e);else P.drive=null;return}
-  const v=e.veh,b=e.b;b.wakeUp();if(v.dead){if(ghost)coastEnd(e);else exitVehicle();return}try{vehRunOver(e,v.v||0,v.hd,!ghost)}catch(er){console.error(er)}const hr=.6+.4*v.hp/v.hpMax,TR=tireDrive(v),I=Object.assign({},v.info,{max:v.info.max*hr*(TR?TR.max:1),acc:v.info.acc*hr*(TR?TR.acc:1)});if(TR)I.turn=v.info.turn*TR.turn;
+  const v=e.veh,b=e.b;b.wakeUp();if(v.dead){if(ghost)coastEnd(e);else exitVehicle();return}if(e.toppled&&v.st.type!=='bike'){v.v=0;return} // it's rolling: physics has it until it stops
+  try{vehRunOver(e,v.v||0,v.hd,!ghost)}catch(er){console.error(er)}const hr=.6+.4*v.hp/v.hpMax,TR=tireDrive(v),I=Object.assign({},v.info,{max:v.info.max*hr*(TR?TR.max:1),acc:v.info.acc*hr*(TR?TR.acc:1)});if(TR)I.turn=v.info.turn*TR.turn;
   const thr=ghost?0:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joyV.y,st=ghost?0:(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0)-joyV.x;
   // both pedals at once: the driven wheels spin on the spot. Steer and it swings round on them; let go of the brake and it's away
   const both=!ghost&&(keys.KeyW||keys.ArrowUp)&&(keys.KeyS||keys.ArrowDown)&&canBurn(v);if(both)v.v-=Math.sign(v.v)*Math.min(Math.abs(v.v),dt*I.acc*1.1);burnStep(e,both&&Math.abs(v.v)<4,dt);if(v.burn>.05)v.hd+=st*2.3*dt*v.burn;
@@ -7343,7 +7348,7 @@ function driveStep(dt,ghost){
           // on a bike a wall throws you off exactly like hitting another vehicle does: over the bars, ragdolled, in the direction you were travelling
           if(v.st.type==='bike'&&!e.coast&&sp0>=BIKE_THROW_SPEED){const k=Math.min(22,sp0*.8+3),ux=sn*dir,uz=cs*dir;queueMicrotask(()=>throwRider(e,{x:ux*k,y:Math.min(10,5.5+sp0*.18),z:uz*k},sp0))}}}else{p.x=nx;p.z=nz}
       const target=Math.max(...pts);let nb=bottom;
-      if(target>bottom){nb=bottom+Math.min(target-bottom,dt*9);v.vy=0}else{v.vy-=24*dt;nb=Math.max(target,bottom+v.vy*dt);if(nb<=target+1e-3){const hit=-v.vy;v.vy=0;if(hit>8)try{vehLand(e,hit,true)}catch(er){console.error(er)}if(v.dead)return}}
+      if(target>bottom){nb=bottom+Math.min(target-bottom,dt*9);v.vy=0}else{v.vy-=24*dt;nb=Math.max(target,bottom+v.vy*dt);if(nb<=target+1e-3){const hit=-v.vy;v.vy=0;if(hit>8)try{vehLand(e,hit,true)}catch(er){console.error(er)}if(v.dead)return;if(hit>25&&Math.abs(v.v)>7&&Math.random()<(hit-18)/16*tipK(v)){const sd=Math.random()<.5?1:-1;if(vehRoll(e,cs*sd+sn*.5,-sn*sd+cs*.5,3+Math.random()*2,2.5))return}}}
       // bikes: tap Space to bunny-hop, hold Space to pop a wheelie
       const bike=v.st.type==='bike',grounded=Math.abs(nb-target)<.05&&v.vy<=0;
       if(bike){if(keys.Space&&!ghost)v.spT=(v.spT||0)+dt;else{if(v.spT>0&&v.spT<.22&&grounded){v.vy=v.st.variant==='unicycle'?6:7.5;SFX.play('toss',.6)}v.spT=0}
@@ -9376,11 +9381,54 @@ function bikeTopple(q,ux,uz,spd,fromNet){const now=performance.now(),b=q.b;if(q.
   b.velocity.x+=ux*k;b.velocity.z+=uz*k;b.velocity.y+=1.2+Math.min(3,spd*.08);b.angularVelocity.x+=uz*w;b.angularVelocity.z-=ux*w; // the top goes over the way it was pushed
   try{SFX.play('thud',Math.min(.8,.3+spd*.03))}catch(e){}}
 
+// ---- CARS ON THEIR SIDES AND ROOFS. Blasts, being rammed hard in the flank and very heavy landings roll a vehicle over for real. How easily depends on its weight: a tank or a bus takes far more than a hatchback.
+// You stay in while it rolls: land back on the wheels and you just drive on, end up on the side or roof and you climb out. Nobody drives it again until it has been pushed back over
+function tipK(v){if(!v||v.dead||v.legs||v.info.air||v.info.water||v.st.type==='bike'||/^(tram|train)$/.test(v.st.custom||'')||v.st.variant==='hover')return 0;const h=v.heavy||0;return h===2?.3:h===1?.5:/tractor/.test(v.st.type)?.7:/^(van|suv|pickup|limo)$/.test(v.st.variant||'')?.85:/golfcart|quad|tuktuk/.test((v.st.variant||'')+(v.st.custom||''))?1.4:1}
+function vehRoll(q,ux,uz,w,up,net){const v=q&&q.veh,b=q&&q.b;if(!v||!tipK(v)||q.tip||q.display||b.type===CANNON.Body.STATIC)return false;const now=performance.now();if(q.toppled&&now-q.toppled<400)return false;
+  if(q.ai&&!net){try{lcDriverEject(q.ai,false);lcCarRemove(q.ai,true)}catch(e){console.error(e)}}if(q.coast)coastEnd(q);
+  const mine=P.drive===q;if(b.type===CANNON.Body.KINEMATIC){b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();if(mine)b.velocity.set(Math.sin(v.hd)*v.v*.8,0,Math.cos(v.hd)*v.v*.8);b.position.y+=.05}
+  q.toppled=now;q.tipS=0;v.spin=0;v.pv=null;if(b.angularFactor)b.angularFactor.set(1,1,1);b.angularDamping=.3;b.linearDamping=.12;b.sleepSpeedLimit=.25;b.wakeUp();
+  if(!net&&MP.role&&q.vid&&!mine){try{sendUp({t:'bkt',vid:q.vid})}catch(e){}bikeStream(q);ownClaim('k'+q.vid)}if(net)return true;
+  const L=Math.hypot(ux,uz)||1;ux/=L;uz/=L;vehNoCol(b,400);b.velocity.y=Math.max(b.velocity.y,up);b.angularVelocity.x+=uz*w;b.angularVelocity.z-=ux*w;b.angularVelocity.y*=.5;
+  try{SFX.play('slam',Math.min(1,.4+w*.07)*Math.max(.1,distVol(b.position.x,b.position.y,b.position.z)))}catch(e){}return true}
+const vehUpY=b=>1-2*(b.quaternion.x**2+b.quaternion.z**2);
+function vehRighted(q){const b=q.b,v=q.veh,h=vehHeading(b);q.toppled=0;q.tip=null;q.tipS=0;b.quaternion.setFromEuler(0,h,0);b.angularVelocity.set(0,0,0);if(b.angularFactor)b.angularFactor.set(0,1,0);b.angularDamping=.6;b.linearDamping=.01;v.hd=h;v.v=0;v.pitch=v.roll=0;v.vy=0;v.pv=null;v.shoveT=performance.now();
+  if(P.drive===q){b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);v.lp=null;v.mv=null}else{b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.velocity.set(0,0,0);b.wakeUp()}}
+function vehTopTick(dt){for(const q of dyn){if(!q.toppled||!q.veh||q.veh.st.type==='bike')continue;const b=q.b,v=q.veh;if(v.dead){q.tip=null;if(P.drive===q)exitVehicle();continue}if(q.tip){tipStep(q,dt);continue}
+    if(v.wheels)for(const w of v.wheels)w.spin.rotation.x+=(b.sleepState?0:1)*dt*(q.tipS?Math.max(0,6-q.tipS*3):8);
+    // at rest is judged by how far it has really moved, since a body being held against the ground always shows a little speed
+    const L=q.tipP||(q.tipP={x:1e9,y:0,z:0,u:0,t:0});L.t+=dt;let still=!!L.ok;if(L.t>.12){const u=b.quaternion,d=Math.hypot(b.position.x-L.x,b.position.y-L.y,b.position.z-L.z),r=1-Math.abs(u.x*(L.a||0)+u.y*(L.b||0)+u.z*(L.c||0)+u.w*(L.d||0));still=L.ok=d<.05&&r<.0004;L.x=b.position.x;L.y=b.position.y;L.z=b.position.z;L.a=u.x;L.b=u.y;L.c=u.z;L.d=u.w;L.t=0}q.tipS=still?(q.tipS||0)+dt:0;const age=(performance.now()-q.toppled)/1000;
+    if(age>12&&!q.tipL){q.tipL=1;b.angularDamping=.8}if(!still)q.tipL=0;
+    if(q.tipS>.3||age>7&&P.drive===q){const up=vehUpY(b);if(up>.7)vehRighted(q);else if(P.drive===q){P.drive.veh.v=0;exitVehicle();if(MP.role&&q.vid){try{sendUp({t:'bkt',vid:q.vid})}catch(e){}bikeStream(q);ownClaim('k'+q.vid)}}}}}
+// putting it back on its wheels: get your hands on it and shove. Every push rocks it further; get it past the balance point and it goes over by itself, leave it and it rocks back
+const _tU=new THREE.Vector3(),_tX=new THREE.Vector3(),_tQ=new THREE.Quaternion(),_tR=new THREE.Quaternion();
+function tipExt(v,q){const m=_tM.makeRotationFromQuaternion(q).elements;return Math.abs(m[1])*v.half.x+(m[5]>0?m[5]*(v.bottom||v.half.y):-m[5]*v.half.y)+Math.abs(m[9])*v.half.z}
+const _tM=new THREE.Matrix4();
+function vehShove(q){const v=q.veh,b=q.b,now=performance.now();if(!q.toppled||now-(P.shvT||-1e9)<330||P.dead||P.floored)return;if(!q.tip){if(b.velocity.length()>2.5)return;
+    const q0=new THREE.Quaternion(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);_tU.set(0,1,0).applyQuaternion(q0);const A=Math.acos(Math.max(-1,Math.min(1,_tU.y)));const ax=new THREE.Vector3().crossVectors(_tU,up3);
+    // dead on its roof it could go either way: away from you
+    if(ax.length()<.15){const f=new THREE.Vector3(0,0,1).applyQuaternion(q0);f.y=0;f.normalize();const rx=f.z,rz=-f.x,sd=(P.pos.x-b.position.x)*rx+(P.pos.z-b.position.z)*rz>0?1:-1;ax.copy(f).multiplyScalar(-sd)}ax.normalize();
+    q.tip={q0,ax,A,a:A,w:0,s:0,base:b.position.y-tipExt(v,q0),x:b.position.x,z:b.position.z,ds:0};b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);if(MP.role&&q.vid){bikeStream(q);ownClaim('k'+q.vid)}}
+  P.shvT=now;P.face=Math.atan2(b.position.x-P.pos.x,b.position.z-P.pos.z);const h=v.heavy||0;q.tip.w-=h===2?.62:h===1?1.1:/golfcart|quad|tuktuk/.test((v.st.variant||'')+(v.st.custom||''))?3:2.1;q.tip.s=0;SFX.play('bikeUp',.7);shake=Math.max(shake,.06)}
+function tipStep(q,dt){const T=q.tip,v=q.veh,b=q.b,h=v.heavy||0,G=(h===2?.3:h===1?.55:1)*5.2;
+  // it wants to sit on its roof (180), its side (90) or its wheels (0), and tips towards whichever it's leaning to
+  const deg=T.a*57.2958,acc=deg<52?-1:deg<90?1:deg<128?-1:1,rest=deg<52?0:deg<128?Math.PI/2:Math.PI,near=Math.abs(T.a-rest)<.03;const w0=T.w;
+  if(near&&Math.abs(T.w)<.5&&(rest>0||T.a<=.03)){T.a=rest===Math.PI&&T.A<Math.PI?Math.min(T.a,Math.max(T.A,2.3)):T.a;T.w=0;T.s+=dt}else{T.w+=acc*G*dt;const a0=T.a;T.a+=T.w*dt;T.s=0;if((a0-rest)*(T.a-rest)<0&&Math.abs(T.w)<2.4||T.a<0||T.a>Math.PI){const hit=Math.abs(T.w);T.a=Math.max(0,Math.min(Math.PI,rest));T.w*=-.18;if(hit>.9){SFX.play('slam',Math.min(.8,.2+hit*.18),0,0);vehTipDust(q)}}}
+  const th=T.A-T.a;_tQ.setFromAxisAngle(T.ax,th).multiply(T.q0);b.quaternion.set(_tQ.x,_tQ.y,_tQ.z,_tQ.w);
+  // it rolls over its edge, so it moves along as it goes
+  const r=(v.half.x+(v.bottom||v.half.y))*.62,nx=T.x-T.ax.z*r*th,nz=T.z+T.ax.x*r*th;const Y=Math.floor(T.base+.6);if(!get(Math.floor(nx),Y,Math.floor(nz))){b.position.x=nx;b.position.z=nz}b.position.y=T.base+tipExt(v,_tQ);b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);
+  if(T.a<=.03&&T.s>.12){vehRighted(q);SFX.play('bikeDown',.7);return}if(T.s>.9){q.tip=null;q.tipS=0;b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.wakeUp()}}
+function vehTipDust(q){const p=q.b.position,v=q.veh;for(let i=0;i<7;i++)puff(p.x+(Math.random()-.5)*v.half.x*2.4,q.tip.base+.15,p.z+(Math.random()-.5)*v.half.z*2,.5+Math.random()*.4,'#cfc7b6')}
+function shoveTarget(){const e=aim.e;if(e&&e.toppled&&e.veh&&e.veh.st.type!=='bike'&&!e.veh.dead&&aim.point&&aim.point.distanceTo(P.pos)<4)return e;return null}
+// both hands flat against it, leaning in
+function shovePose(){const t=(performance.now()-(P.shvT||-1e9))/330;if(t>1||P.drive)return;const k=Math.sin(Math.min(1,t*1.15)*Math.PI);armL.rotation.set(-1.35-.15*k,0,.05);armR.rotation.set(-1.35-.15*k,0,-.05);player.rotation.x=.24*k;hand.visible=k<.2;
+  if(fp){fpItem.visible=false;fpRig.rotation.set(0,0,0);fpRig.position.set(0,0,0);fpArmL.visible=fpArmG.visible=true;fpArmL.scale.setScalar(.85);fpArmG.scale.setScalar(.85);const z=-.42-.26*k,y=-.3+.05*k;fpReach(fpArmL,-.2,y,z,-.25,-.55,.8);fpReach(fpArmG,.2,y,z,.25,-.55,.8);P.shvF=1}}
+function shoveOff(){if(!P.shvF||performance.now()-P.shvT<330)return;P.shvF=0;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(e){}}
 function bikeStream(q){if(!MP.role||!q||!q.vid)return;q.bOwn=true;q.bT0=performance.now();if(q.bStreaming)return;q.bStreaming=true;const r=n=>+n.toFixed(3);
-  const tick=()=>{try{if(!dyn.includes(q)||!q.toppled||!q.bOwn){q.bStreaming=false;return}const b=q.b,p=b.position,o=b.quaternion,v=b.velocity,w=b.angularVelocity,still=v.length()<.06&&w.length()<.06,done=still||performance.now()-q.bT0>60000;if(done){v.set(0,0,0);w.set(0,0,0);b.sleep()}
+  const tick=()=>{try{if(!dyn.includes(q)||!q.toppled||!q.bOwn){q.bStreaming=false;return}const b=q.b,p=b.position,o=b.quaternion,v=b.velocity,w=b.angularVelocity,still=v.length()<.06&&w.length()<.06&&!q.tip,done=still||performance.now()-q.bT0>60000;if(done){v.set(0,0,0);w.set(0,0,0);b.sleep()}
     sendStream({t:'bkp',v:[q.vid,...[p.x,p.y,p.z,o.x,o.y,o.z,o.w].map(r)],w:done?[0,0,0,0,0,0]:[v.x,v.y,v.z,w.x,w.y,w.z].map(r)},done);if(done){q.bStreaming=false;return}netLater(tick,100)}catch(e){q.bStreaming=false}};netLater(tick,100)}
-function bikeNet(d){if(ownMine('k'+(d.vid||(d.v&&d.v[0]))))return;const q=dyn.find(e=>e.vid===d.vid||(d.v&&e.vid===d.v[0]));if(!q||!q.veh||q.veh.st.type!=='bike'||q===P.drive)return;
-  if(!q.toppled)bikeTopple(q,0,0,0,true);q.bOwn=false;
+function bikeNet(d){if(ownMine('k'+(d.vid||(d.v&&d.v[0]))))return;const q=dyn.find(e=>e.vid===d.vid||(d.v&&e.vid===d.v[0]));if(!q||!q.veh||q===P.drive||q.veh.st.type!=='bike'&&!tipK(q.veh))return;
+  if(!q.toppled){if(q.veh.st.type==='bike')bikeTopple(q,0,0,0,true);else vehRoll(q,0,0,0,0,true)}q.bOwn=false;
   if(d.t==='bkp'&&Array.isArray(d.v)&&d.v.length===8&&d.v.slice(1).every(Number.isFinite)){const b=q.b;b.position.set(d.v[1],d.v[2],d.v[3]);b.quaternion.set(d.v[4],d.v[5],d.v[6],d.v[7]);const w=Array.isArray(d.w)&&d.w.length===6&&d.w.every(Number.isFinite)?d.w:[0,0,0,0,0,0];b.velocity.set(w[0],w[1],w[2]);b.angularVelocity.set(w[3],w[4],w[5]);if(w.every(x=>x===0))b.sleep();else b.wakeUp()}} // the last update is the resting pose: it stays exactly there
 // a bike lying on its side: get down to it, both hands on it, heave it up onto its wheels, then get on
 function liftBike(e){if(P.lift||!e||!e.b)return;const b=e.b,q=new THREE.Quaternion(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w),h=vehHeading(b),u=new THREE.Vector3(0,1,0).applyQuaternion(q),rx=Math.cos(h),rz=-Math.sin(h),sd=(u.x*rx+u.z*rz)>=0?1:-1,g=floorAt(Math.floor(b.position.x),Math.floor(b.position.z),b.position.y+.6),gy=g==null?b.position.y-.3:g,v=e.veh;
@@ -18986,7 +19034,7 @@ function ownKeyObj(k){const id=k.slice(1);if(k[0]==='b'){const e=dyn.find(q=>q.p
 const OWNR=new Map();const ownMine=k=>OWNR.get(k)===(MP.role==='host'?'h':myId()); // who each game believes runs what: a late update from the previous runner is ignored
 function ownApply(k,o){const mine=o===myId()||(MP.role==='host'&&o==='h'),id=k.slice(1);OWNR.set(k,o);if(OWNR.size>500)OWNR.delete(OWNR.keys().next().value);
   if(k[0]==='b'){const e=dyn.find(q=>q.pid===id&&q.ball);if(!e)return;e.ball.own=mine;if(mine){e.ball.live=true;e.b.wakeUp();ballSend(e,true)}}
-  else if(k[0]==='k'){const q=dyn.find(e=>e.vid===id&&e.veh);if(!q)return;if(mine){if(!q.toppled)bikeTopple(q,0,0,0,true);bikeStream(q)}else q.bOwn=false}
+  else if(k[0]==='k'){const q=dyn.find(e=>e.vid===id&&e.veh);if(!q)return;if(mine){if(!q.toppled){if(q.veh.st.type==='bike')bikeTopple(q,0,0,0,true);else vehRoll(q,0,0,0,0,true)}bikeStream(q)}else q.bOwn=false}
   else if(k[0]==='r'){for(const r of RAGS)if(r.nid===id){if(mine)ragStream(r);else r.own=false}}}
 // you touched it: yours straight away, and the host is told
 function ownClaim(k){if(!MP.role)return;const me=MP.role==='host'?'h':myId();OWNR.set(k,me);if(MP.role==='host'){NOWN.m.set(k,{o:me,until:performance.now()+NOWN.GRACE});try{bcast({t:'own',k,o:me})}catch(e){}}else try{sendUp({t:'clm',k})}catch(e){}}
@@ -21488,7 +21536,7 @@ const ENG=(()=>{let tbuf=null;const V=new Map(),loops=new Map();let bus=null,ac=
       let v=V.get(id);if(!q||d>50){if(v){kill(v);V.delete(id)}continue}if(!v){v=voice('tram');V.set(id,v)}const on=P.seat&&P.seat.train===T;step(v,{on:true,warm:1,sp:K.sp,max:22,thr:K.a>.3?1:K.sp>1?.3:0,brake:false,turn:0,own:on,d:on?0:d,pan:on?0:Math.max(-.8,Math.min(.8,((q.x-cx)*rx+(q.z-cz)*rz)/(d+3))),dop:1,inside:on},dt);
       if(K.a<-.8&&K.sp>.5&&K.sp<9){set(v.sg.gain,.05);set(v.sf.frequency,330);set(v.sf2.frequency,470)}}}
   return{tick,V,voice:k=>voice(k),step,boot,_kill:kill}})();
-function vehTick(dt){liftTick(dt);
+function vehTick(dt){liftTick(dt);try{vehTopTick(dt)}catch(e){console.error(e)}
   if(MP.role)for(const e of dyn)if(e.veh&&e!==P.drive&&(e.veh.bnR||e.veh.burn)){const on=performance.now()<(e.veh.bnR||0)&&canBurn(e.veh);if(on)e.veh.hd=vehHeading(e.b);burnStep(e,on,dt);if(!on)e.veh.bnR=0}
   for(const e of[...COAST]){const ad=e.adrift;if(ad){ad.t+=dt;const k=Math.max(0,1-Math.abs(e.veh.v)/14);e.veh.hd+=(ad.b*(.35+k*1.6)+Math.sin(ad.t*6.5)*(ad.bike?.5:.12)*(.3+k))*dt}driveStep(dt,e);if(COAST.has(e)&&Math.abs(e.veh.v)<.8){e.veh.v=0;coastEnd(e)}}
   if(P.drive&&P.drive.veh&&dt>0){const e=P.drive,v=e.veh,b=e.b;if(v.lp){const mv=new THREE.Vector3((b.position.x-v.lp.x)/dt,(b.position.y-v.lp.y)/dt,(b.position.z-v.lp.z)/dt);if(v.mv)v.mv.lerp(mv,.5);else v.mv=mv}
@@ -23615,6 +23663,7 @@ function primary(){
   if(P.dead||P.floored||P.rising)return; // nothing works from the floor, or while you're still getting off it
   if(CARRY.r){carryEnd(true);return}
   if(ptClick())return;
+  if(!P.drive&&!P.mount){const q=inv[sel];if(!q||sheathed||!/^(gun|bomb|bow|paint|grapple|sword|dagger|spellbook|powertool|food|instrument)$/.test(q.type)){const t=shoveTarget();if(t){vehShove(t);return}}}
   if(P.drive&&isTank(P.drive)){tankFire(P.drive);return}
   if(P.drive&&isMech(P.drive)){mechFire(P.drive);return}
   try{if(!inv[sel]||!/gun|bow|grapple|bomb/.test(inv[sel].type))corpseClick()}catch(e){}
@@ -25007,7 +25056,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
     if(FPH.on){try{if(FPH.on.k==='spray')canPose(dt);else if(FPH.on.k==='lap'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006;fpItem.position.set(.2,-.235+sw,-.62);fpItem.rotation.set(1.02,-.3,-.1);fpArmG.scale.setScalar(.72);fpReach(fpArmG,.33,-.3+sw,-.52,.42,-.62,.62)}else if(FPH.on.k==='palm')nukePose(ce,bob);else if(FPH.on.k==='carry'){const up=charging?.05*ce:0,sw=Math.sin(clock.elapsedTime*1.6)*.003;fpItem.position.y=-.21+up+sw;fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-.1,-.29+up+sw,-.62,-.62,-.5,.6);fpReach(fpArmG,.14,-.29+up+sw,-.58,.62,-.5,.6)}else if(FPH.on.k==='bulk'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006,w=FPH.on.w/2,up=charging?.06*ce:0;fpItem.position.set(0,-.42+sw+up,-.72);fpItem.rotation.set(-.12,0,0);fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-w-.015,-.36+sw+up,-.66,-.3,-.6,.7);fpReach(fpArmG,w+.015,-.36+sw+up,-.66,.3,-.6,.7)}else if(FPH.on.k==='body'){const sw=Math.sin(clock.elapsedTime*1.6)*.004;fpArmL.scale.setScalar(.95);fpArmG.scale.setScalar(.95);fpReach(fpArmL,-.24,-.42+sw,-.74,-.35,-.5,.75);fpReach(fpArmG,.24,-.42+sw,-.74,.35,-.5,.75)}else if(FPH.on.k==='bow'){const dr=charging&&chargeKind==='bow';fpBowPose(dt,dr?ce:0,dr||throwT>0&&throwKind==='bow')}else fpInsPose()}catch(e){console.error(e)}}
   }
   // camera
-  if(P.lift)liftPose();else if(!fpItem.visible)fpItem.visible=true;
+  if(P.lift)liftPose();else if(!fpItem.visible)fpItem.visible=true;if(P.shvT){shovePose();shoveOff()}
   RDT=dt;if(RIDEA.b&&!P.drive&&!P.mount)riderReset();else if(!RIDEA.b)headLevel();if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(!started){yaw+=dt*.05;pitch=.62;dist=34}
   const cp=Math.cos(pitch);want.set(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
@@ -25705,7 +25754,7 @@ function npcReboard(m,dt){const R=m.reboard;if(!R)return false;
     a.t+=dt;const u=Math.min(1,a.t/1.05),k=u*u*(3-2*u),q=m.rig;m.walk=false;m.t=1;m.vy=0;m.pos.set(a.x0+(a.x1-a.x0)*k,a.y0+(a.y1-a.y0)*k-.2*Math.sin(k*3.14),a.z0+(a.z1-a.z0)*k);m.yaw=a.yaw;m.g.rotation.x=.4*Math.sin(k*3.14);if(q&&q.legL){q.legL.rotation.x=-1.4*k;q.legR.rotation.x=-1.4*Math.max(0,k*1.4-.4)}if(u<1)return true;m.g.rotation.x=0}
   else if(carDanger(m,R.e)&&!R.e.ai){R.t=Math.min(R.t,3);if(!(m.angry>0)&&!(m.fear&&m.fear.t>0)&&m.pos.distanceTo(P.pos)<20)npcScare(m,{x:P.pos.x,z:P.pos.z},6,'flee');return false}
   if(m.gunRun>clock.elapsedTime)return false;if(m.fbk&&P.dead)m.angry=0;const e=R.e,b=e&&e.b;R.t+=dt;
-  if(m.dead||!b||!dyn.includes(e)||e.veh.dead||P.drive===e||e.ai||R.t>45||m.jack){m.reboard=null;return false}
+  if(m.dead||!b||!dyn.includes(e)||e.veh.dead||e.toppled||P.drive===e||e.ai||R.t>45||m.jack){m.reboard=null;return false}
   if(m.knock||m.rise||m.throwT>0||m.stunT>0||R.t<1.2)return false;
   const q=b.quaternion,upY=1-2*(q.x*q.x+q.z*q.z);if(upY<.75||b.velocity.length()>2.5){m.walk=false;m.t=1;return true}
   const gap=carGap(e,m.pos);if(gap>1.4){const want=Math.atan2(b.position.x-m.pos.x,b.position.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*7);m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);m.fear=null;

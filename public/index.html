@@ -890,7 +890,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.739</div>
+<div class="lver">v1.740</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -8833,19 +8833,27 @@ function sayParts(t,n=48){t=String(t).replace(/\s+/g,' ').trim();if(t.length<=n+
 const sayTime=t=>Math.max(1.9,1+t.length*.055);
 function bubbleTick(m,dt){if(m.bubbleT>0){m.bubbleT-=dt;if(m.bubbleT<=0&&m.bubble){const q=m.sayQ;if(q&&q.length&&!m.dead)bubblePut(m,q.shift());else bubbleOff(m)}}if(m.bubble)try{bubbleFit(m)}catch(e){}}
 function bubbleOff(m){m.sayQ=null;m.bubbleT=0;if(m.bubble){m.g.remove(m.bubble);m.bubble.material.map.dispose();m.bubble=null}}
-// true while somebody near you is already speaking, or you're in a conversation yourself: everyone with nothing important to say waits their turn
-function voiceBusy(me,pal){const now=performance.now();for(const o of mobs){if(o===me||o===pal||o.dead)continue;if((o.bubble||o.talking||o._lcT&&now-o._lcT<9000||o.conv&&o.conv.lead&&!o.conv.wait)&&Math.abs(o.pos.y-P.pos.y)<6&&o.pos.distanceTo(P.pos)<17)return true}return false}
+// true while somebody is talking to you: everyone with nothing important to say waits
+function talkingToYou(me,pal){const now=performance.now();for(const o of mobs)if(o!==me&&o!==pal&&!o.dead&&(o.talking||o._lcT&&now-o._lcT<9000||o.conv&&o.conv.join)&&o.pos.distanceTo(P.pos)<17)return true;return false}
+// the same, or someone right beside them is already speaking: two bubbles that close would cover each other
+function voiceBusy(me,pal){if(talkingToYou(me,pal))return true;for(const o of mobs)if(o!==me&&o!==pal&&!o.dead&&(o.bubble||o.conv)&&Math.abs(o.pos.y-me.pos.y)<4&&o.pos.distanceTo(me.pos)<2.8)return true;return false}
 // returns how long it takes to say. whole: keep it in one bubble
 function mobSay(m,text,whole){if(m&&m.lines&&m.lines.includes(text)&&!npcAngry(m)&&(npcHurting(m)||npcScared(m)||npcOnDuty(m)))return; // nobody bleeding or terrified asks where the gift shop is
   text=noEmoji(text);const L=whole?[text]:sayParts(text),T=L.reduce((a,t)=>a+Math.max(L.length>1?0:3,sayTime(t)),0);m.sayQ=L.slice(1);m.sayOnly=L.length<2;bubblePut(m,L[0]);return T}
+// a box with stepped corners, n steps of u
+function pixRect(g,x,y,w,h,u,n){for(let i=0;i<n;i++){const d=(n-i)*u;g.fillRect(x+d,y+i*u,w-d*2,u);g.fillRect(x+d,y+h-(i+1)*u,w-d*2,u)}g.fillRect(x,y+n*u,w,h-n*u*2)}
 function bubblePut(m,text){
   if(m.bubble){m.g.remove(m.bubble);m.bubble.material.map.dispose()}
   const c=document.createElement('canvas'),F="600 34px 'Pixelify Sans', sans-serif";let g=c.getContext('2d');g.font=F;
-  const words=String(text).split(/\s+/),lines=[];let cur='';for(const w0 of words){const t2=cur?cur+' '+w0:w0;if(g.measureText(t2).width>440&&cur){lines.push(cur);cur=w0}else cur=t2}if(cur)lines.push(cur);if(lines.length>6){lines.length=6;lines[5]=lines[5].replace(/[,;:.!?]?$/,'…')}
-  const LH=40,bh=lines.length*LH+22;c.width=512;c.height=bh+26;g=c.getContext('2d');g.font=F;const w=Math.min(500,Math.max(...lines.map(l=>g.measureText(l).width))+36);
-  g.fillStyle='#ffffff';g.fillRect(256-w/2,6,w,bh);g.beginPath();g.moveTo(244,6+bh);g.lineTo(256,24+bh);g.lineTo(268,6+bh);g.fill();
-  g.fillStyle='#1d1f24';g.textAlign='center';g.textBaseline='middle';lines.forEach((l,i)=>g.fillText(l,256,6+11+LH/2+i*LH));
-  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,depthWrite:false,transparent:true}));sp.scale.set(2.6,2.6*c.height/512,1);sp.center.set(.5,0);sp.renderOrder=951;sp.position.y=(m.rig.height||2)+.78;m.g.add(sp);m.bubble=sp;m.bubbleT=Math.max(m.sayOnly?3:0,sayTime(text));if(m.pos&&!m.talking&&!(m._lcT&&performance.now()-m._lcT<20000)&&!(m.conv&&m.conv.join))sp.scale.multiplyScalar(.8); // people you're only overhearing take up less of the view
+  const words=String(text).split(/\s+/),wrap=mx=>{const L=[];let cur='';for(const w0 of words){const t2=cur?cur+' '+w0:w0;if(g.measureText(t2).width>mx&&cur){L.push(cur);cur=w0}else cur=t2}if(cur)L.push(cur);return L};let lines=wrap(440);
+  for(let mx=420;mx>150&&lines.length>1;mx-=20){const L=wrap(mx);if(L.length>lines.length)break;lines=L} // even lines, never one word left on its own
+  if(lines.length>6){lines.length=6;lines[5]=lines[5].replace(/[,;:.!?]?$/,'…')}
+  // built out of square pixels: stepped corners, a dark edge, a shaded underside like the side of a block, and a stepped tail
+  const LH=38,u=6,K=2,even=n=>Math.ceil(n/u)*u,w=Math.min(504,even(Math.max(...lines.map(l=>g.measureText(l).width))+44)),bh=even(lines.length*LH+34),x0=256-w/2;c.width=512*K;c.height=(bh+u*4)*K;g=c.getContext('2d');g.scale(K,K);
+  const ink='#2a3040',lip='#c3ccdb';g.fillStyle=ink;pixRect(g,x0,0,w,bh,u,2);g.fillRect(256-u*3,bh,u*6,u);g.fillRect(256-u*2,bh+u,u*4,u);g.fillRect(256-u,bh+u*2,u*2,u*1.5);
+  g.fillStyle=lip;pixRect(g,x0+u,u,w-u*2,bh-u*2,u,1);g.fillStyle='#fbfcff';pixRect(g,x0+u,u,w-u*2,bh-u*3,u,1);g.fillStyle='#fbfcff';g.fillRect(256-u*2,bh-u*2,u*4,u*2);g.fillRect(256-u,bh,u*2,u);g.fillStyle=lip;g.fillRect(256-u,bh+u,u*2,u);
+  g.font=F;g.fillStyle='#1d2230';g.textAlign='center';g.textBaseline='middle';lines.forEach((l,i)=>g.fillText(l,256,(bh-u)/2+1+(i-(lines.length-1)/2)*LH));
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,depthWrite:false,transparent:true}));sp.scale.set(2.6,2.6*c.height/c.width,1);sp.center.set(.5,0);sp.renderOrder=951;sp.position.y=(m.rig.height||2)+.78;m.g.add(sp);m.bubble=sp;m.bubbleT=Math.max(m.sayOnly?3:0,sayTime(text));if(m.pos&&!m.talking&&!(m._lcT&&performance.now()-m._lcT<20000)&&!(m.conv&&m.conv.join))sp.scale.multiplyScalar(.8); // people you're only overhearing take up less of the view
 }
 
 // ragdoll with a skeleton: limited cone-twist joints at shoulders/hips/neck, and limbs that collide with each other so the body can't fold through itself
@@ -15260,14 +15268,14 @@ function joinConv(text){if(!AI.ok)return false;const now=performance.now(),fx=-M
     C.lines=lines;C.wait=false});return true}
 function convTick(dt){try{staffTick(dt)}catch(e){console.error(e)}if((sitT-=dt)<=0){sitT=.35;try{sitterTick()}catch(e){console.error(e)}}convCd-=dt;for(const st of STATIONS){const o=st.userData.owner;if(!o||o.dead||!mobs.includes(o)||o.station!==st||!o.rt||o.rt.st!=='work'||o.pos.distanceTo(st.position)>4){STATIONS.delete(st);scene.remove(st);if(o&&o.station===st)o.station=null}}
   for(const m of mobs){const C=m.conv;if(!C)continue;const o=C.other;if(m.dead||o.dead||!mobs.includes(o)){m.conv=null;continue}if(npcScared(m)||npcScared(o)||npcOnDuty(m)||npcOnDuty(o)||npcHurting(m)||npcHurting(o)){m.conv=null;o.conv=null;continue}const you=C.join&&P.pos.distanceTo(m.pos)<12,want=Math.atan2((you?P.pos.x:o.pos.x)-m.pos.x,(you?P.pos.z:o.pos.z)-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);m.walk=false;m.t=1;
-    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){if(!C.join&&voiceBusy(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}const ln=C.lines.shift();if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;chatNext=Math.max(chatNext,clock.elapsedTime+12+Math.random()*10);continue}const sp=ln.who===1?o:m,say=ln.say.slice(0,150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join)gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a')}}}
+    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){if(!C.join&&talkingToYou(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}const ln=C.lines.shift();if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m,say=ln.say.slice(0,150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join)gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a')}}}
   if(convCd>0)return;convCd=2.5;
   if(!AI.ok||chatBusy||clock.elapsedTime<chatNext)return;
   const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.vend&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<15&&Math.abs(m.pos.y-P.pos.y)<4&&(m.chatCd||0)<clock.elapsedTime);
-  if(idle.length<2||voiceBusy())return; // one conversation at a time, or you can't follow any of them
-  for(let i=0;i<idle.length;i++)for(let j=i+1;j<idle.length;j++){const a=idle[i],b=idle[j];if(a.pos.distanceTo(b.pos)>6||Math.random()<.5)continue;
+  if(idle.length<2||talkingToYou()||mobs.reduce((n,m)=>n+(m.conv&&m.conv.lead&&m.pos.distanceTo(P.pos)<20?1:0),0)>=3)return; // up to three conversations round you, well apart
+  for(let i=0;i<idle.length;i++)for(let j=i+1;j<idle.length;j++){const a=idle[i],b=idle[j];if(a.pos.distanceTo(b.pos)>4.5||Math.random()<.5||voiceBusy(a,b)||voiceBusy(b,a))continue;
     a.chatCd=b.chatCd=clock.elapsedTime+45+Math.random()*40;const C={other:b,lead:true,t:.3,lines:[],wait:true},D={other:a,lead:false};a.conv=C;b.conv=D;
-    chatBusy=true;chatNext=clock.elapsedTime+25;
+    chatBusy=true;chatNext=clock.elapsedTime+7+Math.random()*6;
     aiChat(a,b).catch(()=>null).then(L=>{chatBusy=false;if(a.conv!==C)return;
       const lines=(Array.isArray(L)?L:[]).slice(0,5).map(l=>({who:l&&l.who?1:0,say:String(l&&l.say||'')})).filter(l=>l.say);
       if(!lines.length){a.conv=null;if(b.conv===D)b.conv=null;return}
@@ -24703,12 +24711,14 @@ function clientRecv(d){
     case'code':if(/^[A-Z0-9]{6}$/.test(String(d.code)))MP.code=d.code;mpUI();break;
   }
 }
-function nameTag(name,col){
-  const c=document.createElement('canvas'),F="700 34px 'Pixelify Sans', sans-serif";let g=c.getContext('2d');g.font=F;const w=Math.ceil(g.measureText(name).width+28),cw=Math.max(256,w+8);
-  c.width=cw;c.height=64;g=c.getContext('2d');g.font=F;
-  g.fillStyle='#0e121e';g.fillRect(cw/2-w/2,8,w,46);g.fillStyle=col;g.fillRect(cw/2-w/2,50,w,4);
-  g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=5;g.strokeStyle='#0e121e';g.strokeText(name,cw/2,32);g.fillStyle='#fff';g.fillText(name,cw/2,32);
-  const tx=new THREE.CanvasTexture(c);tx.generateMipmaps=false;tx.minFilter=THREE.LinearFilter;
+function nameTag(name,col){col=col||'#ffffff';name=String(name);
+  // a small slate plate with stepped corners and a shaded underside, and a little block in the colour that says who they are
+  const c=document.createElement('canvas'),F="600 31px 'Pixelify Sans', sans-serif",u=4,K=2;let g=c.getContext('2d');g.font=F;const tw=g.measureText(name).width,w=Math.ceil((tw+58)/(u*2))*u*2,cw=Math.max(256,w+8),h=48,x0=cw/2-w/2,y0=8;
+  c.width=cw*K;c.height=64*K;g=c.getContext('2d');g.scale(K,K);
+  g.fillStyle='rgba(12,15,24,.92)';pixRect(g,x0,y0,w,h,u,2);g.fillStyle='#1b2131';pixRect(g,x0+u,y0+u,w-u*2,h-u*2,u,1);g.fillStyle='#333c52';pixRect(g,x0+u,y0+u,w-u*2,h-u*3,u,1);g.fillStyle='#465069';g.fillRect(x0+u*2,y0+u,w-u*4,u);
+  const sh=(k,a)=>'#'+new THREE.Color(col).lerp(new THREE.Color(k),a).getHexString(),bx=x0+u*4,by=y0+u*3+2;g.fillStyle='rgba(12,15,24,.9)';g.fillRect(bx-2,by-2,u*4+4,u*4+4);g.fillStyle=sh('#000000',.38);g.fillRect(bx,by,u*4,u*4);g.fillStyle=sh('#000000',.04);g.fillRect(bx,by,u*4,u*3);g.fillStyle=sh('#ffffff',.5);g.fillRect(bx,by,u*4,u);
+  g.font=F;g.textAlign='left';g.textBaseline='middle';const tx0=bx+u*4+9;g.fillStyle='rgba(8,10,16,.75)';g.fillText(name,tx0,y0+h/2+2);g.fillStyle='#f4f6fb';g.fillText(name,tx0,y0+h/2-1);
+  const tx=new THREE.CanvasTexture(c); // smaller copies for a distance, so the lettering doesn't sparkle
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,depthTest:false,depthWrite:false,transparent:true,opacity:1,fog:false}));sp.scale.set(1.6*cw/256,.4,1);sp.position.y=2.35;sp.renderOrder=950;return sp; // renderOrder: drawn after the glass (order 1), which otherwise blends over the tag from behind
 }
 function makeRemote(id,name,c){

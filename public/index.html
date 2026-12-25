@@ -874,7 +874,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.760</div>
+<div class="lver">v1.761</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1021,7 +1021,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
         <div class="eqcol" id="eqR" hidden></div>
       </div>
       <div class="plabel" style="margin:12px 0 6px">Backpack</div><div class="igrid" id="bagGrid"></div>
-      <div class="plabel" style="margin:12px 0 6px;display:flex;align-items:center;gap:10px">Hotbar<span id="moneyLine" style="margin-left:auto;color:#3ee08a;font-size:13px"></span><span id="hoverName" style="color:var(--chalk,#ece6d6);font-size:13px;opacity:0;margin-left:-10px;transition:opacity .14s,max-width .22s ease,margin-left .22s ease;max-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span><span id="binSlot" title="Drag items here to delete them" aria-label="Bin"></span></div><div class="igrid hot" id="hotGrid"></div>
+      <div class="plabel" style="margin:12px 0 6px;display:flex;align-items:center;gap:10px">Hotbar<span id="hoverName" style="margin-left:auto;color:var(--chalk,#ece6d6);font-size:13px;opacity:0;transition:opacity .16s ease;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span><span id="moneyLine" style="color:#3ee08a;font-size:13px"></span><span id="binSlot" title="Drag items here to delete them" aria-label="Bin"></span></div><div class="igrid hot" id="hotGrid"></div>
     </div>
     <div class="panel" id="tabBuild" hidden><label class="bgsearch"><input id="bgSearch" type="text" placeholder="Search blocks, shapes and colors" autocomplete="off" spellcheck="false" maxlength="40"><button type="button" id="bgClr" hidden aria-label="Clear search"></button></label><div class="bwcats" id="bwCats"></div><div class="bwbar" id="bwBar" hidden></div><div class="bwgrid" id="buildGrid"></div><div class="bwinfo" id="bgTitle"><img alt=""><div><b></b><em></em></div></div></div>
   </div>
@@ -3332,6 +3332,7 @@ function* generateG(){for(const sg of stationSigns){scene.remove(sg);if(sg.mater
   }
   // ===== city worlds: the whole land is a street grid of districts =====
   if(isCityMode()&&CT){const cg=genCityLayoutG(hm,reserved,CT,S);let q;while(!(q=cg.next()).done)yield .35+.45*(+q.value||0)}
+  try{worldStairRails()}catch(e){console.error(e)}
   for(let i=0;i<W*D;i++)if(foot[i]&&!road[i])occ[i]=1;
   if(hub)for(let x=hub.x-30;x<=hub.x+30;x++)for(let z=hub.z-30;z<=hub.z+30;z++){let top=H-1;while(top>0&&!vox[I(x,top,z)])top--;if(top>hub.base+1)occ[x+W*z]=1}
   yield .82;
@@ -11070,9 +11071,26 @@ const MUSIC=(()=>{
 })();
 
 // ---------- buildings: proper doors, symmetric roofs, colour schemes and furnished interiors ----------
+// Railings beside a flight of stairs used to be straight pieces stacked like the steps themselves. Whatever a building asks for there, it gets the sloped handrail that climbs with the steps.
+// A = {type(x,y,z) shape type or 0, code, id, put(x,y,z,id,code), clear}; S = [[x,y,z,code]…] every stair block. Rails that belong to the landing at the top are left alone
+const RAILISH=new Set([SH.RAIL,SH.BARS,SH.FENCE]);
+function stairRails(A,S){let n=0;const D=[[0,-1],[1,0],[0,1],[-1,0]],st=new Map();for(const[x,y,z,c]of S)st.set(x+','+y+','+z,c);const ty=(x,y,z)=>shType(A.code(x,y,z)||0),is=(x,y,z)=>RAILISH.has(ty(x,y,z));const todo=[];
+  for(const[x,y,z,c]of S){if(shA(c))continue;const r=shRot(c),[dx,dz]=D[r],up=st.get((x+dx)+','+(y+1)+','+(z+dz)),dn=st.get((x-dx)+','+(y-1)+','+(z-dz));if(!(up!=null&&shRot(up)===r)&&!(dn!=null&&shRot(dn)===r))continue;
+    for(const s of[-1,1]){const X=x-dz*s,Z=z+dx*s;if(st.has(X+','+y+','+Z)||st.has(X+','+(y+1)+','+Z))continue;const r1=is(X,y+1,Z),r0=is(X,y,Z),r2=is(X,y+2,Z);if(!r1&&!r0)continue;
+      // the landing's own railing: it carries on level past the top step with floor under it
+      if(!r0&&!up&&is(X+dx,y+1,Z+dz)&&A.id(X+dx,y,Z+dz))continue;
+      const src=r1?[X,y+1,Z]:[X,y,Z];todo.push([X,y,Z,A.id(...src),shCode(SH.HANDRAIL,r,0,0),r1,r2&&r1&&!is(X+dx,y+2,Z+dz)])}}
+  for(const[X,y,Z,id,code,r1,r2]of todo){A.put(X,y,Z,id,code);if(r1)A.clear(X,y+1,Z);if(r2)A.clear(X,y+2,Z);n++}return n}
 function GB(){const g=G();g.rots=new Map();g.shp=new Map();g.sh=(x,y,z,id,t,r=0,a=0,b=0)=>{g.set(x,y,z,id);g.shp.set(Math.round(x)+','+Math.round(y)+','+Math.round(z),shCode(t,r,a,b))};g.fur=(x,y,z,id,r=0)=>{g.set(x,y,z,id);g.rots.set(Math.round(x)+','+Math.round(y)+','+Math.round(z),r)};g.dec=(x,y,z,v,r=0,thin=false)=>g.fur(x,y,z,thin?104:103,(r&3)+4*v);
   g.carveBox=(x0,y0,z0,w,h,d)=>{for(let x=x0;x<x0+w;x++)for(let y=y0;y<y0+h;y++)for(let z=z0;z<z0+d;z++)g.set(x,y,z,CARVE)};
-  g.packB=()=>{const md=packMapC(g.m);if(!md)return null;for(const v of md.list){const k=(v[0]+md.min[0])+','+(v[1]+md.min[1])+','+(v[2]+md.min[2]);if(g.rots.has(k))v[4]=g.rots.get(k);if(g.shp.has(k))v[5]=g.shp.get(k)}return md};return g}
+  g.packB=()=>{try{gStairRails(g)}catch(e){console.error(e)}const md=packMapC(g.m);if(!md)return null;for(const v of md.list){const k=(v[0]+md.min[0])+','+(v[1]+md.min[1])+','+(v[2]+md.min[2]);if(g.rots.has(k))v[4]=g.rots.get(k);if(g.shp.has(k))v[5]=g.shp.get(k)}return md};return g}
+// two railings that only meet at the corner of a block: the missing piece goes in (on whichever side has a floor), and railConn turns the corner there
+function railCorners(A,L){const D=[[0,-1],[1,0],[0,1],[-1,0]],T=(x,y,z)=>A.id(x,y,z)?shType(A.code(x,y,z)||0):0,add=[];for(const[x,y,z,c]of L){const r=shRot(c)&1;for(let i=0;i<4;i++){if((i&1)!==(r?0:1))continue;const[dx,dz]=D[i];if(A.id(x+dx,y,z+dz))continue;for(const s of[-1,1]){const X=x+dx-dz*s,Z=z+dz+dx*s;if(T(X,y,Z)!==SH.RAIL||(shRot(A.code(X,y,Z))&1)===r)continue;const a=[x+dx,y,z+dz],b=[x-dz*s,y,z+dx*s];if(A.id(...b))continue;const fa=A.id(a[0],y-1,a[2]),fb=A.id(b[0],y-1,b[2]);if(fb&&!fa)add.push([...b,A.id(x,y,z),shCode(SH.RAIL,r?0:1,0,0)]);else if(fa)add.push([...a,A.id(x,y,z),shCode(SH.RAIL,r,0,0)])}}}
+  for(const[x,y,z,id,c]of add)if(!A.id(x,y,z))A.put(x,y,z,id,c)}
+function worldStairRails(){const S=[],L=[],set=(x,y,z,id,c)=>{const k=I(x,y,z);vox[k]=id;furnRot.delete(k);furnVar.delete(k);if(c){if(!SHP.has(k))shpChunk[shCi(x,z)]++;SHP.set(k,c)}else if(SHP.has(k)){SHP.delete(k);shpChunk[shCi(x,z)]--}};for(const[k,c]of SHP)if((shType(c)===SH.STAIRS||shType(c)===SH.RAIL)&&vox[k]){const y=Math.floor(k/(W*D)),r=k-y*W*D,z=Math.floor(r/W);(shType(c)===SH.STAIRS?S:L).push([r-z*W,y,z,c])}
+  const A={code:(x,y,z)=>getRaw(x,y,z)?shGet(x,y,z):0,id:(x,y,z)=>getRaw(x,y,z),put:set,clear:(x,y,z)=>set(x,y,z,0,0)};stairRails(A,S);railCorners(A,L)}
+function gStairRails(g){const S=[];for(const[k,c]of g.shp)if(shType(c)===SH.STAIRS){const q=k.split(',').map(Number);if(g.get(...q))S.push([...q,c])}const L=[];for(const[k,c]of g.shp)if(shType(c)===SH.RAIL){const q=k.split(',').map(Number);if(g.get(...q))L.push([...q,c])}if(S.length<2&&L.length<2)return;const K=(x,y,z)=>x+','+y+','+z;
+  const A={code:(x,y,z)=>g.get(x,y,z)?g.shp.get(K(x,y,z)):0,id:(x,y,z)=>{const v=g.get(x,y,z);return v===CARVE?0:v},put:(x,y,z,id,c)=>{g.set(x,y,z,id);g.rots.delete(K(x,y,z));g.shp.set(K(x,y,z),c)},clear:(x,y,z)=>{g.set(x,y,z,CARVE);g.shp.delete(K(x,y,z));g.rots.delete(K(x,y,z))}};stairRails(A,S);railCorners(A,L)}
 function rotateMd(md,k){
   k=((k%4)+4)%4;if(!k)return md;const list=[];let nx=md.nx,nz=md.nz;
   for(const v of md.list){let x=v[0],z=v[2];for(let i=0;i<k;i++){const t=x;x=z;z=(i%2===0?nx:nz)-1-t}const o=[x,v[1],z,v[3],v[4]!=null?(v[4]&~3)|((v[4]+k)&3):undefined];if(v[5])o[5]=(v[5]&~48)|((((shRot(v[5])-k)%4+4)%4)<<4);list.push(o)}
@@ -15664,7 +15682,7 @@ function bedList(pl){const y0=pl.y!=null?Math.floor(pl.y):groundAt(Math.floor(pl
   const l=[],cx=Math.floor(pl.x),cz=Math.floor(pl.z);for(let y=y0-1;y<=y0+10;y++)for(let x=cx-R;x<=cx+R;x++)for(let z=cz-R;z<=cz+R;z++)if(getRaw(x,y,z)===36){const q=bedAt(x,y,z);if(q&&(q.s=bedStand(q)))l.push(q)}
   if(HL.beds.size>60)HL.beds.clear();HL.beds.set(k,{l,t:n});return l}
 function bedEnter(m,q,o){if(!q.s)q.s=bedStand(q)||[q.x,q.b[1],q.z];if(bedUser(q,m)||!bedAt(...q.b))return false;HL.occ.set(q.k,m);m.bed={k:q.k,q,ph:'in',a:0,t:160+Math.random()*240,sx:m.pos.x,sy:m.pos.y,sz:m.pos.z,y0:m.yaw,z:4+Math.random()*9,n:0,...o};m.walk=false;m.path=null;m.vy=0;m.sit=false;m.cmd={type:'wander'};if(m.rt){m.rt.st='bed';m.rt.bedq=null}return true}
-function bedDrop(m){const S=m.bed;if(!S)return;if(HL.occ.get(S.k)===m)HL.occ.delete(S.k);if(S.cov){scene.remove(S.cov);S.cov.children.forEach(c=>{c.geometry.dispose();c.material.dispose()})}m.bed=null;m.sleepT=0;m.netP=null;m.g.rotation.set(0,m.yaw,0);m.g.rotation.order='XYZ';if(m.rt&&m.rt.st==='bed'){m.rt.st='idle';m.rt.t=.5+Math.random();m.rt.next=null}}
+function bedDrop(m){const S=m.bed;if(!S)return;eyesShut(m.rig&&m.rig.head,false);if(HL.occ.get(S.k)===m)HL.occ.delete(S.k);if(S.cov){scene.remove(S.cov);S.cov.children.forEach(c=>{c.geometry.dispose();c.material.dispose()})}m.bed=null;m.sleepT=0;m.netP=null;m.g.rotation.set(0,m.yaw,0);m.g.rotation.order='XYZ';if(m.rt&&m.rt.st==='bed'){m.rt.st='idle';m.rt.t=.5+Math.random();m.rt.next=null}}
 const bedCover=q=>{const g=new THREE.Group(),b=new THREE.Mesh(new THREE.BoxGeometry(.9,.42,1.1),new THREE.MeshLambertMaterial({color:q.col})),t=new THREE.Mesh(new THREE.BoxGeometry(.92,.44,.18),new THREE.MeshLambertMaterial({color:'#f4f1ea'}));b.position.set(0,.05,-.52);t.position.set(0,.05,-1.12);for(const m of[b,t]){m.castShadow=m.receiveShadow=true;g.add(m)}g.position.set(q.x,q.y,q.z);g.rotation.y=q.yaw;scene.add(g);HL.cov.add(g);return g};
 const bedStir=m=>{const c=m.cmd;return m.flee>0||m.angry>0||m.stunT>0||m.blind>0||m.wd||m.burn>0||m.fear&&m.fear.t>0||m.mood==='aggressive'||c&&!/^(wander|routine|stay)$/.test(c.type)};
 function bedStep(m,dt,dpl){const S=m.bed,q=S.q,p=m.pos,rig=m.rig,ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
@@ -15674,7 +15692,7 @@ function bedStep(m,dt,dpl){const S=m.bed,q=S.q,p=m.pos,rig=m.rig,ease=v=>{v=Math
   else if(S.ph==='out'){if(!S.o){S.o=1;const f=floorAt(Math.floor(q.s[0]),Math.floor(q.s[2]),q.s[1]);S.sx=q.s[0];S.sy=f==null?q.s[1]:f;S.sz=q.s[2]}S.a-=dt/1.2*(S.fast||1);if(S.a<=0){p.set(S.sx,S.sy,S.sz);bedDrop(m);return false}}
   const e=ease(S.a),t=ease(S.ph==='in'?S.a*2:1),d=Math.atan2(Math.sin(q.yaw-S.y0),Math.cos(q.yaw-S.y0));p.set(S.sx+(q.x-S.sx)*e,S.sy+(q.y-S.sy)*e,S.sz+(q.z-S.sz)*e);m.yaw=S.y0+d*t;m.walk=false;m.sit=false;m.vy=0;m.stuck=0;m.sleepT=1;
   mobAnim(m,rig,0,p,dt,false,false,99);m.g.rotation.order='YXZ';m.g.position.set(p.x,p.y,p.z);m.g.rotation.set(-Math.PI/2*e,m.yaw,0);if(rig.head)rig.head.rotation.set(0,0,0);
-  if(S.a>.97&&!S.cov&&dpl<60)S.cov=bedCover(q);if(S.cov){S.cov.visible=S.a>.8;S.cov.scale.y=1+Math.sin(clock.elapsedTime*1.7+q.x)*.03}
+  if(dpl<40)eyesShut(rig.head,S.ph==='lie'&&!m.talking,m.look);if(S.a>.97&&!S.cov&&dpl<60)S.cov=bedCover(q);if(S.cov){S.cov.visible=S.a>.8;S.cov.scale.y=1+Math.sin(clock.elapsedTime*1.7+q.x)*.03}
   if(S.ph==='lie'&&dpl<14&&!m.talking&&(S.z-=dt)<0){S.z=9+Math.random()*10;mobSay(m,'Zzz...')}
   return true}
 function bedNet(m){const h=m.hosted,y0=Math.floor(m.pos.y),x=Math.floor(h.x),z=Math.floor(h.z);for(let y=y0+1;y>=y0-2;y--){const q=bedAt(x,y,z);if(q){if(!bedUser(q,m)&&!m.knock)bedEnter(m,q,{net:1,...(Math.hypot(q.x-m.pos.x,q.z-m.pos.z)>2.5?{a:1,ph:'lie'}:{})});return true}}return false}
@@ -22941,7 +22959,7 @@ function slotEl(item,label,onDown,extra){
   if(item){if(item.rar!=null){s.style.boxShadow='inset 0 0 0 2px '+RAR_C[item.rar];s.dataset.rar=RAR[item.rar]}const img=document.createElement('img');img.src=item.icon;img.alt=item.name;s.appendChild(img);if(item.count>1){const b=document.createElement('b');b.textContent=item.count;s.appendChild(b)}}
   else if(label){const t=document.createElement('em');t.textContent=label;s.appendChild(t)}
   s.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();onDown(e)});
-  if(item){s.addEventListener('mouseenter',()=>{const h=$('hoverName');if(h){h.textContent=item.name+(item.count>1?' ×'+item.count:'');h.style.opacity=1;h.style.maxWidth='220px';h.style.marginLeft='0px'}});s.addEventListener('mouseleave',()=>{const h=$('hoverName');if(h){h.style.opacity=0;h.style.maxWidth='0px';h.style.marginLeft='-10px'}})}
+  if(item){s.addEventListener('mouseenter',()=>hoverName(item.name+(item.count>1?' ×'+item.count:'')));s.addEventListener('mouseleave',()=>hoverName(null))}
   s.addEventListener('contextmenu',e=>e.preventDefault());
   return s;
 }
@@ -22982,6 +23000,8 @@ function clickSlot(a,k,e){
   afterInv();
 }
 function afterInv(){wearOne();try{$('moneyLine').textContent=moneyTotals()}catch(e){}renderInv();renderBar();updateHand();updateEquip();const c=$('cursorItem');c.hidden=!cursor;if(cursor)c.src=cursor.icon}
+// the name of what the pointer is on, to the left of the cash, which never moves. It stays a moment after you leave a slot, so going from one item to the next doesn't flicker
+let hoverT=0;function hoverName(t){const h=$('hoverName');if(!h)return;clearTimeout(hoverT);if(t==null){hoverT=setTimeout(()=>{h.style.opacity=0},200);return}h.textContent=t;h.style.opacity=1}
 function renderInv(){try{$('moneyLine').textContent=moneyTotals()}catch(e){}
   const bg=$('bagGrid'),hg=$('hotGrid');bg.textContent='';hg.textContent='';$('eqL').textContent='';$('eqR').textContent='';
   bag.forEach((it,i)=>bg.appendChild(slotEl(it,null,e=>clickSlot('bag',i,e))));
@@ -23363,7 +23383,7 @@ function hurt(n,why,from){
   if(P.hp<=0)die(why||'You were defeated',from);
 }
 function die(why,from){
-  if(P.dead)return;if(sleep){try{wake()}catch(e){sleep=null;document.body.classList.remove('sleeping')}}const vel0=P.drive&&P.drive.b?new THREE.Vector3(P.drive.b.velocity.x,P.drive.b.velocity.y,P.drive.b.velocity.z):P.vel.clone();let carSide=null;if(P.drive&&P.drive.b){const b=P.drive.b,v=P.drive.veh,q=b.quaternion,hx=(v.half&&v.half.x)||1,sd=Math.random()<.5?1:-1,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize().multiplyScalar((hx+.9)*sd);carSide=new THREE.Vector3(b.position.x+rv.x,b.position.y+.3,b.position.z+rv.z)}
+  if(P.dead)return;if(sleep){try{wake()}catch(e){sleep=null;sleepDark(0);document.body.classList.remove('sleeping')}}const vel0=P.drive&&P.drive.b?new THREE.Vector3(P.drive.b.velocity.x,P.drive.b.velocity.y,P.drive.b.velocity.z):P.vel.clone();let carSide=null;if(P.drive&&P.drive.b){const b=P.drive.b,v=P.drive.veh,q=b.quaternion,hx=(v.half&&v.half.x)||1,sd=Math.random()<.5?1:-1,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize().multiplyScalar((hx+.9)*sd);carSide=new THREE.Vector3(b.position.x+rv.x,b.position.y+.3,b.position.z+rv.z)}
   if(P.drive)exitVehicle();if(carSide){P.pos.copy(carSide);player.position.copy(P.pos)}if(P.mount)dismount();P.dead=true;P.deadAt=performance.now();try{mgOnDeath()}catch(e){}try{policeStandDown();wantedClear();WANT.heat=0;WANT.stars=0}catch(e){} /* dying wipes ALL heat and stars on the spot, nothing carries into the next life */setHP(0);if(subOn)toggleSub(null);if(hook)hook=null;if(bob)reelIn();cancelCharge();
   {const mode=(typeof MG!=='undefined'&&MG.deathItems)||'keep';P.deathInv=mode;
     // drop: everything but the core tools spills out where you fell (and stays for 10 minutes)
@@ -24056,10 +24076,10 @@ for(const ev of['keydown','keyup'])addEventListener(ev,e=>{if(!started||menuOpen
 addEventListener('keydown',e=>{
   if(chatOpen||e.target===chat)return;
   if(invOpen){if(e.code==='KeyI'||e.code==='Escape'){e.preventDefault();closeInv()}return}
-  if(sleep&&!e.repeat&&sleep.t>.6&&e.code!=='Escape'&&!menuOpen){wake();return}
+  if(sleep&&!e.repeat&&sleep.t>.6&&e.code!=='Escape'&&!menuOpen){sleepOut();return}
   if(e.code==='KeyE'&&!e.repeat&&started&&!menuOpen){if(P.mount)dismount();else if(P.drive)exitVehicle();else{const t=useTarget();if(t){try{t.run()}catch(err){console.error(err);genDone('That did not work: '+((err&&err.message)||err),true)}}}return}
   if(e.code==='KeyK'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(started&&!menuOpen)die('');return}
-  if(sleep&&!e.repeat&&sleep.t>.6&&e.code!=='Escape'){wake();return}
+  if(sleep&&!e.repeat&&sleep.t>.6&&e.code!=='Escape'){sleepOut();return}
   if(CAMM.on&&(e.code==='Escape'||e.code==='KeyF')){e.preventDefault();if(e.code==='KeyF')camFlip();else camClose();return}
   if(e.code==='Escape'){if(e.repeat)return;if(menuOpen&&menuPage!=='main')showPage('main');else if(menuOpen&&started){escRelock=true;closeMenu(true)}else if(!menuOpen&&performance.now()-menuClosedAt>350)openMenu();return}
   if(menuOpen)return;
@@ -24086,7 +24106,7 @@ cnv.addEventListener('mousedown',e=>{
   SFX.init();if(menuOpen||chatOpen||invOpen)return;
   if(CAMM.on){e.preventDefault();if(!locked&&!coarse){requestLock(true);return}if(e.button===0)camShoot();else if(e.button===2)camFlip();return}cnv.focus();downX=e.clientX;downY=e.clientY;moved=false;
   if(P.dead){e.preventDefault();if(MGX.spec){if(e.button===0||e.button===2)mgSpecNext(e.button===2?-1:1)}else if(e.button===0&&mgRespawnReady()){respawn();if(!locked&&!coarse)requestLock(true)}return}
-  if(sleep&&sleep.t>.4){wake();if(!locked)requestLock(true);return}
+  if(sleep&&sleep.t>.4){sleepOut();if(!locked)requestLock(true);return}
   if(!locked&&!lockFailed&&!coarse){requestLock(true);return}
   if(lockFailed&&!locked&&e.button===0&&inv[sel]&&/bomb|bow/.test(inv[sel].type)){primary();return}
   if(locked&&e.button===2&&inv[sel]&&(inv[sel].type==='gun'||inv[sel].type==='binoc')&&!P.drive&&!P.dead){ads=true;return}
@@ -24257,20 +24277,42 @@ function trySleep(h){
 // the covers pulled up over you, and a view of yourself asleep from beside the bed
 let sleepCov=null;function sleepCam(){if(!sleep){if(sleepCov){scene.remove(sleepCov);sleepCov.children.forEach(m=>{m.geometry.dispose();m.material.dispose()});sleepCov=null;hand.visible=handL.visible=back.visible=true;camera.fov=60;camera.updateProjectionMatrix()}return}const f=sleep.face,fx=Math.sin(f),fz=Math.cos(f),K2=P.sizeK||1;
   if(!sleepCov){sleepCov=new THREE.Group();if(sleep.col){const c=new THREE.Color(sleep.col),b=new THREE.Mesh(new THREE.BoxGeometry(1.04,.5,1.12*K2),new THREE.MeshLambertMaterial({color:c})),t=new THREE.Mesh(new THREE.BoxGeometry(1.06,.52,.2),new THREE.MeshLambertMaterial({color:'#f4f1ea'}));b.position.set(0,.07,-.56*K2+.04);t.position.set(0,.07,-1.16*K2);for(const m of[b,t]){m.castShadow=m.receiveShadow=true;sleepCov.add(m)}}scene.add(sleepCov)}
-  sleepCov.position.copy(sleep.pos);sleepCov.rotation.y=f;const br=1+Math.sin(clock.elapsedTime*1.7)*.025;sleepCov.scale.set(1,br,1);player.visible=true;fpRig.visible=false;hand.visible=handL.visible=back.visible=false;const hx=sleep.pos.x-fx*1.1*K2,hz=sleep.pos.z-fz*1.1*K2,y=sleep.pos.y;let sd=1;const at=(s2,up)=>[hx+fx*1.35+fz*s2*1.5,y+up,hz+fz*1.35-fx*s2*1.5],ok=q=>!getRaw(Math.floor(q[0]),Math.floor(q[1]),Math.floor(q[2]));let q=at(1,1.5);for(const[s2,u]of[[1,1.5],[-1,1.5],[1,.95],[-1,.95],[0,1.6],[0,1]]){const c=at(s2,u);if(ok(c)){q=c;break}}
-  const e=1-(1-Math.min(1,sleep.t/1.1))**3,t=new THREE.Vector3(...q);if(!sleep.c0){sleep.c0=camera.position.clone();sleep.q0=camera.quaternion.clone()}camera.position.lerpVectors(sleep.c0,t,e);const m=new THREE.Matrix4().lookAt(t,new THREE.Vector3(hx+fx*.45,y+.05,hz+fz*.45),camera.up.set(0,1,0));camera.quaternion.copy(sleep.q0).slerp(new THREE.Quaternion().setFromRotationMatrix(m),e);camera.fov=60-8*e;camera.updateProjectionMatrix();camera.updateMatrixWorld();flash.color.set('#ffdca8');flash.position.set(q[0],q[1]+.4,q[2]);flash.intensity=Math.max(flash.intensity,sleep.skipped?.9:.5)}
-function wake(){if(!sleep)return;wokeAt=performance.now();P.kbT=0;P.jetting=false;holdBtn=-1;for(const k in keys)keys[k]=false;P.pos.copy(sleep.back);for(let i=0;i<40&&(hit(P.pos.x,P.pos.y,P.pos.z)||hit(P.pos.x,P.pos.y+1,P.pos.z));i++)P.pos.y+=1;P.vel.set(0,0,0);player.rotation.x=0;sleep=null;document.body.classList.remove('sleeping')}
-addEventListener('mousedown',()=>{if(sleep&&sleep.t>.6&&!menuOpen)wake()},true);
-function updateSleep(dt){
-  sleep.t+=dt;for(const k in keys)keys[k]=false;
-  P.pos.copy(sleep.pos);P.vel.set(0,0,0);P.face=sleep.face;
-  if(sleep.bed&&!BED.has(get(...sleep.bed))){wake();return}
-  if(!sleep.skipped&&sleep.t>2.4&&allPlayersSleeping()){sleep.skipped=true;sleep.st=sleep.t;if(dayT>.31)dayAbs+=1;dayT=.31;disLastDay=.31;if(MP.role==='host')bcast({t:'time',d:dayT,s:true})}
-  $('sleep').firstChild.textContent=!sleep.skipped&&sleep.t>2.4&&MP.role?'Waiting for everyone to sleep…':'Sleeping…';
-  if(sleep.skipped&&sleep.t-sleep.st>1)wake();
-  if(!MP.role&&sleep.t>3.4)wake();
-  if(sleep&&sleep.t>25)wake();
-}
+  sleepCov.position.copy(sleep.pos);sleepCov.rotation.y=f;const br=1+Math.sin(clock.elapsedTime*1.7)*.025,cv=sleep.cv||0;sleepCov.visible=cv>.02;sleepCov.scale.set(1,br*(.55+.45*cv),Math.max(.02,cv)); /* pulled up from the foot of the bed */const ce=sleep.ce==null?1:sleep.ce;player.visible=!(fp&&ce<(sleep.ph==='out'?.5:.12));hl.visible=false;fpRig.visible=false;hand.visible=handL.visible=back.visible=false;const hx=sleep.pos.x-fx*1.1*K2,hz=sleep.pos.z-fz*1.1*K2,y=sleep.pos.y;let sd=1;const at=(s2,up)=>[hx+fx*1.6+fz*s2*(up>1.6?2.2:1.5),y+up,hz+fz*1.6-fx*s2*(up>1.6?2.2:1.5)],ok=q=>!getRaw(Math.floor(q[0]),Math.floor(q[1]),Math.floor(q[2]));let q=at(1,1.5);for(const[s2,u]of[[1,1.75],[-1,1.75],[1,1.5],[-1,1.5],[1,.95],[-1,.95],[0,1.6],[0,1]]){const c=at(s2,u);if(ok(c)){q=c;break}}
+  if(!sleep.q){sleep.q=new THREE.Vector3(...q)}const e=ce,t=sleep.q;if(!sleep.c0||sleep.ph==='out'){sleep.c0=camera.position.clone();sleep.q0=camera.quaternion.clone()}camera.position.lerpVectors(sleep.c0,t,e); /* on the way out it eases back to wherever your own view is */const m=new THREE.Matrix4().lookAt(t,new THREE.Vector3(hx+fx*.45,y+.05,hz+fz*.45),camera.up.set(0,1,0));camera.quaternion.copy(sleep.q0).slerp(new THREE.Quaternion().setFromRotationMatrix(m),e);camera.fov=60-8*e;camera.updateProjectionMatrix();camera.updateMatrixWorld();flash.color.set('#ffdca8');flash.position.set(q[0],q[1]+.4,q[2]);flash.intensity=Math.max(flash.intensity,sleep.skipped?.9:.5)}
+function wake(){if(!sleep)return;wokeAt=performance.now();P.kbT=0;P.jetting=false;holdBtn=-1;for(const k in keys)keys[k]=false;P.pos.copy(sleep.back);for(let i=0;i<40&&(hit(P.pos.x,P.pos.y,P.pos.z)||hit(P.pos.x,P.pos.y+1,P.pos.z));i++)P.pos.y+=1;P.vel.set(0,0,0);player.rotation.x=0;sleep=null;sleepDark(0);eyesShut(player.userData.rag&&player.userData.rag.head,false);document.body.classList.remove('sleeping')}
+addEventListener('mousedown',()=>{if(sleep&&sleep.t>.6&&!menuOpen)sleepOut()},true);
+// closed eyes: a pair of lids in the colour of the skin between them, laid over the eyes with a dark lash line along the bottom
+function eyesShut(head,on,look){if(!head)return;const U=head.userData;if(!on){if(U.lids)U.lids.visible=false;return}if(U.lids){U.lids.visible=true;return}if(U.lids===0)return;U.lids=0;if(look&&(look.glasses||look.mask==='eyes'||CREATURE_BODY.has(look.body)||/robot|skel/.test(look.body||'')))return;
+  const base=head.children.find(o=>o.isMesh)||head.children[0]&&head.children[0].children&&head.children[0].children.find(o=>o.isMesh);if(!base||!base.geometry||!base.geometry.attributes.color)return;const ge=base.geometry,A=ge.attributes.position,C=ge.attributes.color,ix=ge.index;ge.computeBoundingBox();const B=ge.boundingBox,q=(B.max.y-B.min.y)/9,z=B.max.z,y=B.min.y+4.5*q,cx=(B.max.x+B.min.x)/2,n=ix?ix.count:A.count;let col=null;
+  for(let i=0;i<n&&!col;i+=3){const v=[0,1,2].map(k=>ix?ix.getX(i+k):i+k);if(v.some(k=>A.getZ(k)<z-q*.1))continue;const X=v.map(k=>A.getX(k)),Y=v.map(k=>A.getY(k));if(Math.min(...X)<=cx&&Math.max(...X)>=cx&&Math.min(...Y)<=y&&Math.max(...Y)>=y)col=new THREE.Color(C.getX(v[0]),C.getY(v[0]),C.getZ(v[0]))}
+  if(!col)return;const G2=new THREE.Group(),sk=new THREE.MeshLambertMaterial({color:col}),ls=new THREE.MeshLambertMaterial({color:col.clone().multiplyScalar(.42)});for(const sx of[-1,1]){const a=new THREE.Mesh(new THREE.BoxGeometry(q*2.02,q*3.02,q*.12),sk),b=new THREE.Mesh(new THREE.BoxGeometry(q*2.02,q*.5,q*.16),ls);a.position.set(cx+sx*2.5*q,y,z+q*.05);b.position.set(cx+sx*2.5*q,y-q*.9,z+q*.06);G2.add(a,b)}
+  base.updateMatrix();G2.applyMatrix4(base.parent===head?base.matrix:base.parent.updateMatrix()||base.parent.matrix.clone().multiply(base.matrix));head.add(G2);U.lids=G2}
+// Getting into bed, a step at a time: over to the side of it, sit down on the edge, swing round and lie back. Getting up is the same thing backwards
+const sm01=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)},angMix=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k;
+function sleepPath(S){const f=S.face,fx=Math.sin(f),fz=Math.cos(f),K=P.sizeK||1,cx=S.pos.x-fx*.85*K,cz=S.pos.z-fz*.85*K,sx=fz,sz=-fx,sg=(S.back.x-cx)*sx+(S.back.z-cz)*sz>=0?1:-1;let e=null;
+  for(const g of[sg,-sg]){const x=cx+sx*g*1.12,z=cz+sz*g*1.12,y=floorAt(Math.floor(x),Math.floor(z),S.back.y+.6);if(y!=null&&Math.abs(y-S.back.y)<1.2&&!hit(x,y+.03,z)){e={x,y:y+.03,z,g};break}}
+  const g=e?e.g:sg;return S.path={side:e||{x:S.back.x,y:S.back.y,z:S.back.z},seat:{x:cx+sx*g*.42,y:S.pos.y-.13-.7*K,z:cz+sz*g*.42},out:Math.atan2(sx*g,sz*g),walk:e?Math.hypot(e.x-S.back.x,e.z-S.back.z):0,f0:S.f0}}
+function sleepPose(S){const Q=S.path||sleepPath(S),k=S.k,A=.3,B=.56,b=S.back,d=Q.side,s2=Q.seat,L=(a,c,q)=>a+(c-a)*q;S.tilt=0;S.leg=0;S.stp=0;
+  if(k<A){const q=sm01(k/A);P.pos.set(L(b.x,d.x,q),L(b.y,d.y,q),L(b.z,d.z,q));P.face=q<.6?angMix(S.f0,Q.walk>.4?Math.atan2((d.x-b.x)*(S.ph==='out'?-1:1),(d.z-b.z)*(S.ph==='out'?-1:1)):Q.out,sm01(q/.35)):angMix(Q.walk>.4?Math.atan2((d.x-b.x)*(S.ph==='out'?-1:1),(d.z-b.z)*(S.ph==='out'?-1:1)):Q.out,Q.out,sm01((q-.6)/.4));S.stp=Math.sin(Math.PI*q)*Math.min(1,Q.walk)}
+  else if(k<B){const q=sm01((k-A)/(B-A));P.pos.set(L(d.x,s2.x,q),L(d.y,s2.y,q),L(d.z,s2.z,q));P.face=Q.out;S.leg=-1.42*q;S.tilt=.22*Math.sin(Math.PI*q)}
+  else{const q=sm01((k-B)/(1-B));P.pos.set(L(s2.x,S.pos.x,q),L(s2.y,S.pos.y,q)+Math.sin(Math.PI*q)*.16,L(s2.z,S.pos.z,q));P.face=angMix(Q.out,S.face,sm01(q*1.25));S.tilt=-Math.PI/2*sm01(q*1.05);S.leg=-1.42*(1-sm01(q*1.1))}}
+// after the engine has had its say about your arms and legs
+function sleepBody(){const S=sleep,w=Math.sin(S.t*9)*.55*(S.stp||0),l=Math.max(0,Math.min(1,(S.k-.56)/.44));player.rotation.order='YXZ';player.rotation.set(S.tilt||0,P.face,0);legL.rotation.set((S.leg||0)+w,0,0);legR.rotation.set((S.leg||0)-w,0,0);const a=S.leg*.28*(1-l);armL.rotation.set(-w*.7+a,0,.1);armR.rotation.set(w*.7+a,0,-.1);if(!P.species)eyesShut(player.userData.rag&&player.userData.rag.head,S.k>=1&&(S.cv||0)>.5&&S.ph!=='out',P.look)}
+let sleepBlk=null;function sleepDark(v){if(!sleepBlk){if(!(v>0))return;sleepBlk=document.createElement('div');sleepBlk.style.cssText='position:fixed;inset:0;background:#03040a;pointer-events:none;z-index:6;opacity:0';document.body.appendChild(sleepBlk)}sleepBlk.style.opacity=v>0?sm01(v).toFixed(3):0;sleepBlk.style.display=v>0?'':'none'}
+// up you get: before the lights are out that just means changing your mind; after that you're getting up anyway
+function sleepOut(){const S=sleep;if(!S||S.ph==='out'||S.ph==='dawn'||S.skipped)return;S.ph='out';S.fast=1.5;document.body.classList.remove('sleeping')}
+function updateSleep(dt){const S=sleep;
+  if(S.k==null){S.k=S.dk=S.cv=S.lt=0;S.ph='in';S.f0=P.face||0;S.ce=0}
+  S.t+=dt;for(const k in keys)keys[k]=false;P.vel.set(0,0,0);
+  if(S.bed&&!BED.has(get(...S.bed))){wake();return}
+  if(S.ph==='in'){S.k=Math.min(1,S.k+dt/2.5);if(S.k>=1)S.ph='lie'}
+  else if(S.ph==='lie'){S.lt+=dt;if(S.skipped||S.lt>1.5&&allPlayersSleeping())S.ph='dark';else if(S.lt>25)sleepOut()}
+  else if(S.ph==='dark'){S.dk=Math.min(1,S.dk+dt/2);if(S.dk>=1&&(S.hold=(S.hold||0)+dt)>.35&&!S.skipped){S.skipped=true;S.st=S.t;if(dayT>.31)dayAbs+=1;dayT=.31;disLastDay=.31;if(MP.role==='host')bcast({t:'time',d:dayT,s:true})}if(S.hold>.8){S.ph='dawn';document.body.classList.remove('sleeping')}}
+  else if(S.ph==='dawn'){S.dk-=dt/2.6;if(S.dk<.5)S.ph='out'}
+  else if(S.ph==='out'){S.dk=Math.max(0,S.dk-dt/2.6);if(S.cv<.35)S.k=Math.max(0,S.k-dt/2.3*(S.fast||1))}
+  const up=S.ph==='out',c=S.k>=.97&&!up?1:0;S.cv+=Math.sign(c-S.cv)*Math.min(Math.abs(c-S.cv),dt/(up?.45:.8));S.ce=up?sm01(S.k/.62):sm01(S.t/1.7);sleepDark(S.dk);
+  $('sleep').firstChild.textContent=S.ph==='lie'&&S.lt>2.4&&MP.role?'Waiting for everyone to sleep…':'Sleeping…';
+  sleepPose(S);if(up&&S.k<=0)wake()}
 let throwKind='',act=null,combo=0,lastAtk=-9,swingT=0,charging=false,charge=0,chargeKind='',throwT=0,meleeT=0,meleeKind='',meleeCd=0,hook=null;
 const arcGeo=new THREE.BufferGeometry();arcGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(72*3),3));
 const arcDot=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const q=c.getContext('2d');q.fillStyle='#fff';q.beginPath();q.arc(16,16,15,0,7);q.fill();return new THREE.CanvasTexture(c)})();
@@ -24840,7 +24882,7 @@ function primary(){
   if(inv[sel]&&inv[sel].type==='spellbook'){castSpell(inv[sel]);return}
   if(inv[sel]&&inv[sel].type==='phone'){phoneOpen();return}
   if(isCameraItem(inv[sel])&&!P.drive){camOpen(false);return}
-  if(sleep){if(sleep.t>.4)wake();return}
+  if(sleep){if(sleep.t>.4)sleepOut();return}
   const it=inv[sel];
   if(it&&it.type==='instrument'){instrClick(it);return}
   if(it&&it.type==='food'){eatItem(it);return}
@@ -25033,7 +25075,7 @@ function clearSelf(){for(const f of[()=>P.drive&&exitVehicle(),()=>P.mount&&dism
   P.drive=null;P.mount=null;P.seat=null;P.emote=null;P.emoteDy=0;P.liftRide=null;P.fly=false}
 function* buildWorldG(){
   clearSelf();
-  for(const e of dyn.slice())removeDyn(e);if(sleep){sleep=null;document.body.classList.remove('sleeping')}try{RAGS.clear();bloodClear()}catch(e){}
+  for(const e of dyn.slice())removeDyn(e);if(sleep){sleep=null;sleepDark(0);document.body.classList.remove('sleeping')}try{RAGS.clear();bloodClear()}catch(e){}
   // a new world starts empty: no creatures, people, corpses, fish or drops from the last one
   try{for(const m of mobs)scene.remove(m.g);mobs.length=0;spawned.length=0;for(const f of fishes.slice())removeFish(f);for(const c of CORPSES)scene.remove(c.g);CORPSES.length=0;for(const d of BDROPS)scene.remove(d.g);BDROPS.length=0;if(typeof talkTo!=='undefined')talkTo=null}catch(e){console.error(e)}
   // work props (a scientist's telescope, a chef's oven...) belong to the NPC that set them up, so they go with the old world too
@@ -25844,7 +25886,7 @@ function mpTick(dt,inWater){
   const stP=MP.role==='host'?(MP.conns.size&&MP.conns.size<12&&[...MP.conns.values()].some(binOK)?1/30:1/20):MP.hostConn&&binOK(MP.hostConn)?1/30:1/20;MP.st+=dt;if(MP.st>=stP-.002){MP.st=Math.min(MP.st-stP,stP);const _fl=P.flOut;P.flOut=null;
     const _avl=avatarId==='custom'&&CUSTOM_LOOK&&((MP.avlN=(MP.avlN||0)+1)%40===1)?CUSTOM_LOOK:undefined,_dye=dyeOf(avatarId),_lk={n:MP.name,c:MP.color,av:avatarId,avm:avatarId==='custom'?CUSTOM_MIX:undefined,avl:_avl,dy:Object.keys(_dye).length?_dye:undefined,sp:P.species?P.species.a+'|'+P.species.t+'|'+(P.species.k||1):undefined};
     {const k=[_lk.n,_lk.c,_lk.av,JSON.stringify(_lk.avm||0),JSON.stringify(_dye),_lk.sp].join('|');if(k!==MP.lkK){MP.lkK=k;MP.lkN=5}}const _look=_avl||MP.lkN>0||(MP.lkT=(MP.lkT||0)+1)%20===0||(MP.role==='host'?[...MP.conns.values()].some(c=>!(c.nv>=2)):!(MP.hostConn&&MP.hostConn.nv>=2));if(MP.lkN>0)MP.lkN--;
-    const _s={t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:+(netNow()-NET_BACK).toFixed(1),fl:_fl||undefined,i:MP.id,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),q:(MP.qN=(MP.qN||0)+1)%20===0?[FPSM.fps||0,MP.role==='client'&&netPing(MP.hostConn)!=null?Math.round(netPing(MP.hostConn)):-1,MP.hostConn&&MP.hostConn.relay?1:0]:undefined};if(P.drive&&P.drive.veh&&P.drive.veh.burn>.3)_s.bo=1;if(_look)Object.assign(_s,_lk);{const L=MP.lastS;_s.pv=L&&(!_s.vp||L.q&&L.q[0]===_s.vp[0])?L:undefined;MP.lastS={ts:_s.ts,p:_s.p,f:_s.f,q:_s.vp};if((_s.po=poseOut(_s.p)))MP.lastS.f=_s.f=+player.rotation.y.toFixed(3)}sendPos(_s,null,!!(_s.fl||_s.avl),P.pos)}
+    const _s={t:'s',vp:vehPose(),ps:P.seat&&P.seat.pax?[P.seat.pax.vid,P.seat.i]:undefined,nr:mobs.filter(m=>m.ride&&!m.ride.net&&m.nid).map(m=>[m.nid,m.ride.e.vid,m.ride.i]),ts:+(netNow()-NET_BACK).toFixed(1),fl:_fl||undefined,i:MP.id,p:[+P.pos.x.toFixed(2),+(P.pos.y+P.stepOff+(P.emote&&P.emoteDy||P.crDy||0)).toFixed(2),+P.pos.z.toFixed(2)],f:+P.face.toFixed(2),k:+(P.sizeK||1).toFixed(2),a:(P.ground?1:0)|(P.fly?2:0)|(inWater?4:0)|(sleep&&sleep.k>.8?8:0)|(P.aimOut?32:0)|(P.dead?64:0)|(P.climbT>0&&!P.ground?128:0),pt:P.aimOut?+(+pitch).toFixed(2):undefined,em:P.emote?P.emote.k:(P.roll?'roll':undefined),q:(MP.qN=(MP.qN||0)+1)%20===0?[FPSM.fps||0,MP.role==='client'&&netPing(MP.hostConn)!=null?Math.round(netPing(MP.hostConn)):-1,MP.hostConn&&MP.hostConn.relay?1:0]:undefined};if(P.drive&&P.drive.veh&&P.drive.veh.burn>.3)_s.bo=1;if(_look)Object.assign(_s,_lk);{const L=MP.lastS;_s.pv=L&&(!_s.vp||L.q&&L.q[0]===_s.vp[0])?L:undefined;MP.lastS={ts:_s.ts,p:_s.p,f:_s.f,q:_s.vp};if((_s.po=poseOut(_s.p)))MP.lastS.f=_s.f=+player.rotation.y.toFixed(3)}sendPos(_s,null,!!(_s.fl||_s.avl),P.pos)}
   fastTick(dt);mpGearTick(dt);netFlush();
   if(MP.role==='host'){MP.tt+=dt;if(MP.tt>2){MP.tt=0;bcast({t:'time',d:dayT,s:allPlayersSleeping()})}}
   for(const r of MP.players.values())animPuppet(r,dt);
@@ -26143,14 +26185,14 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   if(!fp&&hs>1.2&&performance.now()-lastLook>450&&!charging&&!hook&&!act&&!(inv[sel]&&inv[sel].type==='gun'&&clock.elapsedTime-lastShot<1.4)){const tg=P.face+Math.PI,dd=Math.atan2(Math.sin(tg-yaw),Math.cos(tg-yaw));if(Math.abs(dd)<2.3)yaw+=dd*Math.min(1,dt*(P.fly?1.8:.8)*Math.min(1,hs/7))}
   const gunUp=inv[sel]&&(inv[sel].type==='gun'||(inv[sel].type==='grapple'&&(fp||holdBtn===0)))&&(fp||clock.elapsedTime-lastShot<Math.max(1.4,1/((inv[sel].proj&&inv[sel].proj.rate)||1)+.6)||holdBtn===0||ads)&&!(P.fly&&!ads&&!fp);P.aimOut=!!(gunUp&&inv[sel]&&inv[sel].type==='gun'&&!P.dead&&!P.drive);
   if(P.seat)P.face=P.seat.yaw;
-  else if(sleep)P.face=sleep.face;
+  else if(sleep){}
   else if(P.emote&&/^(lie|sit|meditate|pushups)$/.test(P.emote.k)){} // on the floor: looking round turns the camera, not the body
   else if(fp||charging||act||throwT>0||pointT>0||swingT>0||gunUp)P.face=Math.atan2(fx,fz);
   else if(hs>.3&&!(P.kbT>0)){const f=Math.atan2(P.vel.x,P.vel.z);let d=f-P.face;d=Math.atan2(Math.sin(d),Math.cos(d));P.face+=d*Math.min(1,dt*12)}
   if(P.kbT>0)P.kbT-=dt; // knockback: the body is shoved, it doesn't turn to face the way it's sliding
   P.stepOff*=Math.exp(-dt*14);if(Math.abs(P.stepOff)<.01)P.stepOff=0;
   player.position.copy(P.pos);player.position.y+=P.stepOff;player.rotation.y=P.face;
-  if(sleep){player.rotation.x=-Math.PI/2;legL.rotation.x=legR.rotation.x=armL.rotation.x=armR.rotation.x=0}
+  if(sleep)sleepBody();
   P.phase+=dt*hs*1.6;const sw=(P.ground||inWater)?Math.sin(P.phase)*Math.min(1,hs/5)*.8:0;
   legL.rotation.set(sw,0,0);legR.rotation.set(-sw,0,0);armL.rotation.x=-sw*.9;armR.rotation.x=sw*.9;
   if(P.drive){legL.rotation.set(-1.2,0,-.14);legR.rotation.set(-1.2,0,.14);armL.rotation.x=armR.rotation.x=-1.15} // riding: knees bent, hands on the bars
@@ -26161,7 +26203,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   // climbing (ladders, wall climb): hand over hand, knees stepping up in turn, speed set by how fast you're rising
   if(P.climbT>0&&!P.ground&&!P.drive&&!inWater){P.climbT-=dt;P.climbPh=(P.climbPh||0)+dt*(1.5+Math.abs(P.vel.y)*1.6);const c=Math.sin(P.climbPh);
     armL.rotation.set(-2.75+c*.45,0,.18);armR.rotation.set(-2.75-c*.45,0,-.18);legL.rotation.set(-.35-Math.max(0,c)*.85,0,-.06);legR.rotation.set(-.35-Math.max(0,-c)*.85,0,.06);player.rotation.x=-.06}else if(P.ground)P.climbT=0;
-  if(sleep){player.rotation.x=-Math.PI/2;legL.rotation.set(0,0,0);legR.rotation.set(0,0,0);armL.rotation.set(0,0,.1);armR.rotation.set(0,0,-.1)} // asleep: lying flat in the bed for the whole sleep, whatever else tried to pose you
+  if(sleep)sleepBody(); // whatever else tried to pose you
   // ---- action animations (3rd person body + 1st person rig) ----
   try{gadTick(dt);vehWorkTick(dt)}catch(e){frameErr(e)}martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
@@ -26273,7 +26315,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   else if((P.dead||P.floored)&&(rag||SPX.corpse)){const tp=rag?(rag.frozen?rag.torso.position:rag.torso.interpolatedPosition):SPX.corpse;if(!rag.camT)rag.camT=new THREE.Vector3(tp.x,tp.y+.4,tp.z);const k=1-Math.exp(-dt*9);rag.camT.x+=(tp.x-rag.camT.x)*k;rag.camT.y+=(tp.y+.4-rag.camT.y)*k;rag.camT.z+=(tp.z-rag.camT.z)*k;tgt.copy(rag.camT);want.multiplyScalar(7).add(tgt);camPos.lerp(want,1-Math.exp(-dt*6));camera.position.copy(camPos)}
   else if(fp&&P.drive)vehCam(dt);
   else if(fp&&!P.dead&&vehPaxE())vehPaxCam(dt);
-  else if(fp&&sleep){camPos.set(P.pos.x-Math.sin(P.face)*1.42,P.pos.y+.32,P.pos.z-Math.cos(P.face)*1.42);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
+  else if(fp&&sleep&&!(sleep.ph==='out'&&sleep.k<.6)){camPos.set(P.pos.x-Math.sin(P.face)*1.42,P.pos.y+.32,P.pos.z-Math.cos(P.face)*1.42);camera.position.copy(camPos);tgt.copy(camPos).sub(want)}
   else if(fp){const ox=camPos.x,oy=camPos.y,oz=camPos.z;camPos.set(P.pos.x,P.pos.y+(P.eyeH||1.62)*(P.sizeK||1)+(P.mount?.15:P.stepOff)+(P.seat?P.emoteDy||0:0)+(P.crDy&&!P.dead&&!P.seat?P.crDy:0)-(P.rising?P.riseDropS||0:0),P.pos.z);tgt.copy(camPos).sub(want);
     if(CAM_GLIDE){CAM_GLIDE=false;if(!CAM_SNAP){CAM_OFF.set(ox-camPos.x,oy-camPos.y,oz-camPos.z);CAM_GK=1}}if(CAM_GK){camPos.add(CAM_OFF);CAM_OFF.multiplyScalar(Math.exp(-dt*(CAM_TAB?9:3.2)));if(CAM_OFF.lengthSq()<.0036){CAM_OFF.set(0,0,0);CAM_GK=0}}camera.position.copy(camPos)}
   else{

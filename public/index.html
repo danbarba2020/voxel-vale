@@ -877,7 +877,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.796</div>
+<div class="lver">v1.797</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -12752,7 +12752,23 @@ const drinkFeel=it=>{const n=(it.name||'').toLowerCase();return/honey/.test(n)?'
 // [when, sound, loudness, crumbs]: a bite, chews at a natural pace, and a swallow at the end
 function eatSeq(it,drink,dur){const R=(a,b)=>a+Math.random()*(b-a);if(drink){const k=drinkFeel(it);if(k==='sip'||k==='straw')return[[.08,k,.8,1],[k==='sip'?.5:.6,'gulp',.75],[k==='sip'?.72:.82,k,.65,1]];if(k==='can')return[[.01,'can',.75],[.42,'glug',.85,1],[.8,'glug',.8,1]];if(k==='glug')return[[.1,k,.9,1],[.45,k,.85,1],[.8,k,.8,1]];return[[.08,'softBite',.8,1],[.4,'softChew',.8],[.75,'softChew',.7]]}
   const k=eatFeel(it),L=[];if(k==='smoke')return[[.05,'draw',.7]];if(k==='pill')return[[Math.max(.1,dur-.35),'pill',.8,1]];L.push([.1,k==='slurp'?k:k+'Bite',k==='crisp'?.95:.9,2]);let t=k==='slurp'?.62:.44,n=0;const c=(k==='slurp'?'soft':k)+'Chew';while(t<dur-.16){L.push([t,c,(.8-.07*Math.min(4,n++))*R(.85,1.05),1]);t+=R(.27,.34)}return L}
-function eatItem(it){if(eatCd>0||(EAT&&EAT.it===it))return;const drink=isDrink(it),dur=drink?1.15:Math.min(2,.85+(it.heal||10)/45);EAT={it,slot:sel,t:0,dur,drink,col:eatColour(it),hold:!(coarse||lockFailed),seq:eatSeq(it,drink,dur)}}
+function eatItem(it){if(eatCd>0||(EAT&&EAT.it===it))return;const drink=isDrink(it),dur=drink?1.7:Math.min(2,.85+(it.heal||10)/45);EAT={it,slot:sel,t:0,dur,drink,col:eatColour(it),hold:!(coarse||lockFailed),seq:eatSeq(it,drink,dur)};if(drink){DRK.sip=/sip/.test(drinkFeel(it));for(const q of EAT.seq)if(q[1]!=='can')q[0]=.36+q[0]*1.3}}
+// ---- drinking: up to the lips, tipped back as it empties, and down again. The rim stays on the mouth the whole time, so it's the bottom of the cup that swings up ----
+const DRK={k:0,th:0,sip:false,on:0,q:new THREE.Quaternion(),q1:new THREE.Quaternion(),q2:new THREE.Quaternion(),v:new THREE.Vector3(),v1:new THREE.Vector3(),v2:new THREE.Vector3(),e:new THREE.Euler()};
+const smo=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
+function drinkTick(dt){const D=DRK;if(EAT&&EAT.drink){const t=EAT.t,mx=D.sip?1.05:1.75;D.r=Math.min(1,(D.r||0)+dt/.34);D.k=smo(D.r);D.th=mx*(.3*smo((t-.1)/.3)+.7*smo((t-.34)/(EAT.dur-.5)))+(t>.4?Math.sin(t*9)*.035:0)}else if(D.r>0){D.r=Math.max(0,D.r-dt/.3);D.k=smo(D.r);D.th*=Math.exp(-dt*9)}else D.k=0}
+// the drink in a hand: its model, how that sits in the hand, and the edge of the rim that meets the lips (dz: which side of it faces the drinker)
+function cupIn(h,dz){let m=null;h.traverse(o=>{if(!m&&o.isMesh&&o.geometry)m=o});if(!m)return null;const U=h.userData;if(U.cupOf!==m){U.cupOf=m;const P9=h.position.clone(),Q9=h.quaternion.clone(),S9=h.scale.clone(),pa=h.parent;if(pa)pa.remove(h);h.position.set(0,0,0);h.quaternion.identity();h.scale.setScalar(1);h.updateMatrixWorld(true);const gp=m.parent,q=gp.getWorldQuaternion(new THREE.Quaternion()),iv=new THREE.Matrix4().copy(gp.matrixWorld).invert(),b=new THREE.Box3();m.geometry.computeBoundingBox();b.copy(m.geometry.boundingBox).applyMatrix4(m.matrix);
+    const c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());U.cup={q,iq:q.clone().invert(),mid:c.clone().applyMatrix4(gp.matrixWorld),half:Math.min(z.x,z.z)/2*gp.getWorldScale(new THREE.Vector3()).x,rim:[-1,1].map(s=>new THREE.Vector3(c.x,b.max.y,c.z+s*Math.min(z.x,z.z)*.42).applyMatrix4(gp.matrixWorld))};void iv;h.position.copy(P9);h.quaternion.copy(Q9);h.scale.copy(S9);if(pa)pa.add(h)}return U.cup}
+function drinkFp(){const D=DRK;if(!(D.k>0)){if(D.on){D.on=0;fpItem.rotation.set(-.55,-.15,0);fpItem.position.set(0,.02,-.02);fpArmG.position.set(0,0,0);fpArmG.rotation.set(2.45,.3,0);if(inv[sel]&&!isDrink(inv[sel]))updateHand()}return}
+  D.on=1;fpRig.position.set(0,0,0);fpRig.rotation.set(0,0,0);const k=D.k,C=fpItem.children.length?cupIn(fpItem,1):null,arc=Math.sin(k*Math.PI)*.03;
+  D.q1.setFromEuler(D.e.set(-.55,-.15,0));D.q2.setFromEuler(D.e.set(D.th,-.1,0));if(C)D.q2.multiply(C.iq);D.q.slerpQuaternions(D.q1,D.q2,k);
+  D.v.set(.34,-.32,-.6);D.v1.set(.015,-.155,-.235);if(C)D.v1.sub(D.v2.copy(C.rim[1]).applyQuaternion(D.q2));D.v.lerp(D.v1,k);D.v.y+=arc;fpItem.position.copy(D.v);fpItem.quaternion.copy(D.q);
+  // the hand round the side of it, the forearm coming up from below
+  if(C)D.v1.copy(C.mid).applyQuaternion(D.q).add(D.v);else D.v1.copy(D.v);D.v1.x+=(C?C.half:.05)+.035;D.v1.z+=.02;const q0=D.q1.setFromEuler(D.e.set(2.45,.3,0)).clone();fpReach(fpArmG,D.v1.x,D.v1.y,D.v1.z,.5,-.72,.42);fpArmG.quaternion.slerpQuaternions(q0,fpArmG.quaternion.clone(),k);fpArmG.position.lerp(D.v2.set(.34,-.34,-.58),1-k)}
+function drinkTp(){const D=DRK,L=player.userData.rag;if(!(D.k>0)||!L||P.drive||P.dead||P.floored){if(D.tp){D.tp=0;hand.quaternion.identity();if(L&&L.head)headAbout(L.head,0,L.neck,0)}return}D.tp=1;const k=D.k,C=hand.children.length?cupIn(hand,-1):null,back=(.1+.3*Math.min(1,D.th/1.75))*k,S=armR.position;
+  if(L.head&&!P.crouching){headAbout(L.head,-back,L.neck,0)}const M=D.v.set(0,26.6*V,4.7*V);M.y+=back*.06;M.z-=back*.1;D.q2.setFromEuler(D.e.set(-D.th,0,0));let off=D.v1.set(0,0,0);if(C)off.copy(C.rim[0]).applyQuaternion(C.iq).applyQuaternion(D.q2);M.sub(off).sub(S);
+  const Ra=D.q.setFromUnitVectors(D.v2.copy(hand.position).normalize(),M.normalize());armR.quaternion.slerp(Ra,k);if(C)hand.quaternion.identity().slerp(D.q1.copy(armR.quaternion).invert().multiply(D.q2).multiply(C.iq),k)}
 // ---- what each drug does. dur seconds; spd/dealt/taken multiply speed, damage you deal and damage you take; regen hp/s; od = doses at once before an overdose.
 // fx: sat/con/bri multipliers, blur px, sep sepia, hue fixed shift, cyc hue cycling deg/s, wob tilt deg, shk shake, zm zoom pulse. down = the comedown after.
 const DRUGS={
@@ -12875,7 +12891,7 @@ function drugPitch(m){if(SJ.panel)return true;const it=drugHeld();if(!it||!m||m.
   handTo(m,it.pk?HM.baggie(hcol(it)):BM.bud(hcol(it)),HM.notes(),'Pass it over').then(v=>{if(v)done()});return true}
 function mouthPos(out){if(fp){out.copy(camera.position).addScaledVector(raycaster.ray.direction,.55);out.y-=.2;return out}out.set(P.pos.x+Math.sin(P.face)*.32,P.pos.y+1.45*(P.sizeK||1),P.pos.z+Math.cos(P.face)*.32);return out}
 const _mouth=new THREE.Vector3();
-function updateEat(dt){if(!(EAT&&EAT.drink)&&fpItem.userData.eatTilt){fpItem.userData.eatTilt=0;fpItem.rotation.x=-.55;fpItem.position.y=.02}if(!EAT)return;if(P.dead||P.drive||inv[sel]!==EAT.it||sel!==EAT.slot||invOpen||menuOpen){EAT=null;return}
+function updateEat(dt){drinkTick(dt);if(!EAT)return;if(P.dead||P.drive||inv[sel]!==EAT.it||sel!==EAT.slot||invOpen||menuOpen){EAT=null;return}
   EAT.t+=dt;
   while(EAT.seq.length&&EAT.t>=EAT.seq[0][0]){const q=EAT.seq.shift();SFX.play('mouth',q[2],q[1]);if(!q[3])continue;mouthPos(_mouth);if(!EAT.drink)sparkBurst(_mouth.x,_mouth.y,_mouth.z,EAT.col,fp?2:4,fp?1.1:1.6);else if(Math.random()<.5)sparkBurst(_mouth.x,_mouth.y,_mouth.z,EAT.col,1,.6)}
   if(EAT.t>=EAT.dur){const it=EAT.it,dr=EAT.drink;EAT=null;eatCd=.2;consume(it);if(it.drug)try{drugTake(it)}catch(e){console.error(e)}if(DIS.k==='plague'&&DIS.inf.includes(myId())&&/medic|pill|potion|tablet|antibiotic|cure|remedy|bandage|first.?aid|syrup|vaccine|elixir|tonic|aspirin|paracetamol|ibuprofen|capsule|med ?kit/i.test(it.name||'')){if(!MP.role||MP.role==='host')disCure(myId());else sendUp({t:'discure'});genDone('The fever breaks. You\u2019re cured of the plague.',false,'tip')}setHP(Math.min(100,P.hp+(it.heal||10)));if(hungerRate())HUNGER=Math.min(100,HUNGER+(it.food||Math.round(Math.max(6,Math.min(60,(it.heal||10)*1.7)))));
@@ -27040,7 +27056,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
       twist=.6-1.05*sm(k);lean=.3*Math.sin(k*Math.PI);armL.rotation.x=-.8+.6*k;F=[-.65+1.5*sk,.18-.18*sk,-.28+.28*sk,.54-.2*sk,-.04-.42*sk,-.56-.22*sk]}
   }else if(hook){const hx=hook.anchor.x-P.pos.x,hy=hook.anchor.y-(P.pos.y+1.4),hz=hook.anchor.z-P.pos.z,el=Math.atan2(hy,Math.hypot(hx,hz)||.001);if(!fp){let df=Math.atan2(hx,hz)-P.face;df=Math.atan2(Math.sin(df),Math.cos(df));P.face+=df*Math.min(1,dt*10);player.rotation.y=P.face}armR.rotation.x=Math.max(-3.05,Math.min(-.4,-Math.PI/2-el));F=[.45,0,0,.34,-.28,-.63]}
   else if(EAT){const k=Math.min(1,EAT.t/.18),ch=EAT.drink?Math.sin(EAT.t*5)*.012:Math.sin(EAT.t*17)*.028;
-    if(EAT.drink){F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];if(fp){fpItem.rotation.x=-.55-.95*k;fpItem.position.y=.02+.13*k;fpItem.userData.eatTilt=1}armR.rotation.set(-2.5*k,0,-.35*k)}else{F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];armR.rotation.set(-2.15*k+ch*5,0,-.4*k)}twist=0}
+    if(EAT.drink)F=[0,0,0,.34,-.34,-.58];else{F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];armR.rotation.set(-2.15*k+ch*5,0,-.4*k)}twist=0}
   else if(itH&&itH.type==='instrument'&&!(inWater&&!P.ground)){instrPose(itH,dt)}
   else if(itH&&(itH.type==='gun'||itH.type==='grapple')&&gunUp){
     const two=itH.type==='gun'&&TWO_HANDED.has(itH.gclass||'rifle');armR.rotation.set(-1.55+kick*.35-pitch*.6,-.12,0);if(two)armL.rotation.set(-1.5+kick*.3-pitch*.6,.78,.05);else armL.rotation.set(-1.5+kick*.3-pitch*.6,.42,.12);lean=-kick*.07;
@@ -27075,6 +27091,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
       player.position.y+=c*(1-Math.cos(a));player.position.x-=Math.sin(fy)*c*Math.sin(a);player.position.z-=Math.cos(fy)*c*Math.sin(a)} // tip about the hips, not the feet
     else{const wk=kL&&P.ground&&!(P.airK>.5)&&!P.dead&&!P.fly&&!P.drive&&!P.seat&&!P.emote&&!P.roll&&!sleep&&!P.mart&&!inWater&&hs>.4,rn=wk?Math.min(1,hs/9):0,K=.45+rn*.85,c=Math.cos(P.phase),d=Math.sign(legL.rotation.x*Math.sin(P.phase))||1; // walking and running fold the knee of whichever leg is swinging forward
       setKnee(kL,wk?.08+rn*.12+Math.max(0,-c*d)*K:0);setKnee(kR,wk?.08+rn*.12+Math.max(0,c*d)*K:0);if(P.stoopOn){headAbout(hd,0,player.userData.rag.neck,0);P.stoopOn=false}}}
+  drinkTp();
   emoteJoints(P,{legL,legR,armL,armR,hand},P.emQ);if(P.emQ&&P.emQ.dz&&!P.seat){const f=player.rotation.y;player.position.x+=Math.sin(f)*P.emQ.dz;player.position.z+=Math.cos(f)*P.emQ.dz}
   if(P.roll){const k=Math.min(1,P.roll.t/.55),e2=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=e2*Math.PI*2,c=.62*(P.sizeK||1);player.rotation.x=a;
     // tumble around the waist, not the feet: tucked into a ball, low to the ground
@@ -27091,6 +27108,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
     if(FPH.on)F=[0,0,0,0,0,0];
     {const c=FPH.cur||(FPH.cur=F.slice());const fast=FPH.on||act||swingT>0||throwT>0||charging||EAT,k=fast?1:1-Math.exp(-dt*(kick>.04||RL.it?38:13));for(let i=0;i<6;i++)c[i]+=(F[i]-c[i])*k;F=c}
     fpRig.rotation.set(F[0],F[1],F[2]);fpRig.position.set(F[3]+bob*.015,F[4]+Math.abs(bob)*.02,F[5]);
+    drinkFp();
     if(FPH.on){try{if(FPH.on.k==='spray')canPose(dt);else if(FPH.on.k==='lap'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006;fpItem.position.set(.2,-.235+sw,-.62);fpItem.rotation.set(1.02,-.3,-.1);fpArmG.scale.setScalar(.72);fpReach(fpArmG,.33,-.3+sw,-.52,.42,-.62,.62)}else if(FPH.on.k==='palm')nukePose(ce,bob);else if(FPH.on.k==='carry'){const up=charging?.05*ce:0,sw=Math.sin(clock.elapsedTime*1.6)*.003;fpItem.position.y=-.21+up+sw;fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-.1,-.29+up+sw,-.62,-.62,-.5,.6);fpReach(fpArmG,.14,-.29+up+sw,-.58,.62,-.5,.6)}else if(FPH.on.k==='bulk'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006,w=FPH.on.w/2,up=charging?.06*ce:0;fpItem.position.set(0,-.42+sw+up,-.72);fpItem.rotation.set(-.12,0,0);fpArmL.scale.setScalar(.8);fpArmG.scale.setScalar(.8);fpReach(fpArmL,-w-.015,-.36+sw+up,-.66,-.3,-.6,.7);fpReach(fpArmG,w+.015,-.36+sw+up,-.66,.3,-.6,.7)}else if(FPH.on.k==='body'){const sw=Math.sin(clock.elapsedTime*1.6)*.004;fpArmL.scale.setScalar(.95);fpArmG.scale.setScalar(.95);fpReach(fpArmL,-.24,-.42+sw,-.74,-.35,-.5,.75);fpReach(fpArmG,.24,-.42+sw,-.74,.35,-.5,.75)}else if(FPH.on.k==='bow'){const dr=charging&&chargeKind==='bow';fpBowPose(dt,dr?ce:0,dr||throwT>0&&throwKind==='bow')}else if(FPH.on.k==='sling')slingPose(dt,ce,bob);else fpInsPose()}catch(e){console.error(e)}}
   }
   // camera

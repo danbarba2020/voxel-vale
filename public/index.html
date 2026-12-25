@@ -874,7 +874,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.753</div>
+<div class="lver">v1.754</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6947,6 +6947,7 @@ function detectVehicle(t){
   if(has(/race ?car|racecar|formula ?1|\bf1\b|go ?-?kart|gokart|\bkart\b/))return{type:'race'};
   if(has(/sports ?car|supercar|hypercar|lambo|lamborghini|ferrari|porsche|mclaren|bugatti|corvette|muscle car/))return{type:'car',variant:'sports'};
   if(has(/fire ?(truck|engine)/))return{type:'car',variant:'pickup',livery:'fire',col:'#d8352a'};
+  if(has(/raid ?van|riot ?van|police ?(raid|riot|swat|armou?red)? ?(van|truck)|swat ?(van|truck)|armou?red (police )?van|meat ?wagon/))return{type:'car',variant:'raidvan',livery:'police',col:'#1c2433',acc:'#f2d21b'};
   if(has(/ambulance/))return{type:'car',variant:'van',livery:'ambulance',col:'#f4f4f4'};
   if(has(/ice ?cream (van|truck)/))return{type:'car',variant:'van',livery:'icecream',col:'#ffc6dd'};
   if(has(/school ?bus(?! driver)/))return{type:'car',variant:'bus',col:'#f5b700',acc:'#22252b'};
@@ -6957,7 +6958,6 @@ function detectVehicle(t){
   if(has(/jeep|\bsuv\b|4x4|land ?rover|range ?rover|off ?-?road|hummer/))return{type:'car',variant:'suv'};
   if(has(/camper|\bvan\b/))return{type:'car',variant:'van'};
   if(has(/limo|limousine/))return{type:'car',variant:'limo',col:'#22252b'};
-  if(has(/raid ?van|riot ?van|police ?(raid|riot|swat|armou?red) ?(van|truck)|swat ?(van|truck)|armou?red (police )?van|meat ?wagon/))return{type:'car',variant:'raidvan',livery:'police',col:'#1c2433',acc:'#f2d21b'};
   if(has(/police ?(car|van|cruiser|truck|vehicle|interceptor)|cop ?car|squad ?car|patrol car/)||has(/police/)&&!/police ?(officer|man|woman|men|guy|dog|chief|detective|sergeant|station|hq|precinct|baton|batons|gun|guns|pistol|shotgun|revolver|rifle|handgun|badge|hat|helmet|shield|tape|uniform|vest|radio|whistle|cuffs|handcuffs|light|siren|sign)|\bcop\b(?! ?car)|officer/.test(t))return{type:'car',variant:'sedan',livery:'police',col:'#22252b'};
   if(has(/taxi(?! driver)|\bcab\b/))return{type:'car',variant:'sedan',livery:'taxi',col:'#f5c518'};
   if(has(/rocket ?ship|\brockets?\b|space ?ship|space ?shuttle|\bshuttle\b|star ?ship|space ?craft|\bufo\b|flying saucer/)&&!has(/launcher|bazooka|\brpg\b|rocket (gun|pack)/))return{type:'rocket'};
@@ -9197,7 +9197,11 @@ function ragTopple(r,h){r.age+=h;if(r.age>6||!r.torso)return;const[dx,dz]=r.fall
   if(up){if(r.torso.sleepState)r.torso.wakeUp();r.torso.velocity.x+=dx*9*h;r.torso.velocity.z+=dz*9*h}}
 // is there nothing under it? A body in the air keeps every bit of its speed, however long the drop; the settling is only for one that's lying on something
 function ragAir(r,dt){const T=r.torso;if(!T){r.air=false;return}const p=T.position,x=Math.floor(p.x),z=Math.floor(p.z);let on=false;for(let y=Math.floor(p.y+.1);y>=Math.floor(p.y-1.25)&&!on;y--){const v=getRaw(x,y,z);if(v&&!NONSOLID.has(v)&&v!==38||y<=0)on=true}
-  if(p.y<WLS)on=true;const v=T.velocity,fall=v.y<-4||v.y<(r.vy0??0)-dt*8||v.y>1.5;r.vy0=v.y;r.airT=on?0:fall?.35:Math.max(0,(r.airT||0)-dt);r.air=!on&&r.airT>0||v.y<-6} // hung up on a ledge or lying on a car: not falling, so it may settle there
+  if(p.y<WLS)on=true;const v=T.velocity,fall=v.y<-4||v.y<(r.vy0??0)-dt*8||v.y>1.5;r.vy0=v.y;r.airT=on?0:fall?.35:Math.max(0,(r.airT||0)-dt);r.air=!on&&r.airT>0||v.y<-6;ragHang(r,dt,on)} // hung up on a ledge or lying on a car: not falling, so it may settle there
+// nothing under any part of it, yet it isn't coming down: caught on something, or drifting. Let go of it and send it down
+function ragHeld(r){for(const e of r.bodies){const p=e.b.position,x=Math.floor(p.x),z=Math.floor(p.z);if(p.y<WLS+.6)return true;for(let y=Math.floor(p.y+.2);y>=Math.floor(p.y-.75);y--){const v=getRaw(x,y,z);if(v&&!NONSOLID.has(v)&&v!==38||y<=0)return true}}
+  for(const q of dyn){if(q.rag===r||!q.b||q.kind==='debris')continue;const c=q.b.position,T=r.torso.position;if(Math.abs(c.x-T.x)>9||Math.abs(c.z-T.z)>9||Math.abs(c.y-T.y)>6)continue;q.b.updateAABB();const A=q.b.aabb.lowerBound,B=q.b.aabb.upperBound;for(const e of r.bodies){const p=e.b.position;if(p.x>A.x-.35&&p.x<B.x+.35&&p.z>A.z-.35&&p.z<B.z+.35&&p.y>A.y-.2&&p.y<B.y+.6)return true}}return false}
+function ragHang(r,dt,on){if(on||r.carried||r.torso.velocity.y<-3){r.hgT=0;return}r.hgT=(r.hgT||0)+dt;const up=r.torso.velocity.y;if(up>9)for(const e of r.bodies)e.b.velocity.y*=9/up;if(r.hgT<.7)return;r.hgT=.45;if(ragHeld(r))return;r.hgN=(r.hgN||0)+1;ragSlip(r,1);ragWake(r);const a=r.hgN*2.4;for(const e of r.bodies){const v=e.b.velocity;v.y=Math.min(v.y,0)-4;v.x+=Math.cos(a)*1.4;v.z+=Math.sin(a)*1.4}}
 const RAGS=new Set(),_rwa=new CANNON.Vec3(),_rwb=new CANNON.Vec3(),_rwr=new CANNON.Vec3();
 // every physics step: no body part may spin wildly (big impacts otherwise fling limbs past their joint limits)
 world.addEventListener('preStep',()=>{const h=world.dt||1/60,g=-world.gravity.y||24;
@@ -9224,7 +9228,7 @@ function ragCars(r,h){if(!r.torso)return;if(r.slip>0){r.slip-=h;if(r.slip<=0){if
 world.addEventListener('postStep',()=>{if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;try{ragCars(r,world.dt||1/60)}catch(e){}
   // sockets first: whatever hit it, a head or a limb never leaves the body. The joints run from the torso outwards, so putting each one back in turn closes them all
   for(const j of r.joints){j.A.pointToWorldFrame(j.pa,_rwa);j.B.pointToWorldFrame(j.pb,_rwb);const dx=_rwa.x-_rwb.x,dy=_rwa.y-_rwb.y,dz=_rwa.z-_rwb.z,d2=dx*dx+dy*dy+dz*dz;if(!(d2>.0006))continue;const d=Math.sqrt(d2),k=(d-.018)/d,b=j.B.position;if(d>.13)ragSlip(r,.5);/* trapped in something that won't let go: it comes free instead of hauling the rest along */b.x+=dx*k;b.y+=dy*k;b.z+=dz*k;
-    const v=j.B.velocity,w=j.A.velocity,nx=dx/d,ny=dy/d,nz=dz/d,rv=(v.x-w.x)*nx+(v.y-w.y)*ny+(v.z-w.z)*nz;if(rv<0){v.x-=nx*rv;v.y-=ny*rv;v.z-=nz*rv}} // and it stops pulling away
+    const v=j.B.velocity,w=j.A.velocity,nx=dx/d,ny=dy/d,nz=dz/d,rv=(v.x-w.x)*nx+(v.y-w.y)*ny+(v.z-w.z)*nz;if(rv<0){const mb=j.B.mass/(j.A.mass+j.B.mass||1),ka=rv*mb,kb=rv*(1-mb);v.x-=nx*kb;v.y-=ny*kb;v.z-=nz*kb;w.x+=nx*ka;w.y+=ny*ka;w.z+=nz*ka}} // and it stops pulling away, each side giving way by its weight. Moving only the limb handed the body free lift, and it could drift up and off
   for(const j of r.joints){
   j.A.quaternion.vmult(j.axA,_pjA);j.B.quaternion.vmult(j.axB,_pjB);const dt2=Math.max(-1,Math.min(1,_pjA.dot(_pjB))),ang=Math.acos(dt2),over=ang-j.lim;if(over<=.002)continue;
   _pjB.cross(_pjA,_pjX);const xl=_pjX.length();if(xl<1e-6)continue;_pjX.scale(1/xl,_pjX);
@@ -9330,7 +9334,7 @@ function bleedOut(m,T){const W=m.wd;if(!W)return;W.out={t:0,T,s:0};if(MP.role===
 function bleedStop(m){if(MP.role==='host'&&m.nid&&m.wd&&m.wd.out)bcast({t:'bout',nid:m.nid,T:0});woundClear(m)}
 function boutRecv(d){const m=mobById(d.nid),T=+d.T||0;if(!m||m.dead)return;if(!(T>0)){woundClear(m);return}const go=()=>{if(m.wd)m.wd.out={t:0,T:Math.min(90,T),s:0}};if(m.wd)go();else setTimeout(go,400)}
 function bleedOutTick(m,W,dt){const O=W.out,n=O.t/O.T;O.t+=dt;W.bleed=Math.max(W.bleed,1);W.drip-=dt*(.4+n);W.t=Math.max(W.t,12);W.slow=Math.min(W.slow,.85-.7*Math.min(1,n/.8));
-  if(n>.4&&m.flee>0&&n<.8)m.flee=Math.min(m.flee,.01);
+  if(n>.4){m.flee=0;if(!(m.cmd&&m.cmd.type==='fight')&&!(m.angry>0)){m.walk=false;m.t=Math.max(m.t,.5)}}
   if(n>.8){m.walk=false;m.t=1;m.flee=0;m.stunT=Math.max(m.stunT||0,.3)}
   const st=n>.8?3:n>.45?2:n>.12?1:0;if(st>O.s){O.s=st;if(MP.role!=='client'&&m.lines){m.fsN=Math.max(m.fsN||0,performance.now()/1000+6);m.bubbleT=0;const L=OUT_SAY[st-1];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
   if(O.t>=O.T&&MP.role!=='client'){const a=m.g.rotation.y;m.hp=0;killMob(m,m.pos,{x:Math.sin(a)*.7,y:0,z:Math.cos(a)*.7})}}
@@ -9351,6 +9355,8 @@ function woundPose(m,rig,sp,J){const W=m.wd,T=clock.elapsedTime,s=Math.sin(m.pha
   if(W.wind>0){const a=Math.min(1,W.wind);J.ln+=.55*a;J.kL+=.45*a;J.kR+=.45*a;J.bob-=.06*a;mix(rig.armL,-.62,.8,0,a);mix(rig.armR,-.62,-.8,0,a);J.eL+=(-1.15-J.eL)*a;J.eR+=(-1.15-J.eR)*a;if(rig.head)rig.head.rotation.x=.25*a;return}
   if(W.diz>0){const a=Math.min(1,W.diz*.5);J.rl+=Math.sin(T*2.6)*.1*a;J.ln+=Math.sin(T*1.7)*.07*a;if(rig.head)rig.head.rotation.x=(.18+Math.sin(T*2.1)*.12)*a}
   const H=W.hold;if(H&&!(m.punchT>0)&&!m._aimPose){const a=W.a*Math.min(1,H.t),q=Math.sin(T*6)*.02;
+    // one hand on the wound; the other, if they're standing there facing you, held out: keep back, please
+    if(m.fear&&m.fear.t>0&&H.part!=='arm'&&!(m.look&&m.look.held)&&!m.held){const L=H.side<0&&H.part!=='torso'||H.side<0,o=L?rig.armR:rig.armL,plead=sp<=0&&m.fear.cower;if(plead){const w=Math.sin(T*2.2)*.05;mix(o,-1.38+w,L?-.16:.16,0,a);if(L)J.eR+=(-.32-w-J.eR)*a;else J.eL+=(-.32-w-J.eL)*a}else if(sp>0){mix(o,(L?s:-s)*.6-.1,0,L?.08:-.08,a);if(L)J.eR+=(-.9-J.eR)*a;else J.eL+=(-.9-J.eL)*a}}
     if(H.part==='torso'){const L=H.side<0&&!(m.look&&m.look.held&&0);mix(L?rig.armL:rig.armR,-.55+q,L?.85:-.85,0,a);if(L)J.eL+=(-1.25-J.eL)*a;else J.eR+=(-1.25-J.eR)*a;J.ln+=.2*a*W.torso}
     else if(H.part==='arm'){const hurtR=H.side>0,o=hurtR?rig.armL:rig.armR,b=hurtR?rig.armR:rig.armL;mix(o,-.7+q,hurtR?1.05:-1.05,0,a);if(hurtR)J.eL+=(-1.2-J.eL)*a;else J.eR+=(-1.2-J.eR)*a;mix(b,-.12,hurtR?-.5:.5,0,a);if(hurtR)J.eR+=(-.95-J.eR)*a;else J.eL+=(-.95-J.eL)*a;J.ln+=.07*a}
     else if(H.part==='head'){const L=H.side<0;mix(L?rig.armL:rig.armR,-2.15+q,L?.35:-.35,0,a);if(L)J.eL+=(-1.65-J.eL)*a;else J.eR+=(-1.65-J.eR)*a}
@@ -9390,7 +9396,7 @@ function respawnMobs(){if(!FALLEN.length){log('No fallen creatures or people to 
 // getting hit: the body reacts where it was struck (shoulder goes back, head snaps back) instead of spinning away
 // the way with the most room, looking a few steps ahead; null if they're boxed in
 // walking but getting nowhere: after a second or so of it they stop pushing at the wall and try another way, and if that keeps happening they drop whatever they were heading for
-function mobStuck(m,p,dt){const K=m.stk||(m.stk={x:p.x,z:p.z,t:0,n:0,c:0});K.t+=dt;if(K.t<.6)return;const d=Math.hypot(p.x-K.x,p.z-K.z);K.x=p.x;K.z=p.z;K.t=0;if(d>.25){K.n=0;K.c=Math.max(0,K.c-.34);return}if(++K.n<2)return;K.n=0;K.c++;const w=mobClearWay(m);m.path=null;if(w!=null){m.yaw=w;m.turnTo=w;m.turnT=.35}else{m.walk=false;m.t=1.5+Math.random()*2}if(K.c>=3){K.c=0;m.lp=null;const c=m.cmd;if(c&&/^(goto|routine)$/.test(c.type)&&!npcOnDuty(m)){m.cmd={type:'wander'};if(m.rt)m.rt={st:'idle',t:4+Math.random()*6}}else if(c&&c.type==='goto')m.navFail={x:c.x,z:c.z,t:performance.now()}}}
+function mobStuck(m,p,dt){const K=m.stk||(m.stk={x:p.x,z:p.z,t:0,n:0,c:0});K.t+=dt;if(K.t<.6)return;const d=Math.hypot(p.x-K.x,p.z-K.z);K.x=p.x;K.z=p.z;K.t=0;if(d>.25){K.n=0;K.c=Math.max(0,K.c-.34);return}if(++K.n<2)return;K.n=0;K.c++;const w=mobClearWay(m);m.path=null;if(w!=null){m.yaw=w;m.swT=clock.elapsedTime+1.6;if(!(m.fear&&m.fear.t>0)){m.turnTo=w;m.turnT=.35}}else{m.walk=false;m.t=1.5+Math.random()*2}if(K.c>=3){K.c=0;m.lp=null;const c=m.cmd;if(c&&/^(goto|routine)$/.test(c.type)&&!npcOnDuty(m)){m.cmd={type:'wander'};if(m.rt)m.rt={st:'idle',t:4+Math.random()*6}}else if(c&&c.type==='goto')m.navFail={x:c.x,z:c.z,t:performance.now()}}}
 function mobClearWay(m){const p=m.pos,run=yw=>{let y=p.y,n=0;for(let i=1;i<=6;i++){const x=Math.floor(p.x+Math.sin(yw)*i*.85),z=Math.floor(p.z+Math.cos(yw)*i*.85),f=floorAt(x,z,y);if(f==null||f-y>1.1||y-f>2.2||getRaw(x,f-1,z)===38||getRaw(x,f,z)===38)break;y=f;n++}return n};let b=null,bs=1.5;const o=Math.random()*.5;for(let k=0;k<12;k++){const t=(k&1?-1:1)*Math.ceil(k/2)*.524+o*(k?1:0),n=run(m.yaw+t),v=n-Math.abs(t)*.45;if(n>=2&&v>bs){bs=v;b=m.yaw+t}}return b}
 function mobFlinch(m,n,from,hit){const sc=m.g.scale.y||1,hh=(m.rig.height||1.9)*sc;let hx=m.pos.x,hy=m.pos.y+hh*.6,hz=m.pos.z,dx=m.pos.x-from.x,dz=m.pos.z-from.z;
   if(hit&&hit.p){hx=hit.p[0];hy=hit.p[1];hz=hit.p[2]}if(hit&&hit.d){dx=hit.d[0];dz=hit.d[2]}const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
@@ -9410,7 +9416,7 @@ function ragWake(r){if(!r)return;r.still=0;r.sup=null;for(const e of r.bodies)e.
 // a skeleton's joints let go: every bone becomes its own loose piece and scatters
 function ragShatter(r,dx=0,dz=0){if(!r||r.broken)return;r.broken=true;for(const c of r.cons)world.removeConstraint(c);r.cons.length=0;r.joints.length=0;
   for(const e of r.bodies){const b=e.b;b.wakeUp();b.angularDamping=.3;b.velocity.x+=(Math.random()-.5)*3.2+dx*1.5;b.velocity.y+=1.4+Math.random()*2.2;b.velocity.z+=(Math.random()-.5)*3.2+dz*1.5;b.angularVelocity.set((Math.random()-.5)*9,(Math.random()-.5)*9,(Math.random()-.5)*9)}SFX.play('hit',.5)}
-function ragShove(r,b,ix,iy,iz,px,py,pz,lift=1){ragWake(r);if(!r.broken)for(const e of r.bodies){const q=e.b;q.velocity.x+=ix*.95;q.velocity.y+=Math.max(0,iy)*.5+1.9*lift;q.velocity.z+=iz*.95}const m=b.mass||1;b.applyImpulse(new CANNON.Vec3(ix*m*.7,iy*m*.5,iz*m*.7),new CANNON.Vec3(px-b.position.x,py-b.position.y,pz-b.position.z))}
+function ragShove(r,b,ix,iy,iz,px,py,pz,lift=1){ragWake(r);if(!r.broken)for(const e of r.bodies){const q=e.b;q.velocity.x+=ix*.95;q.velocity.y+=q.velocity.y>2.2?0:Math.max(0,iy)*.5+1.9*lift;q.velocity.z+=iz*.95}const m=b.mass||1;b.applyImpulse(new CANNON.Vec3(ix*m*.7,iy*m*.5,iz*m*.7),new CANNON.Vec3(px-b.position.x,py-b.position.y,pz-b.position.z))}
 function corpseRags(){const o=[];for(const r of RAGS)if(r.born)o.push(r);return o}
 // a ray or bullet path against the bodies on the ground: returns the closest hit
 function corpseHit(ox,oy,oz,dx,dy,dz,len,rad){let best=null;const L=Math.hypot(dx,dy,dz)||1;dx/=L;dy/=L;dz/=L;
@@ -9909,7 +9915,7 @@ function updateMobs(dt){
     if((m.emT=(m.emT||Math.random()*.3)-dt)<=0){m.emT=.3;try{mobFree(m)}catch(e){}}
     const p=m.pos,rig=m.rig;m.t-=dt;bubbleTick(m,dt);
     if(m.ride)continue;if(m.trainRide){if(RT.trains.includes(m.trainRide.T))continue;m.trainRide=null}
-    const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&!(m.onJob>clock.elapsedTime)&&m.flee<=0&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
+    const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&!(m.onJob>clock.elapsedTime)&&m.flee<=0&&!(m.wd&&m.wd.out)&&!(m.fear&&m.fear.t>0)&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
     if(m.bed){if(m.hosted&&m.netOwner!==MP.id&&!(m.hosted.w&2)&&m.bed.ph!=='out'){m.bed.net=1;m.bed.ph='out'}if(bedStep(m,dt,dpl))continue}
     if(m.seat){if(m.hosted&&m.netOwner!==MP.id&&!(m.hosted.w&2)&&m.seat.ph!=='out'){m.seat.net=1;m.seat.ph='out'}if(seatStep(m,dt,dpl))continue}else if(m.hosted&&m.hosted.w&2&&m.netOwner!==MP.id)seatNet(m);
@@ -9919,7 +9925,7 @@ function updateMobs(dt){
     if(m.adz)adTick(m);
     if(m.spec.k==='person'&&dpl<24&&(m.angry>0||m.mood==='aggressive'))try{npcNerve(m,dpl)}catch(e){}
     const copCh=!!P.drive&&m.angry>0&&dpl<70&&isCop(m)&&copsWantPlayer()&&npcWeapon(m).kind==='gun';
-    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.wantFor&&m.wantFor!=='h')&&!(m.sleepT>0)&&!(m.stunT>0)&&!(m.blind>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun')&&(dpl<5||npcSeesP(m)||clock.elapsedTime-(m.seenAt||-99)<(m.angry>0?12:6));
+    const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.wantFor&&m.wantFor!=='h')&&!(m.sleepT>0)&&!(m.stunT>0)&&!(m.blind>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun')&&(dpl<5||npcSeesP(m)||clock.elapsedTime-(m.seenAt||-99)<(WANT.stars>=3&&isCop(m)?.7:m.angry>0?12:6));
     // knocked off balance mid-fight: they stay facing you. Their daily routine used to take over for that moment and turn them away
     const reel=!hostile&&m.stunT>0&&(m.angry>0||m.mood==='aggressive')&&!(m.fear&&m.fear.t>0)&&!(m.flee>0);
     if(reel){m.walk=false;m.t=1;m.turnT=0;m.turnTo=null}
@@ -9928,7 +9934,7 @@ function updateMobs(dt){
     else if(!hostile&&npcReboard(m,dt)){}
     else if(!hostile&&npcFearStep(m,dt,dpl)){}
     else if(hostile){m.flee=0;m.t=1;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*8);m.walk=dpl>1.45;
-      m.atkT=(m.atkT||0)-dt;const w0=m.spec.k==='person'?npcWeapon(m):null;if(w0&&w0.kind==='gun'&&dpl>1.3&&dpl<(copCh?60:40)){const sees=npcSeesP(m);m.walk=dpl>24||!sees;if(m.atkT<=0&&sees){m.atkT=1/Math.max(.6,Math.min(5,(w0.q.rate||2)*copRate(m)));const dv=copCh&&P.drive.b?P.drive.b.position:null;if(dv)npcShoot(m,dv.x,dv.y+.4,dv.z,w0.q);else npcShoot(m,P.pos.x,P.pos.y+1.2,P.pos.z,w0.q)}}
+      m.atkT=(m.atkT||0)-dt;const w0=m.spec.k==='person'?npcWeapon(m):null;if(w0&&w0.kind==='gun'&&dpl>1.3&&dpl<(copCh?60:40)){const sees=npcSeesP(m),st=isCop(m)&&!copCh?WANT.stars:0,cl=st>=3?(m.clK||(m.clK=.6+Math.random()*.9))*(st>=5?6:st>=4?9:13):24;m.walk=dpl>cl+(m.clW?-1:1.5)||!sees;m.clW=m.walk;if(st>=3&&m.walk&&sees)m.hurry=true;if(m.atkT<=0&&sees){m.atkT=1/Math.max(.6,Math.min(5,(w0.q.rate||2)*copRate(m)));const dv=copCh&&P.drive.b?P.drive.b.position:null;if(dv)npcShoot(m,dv.x,dv.y+.4,dv.z,w0.q);else npcShoot(m,P.pos.x,P.pos.y+1.2,P.pos.z,w0.q)}}
       else if(ninjaRanged(m,dpl,P.pos.x,P.pos.y+1.2,P.pos.z)){}
       else if(dpl<1.9+m.r*.5&&Math.abs(P.pos.y-p.y)<2&&m.atkT<=0){m.atkT=1.05;m.punchT=.28;
         if(npcMartialVsPlayer(m,p)){}
@@ -9981,7 +9987,7 @@ function updateMobs(dt){
       // fountains and ponds: people don't wade into water they could get stuck in, and anyone already in it can scramble out over a rim
       const wfx=Math.floor(nx),wfz=Math.floor(nz),inW=getRaw(Math.floor(p.x),Math.floor(p.y),Math.floor(p.z))===38||getRaw(Math.floor(p.x),Math.floor(p.y)-1,Math.floor(p.z))===38,toW=!inW&&m.spec.k==="person"&&(getRaw(wfx,Math.floor(g2),wfz)===38||getRaw(wfx,Math.floor(g2)-1,wfz)===38);
       if(inW&&g2-p.y>1.1&&g2-p.y<=1.8&&m.vy===0)m.vy=6.2;
-      if(toW||g2<=WL&&!rig.frog&&!m.smart&&!m.disNav||g2-p.y>(inW?1.8:1.1)||nx<2||nz<2||nx>W-2||nz>D-2||railBlk&&railZone.has(Math.floor(nx)+W*Math.floor(nz))){if((m.smart||m.rt&&m.cmd&&/^(routine|goto)$/.test(m.cmd.type))&&m.path||m.disNav){m.stuck=(m.stuck||0)+dt;if(m.stuck>.6&&m.vy===0&&g2-p.y<=2.2)m.vy=m.disNav?7.6:5.5;if(m.vy===0)sp=0}else if(m.spec.k==='person'&&!(m.flee>0)){const w=mobClearWay(m);sp=0;if(w==null){m.walk=false;m.t=1.5+Math.random()*2.5}else{m.turnTo=w;m.turnT=.6;m.yaw=w;m.t=Math.max(m.t,1.5)}}else{m.yaw+=Math.PI*(.6+Math.random()*.6);m.t=Math.min(m.t,1);sp=0}}else{p.x=nx;p.z=nz;if(m.smart||m.disNav||m.rt)m.stuck=0}}
+      if(toW||g2<=WL&&!rig.frog&&!m.smart&&!m.disNav||g2-p.y>(inW?1.8:1.1)||nx<2||nz<2||nx>W-2||nz>D-2||railBlk&&railZone.has(Math.floor(nx)+W*Math.floor(nz))){if((m.smart||m.rt&&m.cmd&&/^(routine|goto)$/.test(m.cmd.type))&&m.path||m.disNav){m.stuck=(m.stuck||0)+dt;if(m.stuck>.6&&m.vy===0&&g2-p.y<=2.2)m.vy=m.disNav?7.6:5.5;if(m.vy===0)sp=0}else if(m.spec.k==='person'&&!(m.flee>0)){const w=mobClearWay(m);sp=0;if(w==null){m.walk=false;m.t=1.5+Math.random()*2.5}else{m.turnTo=w;m.turnT=.6;m.yaw=w;m.t=Math.max(m.t,1.5)}}else if(m.spec.k==='person'){const w=mobClearWay(m);sp=0;if(w==null){m.swT=clock.elapsedTime+.6;if(m.fear&&m.fear.t>0&&m.fear.how!=='aim'&&!m.vend){m.fear.cower=true;m.fear.crouch=true}}else{m.yaw=w;m.swT=clock.elapsedTime+1.5}}else{m.yaw+=Math.PI*(.6+Math.random()*.6);m.t=Math.min(m.t,1);sp=0}}else{p.x=nx;p.z=nz;if(m.smart||m.disNav||m.rt)m.stuck=0}}
     const gy=surfY(p.x,p.z,(()=>{const cx=Math.floor(p.x),cz=Math.floor(p.z),top=groundAt(cx,cz);if(m.smart||m.indoor||m.disNav)return floorAt(cx,cz,p.y,true)??top;
       // groundAt is the top of the column, i.e. a building's roof: someone knocked in under an overhang stays on the floor they are standing on instead of being lifted onto the roof
       if(top-p.y>2.2&&!m.flying){const fl=floorAt(cx,cz,p.y);return fl!=null?fl:p.y}return top})());
@@ -10025,7 +10031,7 @@ function npcNerve(m,dpl){if(isArmsMan(m))return;const it=inv[sel],arm=!it||sheat
 let FEARSAY_G=0;function fearSay(m,text,ask){const n=performance.now()/1000;if(n<(ask?m.fsA||0:m.fsN||0))return false;if(!ask&&n<FEARSAY_G&&Math.random()<.8)return false;FEARSAY_G=n+.9;m.fsN=n+7+Math.random()*7;m.fsA=n+2.4;m.bubbleT=0;mobSay(m,text);return true}
 function npcScare(m,from,t,how){if(!m||m.dead||m.spec.k!=='person'||npcBrave(m)||m===P.mount||m.jack)return;const f=m.fear||(m.fear={t:0});const wasCalm=!(f.t>0);if(wasCalm&&m.bubbleT>0)m.bubbleT=.01; // whatever they were chatting about, they've stopped
  
-  f.t=Math.max(f.t,t);f.x=from.x;f.z=from.z;f.how=how;if(how==='aim'||m.vend){if(!f.cower)f.crouch=Math.random()<.35;f.cower=true}else{f.cower=false;f.crouch=false}
+  f.t=Math.max(f.t,t);f.x=from.x;f.z=from.z;f.how=how;if(how==='aim'||m.vend){if(!f.cower)f.crouch=Math.random()<.35;f.cower=true;f.aimT=performance.now()}else if(!(f.cower&&performance.now()-(f.aimT||0)<900)){f.cower=false;f.crouch=false} // still looking down the barrel, they don't bolt and freeze by turns
   {const it=inv[sel],near=Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<3,quiet=it&&(it.type==='bow'||it.type==='gun'&&/^(javelin|boomerang|sling|crossbow)$/.test(it.gclass||'')),w=!it||sheathed||!near&&!quiet?'':quiet?(/kni(fe|ves)|axe|hatchet|spear|javelin|shuriken|kunai|dagger/i.test(it.name||'')?'blade':'blunt'):it.type==='gun'?'gun':it.type==='bomb'?'bomb':it.type==='sword'||it.type==='dagger'||it.mclass&&!/mace|hammer|staff|club|bat/.test(it.mclass)?'blade':it.mclass?'blunt':'',L=how==='aim'?w==='blade'?['Whoa, whoa! Easy with that!','Please, put it down!',"I don't want any trouble!",'Stay back! Please!','Okay, okay! Just don\'t come any closer!']:w==='blunt'?['Whoa, whoa! Easy!','Put that down, yeah?',"I don't want any trouble!",'Okay, okay!']:["Don't shoot!",'Whoa, whoa! Easy!','Please, put it down!',"I don't want any trouble!",'Okay, okay!']:
       w==='blade'?['Run!','Help!','Somebody call the police!','Aaah!',"They've got a blade!",'Get away from me!','Keep back!']:w==='blunt'?['Run!','Help!','Somebody call the police!','Aaah!','Get away from me!']:w==='bomb'?['Run!','Bomb!','Get back! Get back!','Aaah!']:w==='gun'||!quiet&&clock.elapsedTime-lastShot<4?['Run!','Help!','Somebody call the police!','Get down!','Aaah!','Gun!']:['Run!','Help!','Somebody call the police!','Aaah!','What is going on?!'];fearSay(m,L[Math.floor(Math.random()*L.length)])}}
 // everyone within reach who saw or heard it
@@ -10039,10 +10045,13 @@ function npcFearStep(m,dt,dpl){const f=m.fear;if(!f)return false;if(!(f.t>0)){f.
   // They put their hands up at the counter while threatened and carry on serving once it's over
   if(m.vend&&(dpl>16||f.t<.6)){f.t=0;f.cower=false;f.crouch=false;m.flee=0;return false}
   const p=m.pos;if(f.cower){if(dpl>16||f.t<.6){f.cower=false;f.how='flee';f.t=Math.max(f.t,3)}else{m.walk=false;m.t=1;m.flee=0;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);if(!f.crouch||!((m._cr||0)>.5))m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*6);return true}}
-  // run directly away from the danger, swerving a little so a crowd scatters
+  // bleeding badly there's no running: a few stumbling steps away, then they just stand and fold over it
+  if(m.wd&&m.wd.out){const n=m.wd.out.t/m.wd.out.T;if(n>.4){m.walk=false;m.t=1;m.flee=0;return true}}
+  // run directly away from the danger, swerving a little so a crowd scatters. Turned aside by a wall, they keep to the new way for a moment instead of turning straight back into it
+  if(m.swT>clock.elapsedTime){try{fearWater(m)}catch(e){}m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
   const away=Math.atan2(p.x-f.x,p.z-f.z)+Math.sin(clock.elapsedTime*1.7+p.x)*.35;m.yaw+=Math.atan2(Math.sin(away-m.yaw),Math.cos(away-m.yaw))*Math.min(1,dt*6);try{fearWater(m)}catch(e){}m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
 // don't bolt straight into a lake: if the next few steps are water, turn to the nearest way that isn't
-function fearWater(m){const p=m.pos,wet=a=>jogWet(p.x+Math.sin(a)*1.6,p.z+Math.cos(a)*1.6,p.y);if(!wet(m.yaw))return;for(const d of[.7,-.7,1.4,-1.4,2.1,-2.1])if(!wet(m.yaw+d)){m.yaw+=d;return}}
+function fearWater(m){const p=m.pos,wet=a=>jogWet(p.x+Math.sin(a)*1.6,p.z+Math.cos(a)*1.6,p.y);if(!wet(m.yaw))return;const k=m.wsd||(m.wsd=Math.random()<.5?1:-1);for(const d of[.7*k,1.4*k,2.1*k,-.7*k,-1.4*k,-2.1*k])if(!wet(m.yaw+d)){m.yaw+=d;m.wsd=d>0?1:-1;m.swT=clock.elapsedTime+1.3;return}} // along the bank, all the way, not turning back to the water every step
 let fearScanT=0;
 // things nobody takes for a real weapon: 2 = a toy (foam, water, bubbles), 1 = a slingshot. Nobody minds one being waved about or fired near them until it has actually hurt them, and it's never a police matter
 const TOY_GUN=/\b(foam|nerf|toy|bubble|squirt|super ?soaker|soaker|confetti|glitter|marshmallow|snowball|water (pistol|gun|blaster|cannon))\b/i;
@@ -10059,7 +10068,7 @@ function driverPanic(e,from){const c=e&&e.ai,v=e&&e.veh;if(!c||!v||v.dead||c.pro
   // boxed in behind another car, there's nowhere to drive to
   const boxed=dyn.some(o=>{if(o===e||!o.veh)return false;const x=o.b.position.x-p.x,z=o.b.position.z-p.z,a=x*fx+z*fz;return a>0&&a<v.half.z+(o.veh.half.z||2)+3.5&&Math.abs(x*fz-z*fx)<1.9});
   if(boxed||Math.abs(c.v||0)<5&&Math.random()<.5){if(driverBail(e,from))return true}
-  if(boxed)return false;c.flr=performance.now()+7000+Math.random()*4000;c.ghost=0;c.sigWait=false;chatBubble(e.m,v.half.y+.7,c.say||(c.say={}),dealPick(['No no no no!','Get out of the way!','Not today!','I\'m not stopping!','Go, go, go!']));return true}
+  if(boxed)return false;c.flr=performance.now()+7000+Math.random()*4000;c.ghost=0;c.sigWait=false;chatBubble(e.m,carSayH(e),c.say||(c.say={}),dealPick(['No no no no!','Get out of the way!','Not today!','I\'m not stopping!','Go, go, go!']));return true}
 function driverBail(e,from){const c=e.ai,v=e.veh,b=e.b.position,q=e.b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
   // out of whichever side is away from the gun, if there's room to open the door
   let sg=rv.x*(from.x-b.x)+rv.z*(from.z-b.z)>0?-1:1,x=0,z=0,ok=false;for(const k of[sg,-sg]){x=b.x+rv.x*k*((v.half.x||1)+.9);z=b.z+rv.z*k*((v.half.x||1)+.9);if(!hit(x,P.pos.y>b.y+3?b.y:Math.max(b.y-v.half.y+.4,0),z)&&!hit(x,b.y+.6,z)){ok=true;break}}if(!ok)return false;
@@ -15847,7 +15856,7 @@ function joinConv(text){if(!AI.ok)return false;const now=performance.now(),fx=-M
     if(!lines.length){a.conv=null;if(b.conv===D)b.conv=null;talkToNPC(a,text,{dialog:true,local:true,casual:true}).then(say=>{if(say)gchatAdd(a.name.replace(/^✦ /,''),say,'loc','#8fd16a')}).catch(()=>{});return}
     C.lines=lines;C.wait=false});return true}
 function convTick(dt){try{staffTick(dt)}catch(e){console.error(e)}if((sitT-=dt)<=0){sitT=.35;try{sitterTick()}catch(e){console.error(e)}}if((HL.t-=dt)<=0){HL.t=1;try{homeTick()}catch(e){console.error(e)}}convCd-=dt;for(const st of STATIONS){const o=st.userData.owner;if(!o||o.dead||!mobs.includes(o)||o.station!==st||!o.rt||o.rt.st!=='work'||o.pos.distanceTo(st.position)>4){STATIONS.delete(st);scene.remove(st);if(o&&o.station===st)o.station=null}}
-  for(const m of mobs){const C=m.conv;if(!C)continue;const o=C.other;if(m.dead||o.dead||!mobs.includes(o)){m.conv=null;continue}if(npcScared(m)||npcScared(o)||npcOnDuty(m)||npcOnDuty(o)||npcHurting(m)||npcHurting(o)){m.conv=null;o.conv=null;continue}const you=C.join&&P.pos.distanceTo(m.pos)<12,want=Math.atan2((you?P.pos.x:o.pos.x)-m.pos.x,(you?P.pos.z:o.pos.z)-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);m.walk=false;m.t=1;
+  for(const m of mobs){const C=m.conv;if(!C)continue;const o=C.other;if(m.dead||o.dead||!mobs.includes(o)){m.conv=null;continue}if(npcScared(m)||npcScared(o)||npcOnDuty(m)||npcOnDuty(o)||npcHurting(m)||npcHurting(o)){m.conv=null;o.conv=null;continue}const you=C.join&&P.pos.distanceTo(m.pos)<12,want=Math.atan2((you?P.pos.x:o.pos.x)-m.pos.x,(you?P.pos.z:o.pos.z)-m.pos.z),gd=Math.hypot(o.pos.x-m.pos.x,o.pos.z-m.pos.z),dy=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw));if(you||gd>.55||m.cvY==null){if(Math.abs(dy)>.09)m.yaw+=dy*Math.min(1,dt*5);m.cvY=1}if(gd<1.15&&!you&&!m.sit&&!o.sit){const k=dt*.9,ux=gd>.02?(m.pos.x-o.pos.x)/gd:Math.sin(m.nid||1),uz=gd>.02?(m.pos.z-o.pos.z)/gd:Math.cos(m.nid||1);if(!hit(m.pos.x+ux*(k+.2),m.pos.y+.1,m.pos.z+uz*(k+.2))&&floorAt(Math.floor(m.pos.x+ux*.4),Math.floor(m.pos.z+uz*.4),m.pos.y)!=null){m.pos.x+=ux*k;m.pos.z+=uz*k}} /* face to face they settle a step apart and stop correcting: standing on top of each other, the way to face changed with every nudge */m.walk=false;m.t=1;
     if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){if(!C.join&&talkingToYou(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}const ln=C.lines.shift();if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m,say=ln.say.slice(0,150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join)gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a')}}}
   if(convCd>0)return;convCd=2.5;
   if(!AI.ok||chatBusy||clock.elapsedTime<chatNext)return;
@@ -15926,7 +15935,7 @@ setInterval(()=>{try{pingTick()}catch(e){}},500);
 // police after whoever is wanted: officers sent for another player are made aggressive in their spec (so every copy of them is) and are handed
 // to that player's game to run once they're close, the chase cars route to that player, and the helicopters circle them. Everyone sees all of it.
 const WANT={heat:0,stars:0,unseen:0,units:new Set(),helis:[],el:null,kills:new WeakSet(),remote:new Map(),tg:new Map(),sendT:0,sent:-1};
-const WANT_HEAT=[0,1,3,6,15,27],WANT_FOOT=[0,1,2,6,8,10],WANT_CARS=[0,0,0,2,3,4],WANT_HELI=[0,0,0,0,1,2],WANT_VANS=[0,0,0,0,1,2];
+const WANT_HEAT=[0,1,3,6,15,27],WANT_FOOT=[0,1,2,6,8,10],WANT_CARS=[0,0,0,2,2,3],WANT_HELI=[0,0,0,0,1,2],WANT_VANS=[0,0,0,0,2,3];
 const starsOf=h=>{let s=0;for(let i=1;i<=5;i++)if(h>=WANT_HEAT[i])s=i;return s};
 function wantedAdd(w){if(P.dead||wantedOff()||copGrace())return;WANT.heat=Math.min(36,WANT.heat+w);WANT.unseen=0;const s=starsOf(WANT.heat);if(s>WANT.stars){WANT.stars=s;try{SFX.play('click',.5)}catch(e){}wantedHud(true);wantedSend(true)}}
 function wantedClear(){WANT.heat=0;WANT.stars=0;WANT.unseen=0; // helicopters peel off and fly away on their own
@@ -15955,13 +15964,16 @@ function heliOust(e,role,byMe){if(e._ousted){e.taken=true;return}e._ousted=true;
   else lcRage(m,e,'threw me out of my helicopter and took it',role==='police'?['Get out of that helicopter!','That\'s a police aircraft!']:['That\'s our helicopter!','We need that! People are hurt!']);
   if(byMe&&role==='police'){P.copGrace=0;try{setCrime(P.pos.x,P.pos.z,3)}catch(er){console.error(er)}}}
 // an officer on foot, out of sight on the pavement a block or so away, sent straight for the wanted player
-function wantedFootCop(pid,S){const R=cityInfo&&cityInfo.roads,T=pidPos(pid);if(!T)return null;for(let k=0;k<24;k++){const a=Math.random()*6.283,r=(S<2?46:30)+Math.random()*(S<2?22:34),x=T.x+Math.cos(a)*r,z=T.z+Math.sin(a)*r;if(x<3||z<3||x>W-3||z>D-3)continue;
+// each new arrival comes from a different side: the golden angle on from the last one, so any few in a row are spread right round you
+const chaseCrew=m=>SOS.calls.some(S=>S.k==='police'&&S.chase&&S.crew.includes(m));
+function wantAng(pid){const G=WANT.tg.get(pid)||WANT.tg.set(pid,{foot:0,car:0,heli:0}).get(pid);return G.an=((G.an==null?Math.random()*6.283:G.an)+2.39996)%6.28318}
+function wantedFootCop(pid,S){const a0=wantAng(pid);const R=cityInfo&&cityInfo.roads,T=pidPos(pid);if(!T)return null;for(let k=0;k<30;k++){const a=a0+(k%2?-1:1)*Math.ceil(k/2)*.16+Math.random()*.1,r=(S<2?46:30)+Math.random()*(S<2?22:34),x=T.x+Math.cos(a)*r,z=T.z+Math.sin(a)*r;if(x<3||z<3||x>W-3||z>D-3)continue;
     const gy=R&&R.h?Math.round(R.h(x,z)):groundAt(Math.floor(x),Math.floor(z)),fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-T.y)>8)continue;if(!lcNoOneSees(x,fy,z))continue;
     const mine=pid==='h',spec={k:'person',t:mine?'police':'aggressive police',seed:Math.floor(Math.random()*999)};if(S>=5&&Math.random()<.6)spec.prifle=true;
     const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob(spec,{x,z,y:fy,f:Math.atan2(T.x-x,T.z-z)})}catch(e){m=null}finally{curSpawn=cs}if(!m)return null;
     if(!mine)try{renameMob(m,m.name.replace(/^Angry /,''))}catch(e){}
     m.ambient=true;m.wanted=true;m.wantFor=pid;m.smart=true;m.noWarp=true;if(mine){m.angry=60;m.mood='aggressive'}WANT.units.add(m);return m}return null}
-function wantedChaseCar(kind,pid,S){const T=pidPos(pid);if(!T)return null;const c=lcCallVehicle(kind,'police',T);if(!c)return null;c.max=Math.max(c.max,10)*(1+.08*S);c.wantBase=c.max/(1+.08*S);if(kind==='police raid van'){c.seats=3;const v=c.e.veh;v.hp=v.hpMax=Math.round(v.hpMax*2.6)} // armored, with three officers in the back, one of them with a rifle
+function wantedChaseCar(kind,pid,S){const T=pidPos(pid);if(!T)return null;const c=lcCallVehicle(kind,'police',T,wantAng(pid));if(!c)return null;c.max=Math.max(c.max,10)*(1+.08*S);c.wantBase=c.max/(1+.08*S);if(kind==='police raid van'){c.seats=3;const v=c.e.veh;v.hp=v.hpMax=Math.round(v.hpMax*2.6)} // armored, with three officers in the back, one of them with a rifle
   
   const C={k:'police',c,role:'police',pid,patrol:true,chase:true,wantFor:pid,crewT:pid==='h'?null:'aggressive police',state:'coming',t:0,crew:[],sc:{x:T.x,y:T.y,z:T.z}};SOS.calls.push(C);return C}
 // helicopters fly themselves on the host (and are streamed to everyone like traffic): circle above the wanted player, spotlight at night.
@@ -16020,7 +16032,9 @@ function wantedTick(dt){try{if(!MP.role||MP.role==='host')wantedHeliTick(dt)}cat
     for(const m of WANT.units)if(m.wantFor===pid&&!m.dead&&!m.wantedGo){
       if(S>=5&&!m._rifleChk){m._rifleChk=1;if(pid==='h'&&Math.random()<.6)try{npcEquip(m,'rifle',policeGun('rifle'))}catch(e){}}
       if(pid==='h'){m.angry=Math.max(m.angry||0,20);m.mood='aggressive'}
-      if(Math.hypot(m.pos.x-T.x,m.pos.z-T.z)>(pid==='h'?30:24))sosGoto(m,T.x,T.z,T.y)}
+      {const d=Math.hypot(m.pos.x-T.x,m.pos.z-T.z),blind=S>=3&&d>2.5&&(pid==='h'?clock.elapsedTime-(m.seenAt||-99)>.6:d>9);
+        if((blind||d>(pid==='h'?30:24))&&!(Math.abs(T.y-m.pos.y)>2.4&&chaseCrew(m))){ // can't see you: they come and find you, each making for their own side of you, not all down the same line
+          const c=m.cmd;if(S>=3){if(m.clA==null)m.clA=wantAng(pid);if(!(c&&c.type==='goto'&&c.wt&&Math.hypot(c.wt[0]-T.x,c.wt[1]-T.z)<3.5&&Math.abs(c.wt[2]-T.y)<2&&(m.path&&m.path.length||now-c.at<2500))){let x=T.x,z=T.z,y=T.y;const r=d>14?4.5:2;const X=T.x+Math.cos(m.clA)*r,Z=T.z+Math.sin(m.clA)*r,f=floorAt(Math.floor(X),Math.floor(Z),T.y);if(f!=null&&Math.abs(f-T.y)<1.2&&!(c&&c.miss)){x=X;z=Z;y=f}m.path=null;m.cmd={type:'goto',x,z,y,label:'scene',wt:[T.x,T.z,T.y],at:now,miss:!!(c&&c.wt&&!c.miss&&now-c.at>=2500)}}}else sosGoto(m,T.x,T.z,T.y);m.hurry=S>=3||m.hurry}}}
     const chasing=SOS.calls.filter(c=>c.chase&&c.pid===pid&&LC.cars.includes(c.c));
     for(const c of chasing){const cc=c.c;cc.max=(cc.wantBase||10)*(1+.08*S);if(c.state==='coming'&&now-(c.rt||0)>1500){c.rt=now;c.t=Math.min(c.t,60);if(Math.hypot(cc.e.b.position.x-T.x,cc.e.b.position.z-T.z)>10)lcRoute(cc,T.x,T.z)}}
     G.car-=.5;if(G.car<=0&&hid)G.car=6;if(G.car<=0){G.car=S>4?4:5;const cars=chasing.filter(c=>!/raid/.test(c.c.e.veh.st._ck||'')).length,vans=chasing.length-cars;const wv=WANT_VANS[S]-vans,wc=WANT_CARS[S]-cars;if(wv>0&&(wc<=0||!vans||Math.random()<.5))wantedChaseCar('police raid van',pid,S);else if(wc>0)wantedChaseCar('police car',pid,S)}
@@ -18051,7 +18065,7 @@ function lcRoute(c,tx,tz){const R=cityInfo.roads,p=c.e.b.position,tgt=roadPointN
   c.ax=ax;c.line=line;c.d=d;c.wps=wps;c.next=null;c.route=true;c.arrived=false;c.wpT=0;return true}
 // nobody can see this spot: you, or anyone else playing. Called-in vehicles and officers start from places like that and travel the rest
 function lcNoOneSees(x,y,z){const c=camera.position,D0=Math.hypot(x-c.x,z-c.z);if(D0<45||Math.hypot(x-P.pos.x,z-P.pos.z)<40)return false;if(((x-c.x)*-Math.sin(yaw)+(z-c.z)*-Math.cos(yaw))/D0>.3)for(const h of[.5,1,1.7])if(sightClear(c.x,c.y,c.z,x,y+h,z,2.5))return false;if(MP.role==='host')for(const r of MP.players.values()){const q=r.target;if(!q)continue;const D=Math.hypot(q.x-x,q.z-z);if(D<40)return false;if(D<150&&(sightClear(q.x,q.y+1.6,q.z,x,y+1.6,z,.3)||sightClear(q.x,q.y+1.6,q.z,x,y+.5,z,.3)))return false}return true}
-function lcCallVehicle(kind,role,at){if(!lcOn())return null;at=at||P.pos;const fl=LC_FLEET.find(f=>f[0]===kind)||[kind,1,1,role];const F={fl:[fl[0],1,fl[2],role||fl[3],fl[4]],at};const c=lcSpawnCar(Object.assign({r0:65,r1:125},F))||lcSpawnCar(Object.assign({r0:100,r1:210},F));if(!c)return null;c.special=true;c.mate=kind==='police car';if(!lcRoute(c,at.x,at.z)){lcCarRemove(c);return null}return c}
+function lcCallVehicle(kind,role,at,ang){if(!lcOn())return null;at=at||P.pos;const fl=LC_FLEET.find(f=>f[0]===kind)||[kind,1,1,role];const F={fl:[fl[0],1,fl[2],role||fl[3],fl[4]],at,ang};const c=lcSpawnCar(Object.assign({r0:65,r1:125},F))||lcSpawnCar(Object.assign({r0:100,r1:210},F));if(!c)return null;c.special=true;c.mate=kind==='police car';if(!lcRoute(c,at.x,at.z)){lcCarRemove(c);return null}return c}
 // where a player is, as the host sees it
 function pidPos(pid){if(!pid||pid==='h'||pid===myId())return P.pos;const r=MP.players&&MP.players.get(pid);return r?(r.target||r.g.position):null}
 function pidTell(pid,x,err){if(!pid||pid===myId()||pid==='h'&&MP.role!=='client')genDone(x,!!err);else mgTell(pid,x)}
@@ -18491,8 +18505,10 @@ function sosScene(S,dt,cp){for(const m of S.crew)if((m.dead||!mobs.includes(m))&
   if(S.crew.length&&!crew.length&&S.k==='police'){lcCarRemove(S.c,true);SOS.calls.splice(SOS.calls.indexOf(S),1);return}
   for(const o of crew)if(o.lr)sosLiftStep(o,dt);const act=crew.filter(o=>!o.lr);for(const o of crew)if(S.wasBusy||(S.t||0)<4)o.onJob=clock.elapsedTime+.6;
   let busy=false;
-  if(S.k==='police'){let tg=S.ptg&&!S.ptg.dead&&mobs.includes(S.ptg)&&Math.hypot(S.ptg.pos.x-sc.x,S.ptg.pos.z-sc.z)<90?S.ptg:null;
-    if(!tg){let bd=35;for(const m of mobs){if(m.dead||crew.includes(m))continue;if(!(m.angry>0||m.mood==='aggressive'||m.hostile||m.disZ||m.mgZ))continue;const d=Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)+Math.abs(m.pos.y-sc.y);if(d<bd){bd=d;tg=m}}S.ptg=tg}
+  if(S.k==='police'&&S.chase){ // after someone wanted: wantedTick steers them. All that's left here is getting them to the right floor
+    const T=pidPos(S.pid);busy=true;if(T)for(const o of act)if(Math.abs(T.y-o.pos.y)>2.4&&!(clock.elapsedTime-(o.seenAt||-99)<.6))sosMove(o,T.x,T.y,T.z,dt,2)}
+  else if(S.k==='police'){let tg=S.ptg&&!S.ptg.dead&&mobs.includes(S.ptg)&&Math.hypot(S.ptg.pos.x-sc.x,S.ptg.pos.z-sc.z)<90?S.ptg:null;
+    if(!tg){let bd=35;for(const m of mobs){if(m.dead||isLaw(m)||crew.includes(m))continue;if(!(m.angry>0||m.mood==='aggressive'||m.hostile||m.disZ||m.mgZ))continue;const d=Math.hypot(m.pos.x-sc.x,m.pos.z-sc.z)+Math.abs(m.pos.y-sc.y);if(d<bd){bd=d;tg=m}}S.ptg=tg}
     if(tg){busy=true;for(const o of act){
         // on another floor: up (or down) by the lift, then they're on them
         if(Math.abs(tg.pos.y-o.pos.y)>2.4){const r=sosMove(o,tg.pos.x,tg.pos.y,tg.pos.z,dt,1.5);if(o.lr)sosSay(S,o,'plift','Suspect\'s upstairs, taking the lift!');if(r===null&&(!o.cmd||o.cmd.type!=='fight'))o.cmd={type:'fight',target:tg};continue}
@@ -18605,7 +18621,7 @@ function encyBuild(){if(ENCY)return ENCY;const NICE={chefknife:'chef knife',brea
   try{for(const k in GADS)addNew(GADS[k].n,'Weapons',()=>({md:gadMd(k),sc:1/16,held:true}));for(const[n,q]of[['stun gun','a stun gun'],['bolas','bolas']])addNew(n,'Weapons',()=>({md:captureItem(q).model,sc:1/16,held:true}))}catch(e){console.error(e)}
   try{for(const n of['parachute','binoculars','compass','frisbee','roller skates','shopping bag'])if(KIT.some(q=>q[0].test(n)))addNew(n,'Items',null)}catch(e){console.error(e)}
   // vehicles: everything the vehicle detector knows, not just the first 17
-  try{for(const n of['police car','taxi','school bus','monster truck','jeep','limo','ambulance','fire engine','garbage truck','excavator','tram','hovercraft','hang glider','glider','snowmobile','chariot','covered wagon','quad bike','tuk tuk','mine cart','segway','hoverboard','unicycle','rowboat','kayak','canoe','jet ski','mech','blimp','pirate ship','tank','armored personnel carrier','hearse','combine harvester','street sweeper','airboat','moon rover','camera drone']){
+  try{for(const n of['police car','police van','taxi','school bus','monster truck','jeep','limo','ambulance','fire engine','garbage truck','excavator','tram','hovercraft','hang glider','glider','snowmobile','chariot','covered wagon','quad bike','tuk tuk','mine cart','segway','hoverboard','unicycle','rowboat','kayak','canoe','jet ski','mech','blimp','pirate ship','tank','armored personnel carrier','hearse','combine harvester','street sweeper','airboat','moon rover','camera drone']){
     let v=null;try{v=detectVehicle(' '+n+' ')}catch(e){}if(!v)continue;
     addNew(n,'Vehicles',!v.custom&&VEH_GEN[v.type]?t=>{const st=vehStyle(v,t);st.variant=v.variant||st.variant;const md=VEH_GEN[v.type](Object.assign({},st,{_wheels:null}));const info=v.type==='bike'?VEH_INFO[v.variant==='bicycle'?'bike':v.variant]:VEH_INFO[v.type];return{md,sc:(info&&info.sc)||1/6,held:false}}:null)}}catch(e){console.error(e)}
   // things you wear: hats, armour sets, everyday clothes
@@ -22540,6 +22556,8 @@ function chatStyle(pid){const g=pid&&gameOf(pid);if(g&&g.teams&&g.teams[g.pl[pid
 const LOCAL_CHAT_R=30,LC_HEAR=16,PB={bubble:null};
 // whoever was talking has left the car: their speech bubble doesn't stay behind in it
 function sayOff(h){if(!h||!h.bubble)return;if(h.g)h.g.remove(h.bubble);h.bubble.material.map.dispose();h.bubble=null;h.bubbleT=0}
+// speech from inside a vehicle sits just above the roof, or just above the rider's head
+function carSayH(e){const v=e.veh,d=e.ai&&e.ai.drv;let t=v.half.y;try{if(d&&d.visible&&d.children.length){const b=new THREE.Box3().setFromObject(d);if(isFinite(b.max.y))t=Math.max(Math.min(t,b.max.y-e.b.position.y),b.max.y-e.b.position.y)}}catch(_){}return Math.min(t,v.half.y+1.6)-.62}
 function chatBubble(g,h,holder,text){holder.g=g;holder.rig={height:h};mobSay(holder,String(text).slice(0,120),true);const sp=holder.bubble,ms=(holder.bubbleT+1.5)*1000;setTimeout(()=>{if(holder.bubble===sp&&sp){g.remove(sp);sp.material.map.dispose();holder.bubble=null}},ms)}
 const LC_GREET=/\b(hi|hello|hey|hiya|howdy|yo|greetings|sup|good (morning|afternoon|evening|day)|what'?s up)\b/i,LC_ALL=/\b(everyone|everybody|anyone|anybody|someone|somebody|guys|folks|people|y'?all|you all)\b/i,LC_HELP=/\b(help|please|need|emergency|hurt|stuck|lost|fire|thief|stop|careful|watch out|look out|follow|come|stay|wait)\b/i;
 const lcRx=n=>new RegExp('(^|[\\s,.!?@])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([\\s,.!?]|$)','i');
@@ -24580,7 +24598,7 @@ function updateOrbs(dt){
     tmpR.set(o.pos,dir);tmpR.far=stepLen+o.q.size;const bh=tmpR.intersectObjects(dyn.filter(e=>e.kind!=='debris'&&e!==o.ignore).map(e=>e.m),true).find(q=>q.object.userData.e);
     let done=o.life<=0||o.pos.y<-5;if(!done&&!o.owner&&RNG.on&&!o.q.douse&&!o.fw){if(o.rg==null)o.rg=rgSafe();const t=rgRay(o.pos,dir,Math.min(stepLen,h?h.t:1e9,bh?bh.distance:1e9),true);if(t!=null){o.pos.addScaledVector(dir,t);done=true}}if(!o.owner&&!o.soft&&!o.rg&&!o.q.douse&&!o.fw&&(o.q.dmg==null||o.q.dmg>0))bulletNear(o,p0,dir,Math.min(stepLen,h?h.t:1e9,bh?bh.distance:1e9),!!h);
     // riders you can see (bikes, open-top cars) can be shot off their seats
-    if(!done&&!o.owner&&!o.q.douse&&typeof LC!=='undefined'&&LC.cars.length){const dr=[];for(const c of LC.cars)if(c.drv&&c.drv.visible&&c.drv.parent&&c.drv.children.length&&(c.e.b.position.x-o.pos.x)**2+(c.e.b.position.z-o.pos.z)**2<400)dr.push(c.drv);if(dr.length){const dh=tmpR.intersectObjects(dr,true)[0];if(dh&&(!h||dh.distance<h.t)&&(!bh||dh.distance<=bh.distance+.05)){let q=dh.object;while(q&&!q.userData.lcDriver)q=q.parent;const c=q&&q.userData.lcDriver;if(c&&(o.soft===2||(o.q.dmg??10)<4)){hitMarker();o.pos.copy(dh.point);if(!((c.toyT||0)>performance.now())){c.toyT=performance.now()+3000;try{chatBubble(c.e.m,c.e.veh.half.y+.6,c.say||(c.say={}),dealPick(['Hey!','I\'m driving here!','Very funny!','Oi!']))}catch(e){}}done=true}else if(c){hitMarker();o.pos.copy(dh.point);try{lcDriverEject(c,!o.soft,{x:dir.x*2,y:1.5,z:dir.z*2},Math.abs(c.v||0))}catch(e){console.error(e)}const sp0=c.v||0,hd0=vehHeading(c.e.b),e0=c.e;try{lcCarRemove(c,true)}catch(e){}try{lcRiderless(e0,sp0,hd0)}catch(e){console.error(e)}done=true}}}}
+    if(!done&&!o.owner&&!o.q.douse&&typeof LC!=='undefined'&&LC.cars.length){const dr=[];for(const c of LC.cars)if(c.drv&&c.drv.visible&&c.drv.parent&&c.drv.children.length&&(c.e.b.position.x-o.pos.x)**2+(c.e.b.position.z-o.pos.z)**2<400)dr.push(c.drv);if(dr.length){const dh=tmpR.intersectObjects(dr,true)[0];if(dh&&(!h||dh.distance<h.t)&&(!bh||dh.distance<=bh.distance+.05)){let q=dh.object;while(q&&!q.userData.lcDriver)q=q.parent;const c=q&&q.userData.lcDriver;if(c&&(o.soft===2||(o.q.dmg??10)<4)){hitMarker();o.pos.copy(dh.point);if(!((c.toyT||0)>performance.now())){c.toyT=performance.now()+3000;try{chatBubble(c.e.m,carSayH(c.e),c.say||(c.say={}),dealPick(['Hey!','I\'m driving here!','Very funny!','Oi!']))}catch(e){}}done=true}else if(c){hitMarker();o.pos.copy(dh.point);try{lcDriverEject(c,!o.soft,{x:dir.x*2,y:1.5,z:dir.z*2},Math.abs(c.v||0))}catch(e){console.error(e)}const sp0=c.v||0,hd0=vehHeading(c.e.b),e0=c.e;try{lcCarRemove(c,true)}catch(e){}try{lcRiderless(e0,sp0,hd0)}catch(e){console.error(e)}done=true}}}}
     if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.veh){const ve=bh.object.userData.e;VEH_HIT_NPC=!!o.owner;const tw=o.soft?-1:tireHit(ve,bh.object,bh.point);if(tw>=0){if(o.q.explode>0)tireDmg(ve,tw,tireTough(ve)?1.2:2);else tireShot(ve,tw,Math.min(1.1,.3+(o.q.dmg??10)*.016)*(.8+Math.random()*.5),!!o.owner)}try{damageVehicle(ve,(o.q.dmg??10)*(o.q.explode>0?2:1)*(tw>=0?.3:1))}finally{VEH_HIT_NPC=false}if(o.owner&&ve===P.drive){shake=Math.max(shake,.18);SFX.play('hit',.35)}if(!o.owner&&!o.soft)try{lcFightBack(ve)}catch(er){console.error(er)}}
     if(!done&&bh&&(!h||bh.distance<h.t)&&bh.object.userData.e.gas&&!o.q.douse&&(o.q.dmg||0)>0){gasBlow(bh.object.userData.e);o.pos.copy(bh.point);done=true}
     if(!done&&bh&&(!h||bh.distance<h.t)){const b=bh.object.userData.e.b,f=o.q.knockback*(.5+o.q.size)*(o.kb||1);hitMarker();try{ptHitProp(bh.object.userData.e,{kind:ptProjKind(o),name:o.srcName||'',by:o.owner?'npc':'me'})}catch(er){}b.wakeUp();b.applyImpulse(new CANNON.Vec3(dir.x*f,dir.y*f+f*.2,dir.z*f),new CANNON.Vec3(bh.point.x-b.position.x,bh.point.y-b.position.y,bh.point.z-b.position.z));o.pos.copy(bh.point);done=true}
@@ -26740,7 +26758,7 @@ function lcPick(opts){if(!opts.length)return null;let t=opts.reduce((a,o)=>a+o[1
 function lcPrep(){const q=LC.prep;if(!q)return true;try{if(!q.md){q.n=(q.n||0)+1;if(!VCACHE.has(vehKey(q.st))&&q.n<3){spawnVehicle(q.st,{prep:q.n});LC.t=.03;LC.turn=false;return false}q.md=spawnVehicle(q.st,{prep:3})||{};LC.t=.03;LC.turn=false;return false}if(!q.meshed){q.meshed=true;if(q.md.grid)modelMesh(q.md);LC.t=.03;LC.turn=false;return false}
     if(!q.boxed){q.boxed=true;if(q.md.grid&&!GREEDY_C.get(q.md.grid)){GREEDY_C.set(q.md.grid,greedy(q.md.grid,q.md.nx,q.md.ny,q.md.nz));LC.t=.03;LC.turn=false;return false}}}catch(e){LC.prep=null}return true}
 function lcSpawnCar(force){if(!force&&!lcPrep())return null;const R=cityInfo.roads;for(let tries=0;tries<(force?60:30);tries++){
-    const ax=Math.random()<.5?'V':'H',d=Math.random()<.5?1:-1,ang=Math.random()*6.283,r=force?force.r0+Math.random()*(force.r1-force.r0):35+Math.random()*80,ctr=force?force.at:(LC.at||P.pos),tx=ctr.x+Math.cos(ang)*r,tz=ctr.z+Math.sin(ang)*r;
+    const ax=Math.random()<.5?'V':'H',d=Math.random()<.5?1:-1,ang=force&&force.ang!=null?force.ang+(Math.random()-.5)*(.7+tries*.09):Math.random()*6.283,r=force?force.r0+Math.random()*(force.r1-force.r0):35+Math.random()*80,ctr=force?force.at:(LC.at||P.pos),tx=ctr.x+Math.cos(ang)*r,tz=ctr.z+Math.sin(ang)*r;
     let x,z,line;if(ax==='V'){line=Math.round((tx-R.gx0-lcW(0)/2)/R.Pt);x=lcLaneV(line,d);const j=Math.floor((tz-R.gz0)/R.Pt),off=tz-lcLZ(j);if(off<lcW(j)+6||off>R.Pt-6)continue;z=tz}
     else{line=Math.round((tz-R.gz0-lcW(0)/2)/R.Pt);z=lcLaneH(line,d);const i=Math.floor((tx-R.gx0)/R.Pt),off=tx-lcLX(i);if(off<lcW(i)+6||off>R.Pt-6)continue;x=tx}
     if(!lcInGrid(x,z)||!lcRoad(x,z)||(force?!lcNoOneSees(x,lcGY(x,z),z):lcSeen(x,z)))continue;if(LC.cars.some(c=>Math.hypot(c.e.b.position.x-x,c.e.b.position.z-z)<14))continue;

@@ -149,7 +149,7 @@ WANTED: hurting people or stealing in a city brings the police, from one star up
 ABILITIES: type "super jump", "double jump", "front roll" (C), "dash" (X), "glide", "wall climb" or "super speed". Type it again to turn it off. "turn me into a bear" makes you an animal, "turn me back" undoes it.
 BEDS: right click a bed indoors at night to sleep until morning. You can't use one somebody is already in.
 MINIGAMES (Esc or the phone): Team Deathmatch, Free For All, Zombie Infection, Drug Empire or your own. You can fill empty places with bots.
-WORLDS: World (wild land with mountains, forests and villages), Plains (dead flat, good for building), City, Desert, Jungle, Space and Fields (gentle grassland). Pick one in Server settings and press Reset world. Disasters and weather are in there too.
+WORLDS: Wilds (open country with mountains, forests and villages), Plains (dead flat, good for building), City, Desert, Jungle, Space and Fields (gentle grassland). Pick one in Server settings and press Reset world. Disasters and weather are in there too.
 PLAYING TOGETHER: Server settings hosts a world with a 6-letter code; Join a server lists public ones or takes a code. F2 shows who is on. Register for a Player ID and your own name from the main menu.
 SAVING: Esc > Options > Saved worlds. If you refresh without saving or hosting, the world starts fresh.
 OPTIONS: render distance is the first thing to lower if the game runs slowly.`;

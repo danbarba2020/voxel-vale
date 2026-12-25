@@ -874,7 +874,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.754</div>
+<div class="lver">v1.755</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5334,6 +5334,7 @@ const SFX=(()=>{
     blockPut:(v=1)=>{tn(.07,190,120,.14*v,'sine');tn(.04,420,300,.035*v,'triangle');nz(.035,700,260,1,.05*v,'lowpass')},
     blockUndo:(v=1)=>{nz(.16,600,2400,.8,.05*v,'bandpass');tn(.11,330,520,.07*v,'sine');tn(.08,660,880,.025*v,'sine',.05)},
     splash:(v=1)=>{nz(.45,1500,250,.6,.3*v,'lowpass')},
+    flap:(v=1)=>{for(let i=0;i<9;i++){const d=i*(.062+i*.0035);nz(.055,900-i*30,260,.7,(.2-.014*i)*v,'bandpass',d,false,.012);nz(.02,3200,1500,1,(.035-.003*i)*v,'bandpass',d+.01)}}, // wingbeats, quick at first and easing off as it gets away
     web:(v=1)=>{tn(.16,700,2200,.12*v,'triangle');nz(.14,5000,2200,1,.14*v,'highpass')},
     release:(v=1)=>{nz(.12,2000,800,1,.1*v)},
     // success stings (original): a quick bright one for a deal, a bigger brassy one for milestones, and the opposite for getting caught
@@ -8413,7 +8414,7 @@ Object.assign(AN,{
   brontosaurus:{sc:1/9,L:22,H:12,W:11,legH:10,legW:4,head:[4,4,5],snout:[3,3,3],neck:[4,26],ears:'none',tail:'dragon',pat:'scales',c:['#7a8a9a','#a8b8c8','#e8e2d0','#3a4a5a'],speed:.8},
   eagle:{bird:true,sc:1/13,c:['#5a3a22','#f4f4f0','#f5c518','#3a2214'],speed:1.2,whiteHead:true},
   crow:{bird:true,sc:1/16,c:['#1d1f24','#2a2d33','#3a3f49','#1d1f24'],speed:1.4},
-  pigeon:{bird:true,sc:1/16,c:['#8a8f98','#5a7a8a','#ff9a4a','#6b7078'],speed:1.4},
+  pigeon:{bird:true,sc:3/64,c:['#8a8f98','#5a7a8a','#ff9a4a','#6b7078'],speed:1.4},
   flamingo:{bird:true,sc:1/14,c:['#ff8aa8','#ff6f96','#1d1f24','#ffb8c8'],legLen:12,neck:7,speed:1},
   swan:{bird:true,sc:1/14,c:['#f8f8f8','#f4f4f4','#f28c1e','#e8e8e8'],neck:7,speed:.8},
   peacock:{bird:true,sc:1/14,c:['#1f5fd0','#1fa88a','#d8c070','#2a6bd1'],fan:true,speed:1},
@@ -9157,7 +9158,18 @@ const _k=killMob;killMob=function(m,...a){if(m&&!m.dead&&m.pos)try{mobFree(m,tru
   // cut, stabbed or shot: it carries on pumping from the body for a few seconds
   const H=LASTHIT&&LASTHIT.m===m?LASTHIT:null;if(H&&/cut|stab|bullet/.test(H.k)){const pc=r.pieces&&r.pieces[H.part==='head'?'head':'torso'],b=pc&&pc.b||r.torso;if(b){const h=H.part==='head';bloodSpurt({r,b,p:[(Math.random()-.5)*.16,h?-.14:(Math.random()-.35)*.3,.13],d:[(Math.random()-.5)*.7,.35,.85],dur:3.5+Math.random()*2.5,k:H.k==='bullet'?.75:1})}}}}return res}}
 const KNOCK=[]; // people knocked flat by a vehicle: a live ragdoll for a moment (out of `mobs` meanwhile), then they get back up. Not corpses: no `born` stamp
-function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84}={}){
+// animals fall like people do: body, head and neck, each leg, the wings and the tail as separate pieces hung on real joints. Snakes and the like go in a chain; anything with no parts to speak of (a slime, a jellyfish) tumbles as one lump
+const ANI_JOINTS=[['torso','head',.75,.6],['torso','legL',.85,.5],['torso','legR',.85,.5],['torso','legBL',.85,.5],['torso','legBR',.85,.5],['torso','wingL',1.1,.7],['torso','wingR',1.1,.7],['torso','tail',.8,.6]];
+function animalRag(m){const g=m.g,rig=m.rig;if(!g||!rig||m.spec.k==='person'||rig.slime||rig.jelly)return null;if(m.bubble){g.remove(m.bubble);m.bubble=null}g.updateMatrixWorld(true);const R={},kid=(o,a)=>{for(let q=o;q;q=q.parent)if(q===a)return true;return false};
+  const segs=rig.segs&&rig.segs.length>3?rig.segs:null,JJ=[];
+  if(segs){const n=segs.length,k=Math.min(6,n),mid=k>>1,lead=[];for(let i=0;i<k;i++)lead.push(segs[Math.round(i*(n-1)/(k-1))]);segs.forEach((q,i)=>{if(q.parent!==g)g.attach(q)});segs.forEach((q,i)=>{const j=Math.round(i*(k-1)/(n-1));if(lead[j]!==q)lead[j].attach(q)});
+    lead.forEach((q,i)=>R[i===mid?'torso':'seg'+i]=q);for(let i=mid-1;i>=0;i--)JJ.push([i+1===mid?'torso':'seg'+(i+1),'seg'+i,.6,.5]);for(let i=mid+1;i<k;i++)JJ.push([i-1===mid?'torso':'seg'+(i-1),'seg'+i,.6,.5]);return{R,J:JJ}}
+  const core=rig.core||rig.body;if(!core||core===g||rig.slime||rig.jelly){const w=new THREE.Group();g.add(w);for(const c of g.children.slice())if(c!==w&&(c.isMesh||c.isGroup))w.attach(c);R.torso=w;return{R,J:JJ}}
+  const take=(k,o)=>{if(!o||o===core||!o.children.length&&!o.isMesh||kid(core,o))return;g.attach(o);R[k]=o};if(core.parent!==g)g.attach(core);
+  let hd=rig.neck&&rig.neck!==rig.body?rig.neck:rig.head;if(hd&&hd!==rig.body){if(rig.head&&rig.head!==hd&&rig.head!==rig.body&&!kid(rig.head,hd))hd.attach(rig.head);take('head',hd)}
+  const L=(rig.legs||[]).filter(l=>l.children.length||l.isMesh),wp=new THREE.Vector3(),nm=['legL','legR','legBL','legBR'];if(L.length>4){for(const l of L.slice(4))if(!kid(l,core))core.attach(l)}L.slice(0,4).forEach((l,i)=>take(nm[i],l));
+  (rig.wings||[]).slice(0,2).forEach((w,i)=>take(i?'wingR':'wingL',w));take('tail',rig.tail);R.torso=core;return{R,J:ANI_JOINTS}}
+function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84,joints:JIN=null}={}){
   const pieces={},list=[],cons=[];let neckGrp=null;
   for(const k in R){
     if((k==='neck'||k==='hips')&&R.torso){(neckGrp||(neckGrp=[])).push(R[k]);continue} // neck and hips ride rigidly on the torso: a stiff spine can't cave in or wobble
@@ -9181,7 +9193,7 @@ function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84}={}){
 
   const loc=(B,w)=>B.pointToLocalFrame(new CANNON.Vec3(w.x,w.y,w.z)),dirLoc=(B,d)=>{const q=B.quaternion.conjugate();const r=q.vmult(new CANNON.Vec3(d.x,d.y,d.z));r.normalize();return r};
   const linked=new Set(),joints=[];
-  const JL=RAG_JOINTS;
+  const JL=JIN||RAG_JOINTS;
   for(const [a,b2,ang,tw] of JL){const A=pieces[a]&&pieces[a].b,B=pieces[b2]&&pieces[b2].b;if(!A||!B)continue;
     const w=pieces[b2].wp,d=pieces[b2].cw.clone().sub(w);if(d.lengthSq()<1e-6)d.set(0,-1,0);
     // one joint per bone: a rigid ball socket (the limb can never leave it) with a cone limit on how far it bends.
@@ -9193,8 +9205,8 @@ function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84}={}){
 }
 // legs are stiff, so a body with little speed could balance on its feet and go to sleep there. While a leg is still upright it is tipped over the way the body is falling, feet sliding out from under
 const _rtU=new CANNON.Vec3(),_rtY=new CANNON.Vec3(0,1,0);
-function ragTopple(r,h){r.age+=h;if(r.age>6||!r.torso)return;const[dx,dz]=r.fall;let up=0;for(const k of['legL','legR']){const p=r.pieces[k];if(!p)continue;p.b.quaternion.vmult(_rtY,_rtU);const u=Math.abs(_rtU.y);if(u<.55)continue;up=1;const s=_rtU.y>0?1:-1,g=26*h*s;if(p.b.sleepState)p.b.wakeUp();p.b.angularVelocity.x+=dz*g;p.b.angularVelocity.z-=dx*g;p.b.velocity.x-=dx*5*h;p.b.velocity.z-=dz*5*h}
-  if(up){if(r.torso.sleepState)r.torso.wakeUp();r.torso.velocity.x+=dx*9*h;r.torso.velocity.z+=dz*9*h}}
+function ragTopple(r,h){r.age+=h;if(r.age>6||!r.torso)return;const[dx,dz]=r.fall;let up=0;for(const k of['legL','legR','legBL','legBR']){const p=r.pieces[k];if(!p)continue;p.b.quaternion.vmult(_rtY,_rtU);const u=Math.abs(_rtU.y);if(u<.55)continue;up=1;const s=_rtU.y>0?1:-1,g=26*h*s*(r.big||1);if(p.b.sleepState)p.b.wakeUp();p.b.angularVelocity.x+=dz*g;p.b.angularVelocity.z-=dx*g;p.b.velocity.x-=dx*5*h;p.b.velocity.z-=dz*5*h}
+  if(up){if(r.torso.sleepState)r.torso.wakeUp();r.torso.velocity.x+=dx*9*h*(r.big||1);r.torso.velocity.z+=dz*9*h*(r.big||1);if(r.ani){r.torso.angularVelocity.x+=dz*14*h;r.torso.angularVelocity.z-=dx*14*h}}}
 // is there nothing under it? A body in the air keeps every bit of its speed, however long the drop; the settling is only for one that's lying on something
 function ragAir(r,dt){const T=r.torso;if(!T){r.air=false;return}const p=T.position,x=Math.floor(p.x),z=Math.floor(p.z);let on=false;for(let y=Math.floor(p.y+.1);y>=Math.floor(p.y-1.25)&&!on;y--){const v=getRaw(x,y,z);if(v&&!NONSOLID.has(v)&&v!==38||y<=0)on=true}
   if(p.y<WLS)on=true;const v=T.velocity,fall=v.y<-4||v.y<(r.vy0??0)-dt*8||v.y>1.5;r.vy0=v.y;r.airT=on?0:fall?.35:Math.max(0,(r.airT||0)-dt);r.air=!on&&r.airT>0||v.y<-6;ragHang(r,dt,on)} // hung up on a ledge or lying on a car: not falling, so it may settle there
@@ -9374,6 +9386,17 @@ function guideHurt(m,n,from,hit){const now=clock.elapsedTime,f=from||P.pos,dx=m.
   const nx=m.pos.x+dx/L*.12,nz=m.pos.z+dz/L*.12;if(!hitSolid(nx,m.pos.y+.1,nz)&&!hitSolid(nx,m.pos.y+1.1,nz)){m.pos.x=nx;m.pos.z=nz}m.walk=false;m.t=1.2;m.turnTo=Math.atan2(-dx,-dz);m.turnT=.5;try{mobFlinch(m,Math.max(n,10),f,hit)}catch(e){}}
 // whatever they were sitting on, being hurt gets them out of it, and they don't settle back down while it's going on
 function mobStandUp(m){if(!m.seat)m.sit=false;if(m.chase&&!P.drive)m.chase=null;m.upT=clock.elapsedTime+25;const R=m.rt;if(R&&R.st==='break'){R.st='idle';R.t=8;R.next='work';R.face=null}}
+// an animal that's been hurt, or had a gun go off beside it, makes a run for it. Birds that can fly take off, the whole flock at once
+const aniShy=m=>!!m&&!m.dead&&m.spec&&m.spec.k==='animal'&&m!==P.mount&&!m.vend&&!m.guide&&!m.sleepT&&!(m.angry>0)&&m.mood!=='aggressive'&&m.mood!=='defensive'&&!m.summoned&&!m.netOwner;
+function animalFlee(m,from,t){if(!aniShy(m))return;const fresh=!(m.fear&&m.fear.t>1);const f=m.fear||(m.fear={t:0});f.t=Math.max(f.t,t);f.x=from.x;f.z=from.z;f.how='flee';f.cower=f.crouch=false;m.flee=Math.max(m.flee||0,.5);m.walk=true;m.t=1;m.turnT=0;m.turnTo=null;m.stunT=0;m.sit=false;m.path=null;if(m.cmd&&/^(jog|heel|stay|goto|follow)$/.test(m.cmd.type)&&!m.alive)m.cmd={type:'wander'};m.lodT=0;
+  if(FLY_KINDS.has(m.spec.a)&&m.rig.wings&&m.rig.wings.length&&!m.rig.bat&&!/turkey|peacock/.test(m.spec.a)){if(!m.air){m.air={t:-Math.random()*.25,T:7+Math.random()*5,a:Math.atan2(m.pos.x-from.x,m.pos.z-from.z)+(Math.random()-.5)*1.1,h:9+Math.random()*7,s:6.5+Math.random()*2.5};if(m.pos.distanceTo(P.pos)<40)SFX.play('flap',.6)}else m.air.T=Math.max(m.air.T,m.air.t+4)}
+  if(fresh&&m.spec.a==='pigeon')for(const o of mobs)if(o!==m&&o.spec.a==='pigeon'&&!o.air&&o.pos.distanceTo(m.pos)<9)animalFlee(o,from,t)}
+// airborne: up steeply, off over the rooftops, round a little, then down somewhere clear
+function birdAir(m,dt){const A=m.air,p=m.pos;A.t+=dt;if(A.t<0){m.walk=false;return 0}const gy=groundAt(Math.floor(Math.max(1,Math.min(W-2,p.x))),Math.floor(Math.max(1,Math.min(D-2,p.z)))),down=A.t>A.T;m.flying=true;m.swim=false;
+  if(down){const w=getRaw(Math.floor(p.x),gy-1,Math.floor(p.z)),bad=w===38||gy<=WL;if(bad&&A.t<A.T+20)A.a+=dt*.5;const far=p.y-gy;m.vy+=(((bad?gy+7-p.y:-Math.min(4.2,1+far*.7)))-m.vy)*Math.min(1,dt*3);if(!bad&&far<.12){p.y=gy;m.vy=0;m.air=null;m.flying=false;m.flee=0;m.walk=false;m.t=1.5;m.home.copy(p);if(m.fear)m.fear.t=0;return 0}}
+  else{m.vy+=(Math.max(-3,Math.min(6.2,(gy+A.h-p.y)*1.6))-m.vy)*Math.min(1,dt*5);A.a+=Math.sin(A.t*.7+A.h)*.35*dt}
+  let sp=A.s*(down?.75:Math.min(1,.35+A.t*.9));const x=p.x+Math.sin(A.a)*1.2,z=p.z+Math.cos(A.a)*1.2;if(x<4||z<4||x>W-4||z>D-4)A.a+=Math.PI*.6;else if(hitSolid(x,p.y+.1,z)){m.vy=Math.max(m.vy,4.5);A.a+=dt*2.2;sp*=.15}
+  p.x+=Math.sin(A.a)*sp*dt;p.z+=Math.cos(A.a)*sp*dt;p.y=Math.min(H+20,p.y+m.vy*dt);if(p.y<gy&&!down)p.y=Math.max(p.y,gy);m.yaw=A.a;m.walk=true;m.t=1;return sp}
 function hurtMob(m,n,from,hit){
   if(m&&!m.dead&&!m.vend&&!m.guide&&m.spec&&m.spec.k==='person'&&n>0)mobStandUp(m);if(m&&!m.dead)m.lastHitBy=m.lastAttacker||null; // who landed this one: another person, or nobody (you)
   if(isArmsMan(m)&&!m.lastAttacker&&from&&Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<2.5&&!MP.applying){adAimed(m,true);return}
@@ -9384,7 +9407,7 @@ function hurtMob(m,n,from,hit){
   if(!ff&&m.hp>0&&HITW&&(HITW.k==='cut'||HITW.k==='stab'))try{cutReact(m,from)}catch(e){}
   const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;const kk=(hit&&hit.kb)||1;{const nx=m.pos.x+dx/dl*.2*kk,nz=m.pos.z+dz/dl*.2*kk;if(!hitSolid(nx,m.pos.y+.1,nz)&&!hitSolid(nx,m.pos.y+1.1,nz)&&!hitSolid(nx,m.pos.y+1.7,nz)){m.pos.x=nx;m.pos.z=nz}}if(n>=30)m.vy=Math.max(m.vy||0,2*kk);if(m.hp>0){const away=Math.atan2(dx,dz);if(!(m.angry>0)){m.turnTo=away+Math.PI;m.turnT=.5}try{mobFlinch(m,n,from,hit)}catch(e){}}
   if(!HITW||HITW.k==='bullet')sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#ff6b5b',6,4);if(m.lines&&m.hp>0&&!HITW&&!(hit&&hit.p))mobSay(m,['Ouch!','Hey!','Stop that!','Ow!'][Math.floor(Math.random()*4)]);
-  if(m.hp<=0)killMob(m,from);
+  if(m.hp<=0)killMob(m,from);else if(from&&m.spec&&m.spec.k==='animal')try{animalFlee(m,from,7+Math.random()*4)}catch(e){console.error(e)}
 }
 const FALLEN=[];
 function noteFallen(m){if(!m.mine||m.guide||shotMobs.includes(m)||!m.spec)return;const en={spec:m.spec,x:m.home?m.home.x:m.pos.x,z:m.home?m.home.z:m.pos.z,f:m.spawnYaw||0,name:m.name,lifeId:m.lifeId,mem:m.mem,life:lifeSnap(m)};FALLEN.push(en);if(FALLEN.length>80)FALLEN.shift();return en}
@@ -9431,8 +9454,10 @@ const CARRY={r:null,t:0,own:0,off:new THREE.Vector3(),q:new THREE.Quaternion(),d
 const _cyU=new THREE.Vector3(),_cyF=new THREE.Vector3(),_cyR=new THREE.Vector3(),_cyM=new THREE.Matrix4(),_cyP=new THREE.Vector3();
 // in third person it hangs off your body as it's posed, so it tips with you when you lean into a flight; in first person it just stays in front of you
 function carryPt(out){if(!fp){const k=P.sizeK||1,ln=Math.min(1,Math.abs(player.rotation.x)*1.4);return out.set(0,(1.02+(P.crDy||0)*.6-.04*ln)*k,(.52+.16*ln)*k).applyQuaternion(player.quaternion).add(player.position)}const f=fp?yaw+Math.PI:P.face,k=P.sizeK||1,dx=Math.sin(f),dz=Math.cos(f),d=(fp?.72:.5)*k;return out.set(P.pos.x+dx*d,P.pos.y+((fp?.92:1.02)+(P.crDy||0)*.6)*k,P.pos.z+dz*d)}
+// something broad is held further out, so it isn't inside you (or your face)
+function carryBig(r){if(!r.sz)return;const f=fp?yaw+Math.PI:P.face,w=Math.max(0,r.sz[0]-.16),k=fp?1.15:1;_cyP.x+=Math.sin(f)*w*k;_cyP.z+=Math.cos(f)*w*k;_cyP.y+=(r.sz[1]-.16)*(fp?-.7:.25)}
 function corpseTarget(aimed){if(CARRY.r||P.floored||P.rising)return null;let best=null,bd=9;const o=raycaster.ray.origin,d=raycaster.ray.direction;
-  for(const r of corpseRags()){if(!r.torso||!r.src||!r.src.spec||r.src.spec.k!=='person'||r.carried)continue;const q=r.torso.position,h=Math.hypot(q.x-P.pos.x,q.z-P.pos.z),dy=q.y-P.pos.y;if(h>2.4||dy<-1.3||dy>1.7)continue;
+  for(const r of corpseRags()){if(!r.torso||!r.src||!r.src.spec||r.src.spec.k!=='person'&&!r.ani||r.sz&&Math.max(...r.sz)>.8||r.carried)continue;const q=r.torso.position,h=Math.hypot(q.x-P.pos.x,q.z-P.pos.z),dy=q.y-P.pos.y;if(h>2.4||dy<-1.3||dy>1.7)continue;
     let off=9;for(const e of r.bodies){const p=e.b.position,t=Math.max(0,(p.x-o.x)*d.x+(p.y-o.y)*d.y+(p.z-o.z)*d.z);off=Math.min(off,Math.hypot(o.x+d.x*t-p.x,o.y+d.y*t-p.y,o.z+d.z*t-p.z))}
     if(aimed?off>.5:h>1.7&&off>1.1)continue;if(h+off<bd){bd=h+off;best=r}}
   return best?{pt:new THREE.Vector3(best.torso.position.x,best.torso.position.y+.35,best.torso.position.z),run:()=>carryStart(best)}:null}
@@ -9448,16 +9473,16 @@ function carryEnd(toss){const r=CARRY.r;if(!r)return;CARRY.r=null;r.carried=fals
   if(toss){swingT=.25;SFX.play('toss',.6)}else SFX.play('place',.4);try{updateHand()}catch(e){}}
 // before the physics step: the chest is held at your arms, everything else hangs off it
 function carryTick(dt){const r=CARRY.r;if(!r)return;if(!RAGS.has(r)||P.dead||P.drive||P.mount||P.seat||P.floored||P.rising||sleep||r.nid&&MP.role&&!r.own&&CARRY.t>1.5){if(RAGS.has(r))carryEnd();else{CARRY.r=null;updateHand()}return}
-  CARRY.t+=dt;const b=r.torso,f=fp?yaw+Math.PI:P.face;carryPt(_cyP);
+  CARRY.t+=dt;const b=r.torso,f=fp?yaw+Math.PI:P.face;carryPt(_cyP);carryBig(r);
   // lying across your arms, face up, head to your left
-  _cyU.set(Math.cos(f),.12,-Math.sin(f)).normalize();_cyF.set(0,1,0);_cyR.crossVectors(_cyU,_cyF).normalize();_cyF.crossVectors(_cyR,_cyU);if(!fp){_cyU.set(1,.12,0).normalize().applyQuaternion(player.quaternion);_cyF.set(0,1,0).applyQuaternion(player.quaternion);_cyR.crossVectors(_cyU,_cyF).normalize();_cyF.crossVectors(_cyR,_cyU)}_cyM.makeBasis(_cyR,_cyU,_cyF);CARRY.q.setFromRotationMatrix(_cyM);
+  _cyU.set(Math.cos(f),.12,-Math.sin(f)).normalize();_cyF.set(0,1,0);_cyR.crossVectors(_cyU,_cyF).normalize();_cyF.crossVectors(_cyR,_cyU);if(!fp){_cyU.set(1,.12,0).normalize().applyQuaternion(player.quaternion);_cyF.set(0,1,0).applyQuaternion(player.quaternion);_cyR.crossVectors(_cyU,_cyF).normalize();_cyF.crossVectors(_cyR,_cyU)}if(r.ani)_cyM.makeBasis(_cyR.negate(),_cyF,_cyU);/* on its belly over your arms, nose to one side */else _cyM.makeBasis(_cyR,_cyU,_cyF);CARRY.q.setFromRotationMatrix(_cyM);
   const e0=1-Math.exp(-dt*(CARRY.t<.45?9:30));let dx=_cyP.x-b.position.x,dy=_cyP.y-b.position.y,dz=_cyP.z-b.position.z;if(Math.hypot(dx,dy,dz)>4){for(const e of r.bodies){e.b.position.x+=dx;e.b.position.y+=dy;e.b.position.z+=dz;e.b.previousPosition.copy(e.b.position);e.b.interpolatedPosition.copy(e.b.position)}dx=dy=dz=0}
   const mx=dx*e0,my=dy*e0,mz=dz*e0;for(const e of r.bodies){const q=e.b;e.t=.5;q.linearDamping=.5;q.angularDamping=.93;if(q!==b){q.position.x+=mx;q.position.y+=my;q.position.z+=mz;q.previousPosition.x+=mx;q.previousPosition.y+=my;q.previousPosition.z+=mz;const v=q.velocity,l=v.length();if(l>6)v.scale(6/l,v)}q.wakeUp()}
   b.position.x+=mx;b.position.y+=my;b.position.z+=mz;b.previousPosition.copy(b.position);b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);_ragQ.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w).slerp(CARRY.q,e0);b.quaternion.set(_ragQ.x,_ragQ.y,_ragQ.z,_ragQ.w);b.previousQuaternion.copy(b.quaternion);r.still=0;
   if(performance.now()-CARRY.own>700&&r.nid&&MP.role){CARRY.own=performance.now();ragStream(r,true)}
   if(performance.now()-r.born<40000&&bloodOn()&&!bloodless({spec:r.src.spec})&&(CARRY.drip-=dt)<=0){CARRY.drip=.35+Math.random()*.5;bloodDrop(b.position.x+(Math.random()-.5)*.3,b.position.y-.2,b.position.z+(Math.random()-.5)*.3)}}
 // after it: the chest is a fixed weight in your arms, so gravity and the limbs can't drag it off
-function carryPost(){const r=CARRY.r;if(!r||!r.torso)return;const b=r.torso;CARRY.off.set(b.previousPosition.x,b.previousPosition.y,b.previousPosition.z);carryPt(_cyP);r.offV=r.offV||new THREE.Vector3();if(CARRY.t>.6)r.offV.set(_cyP.x-b.interpolatedPosition.x,_cyP.y-b.interpolatedPosition.y,_cyP.z-b.interpolatedPosition.z);else r.offV.set(0,0,0);if(r.offV.length()>1)r.offV.set(0,0,0)}
+function carryPost(){const r=CARRY.r;if(!r||!r.torso)return;const b=r.torso;CARRY.off.set(b.previousPosition.x,b.previousPosition.y,b.previousPosition.z);carryPt(_cyP);carryBig(r);r.offV=r.offV||new THREE.Vector3();if(CARRY.t>.6)r.offV.set(_cyP.x-b.interpolatedPosition.x,_cyP.y-b.interpolatedPosition.y,_cyP.z-b.interpolatedPosition.z);else r.offV.set(0,0,0);if(r.offV.length()>1)r.offV.set(0,0,0)}
 function corpseKick(dt){if(P.dead||P.drive)return;const hs=Math.hypot(P.vel.x,P.vel.z);if(hs<1.2)return;const now=performance.now();
   for(const r of corpseRags())if(r!==CARRY.r&&!(r.kickOff>now))for(const e of r.bodies){const p=e.b.position,dy=p.y-P.pos.y;if(dy<-.3||dy>1.3)continue;const dx=p.x-P.pos.x,dz=p.z-P.pos.z,dd=Math.hypot(dx,dz);if(dd>.62||(e.kickT&&now-e.kickT<160))continue;e.kickT=now;
     ragShove(r,e.b,P.vel.x*.5+dx/(dd||1)*.8,.6,P.vel.z*.5+dz/(dd||1)*.8,p.x-dx*.4,p.y,p.z-dz*.4)}
@@ -9470,11 +9495,11 @@ function killMob(m,from,imp){
   if(m&&m.guide){m.dead=false;m.hp=m.hpMax=Math.max(m.hpMax||0,100);if(!m.knock)guideHurt(m,60,from);return}
   const src={spec:m.spec,x:m.pos.x,y:m.pos.y,z:m.pos.z,f:m.g.rotation.y,name:m.name,mem:m.mem,life:lifeSnap(m),fall:noteFallen(m)};m.dead=true;
   try{npcDropHeld(m)}catch(e){console.error(e)}try{dropPockets(m)}catch(e){console.error(e)}
-  const R=m.g.userData.rag;
+  let AR=null;if(!m.g.userData.rag&&!m.knock)try{AR=animalRag(m)}catch(e){console.error(e);AR=null}const R=m.g.userData.rag||AR&&AR.R;
   if(m.knock){const r=m.knock;m.knock=null;const ki=KNOCK.findIndex(q=>q.r===r);if(ki>=0)KNOCK.splice(ki,1);r.born=performance.now();r.src=src;r.nid=m.nid;
     if(m.g.userData.skel)setTimeout(()=>{if(RAGS.has(r))ragShatter(r,0,0)},140);{const cr=corpseRags().filter(q=>!isKept(q));if(cr.length>24)removeRagdoll(cr[0])}scene.remove(m.g)}
   else if(R){m.g.updateMatrixWorld(true);const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;
-    const r=makeRagdoll(R,{vel:()=>imp?[imp.x,imp.y,imp.z]:[dx/dl*2,1,dz/dl*2]});r.born=performance.now();r.src=src;r.nid=m.nid;
+    const av=AR?Math.min(1,.35+(m.rig.height||1)*.5):1,run=AR&&m.walk&&!imp?Math.min(4,(m.speed||1.5)*(m.flee>0?1.6:.7)):0,r=makeRagdoll(R,{joints:AR&&AR.J,vel:()=>imp?[imp.x,imp.y,imp.z]:[dx/dl*2*av+Math.sin(m.yaw)*run,AR?Math.min(1,m.vy||.4):1,dz/dl*2*av+Math.cos(m.yaw)*run]});if(AR){r.ani=true;{const s=Math.random()<.5?1:-1,sx=Math.cos(m.yaw),sz=-Math.sin(m.yaw),d=dx*sx+dz*sz;r.fall=[sx*(Math.abs(d)>.2?Math.sign(d):s),sz*(Math.abs(d)>.2?Math.sign(d):s)]}/* over onto its side */const T=r.torso;if(T&&T.shapes[0]){const h=T.shapes[0].halfExtents;r.sz=[h.x,h.y,h.z];{const h=(m.rig.height||1)*(m.g.scale.x||1);r.big=h<.85?2.4:Math.max(1,Math.min(5,h*.9))}const low=m.rig.frog||m.rig.spider||m.rig.slime||m.rig.jelly||/turtle|crab|beetle|ladybug|scorpion/.test(m.rig.kind||'');if(low){const wx=r.fall[1]*8.8,wz=-r.fall[0]*8.8,c=T.position;for(const e of r.bodies){const b=e.b,X=b.position.x-c.x,Y=b.position.y-c.y,Z=b.position.z-c.z;b.velocity.x+=-wz*Y;b.velocity.y+=4.5+wz*X-wx*Z;b.velocity.z+=wx*Y;b.angularVelocity.set(wx,0,wz);b.angularDamping=.05}r.tum=1}else if(m.rig.segs)r.bodies.forEach((e,i)=>{const k=(i&1?1:-1)*(2+Math.random()*2);e.b.velocity.x+=Math.cos(m.yaw)*k;e.b.velocity.z-=Math.sin(m.yaw)*k;e.b.velocity.y+=1.6;e.b.angularVelocity.set(0,k*2,Math.random()*4-2)})}} /* squat things are flipped onto their backs */ r.born=performance.now();r.src=src;r.nid=m.nid;
     // skeletons clatter apart: the joints let go a moment after death and the bones scatter
     if(m.g.userData.skel||/skelet|bones/.test(((m.spec&&(m.spec.t||''))+' '+(m.role||'')).toLowerCase()))setTimeout(()=>{if(RAGS.has(r))ragShatter(r,dx/dl,dz/dl)},140);{const cr=corpseRags().filter(q=>!isKept(q));if(cr.length>24)removeRagdoll(cr[0]);const kb=corpseRags().filter(isKept);if(kb.length>30)removeRagdoll(kb[0])}
     scene.remove(m.g);
@@ -9964,7 +9989,7 @@ function updateMobs(dt){
           if(ch.t-(ch.s||0)>3.5&&Math.random()<dt*.6){ch.s=ch.t;mobSay(m,['Stop!','Get back here!','Thief!','My '+lcRideWord(ce)+'!'][Math.floor(Math.random()*4)])}}}}
     // the railway: ordinary wanderers keep off the tracks, and anyone who ends up on them walks straight off
     let railBlk=false;if(railZone.size&&m!==P.mount&&!hostile&&!m.chase&&!m.disNav&&!(m.flee>0)&&!m.talking&&!m.conv&&!m.sit&&!(m.sleepT>0)&&!(m.cmd&&m.cmd.type!=='wander'&&m.cmd.type!=='stay')){const ex=railZone.get(Math.floor(p.x)+W*Math.floor(p.z));if(ex!==undefined){m.yaw=ex;m.walk=true;m.t=Math.max(m.t,.5)}else railBlk=true}
-    if(rig.bat&&!(m.sleepT>0)){if(!(m.netOwner&&m.netOwner!==MP.myNet))sp=batFly(m,dt,hostile)}else{
+    if(m.air&&!(m.netOwner&&m.netOwner!==MP.myNet)&&m!==P.mount)sp=birdAir(m,dt);else if(rig.bat&&!(m.sleepT>0)){if(!(m.netOwner&&m.netOwner!==MP.myNet))sp=batFly(m,dt,hostile)}else{
     if(m.wd)try{woundTick(m,dt)}catch(e){m.wd=null}
     sp=m.walk?m.speed*(m.flee>0?2.2:1)*(hostile||(m.smart&&m.hurry)||m.disNav?1.9:1)*(m.wd?m.wd.slow:1):0;
     if(m.patT>clock.elapsedTime&&m.patO&&!hostile){sp=0;m.walk=false;m.t=.5;const w=Math.atan2(m.patO.pos.x-p.x,m.patO.pos.z-p.z);m.yaw+=Math.atan2(Math.sin(w-m.yaw),Math.cos(w-m.yaw))*Math.min(1,dt*5)}
@@ -10039,7 +10064,7 @@ function npcScare(m,from,t,how){if(!m||m.dead||m.spec.k!=='person'||npcBrave(m)|
 function bulletNear(o,a,d,len,hit){for(const m of mobs){if(m.dead||m.spec.k!=='person'||m===P.mount)continue;const S=o.near||(o.near=new Set());if(S.has(m))continue;const vx=m.pos.x-a.x,vy=m.pos.y+1.2-a.y,vz=m.pos.z-a.z,t=Math.max(0,Math.min(len,vx*d.x+vy*d.y+vz*d.z)),x=vx-d.x*t,y=vy-d.y*t,z=vz-d.z*t,D=x*x+y*y+z*z;if(D>(hit&&t>=len-.01?16:7.5))continue;S.add(m);
   // away from where the shot came from; anyone standing about, sitting or on their way somewhere drops it and goes
   const calm=!(m.fear&&m.fear.t>0);if(!npcBrave(m)){if(m.sit)m.sit=false;npcScare(m,{x:P.pos.x,z:P.pos.z},7+Math.random()*4,'flee');if(calm&&m.fear){m.fear.jump=.28;if(m.g&&m.vy===0)m.vy=2.6}}}}
-function npcAlarm(x,z,r,t,except){if(except&&except.pos&&except.spec&&except.spec.k==='person'){AUTO_SOS.ev.push({x,z,y:except.pos.y,t:performance.now()});if(AUTO_SOS.ev.length>60)AUTO_SOS.ev.shift()}for(const m of mobs){if(m===except||m.dead||m.spec.k!=='person')continue;const d=Math.hypot(m.pos.x-x,m.pos.z-z);if(d<r)npcScare(m,{x,z},t*(1-d/r*.5),'flee')}}
+function npcAlarm(x,z,r,t,except){if(except&&except.pos&&except.spec&&except.spec.k==='person'){AUTO_SOS.ev.push({x,z,y:except.pos.y,t:performance.now()});if(AUTO_SOS.ev.length>60)AUTO_SOS.ev.shift()}for(const m of mobs){if(m===except||m.dead)continue;const ani=m.spec.k==='animal';if(!ani&&m.spec.k!=='person')continue;const d=Math.hypot(m.pos.x-x,m.pos.z-z);if(ani){if(d<Math.min(r,24)&&!m.alive)animalFlee(m,{x,z},t*.8*(1-d/r*.5));continue}if(d<r)npcScare(m,{x,z},t*(1-d/r*.5),'flee')}}
 function npcFearStep(m,dt,dpl){const f=m.fear;if(!f)return false;if(!(f.t>0)){f.cower=f.crouch=false;return false}f.tk=tick;f.t-=dt;if(f.t<=0){f.cower=false;f.crouch=false;return false}
   // shop and stall workers don't bolt: running "directly away" inside a small shop only drove them into the back wall, where they jittered.
   // They put their hands up at the counter while threatened and carry on serving once it's over

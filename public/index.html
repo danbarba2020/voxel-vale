@@ -864,7 +864,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 <style id="bansCss">.bantags{display:inline-flex;gap:4px;flex-wrap:wrap}.bantag{font:600 11px 'Chakra Petch',sans-serif;font-style:normal;padding:1px 6px;background:rgba(255,255,255,.08);color:#9fb0d6;cursor:default}</style>
 </head>
 <body class="noworld noload">
-<script>/* refreshed while hosting: that server is about to be brought back, so the very first thing drawn is the spinner, not the menu (the marker and its 90 seconds are rehostRead's) */try{var _rh=JSON.parse(sessionStorage.getItem('vv-rehost')||'null');if(_rh&&/^[A-Z0-9]{6}$/.test(String(_rh.code||''))&&Date.now()-(+_rh.t||0)<=90000)document.body.classList.remove('noload')}catch(e){}</script>
+<script>/* refreshed while hosting: that server is about to be brought back, so the very first thing drawn is the spinner, not the menu (the marker and its 90 seconds are rehostRead's) */try{var _rh=JSON.parse(sessionStorage.getItem('vv-rehost')||'null');if(_rh&&/^[A-Z0-9]{6}$/.test(String(_rh.code||''))&&Date.now()-(+_rh.t||0)<=90000||sessionStorage.getItem('vv-solo')||sessionStorage.getItem('vv-guest'))document.body.classList.remove('noload')}catch(e){}</script>
 <div id="loading" aria-label="Loading Blockwise">
   <div class="loading-lockup">
     <div class="logo" data-text="Blockwise" role="img" aria-label="Blockwise">Blockwise</div>
@@ -874,7 +874,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.761</div>
+<div class="lver">v1.762</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -901,10 +901,11 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
     <div class="page" id="pg-main">
       <button class="mb primary" id="resume" type="button"><span>Play</span></button>
+      <button class="mb" id="contBtn" type="button" hidden><span>Continue</span></button>
       <button class="mb" data-go="mp" type="button"><span>Server settings</span></button>
       <button class="mb" data-go="srv" type="button"><span>Join a server</span></button>
-      <button class="mb" id="toMain" type="button" hidden><span>Main menu</span></button>
       <button class="mb" data-go="mg" type="button" hidden><span>Minigames</span></button>
+      <button class="mb" id="toMain" type="button" hidden><span>Main menu</span></button>
       <button class="mb" data-go="opt" type="button"><span>Options</span></button>
     </div>
 
@@ -4465,14 +4466,15 @@ function* buildChunkFurnGen(ci,noInt){LATEF.delete(ci);const wg=worldGroup,ver=(
 const chunkInt=[],INT_R=2;let intAt=-1,intQ=[],intJob=null;
 function intNear(ci){if(!P||!P.pos)return false;const cx=ci%NCX,cz=Math.floor(ci/NCX),px=Math.floor(P.pos.x/CS),pz=Math.floor(P.pos.z/CS);return Math.max(Math.abs(cx-px),Math.abs(cz-pz))<=INT_R}
 function dropChunkInt(ci){const m=chunkInt[ci];if(m){worldGroup.remove(m);m.geometry.dispose();chunkInt[ci]=null}sprChunk(ci,[])}
+const INTLAMP=new Map(); // ceiling lights, pendants and floor lamps in the rooms round you, by chunk: these light the room (see updateTorchLights)
 function* buildChunkIntGen(ci){const wg=worldGroup,ver=(INTV.get(ci)||0)+1;INTV.set(ci,ver);if(!intNear(ci)||!loaded.has(ci)&&!chunkMeshes[ci]){dropChunkInt(ci);return}
   const cx=ci%NCX,cz=Math.floor(ci/NCX),top=Math.min(H,(chunkTop[ci]||H)+16),parts=[];
-  const jets=[];
+  const jets=[],lampsC=[];
   for(let x=cx*CS;x<cx*CS+CS;x++){if(x&1)yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=1;y<top;y++){const k=I(x,y,z),id=vox[k];if(id!==DECOR&&id!==DECOR_T)continue;
-    if(id===DECOR_T){const fv=furnVar.get(k)||0,t=fv&31;if(t>=15&&t<=17)jets.push({x:x+.5,y:y+(t===17?.2:.5),z:z+.5,t,a:(fv>>5)*Math.PI/8});if(STREET_DEC(t))continue}
+    if(id===DECOR_T){const fv=furnVar.get(k)||0,t=fv&31;if(fv===2||fv===3||fv===6)lampsC.push([k,fv]);if(t>=15&&t<=17)jets.push({x:x+.5,y:y+(t===17?.2:.5),z:z+.5,t,a:(fv>>5)*Math.PI/8});if(STREET_DEC(t))continue}
     const pr=furnMesh(id,furnVar.get(k)||0);if(!pr)continue;parts.push(partMat(pr,x,y,z,((furnRot.get(k)||0)&3)*Math.PI/2))}}
   const geo=parts.length?yield*mergeGen(parts):null;if(geo){yield;yield*packGen(geo)}if(INTV.get(ci)!==ver||wg!==worldGroup){if(geo)geo.dispose();return}dropChunkInt(ci);if(!intNear(ci)||!loaded.has(ci)&&!chunkMeshes[ci]){if(geo)geo.dispose();return}
-  if(geo){const mm=new THREE.Mesh(packGeo(geo),worldMat);mm.receiveShadow=true;worldGroup.add(mm);chunkInt[ci]=mm}sprChunk(ci,jets)}
+  if(geo){const mm=new THREE.Mesh(packGeo(geo),worldMat);mm.receiveShadow=true;worldGroup.add(mm);chunkInt[ci]=mm}if(lampsC.length)INTLAMP.set(ci,lampsC);else INTLAMP.delete(ci);sprChunk(ci,jets)}
 function intTick(){if(!P||!P.pos)return;const at=Math.floor(P.pos.x/CS)+Math.floor(P.pos.z/CS)*NCX;
   if(at!==intAt){intAt=at;for(let ci=0;ci<chunkInt.length;ci++)if(chunkInt[ci]&&!intNear(ci))dropChunkInt(ci);
     const px=Math.floor(P.pos.x/CS),pz=Math.floor(P.pos.z/CS);intQ=[];for(let dx=-INT_R;dx<=INT_R;dx++)for(let dz=-INT_R;dz<=INT_R;dz++){const x=px+dx,z=pz+dz;if(x<0||z<0||x>=NCX||z>=NCZ)continue;const ci=x+z*NCX;if(!chunkInt[ci]&&loaded.has(ci))intQ.push(ci)}
@@ -12379,10 +12381,12 @@ const LAMPDAY=new Map();let CAMOUT=false;function lampDay(x,y,z){const k=I(x,y,z
   return(1-.9*v*(1-LOD_NIGHT.value))*(CAMOUT&&v<.5?1-.8*(1-LOD_NIGHT.value):1)}
 function updateTorchLights(dt){
   torchScanT-=dt;const px=camera.position.x,py=camera.position.y,pz=camera.position.z;
-  if(torchScanT<=0){torchScanT=.25;{const a=Math.floor(px),b=Math.floor(pz);CAMOUT=true;for(let q=Math.floor(py)+1;q<H;q++)if(get(a,q,b)){CAMOUT=false;break}}const arr=[],EL=[],el=(d,x,y,z,c,I)=>EL.push([d,x,y,z,c,I]);
+  if(torchScanT<=0){torchScanT=.25;{const a=Math.floor(px),b=Math.floor(pz);CAMOUT=true;for(let q=Math.floor(py)+1;q<H;q++)if(get(a,q,b)){CAMOUT=false;break}}const arr=[],EL=[],el=(d,x,y,z,c,I,p)=>EL.push([d,x,y,z,c,I,p||1]);
     for(const k of torches){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D));const d=(x-px)**2+(y-py)**2+(z-pz)**2;if(d<2500){const L=LIGHT_BLOCK[vox[k]]||LIGHT_BLOCK[55];let f=1;if(OWS.white.has(k)){el(d/2.2,x+.5,y-.3,z+.5,0xf4f8ff,.4);continue}if(OWS.lamps.has(k)){let c=0;for(let q=1;q<14&&c<4;q++)if(get(x,y+q,z))c++;f=c>3?.6:(c?.3:.06)+(c?.7:.94)*LOD_NIGHT.value;if(worldMode==='space'){el(d/2.5,x+.5,y-.2,z+.5,0xe6f2ff,c?.55:.1+.32*LOD_NIGHT.value);continue}}else if(worldMode!=='space')f=lampDay(x,y,z); // out in the sun they're out, under a roof they're low, deep inside somewhere they always burn
       arr.push([d/(L[1]*L[1]*f),x+.5,y+.95,z+.5,L[0],L[1]*f,L[2],x+z,0,'t'+k])}
-    for(const a of EL){let n=0;for(const b of EL){const q=Math.hypot(a[1]-b[1],a[2]-b[2],a[3]-b[3]);if(q<20)n+=Math.pow(1-q/20,1.5)}arr.push([a[0],a[1],a[2],a[3],a[4],a[5]/Math.max(1,n),15,a[1]+a[3],1,'e'+a[1]+','+a[2]+','+a[3]])}}
+    // the lights people have at home and in shops. A room full of them is no brighter than a room with one or two: they share it out
+    if(worldMode!=='space')for(const[ci,L]of INTLAMP){if(!chunkInt[ci]){INTLAMP.delete(ci);continue}for(const[k,t]of L){if(vox[k]!==DECOR_T)continue;const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D)),dy=y-py;let d=(x-px)**2+dy*dy+(z-pz)**2;if(d>900||dy<-5||dy>11)continue;const Y=y+(t===6?1.35:t===3?.15:.3);if(!sightClear(px,py,pz,x+.5,Y,z+.5,.6)){if(Math.abs(dy)>4.2)continue;d=d*1.8+20}el(d/2.4,x+.5,Y,z+.5,0xffd9a6,(t===2?2.7:2.4)*(.55+.45*LOD_NIGHT.value)*lampDay(x,y,z),.38)}}
+    for(const a of EL){let n=0;for(const b of EL){const q=Math.hypot(a[1]-b[1],a[2]-b[2],a[3]-b[3]);if(q<20)n+=Math.pow(1-q/20,1.5)}arr.push([a[0],a[1],a[2],a[3],a[4],a[5]/Math.pow(Math.max(1,n),a[6]),15,a[1]+a[3],1,'e'+a[1]+','+a[2]+','+a[3]])}}
     for(const e of dyn){const L=e.light;if(!L||L.off||!e.b)continue;const q=e.b.position,d=(q.x-px)**2+(q.y-py)**2+(q.z-pz)**2,dv=L.dy||0,uu=dv?e.b.quaternion.vmult(new CANNON.Vec3(0,1,0)):null;if(d<3600){const f=worldMode==='space'?1:lampDay(Math.floor(q.x),Math.floor(q.y),Math.floor(q.z));arr.push([d/(L.i*L.i*f),q.x+(uu?uu.x*dv:0),q.y+(uu?uu.y*dv:0),q.z+(uu?uu.z*dv:0),L.c,L.i*FIXTURE_SOFT*f,L.r,q.x*3+q.z,L.steady,e])}}
     arr.sort((a,b)=>a[0]-b[0]);torchNear=arr.slice(0,10)}
   const hi=inv[sel],held=hi&&(hi.type==='torch'||hi.light)&&!P.dead&&!sleep;const fl=(t,steady)=>steady?1:.85+Math.sin(clock.elapsedTime*13+t*7)*.08+Math.sin(clock.elapsedTime*29+t*3)*.05;
@@ -13347,19 +13351,17 @@ function genNightclub(t){
   for(const x of[DX-2,DX+3])for(let z=-6;z<=-3;z++){if(z%3===0)sh(x,1,z,ironN,SH.POST);else sh(x,1,z,velvet,SH.RAIL,1)}
   for(const x of[-1,W+3])for(const z of[-7,D-3])fur(x,1,z,63);for(const x of[3,9,21,27]){set(x,1,-4,stoneN);set(x,2,-4,7);set(x,3,-4,7)}for(const x of[6,24])fur(x,1,-4,44,0);
 
-  // ---------- floors ----------
+  // ---------- inside: old brick, walnut, charcoal and a little brass, lit warm and low ----------
+  const wl0=gcol('#5a3a2c'),wl1=gcol('#5c4632'),ch=gcol('#2a2d33'),ch2=gcol('#3d4045'),oak1=gcol('#6b4729'),oak2=gcol('#784f2b'),crm=gcol('#cfc9bc'),slate=gcol('#45484e'),irn=gcol('#22252e'),amb=gglow('#ffe2a0'),dusk=gglow('#ffe2a0'),red1=gcol('#7a2f2a'),red2=gcol('#5e1f1c');
   b(0,W-1,0,0,0,D-1,(x,y,z)=>{
-    if(z<=5)return(x+z)&1?MAR:blk3;                                                                               // foyer: marble chequerboard
-    if(x>=7&&x<=21&&z>=7&&z<=17){                                                                                 // LED dance floor: neon rings under a chessboard
-      if(x===7||x===21||z===7||z===17)return wht;
-      const r=Math.hypot(x-DX,(z-12)*1.25),c=RING[Math.floor(r*1.1)%4];return(x+z)&1?c:blk2}
-    if(x<=6&&z>=7&&z<=21)return(z&1)?wood:woodL;                                                                   // bar: planked boards
-    if(x>=22&&z>=20)return(x+z)&1?white:tile;                                                                      // washrooms
-    return(x>>1)+(z>>1)&1?blk:blk2});
+    if(z<=5)return((x>>1)+(z>>1))&1?crm:slate;                                                                     // foyer: big stone tiles
+    if(x>=8&&x<=20&&z>=8&&z<=17){if(x===8||x===20||z===8||z===17)return wl1;return x%4===2&&z%4===2&&x!==14?amb:((x>>1)+(z>>1))&1?ch:ch2}   // the dance floor: dark tiles with a few small lights set in, in a walnut border
+    if(x>=22&&z>=20)return(x+z)&1?crm:slate;
+    return z&1?oak1:oak2});
 
   // ---------- shell: lacquered walls, plinth, neon bands, cornice, coffer ceiling ----------
   for(let y=1;y<=H;y++){for(let x=0;x<W;x++)for(const z of[0,D-1])set(x,y,z,wl(x,y,z));for(let z=1;z<D-1;z++)for(const x of[0,W-1])set(x,y,z,wl(x,y,z))}
-  b(1,W-2,H,H,1,D-2,(x,y,z)=>(x%4===2&&z%4===1)?warm:blk3);
+  b(1,W-2,H,H,1,D-2,ch);for(let z=3;z<D-2;z+=4)if(z<9||z>14)for(let x=1;x<=W-2;x++)sh(x,H-1,z,wl1,SH.BEAM,0,1);
   // outside: an old brick works. Piers with stone caps, tall iron-framed windows, a steel canopy over the door and warm lamps
   for(const x of[0,5,10,19,24,29])for(let y=1;y<=H;y++)sh(x,y,-1,y===1||y===H?stoneND:y===7?stoneN:14,SH.PILASTER,2);
   for(const z of[0,6,12,18,25])for(let y=1;y<=H;y++){sh(-1,y,z,y===1||y===H?stoneND:y===7?stoneN:14,SH.PILASTER,1);if(z!==12)sh(W,y,z,y===1||y===H?stoneND:y===7?stoneN:14,SH.PILASTER,3)}
@@ -13384,77 +13386,51 @@ function genNightclub(t){
   for(let y=1;y<=H+2;y++)sh(W,y,12,steel,SH.LADDER,3);                                                             // ladder to the roof
   sh(W-2,H+2,12,steelD,SH.TRAPDOOR,0,0);
 
-  // ---------- foyer: marble, brass, velvet. Coat check right, tickets left, velvet lane to the floor ----------
-  b(1,W-2,6,6,1,4,(x,y,z)=>(x%4===2&&(z===2||z===3))?warm:blk3);
-  b(1,W-2,1,6,5,5,(x,y,z)=>y===3?cyan:(y===6?plum2:blk2));
-  b(DX-3,DX+4,1,5,5,5,CARVE);for(const x of[DX-4,DX+5])for(let y=1;y<=5;y++)sh(x,y,5,gold,SH.ROUND);
-  sh(DX-3,5,5,gold,SH.ARCH,0);sh(DX+4,5,5,gold,SH.ARCH,2);b(DX-2,DX+3,6,6,5,5,pink);
-  for(const x of[DX-3,DX+4])sh(x,1,4,velvet2,SH.GATE,1,1);
-  for(let z=1;z<=4;z++)for(let x=DX-1;x<=DX+2;x++)sh(x,1,z,velvet,SH.CARPET);
-  for(const x of[DX-2,DX+3])for(let z=1;z<=4;z++){sh(x,1,z,velvet2,SH.FENCE);if(z&1)sh(x,2,z,gold,SH.POST)}
-  for(let x=22;x<=27;x++){set(x,1,3,plum2);sh(x,2,3,gold,SH.CARPET);sh(x,3,4,steel,SH.BARS,1);sh(x,2,4,COAT[x%6],SH.VSLAB,0);sh(x,1,4,COAT[(x+2)%6],SH.VSLAB,0)}   // coat check
-  dec(24,2,3,22,2);
-  for(let x=1;x<=6;x++){set(x,1,3,plum2);sh(x,2,3,gold,SH.CARPET)}dec(2,1,2,16,2);dec(5,2,3,22,2);                  // ticket desk
-  for(const x of[3,9,20,26])dec(x,3,1,14,0,true);for(const x of[2,10,19,27])dec(x,4,1,4,0,true);dec(14,5,1,5,0,true);
-  for(const x of[9,20])dec(x,1,2,20,0);for(const x of[11,18])dec(x,1,1,6,0,true);
-  for(const x of[3,8,20,25])dec(x,5,2,3,0,true);
+  // ---------- foyer: a low ceiling, a walnut screen with one wide opening, coats on the right, tickets on the left ----------
+  b(1,W-2,6,6,1,5,wl1);for(const x of[4,9,14,20,25])dec(x,5,3,DECT.ceillight,0,true);
+  b(1,W-2,1,5,5,5,(x,y)=>y===1||y===5?wl1:x%4===0?wl1:wl0);b(DX-2,DX+3,1,4,5,5,CARVE);
+  for(let z=1;z<=5;z++)for(let x=DX-1;x<=DX+2;x++)sh(x,1,z,x===DX-1||x===DX+2?red2:red1,SH.CARPET);
+  for(let x=2;x<=6;x++)if(x===4)dec(x,1,3,DEC.register,0);else{set(x,1,3,x&1?wl0:wl1);sh(x,2,3,crm,SH.LAYER)}dec(4,1,1,DEC.officechair,0);
+  for(let x=22;x<=27;x++){set(x,1,3,x&1?wl0:wl1);sh(x,2,3,crm,SH.LAYER)}for(const x of[22,23,24,26,27])dec(x,1,1,x&1?DEC.railm:DEC.railw,0);
+  dec(9,1,4,DEC.sofa2,2);dec(10,1,4,DEC.sofa2,2);dec(19,1,4,DEC.sofa2,2);dec(20,1,4,DEC.sofa2,2);dec(8,1,4,DEC.tallplant,0);dec(21,1,4,DEC.tallplant,0);dec(1,1,1,DEC.tallplant,0);dec(28,1,1,DEC.tallplant,0);
+  for(const x of[9,20])dec(x,3,4,DECT.frame2,2,true);
 
-  // ---------- bar: backbar with fridges and bottle shelves, neon BAR, lit counter, stools, pendants ----------
-  b(0,0,3,6,7,21,mirror);b(1,6,7,7,7,21,wood);for(let z=7;z<=21;z++)set(6,7,z,z&1?pink:cyan);
+  // ---------- the bar, along the brick on the left under a walnut canopy ----------
+  b(1,5,6,6,7,21,wl1);for(const z of[7,21])b(1,2,1,5,z,z,wl0);
+  for(let z=8;z<=20;z++){const f=z===9||z===12||z===16||z===19;if(f)dec(1,1,z,DEC.drinksfridge,1);else{set(1,1,z,wl0);sh(1,2,z,crm,SH.LAYER)}
+    if(!f){sh(1,3,z,wl1,SH.SLAB,0,1);dec(1,4,z,DECT.wallshelf,1,true)}else set(1,3,z,wl1),set(1,4,z,wl1),set(1,5,z,wl1)}
+  dec(1,2,14,DECT.mugsbar,1,true);
+  for(let z=8;z<=19;z++){if(z===14){dec(4,1,z,DEC.register,1);continue}set(4,1,z,z%4===0?wl1:wl0);sh(4,2,z,slate,SH.LAYER)}for(let x=2;x<=3;x++){set(x,1,8,wl0);sh(x,2,8,slate,SH.LAYER)}
+  for(const z of[9,11,13,15,17,19])dec(5,1,z,DEC.barstool,3);for(const z of[9,12,15,18])dec(4,5,z,DECT.pendant,0,true);
 
-  const VAR=[2,12,23,12,23,12,23,12,23,12,23,12,2];
-  for(let z=8;z<=20;z++){dec(1,1,z,VAR[z-8],1);sh(1,3,z,woodL,SH.SLAB,0,0);sh(1,4,z,BOT[z%6],SH.POST);sh(1,5,z,woodL,SH.SLAB,0,0);sh(1,6,z,BOT[(z+3)%6],SH.POST)}
-  for(let z=8;z<=20;z++){set(5,1,z,z%3===0?cyan:plum2);sh(5,2,z,pink,SH.CARPET);if(z%4===0)sh(5,2,z,chrome,SH.POST);else if(z%4===2)sh(5,2,z,BOT[z%6],SH.QUARTER,0,0)}
-  dec(5,2,14,22,3);b(2,5,1,2,21,21,plum2);
-  for(let z=9;z<=19;z+=2)dec(6,1,z,18,0);
-  for(const z of[9,12,15,18])dec(5,6,z,3,0,true);
-  sh(6,1,7,gold,SH.POST);sh(6,1,21,gold,SH.POST);
+  // ---------- round the dance floor: tall tables, and one steel lighting frame with a mirror ball ----------
+  for(const[x,z]of[[7,10],[7,15],[21,8]]){sh(x,1,z,irn,SH.POST);sh(x,2,z,wl0,SH.SLAB)}
+  for(let x=9;x<=19;x++)for(const z of[9,16])sh(x,9,z,irn,SH.BEAM,0,0);for(let z=10;z<=15;z++)for(const x of[9,19])sh(x,9,z,irn,SH.BEAM,1,0);for(const x of[9,19])for(const z of[9,16])for(let y=10;y<=H-1;y++)sh(x,y,z,irn,SH.POST);
+  for(const[x,z]of[[11,9],[14,9],[17,9],[11,16],[14,16],[17,16],[9,12],[19,13]])dec(x,8,z,DECT.pendant,0,true);
+  for(let y=9;y<=11;y++)sh(DX,y,12,irn,SH.POST);g.sph(DX,7.6,12,1.45,1.45,1.45,(x,y,z)=>(x+y+z)&1?gcol('#c3c8cf'):gcol('#9aa1aa'));
 
-  // ---------- dance floor: go-go cages, truss, lasers, mirror ball ----------
-  for(const[cx,cz,col]of[[9,8,pink],[19,8,cyan],[9,16,purple],[19,16,green]]){
-    for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){sh(cx+a,1,cz+c,blk3,SH.SLAB,0,0);sh(cx+a,5,cz+c,col,SH.SLAB,0,0);if(a||c)for(let y=2;y<=4;y++)sh(cx+a,y,cz+c,steel,SH.BARS,(a&&!c)?0:1)}
-    for(let y=2;y<=4;y++)sh(cx,y,cz,chrome,SH.ROUND);
-    for(let a=-1;a<=1;a++)sh(cx+a,1,cz+2,col,SH.CARPET)}
-  for(const x of[8,14,20])for(let z=7;z<=17;z++)sh(x,H-1,z,steel,SH.BEAM,1,1);
-  for(const z of[8,12,16])for(let x=7;x<=21;x++)sh(x,H-1,z,steel,SH.BEAM,0,1);
-  for(const x of[8,14,20])for(const z of[8,12,16])sh(x,H-1,z,chrome,SH.CROSS,0,1);
-  for(const x of[8,11,14,17,20])for(const z of[8,12,16]){const c=NEON[(x+z)%8];sh(x,H-2,z,c,SH.QUARTER,0,1);if((x+z)%3===0)sh(x+(x<14?1:-1),H-3,z,c,SH.POST)}
-  for(let i=0;i<9;i++){const tx=7+i*1.75,col=[green,pink,cyan][i%3];for(let s=0;s<=10;s++){const u=s/10,x=Math.round(14+(tx-14)*u),y=Math.round(H-2-u*4),z=Math.round(19-u*12);if(free(x,y,z))sh(x,y,z,col,SH.POST)}}
-  sh(DX,10,12,steel,SH.POST);g.sph(DX,7,12,2.2,2.2,2.2,(x,y,z)=>(x+y*2+z)%3===0?wht:(x+y+z)&1?chrome:white);
+  // ---------- the stage: one step up, a plain console, speakers either side and a wall of walnut slats lit from behind ----------
+  b(8,20,1,1,20,24,(x,y,z)=>z===20?wl1:z&1?oak1:oak2);for(const x of[13,14,15])sh(x,1,19,wl1,SH.SLAB);
+  for(let x=8;x<=20;x++)for(let y=2;y<=8;y++){if(x%3===2)set(x,y,24,y===8?wl1:x===8||x===20?wl1:amb);else sh(x,y,24,x%3?wl0:wl1,SH.VSLAB,2)}for(let x=8;x<=20;x++)sh(x,9,24,wl1,SH.SLAB);
+  for(let x=12;x<=16;x++){set(x,2,21,x===12||x===16?wl1:ch);sh(x,3,21,ch2,SH.LAYER)}for(const x of[13,15])sh(x,3,22,gcol('#9aa1aa'),SH.CARPET);for(let x=12;x<=16;x++)set(x,2,22,ch);dec(14,3,22,DEC.laptop,0);
+  for(const x of[9,19])for(let y=2;y<=5;y++){set(x,y,22,y&1?ch:ch2);sh(x,y,21,irn,SH.FRAME,0)}
+  for(const x of[10,18])dec(x,2,21,DECT.floorlamp,0,true);
 
-  // ---------- stage: steps, LED riser, desk, decks, speaker stacks, truss, equalizer wall ----------
-  b(9,19,1,2,20,24,(x,y,z)=>y===2?((x+z)&1?steelD:blk3):blk2);
-  for(let x=9;x<=19;x++){set(x,1,19,steelD);set(x,2,19,x&1?pink:cyan);set(x,2,20,x&1?purple:blue)}
-  for(const x of[13,14,15]){set(x,1,19,blk2);sh(x,2,19,woodL,SH.STAIRS,2);sh(x,1,18,woodL,SH.STAIRS,2)}
-  for(const x of[12,16])sh(x,1,18,gold,SH.POST);
-  for(let x=12;x<=16;x++){set(x,3,21,x&1?pink:cyan);set(x,3,22,blk3);sh(x,4,22,x===14?chrome:steel,SH.LAYER,0,0)}
-  sh(12,4,22,pink,SH.LAYER,0,1);sh(16,4,22,cyan,SH.LAYER,0,1);
-  for(const sx of[7,20])for(let y=1;y<=7;y++)for(let a=0;a<2;a++){set(sx+a,y,21,blk3);set(sx+a,y,22,blk3);sh(sx+a,y,20,y===2||y===5?steel:chrome,y===2||y===5?SH.FRAME:SH.LATTICE,0)}
-  for(const sx of[7,20])for(let a=0;a<2;a++)set(sx+a,8,21,gold);
-  for(const x of[9,19])for(let y=3;y<=10;y++)sh(x,y,21,steel,SH.ROUND);
-  for(let x=9;x<=19;x++){sh(x,10,21,steel,SH.BEAM,0,0);if(x%2===1)sh(x,9,21,NEON[x%8],SH.QUARTER,0,1)}
-  for(const x of[11,14,17])sh(x,10,21,chrome,SH.CROSS,0,0);
-  // the back wall: blind brick arches
-  for(const x of[5,13,21])for(let y=3;y<=9;y++)for(let a=0;a<4;a++)set(x+a,y,D-1,y===9?stoneN:brD);
-  for(const x of[10,18])fur(x,3,23,41,2);
+  // ---------- right side: walnut stairs up to the gallery, booths beneath it, washrooms at the back ----------
+  for(let k=0;k<5;k++){const y=1+k,z=7+k;for(const x of[26,27]){for(let q=1;q<y;q++)set(x,q,z,wl0);sh(x,y,z,k&1?wl1:wl0,SH.STAIRS,2)}for(const x of[25]){for(let q=1;q<y;q++)set(x,q,z,q===y-1?wl1:wl0);sh(x,y,z,irn,SH.HANDRAIL,2)}for(let q=1;q<=y;q++)set(28,q,z,wl0)}
+  b(22,28,5,5,12,D-2,(x,y,z)=>x===22||z===12&&x<26?wl1:z&1?oak1:oak2);
+  for(let z=12;z<=D-2;z++)sh(22,6,z,irn,SH.RAIL,1);for(let x=22;x<=25;x++)sh(x,6,12,irn,SH.RAIL,0);
+  for(const zc of[13,17]){for(const q of[-1,0,1])dec(28,1,zc+q,DEC.sofa2,3);dec(26,1,zc,DEC.coffeetable,1);for(const q of[-1,1])dec(24,1,zc+q,DEC.armchair,1);dec(26,4,zc,DECT.ceillight,0,true);dec(23,4,zc,DECT.ceillight,0,true);dec(28,3,zc,DECT.frame,3,true)}
+  for(let x=26;x<=28;x++){set(x,1,15,wl1);if(x===26)sh(x,2,15,crm,SH.LAYER);else dec(x,2,15,DECT.plant,0,true)}dec(28,1,19,DEC.tallplant,0);
+  b(22,28,1,4,20,20,(x,y)=>y===1?wl1:crm);b(22,22,1,4,21,D-2,(x,y)=>y===1?wl1:crm);b(25,25,1,4,21,D-2,crm);
+  for(const x of[24,27]){b(x,x,1,3,20,20,CARVE)}
+  dec(23,1,D-2,DEC.toilet,2);dec(24,1,D-2,DEC.sink,2);dec(24,3,D-2,DECT.mirror,2,true);dec(28,1,D-2,DEC.toilet,2);dec(26,1,D-2,DEC.sink,2);dec(26,3,D-2,DECT.mirror,2,true);dec(24,4,22,DECT.ceillight,0,true);dec(27,4,22,DECT.ceillight,0,true);
+  // the gallery: three quiet corners looking down over the floor
+  for(const zc of[14,17,21]){for(const q of[0,1])dec(28,6,zc+q,DEC.sofa2,3);dec(26,6,zc,DEC.coffeetable,1);dec(24,6,zc,DEC.armchair,1);if(zc!==14)dec(28,6,zc+2,DECT.floorlamp,0,true);if(zc!==21)dec(28,9,zc,DECT.frame2,3,true)}
+  for(const x of[23,25])dec(x,6,D-2,DEC.tallplant,0);for(const z of[13,17,21])dec(25,H-1,z,DECT.ceillight,0,true);
+  // light on the brick
+  for(const z of[8,12,18])sh(1,9,z,amb,SH.PILASTER,3);for(const x of[4,24])sh(x,9,1,amb,SH.PILASTER,0);
 
-  // ---------- right side: stairs to the VIP mezzanine, velvet booths, washrooms ----------
-  for(let kk=0;kk<5;kk++){const y=1+kk,z=6+kk;for(const x of[26,27]){for(let yy=1;yy<y;yy++)set(x,yy,z,blk2);sh(x,y,z,woodL,SH.STAIRS,2)}for(const x of[25,28]){for(let yy=1;yy<=y;yy++)set(x,yy,z,blk2);sh(x,y+1,z,gold,SH.RAIL,1)}}
-  b(22,28,5,5,11,D-2,(x,y,z)=>(x+z)&1?velvet:plum2);
-  for(let z=11;z<=D-2;z++){set(22,5,z,z&1?cyan:pink);sh(22,6,z,gold,SH.RAIL,1);sh(22,7,z,GL,SH.PANE,0)}
-  for(let x=23;x<=25;x++){sh(x,6,11,gold,SH.RAIL,0);sh(x,7,11,GL,SH.PANE,1)}sh(28,6,11,gold,SH.RAIL,0);
-  // booths under the mezzanine
-  for(const zc of[12,15,18]){fur(28,1,zc,47,3);fur(27,1,zc-1,44,0);fur(27,1,zc+1,44,2);fur(27,1,zc,39);dec(26,1,zc,0,0,true);dec(27,4,zc,3,0,true);set(26,5,zc,warm);set(27,5,zc,warm)}
-  for(const z of[11,19])fur(24,1,z,48);for(const z of[13,17])dec(24,1,z,20,0);
-  // washrooms: tiled, lit doorways, basins, mirrors and cubicles
-  b(22,28,1,4,20,20,tile);b(22,22,1,4,21,D-2,tile);b(26,26,1,4,21,D-2,tile);
-  for(const dx of[24,27]){b(dx,dx,1,2,20,20,CARVE);set(dx,3,20,plum);set(dx,4,20,dx<26?pink:cyan)}
-  for(const x of[23,24,25,27,28]){dec(x,1,D-2,2,2);dec(x,3,D-2,10,2,true)}
-  for(const x of[23,25,28])dec(x,1,21,10,0);sh(24,1,21,tile,SH.WALL);sh(24,2,21,tile,SH.WALL);
-  // VIP: sofas, tables, armchairs, champagne bar, chandelier
-  for(const z of[13,16,19,22]){fur(28,6,z,47,3);dec(26,6,z,7,0);dec(25,6,z,6,1);dec(24,6,z-1,20,0)}
-  for(let x=23;x<=26;x++){fur(x,6,D-2,41,2);if(x&1)dec(x,6,D-3,18,0)}
-  g.sph(25,10,17,1.6,1.3,1.6,(x,y,z)=>(x+y+z)&1?wht:gold);
   // smokers' terrace on the east side: deck, brass fence, gate, tables, heaters
   b(W+1,W+4,0,0,2,14,(x,y,z)=>(x+z)&1?woodL:wood);
   for(let z=2;z<=14;z++)sh(W+4,1,z,goldD,SH.FENCE);for(let x=W+1;x<=W+4;x++){sh(x,1,2,goldD,SH.FENCE);sh(x,1,14,goldD,SH.FENCE)}
@@ -16496,7 +16472,7 @@ MEDICS: paramedics come to people who are badly hurt or killed and can bring the
 MINIGAMES (Esc or the phone): Team Deathmatch, Free For All, Zombie Infection, Drug Empire or your own. You can fill empty places with bots.
 WORLDS: World (wild land with mountains, forests and villages), Plains (dead flat, good for building), City, Desert, Jungle, Space and Fields (gentle grassland). Pick one in Server settings and press Reset world. Disasters and weather are in there too.
 PLAYING TOGETHER: Server settings hosts a world with a 6-letter code; Join a server lists public ones or takes a code. F2 shows who is on. Register for a Player ID and your own name from the main menu.
-SAVING: Esc > Options > Saved worlds. If you refresh without saving or hosting, the world starts fresh.
+SAVING: your world saves itself as you play. Refresh and you're back where you were; after closing the page, press Continue on the main menu. For more than one, use Save / load in Server settings.
 OPTIONS: render distance is the first thing to lower if the game runs slowly.`;
 const GUIDE_FAQ=[[/drug|empire|dealer|weed|meth|cocaine|coke|customer|launder|stash|hideout|uncle ray/,'In Drug Empire, open the Empire app on your phone: the Goals tab tells you what to do next, and a blue marker shows where. Press O to open your stash at your hideout. Uncle Ray texts you each step.'],[/ammo|reload|bullets|magazine|out of rounds/,'Guns use ammo now. Each gun holds a magazine and refills from its own reserve; press R to reload (it also reloads on its own when you fire an empty gun). You get a starting reserve with each new gun. For more, spawn "ammo", "20 arrows", "shotgun shells", "rifle rounds", "energy cells" or "a box of ammo": it goes in your inventory, and once a weapon runs out of its own ammo it automatically uses matching ammo you are carrying (the number on screen counts both). Bows and crossbows use arrows.'],[/break|mine|dig|chop|pickaxe|shovel|axe\b/,'You need the right tool: a shovel for dirt and grass, an axe for wood, a pickaxe for stone. You start with all three in your backpack, press I. Your own blocks can also be removed by right-clicking them with the Build Tool.'],
  [/wanted|\bstars?\b|cops?\b|police(?! ?(van|car|baton))/,'Hurting people or stealing in the city gets you wanted, from one star to five. Get out of sight and stay there to lose the police; dying clears it too. They also chase other people: thieves, muggers and vandals.'],[/crime|criminal|thief|thieves|mugg|robb|stole|steal|vandal/,'Some people in the city are crooks. They snatch bags, rob people, spray walls and take cars, and the police go after them. You can stop one yourself by hitting them. Just don\'t shoot someone unarmed or carry on once they give up.'],[/checkpoint/,'Spawn "a checkpoint", place it and walk onto it. That becomes your spawn point.'],[/weather|\brain|storm|snow|\bfog/,'Admins choose the weather in Server settings. Natural changes by itself. When it pours, most people head indoors.'],[/\bbeds?\b|sleep/,'Right click a bed that is indoors, at night, to sleep until morning. If somebody is already in it, find another.'],[/\btrains?\b|station/,'The Trains app on your phone shows the way to a station. Trains stop at every one: walk on, take a seat, and get off where you like.'],[/slingshot/,'Spawn "a slingshot", hold left click to pull it back and let go to fire. The longer you hold, the harder it hits.'],[/\bbody|bodies|corpse|carry/,'Press E on a body to carry it, and E again to put it down. It works for animals too.'],[/fishdex/,'Fishdex is the app on your phone that keeps every kind of fish you have caught.'],[/spawner|discover|collection/,'The Spawner app on your phone keeps everything you have found or spawned, on any server. Tap something in it to spawn it again.'],
@@ -16504,7 +16480,7 @@ const GUIDE_FAQ=[[/drug|empire|dealer|weed|meth|cocaine|coke|customer|launder|st
  [/tv|screen|youtube|video|jumbotron/,'Spawn "a flat screen TV" or "a jumbotron", look at it and press E. Paste a YouTube link, then drag the progress bar to rewind or skip.'],
  [/computer|laptop|internet|browser|wikipedia|google/,'Spawn "a computer" or "a laptop" and press E on it. It has a web browser, YouTube, Wikipedia, notes and your photos.'],
  [/phone|camera|selfie/,'Your phone is in slot 1. Apps include Messages, Screens, the Spawner (everything you have found or spawned, on any server), Fishdex, Jobs, Bank, Trains, Maps, Ride, Emergency, Minigames, Garage and Camera.'],
- [/save|refresh|load/,'Press Esc, Options, then Saved worlds. If you refresh without saving, the world starts fresh.'],
+ [/save|refresh|load/,'Your world saves itself as you play, and refreshing puts you back where you were. If you closed the page, press Continue on the main menu. To keep several worlds, use Save / load in Server settings.'],
  [/server|admin|setting|kick|ban/,'Admins find Server in Esc, Multiplayer. It sets spawn limits, what can be spawned, chat, PvP, how long bodies stay, paint colors and player roles.'],
  [/held|holding|key|coin|lock|door program/,'Use the Power Tool on a block, add When Player (Clicks this), then If Player (Is holding), or Multi-Check for several items. Type coin, key or gem in its slots and wire each output to what should happen. Tick Use it up to take the item.'],
  [/emote|dance|wave/,'Hold H for the emote wheel, move the mouse to one, and let go.'],
@@ -16984,22 +16960,23 @@ async function loadWorld(id){if(MP.role==='client'||MP.cover){genDone('Only the 
     if(s.dayT!=null)dayT=s.dayT;
     restoreEnts(s);
     if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid}))}bcast({t:'world',seed,sz:s.sz||512,mode:s.mode,edits:s.edits||[],progs:pg,props:pl,vdone:s.vdone});for(const v of s.veh||[])bcast({t:'veh',st:v.st,vid:v.vid,x:v.x,y:v.y,z:v.z,f:v.f})}
-    LOAD_P=0;await prewarmAsync(60000,5);genDone('Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}loadingOff();closeMenu()},40)}
+    LOAD_P=0;await prewarmAsync(60000,5);genDone(isAuto(s.name)?'Autosave loaded':'Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}loadingOff();closeMenu()},40)}
 const LIFE_KEY0=(sd,md)=>'vv-life-'+sd+'-'+md;
 let forcedModeOnce=null;forcedSize=null;
 function spawnPropFromText(t,x,y,z,fixed){const tt=' '+String(t).toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){const r=PF[k](tt);let md=r.md||r.g.pack();md=modifyModel(md,parseMods(tt))||md;const sc=r.sc*(parseMods(tt).scale||1);const e=spawnProp(md,sc,x,y,z,0,false);e.saveT=t;if(fixed||r.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}return e}return null}
 // ---------- the save / load window ----------
-const SAVES=(()=>{const el=document.createElement('div');el.id='saves';el.style.cssText="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);max-height:80vh;display:none;flex-direction:column;background:#10162a;border:2px solid #3a4666;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.6);z-index:80;font-family:'Pixelify Sans',sans-serif;color:#fff";
-  el.innerHTML=`<div style="display:flex;align-items:center;padding:12px;border-bottom:2px solid #2a3450"><b style="font-size:20px;color:#2dd277;margin-right:auto">Saved worlds</b><button data-x style="font:700 18px 'Pixelify Sans',sans-serif;background:none;border:0;color:#aab3c8;cursor:pointer">✕</button></div>
-   <div data-cn style="display:none;padding:10px 12px;color:#2dd277;font-size:14px;border-bottom:2px solid #2a3450">You're in someone else's game — only the host can save or load. You can still manage your own saves here.</div><div data-row style="display:flex;gap:8px;padding:12px"><input data-n placeholder="Name this save…" style="flex:1;font:700 15px 'Pixelify Sans',sans-serif;background:#0d1220;color:#fff;border:2px solid #3a4666;border-radius:3px;padding:8px"><button data-s style="font:700 15px 'Pixelify Sans',sans-serif;background:#2dd277;color:#1d1f24;border:0;border-radius:3px;padding:0 14px;cursor:pointer">Save now</button></div>
-   <div data-l style="overflow-y:auto;padding:0 12px 12px;display:grid;gap:8px"></div>`;document.body.appendChild(el);
+const isAuto=n=>/^__(rehost|solo)/.test(String(n||''));
+const SAVES=(()=>{const el=document.createElement('div');el.id='saves';el.className='panel';el.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:80vh;display:none;flex-direction:column;gap:12px;padding:16px;z-index:80;box-sizing:border-box';
+  el.innerHTML=`<div style="display:flex;align-items:center"><div class="ptitle" style="margin:0 auto 0 0">Saved worlds</div><button data-x class="btn" type="button" aria-label="Close">Close</button></div>
+   <div data-cn class="hint" style="display:none;margin:0">Only the host can save or load here. You can still manage your own saves.</div><div data-row style="display:flex;gap:8px"><input data-n type="text" maxlength="40" placeholder="Name this save" style="flex:1;min-width:0"><button data-s class="btn go" type="button">Save now</button></div>
+   <div data-l class="srvlist" style="max-height:52vh"></div>`;$('menu').appendChild(el);
   const q=s=>el.querySelector(s),L=q('[data-l]');
-  async function list(){L.innerHTML='<div style="opacity:.6">Loading…</div>';let keys=[];try{await SAVES1;keys=await IDB.keys()}catch(e){}const rows=[];for(const k of keys){if(k==='__rehost')continue;try{const s=await IDB.get(k);if(s)rows.push([k,s])}catch(e){}}rows.sort((a,b)=>b[1].time-a[1].time);
-    L.innerHTML=rows.length?'':'<div style="opacity:.6">No saves yet.</div>';for(const[k,s]of rows){const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;align-items:center;background:#1a2238;border-radius:4px;padding:8px 10px';
-      r.innerHTML=`<div style="flex:1"><div style="font-weight:700">${(/^__rehost/.test(String(s.name||''))||/^__rehost/.test(k)?'Autosave: '+modeLabel(s.mode)+' server'+(s.code?' ('+s.code+')':''):String(s.name)).replace(/[<>&]/g,'')}</div><div style="font-size:12px;opacity:.6">${new Date(s.time).toLocaleString()} · ${modeLabel(s.mode)} · ${s.edits.length} changes · ${Object.keys(s.progs||{}).length} program${Object.keys(s.progs||{}).length===1?'':'s'}</div></div><button data-ld style="font:700 14px 'Pixelify Sans',sans-serif;background:#26304a;color:#fff;border:1px solid #3a4666;border-radius:3px;padding:6px 10px;cursor:pointer">Load</button><button data-dl style="font:700 14px 'Pixelify Sans',sans-serif;background:#3a1d24;color:#fff;border:1px solid #6a2a34;border-radius:3px;padding:6px 10px;cursor:pointer">Delete</button>`;
+  async function list(){L.innerHTML='<div class="hint" style="margin:0">Loading…</div>';let keys=[];try{await SAVES1;keys=await IDB.keys()}catch(e){}const rows=[];for(const k of keys){if(k==='__rehost')continue;try{const s=await IDB.get(k);if(s)rows.push([k,s])}catch(e){}}rows.sort((a,b)=>b[1].time-a[1].time);
+    L.innerHTML=rows.length?'':'<div class="hint" style="margin:0">No saves yet.</div>';for(const[k,s]of rows){const r=document.createElement('div');r.className='srow';const au=isAuto(s.name)||isAuto(k);
+      r.innerHTML=`<div class="sn"><b></b><small></small></div><button data-ld class="btn go" type="button">Load</button><button data-dl class="btn" type="button">Delete</button>`;r.querySelector('b').textContent=au?'Autosave: '+modeLabel(s.mode)+(s.code?' server ('+s.code+')':''):String(s.name);r.querySelector('small').textContent=new Date(s.time).toLocaleString()+' · '+(au?'':modeLabel(s.mode)+' · ')+s.edits.length+' block'+(s.edits.length===1?'':'s')+' changed';
       if(MP.role==='client')r.querySelector('[data-ld]').remove();else r.querySelector('[data-ld]').onclick=()=>{close();grabMouse();loadWorld(k)};r.querySelector('[data-dl]').onclick=async()=>{if(r.dataset.arm){await IDB.del(k);list()}else{r.dataset.arm=1;r.querySelector('[data-dl]').textContent='Sure?'}};L.appendChild(r)}}
   function open(){el.style.display='flex';q('[data-n]').value='';const cl=MP.role==='client';q('[data-s]').disabled=cl;q('[data-row]').style.display=cl?'none':'flex';q('[data-cn]').style.display=cl?'block':'none';list()}
-  function close(){el.style.display='none'}
+  function close(){if(el.style.display!=='none')el.style.display='none'}
   addEventListener('keydown',e=>{if(el.style.display!=='none'&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close()}},true); // Esc closes this window only, not the menu behind it
   q('[data-x]').onclick=close;q('[data-s]').onclick=async()=>{await saveWorld(q('[data-n]').value.trim());list()};q('[data-n]').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')q('[data-s]').click()});
   return{open,close}})();
@@ -24026,9 +24003,9 @@ document.addEventListener('pointerlockchange',()=>{cnv.classList.remove('nocur')
 });
 let lastBlur=-1e9;addEventListener('blur',()=>{lastBlur=performance.now()});
 function hostBtnLabel(){try{const b=document.querySelector('#pg-main [data-go=mp] span');if(b)b.textContent='Server settings'}catch(e){}}
-function toMainMenu(b){if(!b._arm){b._arm=1;b.querySelector('span').textContent='Leave this world?';setTimeout(()=>{b._arm=0;b.querySelector('span').textContent='Main menu'},4000);return}try{leave()}catch(e){}try{rehostClear()}catch(e){}CRASH.gone=true;location.reload()}
-function menuItems(){menu.classList.toggle('ingame',!!started);{const b=$('toMain');if(b){b.hidden=!started;b.onclick=()=>toMainMenu(b)}try{renderAcct()}catch(e){}}const pg=$('pg-main');if(!pg)return;hostBtnLabel();const mg=pg.querySelector('[data-go=mg]');if(mg)mg.hidden=!started;const ad=$('mpSrvTab');if(ad){ad.hidden=!started||!mgAdmin(myId());if(ad.hidden&&MPTAB==='srvset')MPTAB=null}const bt=$('mpBansTab');if(bt){bt.hidden=!started||!mgAdmin(myId());if(bt.hidden&&MPTAB==='bans')MPTAB=null}let n=0;for(const b of pg.querySelectorAll('.mb')){if(b.hidden)continue;const sm=b.querySelector('small');if(sm)sm.textContent=String(++n).padStart(2,'0')}}
-function openMenu(){resumeHint(false);try{camClose()}catch(e){}try{menuItems()}catch(e){}if(invOpen)closeInv();cancelCharge();menuOpen=true;menu.hidden=false;document.body.classList.add('menu-open');showPage('main');for(const k in keys)keys[k]=false;$('resume').querySelector('span').textContent=started?'Resume':'Play';$('mfootR').textContent=MP.role?(MP.role==='host'?'Hosting · code '+(MP.code||''):'In a friend\'s world'):'';if(locked)document.exitPointerLock()}
+function toMainMenu(b){if(!b._arm){b._arm=1;b.querySelector('span').textContent='Leave this world?';setTimeout(()=>{b._arm=0;b.querySelector('span').textContent='Main menu'},4000);return}const go=()=>{try{soloForget()}catch(e){}SOLO_OFF=true;CRASH.gone=true;location.reload()};const solo=!MP.role;if(solo){soloSnap().then(go,go);return}try{leave()}catch(e){}try{rehostClear()}catch(e){}go()}
+function menuItems(){menu.classList.toggle('ingame',!!started);{const b=$('toMain');if(b){b.hidden=!started;b.onclick=()=>toMainMenu(b)}try{renderAcct()}catch(e){}}const pg=$('pg-main');if(!pg)return;hostBtnLabel();const mg=pg.querySelector('[data-go=mg]');if(mg)mg.hidden=!started;{const js=pg.querySelector('[data-go=srv]');if(js)js.hidden=MP.role==='host'&&!MP.cover}const ad=$('mpSrvTab');if(ad){ad.hidden=!started||!mgAdmin(myId());if(ad.hidden&&MPTAB==='srvset')MPTAB=null}const bt=$('mpBansTab');if(bt){bt.hidden=!started||!mgAdmin(myId());if(bt.hidden&&MPTAB==='bans')MPTAB=null}let n=0;for(const b of pg.querySelectorAll('.mb')){if(b.hidden)continue;const sm=b.querySelector('small');if(sm)sm.textContent=String(++n).padStart(2,'0')}}
+function openMenu(){resumeHint(false);try{camClose()}catch(e){}try{menuItems()}catch(e){}if(invOpen)closeInv();cancelCharge();menuOpen=true;menu.hidden=false;if(started)$('contBtn').hidden=true;document.body.classList.add('menu-open');showPage('main');for(const k in keys)keys[k]=false;$('resume').querySelector('span').textContent=started?'Resume':'Play';$('mfootR').textContent=MP.role?(MP.role==='host'?'Hosting · code '+(MP.code||''):'In a friend\'s world'):'';if(locked)document.exitPointerLock()}
 let escRelock=false,menuClosedAt=-1e9,lockedAt=-1e9;
 // Escape never counts as a click to the browser, so the mouse can't always be captured again from the keyboard.
 // Try, and if the browser says no, show a clear "click to resume" prompt instead of leaving the player stuck.
@@ -24036,7 +24013,7 @@ let softLock=false;function resumeHint(on){softLock=!!on&&!coarse;cnv.classList.
 function resumeLock(){if(coarse)return;resumeHint(true);requestLock(false)}
 addEventListener('keyup',e=>{if(e.code==='Escape'&&escRelock){escRelock=false;if(!menuOpen&&!invOpen&&!(typeof PHONE!=='undefined'&&PHONE.open))resumeLock()}},true);
 $('musicSlider').value=Math.round(MUSIC.volume*100);$('musicSlider').addEventListener('input',e=>MUSIC.setVolume(+e.target.value/100));
-function closeMenu(viaEsc){if(!WREADY){ensureWorld().then(()=>closeMenu(viaEsc));return}try{MUSIC.start()}catch(e){}menuOpen=false;menu.hidden=true;document.body.classList.remove('menu-open');menuClosedAt=performance.now();if(!started){started=true;try{menuItems()}catch(e){}document.body.classList.remove('title');yaw=0;pitch=.3;dist=10;CAM_GLIDE=true}try{phoneBadge()}catch(e){}cnv.focus();if(viaEsc!==true&&!locked){requestLock(true);resumeHint(true)}}
+function closeMenu(viaEsc){if(!WREADY){ensureWorld().then(()=>closeMenu(viaEsc));return}try{MUSIC.start()}catch(e){}menuOpen=false;try{SAVES.close()}catch(e){}menu.hidden=true;document.body.classList.remove('menu-open');menuClosedAt=performance.now();if(!started){started=true;try{menuItems()}catch(e){}document.body.classList.remove('title');yaw=0;pitch=.3;dist=10;CAM_GLIDE=true}try{phoneBadge()}catch(e){}cnv.focus();if(viaEsc!==true&&!locked){requestLock(true);resumeHint(true)}}
 let started=false;document.body.classList.add('title');setTimeout(()=>{try{menuItems()}catch(e){}},0);
 function openChat(){cancelCharge();chatOpen=true;document.body.classList.add('chat');for(const k in keys)keys[k]=false;if(locked)document.exitPointerLock();chat.value='';setTimeout(()=>chat.focus(),0)}
 function closeChat(relock){chatOpen=false;document.body.classList.remove('chat');chat.blur();cnv.focus();if(relock)relockAfterUI()}
@@ -24045,6 +24022,7 @@ chat.addEventListener('keydown',e=>{
   if(e.key==='Enter'){const v=chat.value;closeChat(true);handleChat(v)}
   else if(e.key==='Escape'){closeChat(true)}
 });
+$('contBtn').onclick=()=>{SFX.init();grabMouse();loadWorld('__solo')};
 $('resume').onclick=()=>{SFX.init();grabMouse();if(!started&&WREADY){const m=usePick();if(m){hostResetWorld(m);return}}closeMenu()};
 $('volSlider').value=Math.round(vol*100);
 $('volSlider').addEventListener('input',e=>{const v=e.target.value/100;SFX.setVol(v);try{localStorage.setItem('vv-vol',v)}catch(_){}});
@@ -24052,7 +24030,7 @@ let menuPage='main',MENU_FROM=null; // the phone app that opened this menu page:
 function menuBackPhone(){if(!MENU_FROM||!started)return false;const a=MENU_FROM;MENU_FROM=null;closeMenu(true);setTimeout(()=>{PHONE.app=a;phoneOpen()},0);return true}
 function optTabs(t){const bar=$('optTabs');if(!bar)return;for(const b of bar.children){b.classList.toggle('on',b.dataset.t===t);b.onclick=()=>optTabs(b.dataset.t)}for(const sec of document.querySelectorAll('#pg-opt .optsec'))sec.classList.toggle('on',sec.dataset.ot===t);0}
 setTimeout(()=>{try{optTabs('set')}catch(e){}},0);
-function showPage(p){if(MENU_FROM&&p==='main'&&menuBackPhone())return;if(p!=='mg')MENU_FROM=null;menuPage=p;hostBtnLabel();if(p==='ctl'){p='opt';menuPage='opt';setTimeout(()=>optTabs('ctl'),0)}if(p==='mg')setTimeout(mgPage,0);$('savesBtn').hidden=false;menu.classList.toggle('sub',p!=='main');for(const el of document.querySelectorAll('#menu .page'))el.hidden=el.id!=='pg-'+p;if(p==='srv')srvRefresh();if(p==='mp'){SRV.resetArm=false;hostUI()}const f=document.querySelector('#pg-'+p+' button');if(f&&p!=='main')setTimeout(()=>f.focus({preventScroll:true}),0)}
+function showPage(p){try{SAVES.close()}catch(e){}if(MENU_FROM&&p==='main'&&menuBackPhone())return;if(p!=='mg')MENU_FROM=null;menuPage=p;hostBtnLabel();if(p==='ctl'){p='opt';menuPage='opt';setTimeout(()=>optTabs('ctl'),0)}if(p==='mg')setTimeout(mgPage,0);$('savesBtn').hidden=false;menu.classList.toggle('sub',p!=='main');for(const el of document.querySelectorAll('#menu .page'))el.hidden=el.id!=='pg-'+p;if(p==='srv')srvRefresh();if(p==='mp'){SRV.resetArm=false;hostUI()}const f=document.querySelector('#pg-'+p+' button');if(f&&p!=='main')setTimeout(()=>f.focus({preventScroll:true}),0)}
 for(const b of document.querySelectorAll('#menu [data-go]'))b.addEventListener('click',()=>{if(b.dataset.go==='mp')MPTAB=null;showPage(b.dataset.go);if(b.dataset.go==='mp')mpTabs()});
 for(const b of document.querySelectorAll('#menu .mb,#menu .btn')){b.addEventListener('mouseenter',()=>{SFX.init();SFX.play('uiHover');if(b.classList.contains('mb'))b.focus({preventScroll:true})});b.addEventListener('click',()=>SFX.play('uiClick'))}
 menu.addEventListener('keydown',e=>{
@@ -25214,7 +25192,7 @@ function mpUI(){try{mpTabs()}catch(e){}
   const el=$('mpInfo');el.textContent='';const add=(tag,txt,cls,par)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;(par||el).appendChild(e);return e};
   const btn=(txt,fn,cls,par)=>{const b=add('button',txt,'btn sm'+(cls?' '+cls:''),par);b.type='button';b.onclick=fn;return b};
   const H=MP.role==='host'&&!MP.cover,C=MP.role==='client'||!!MP.cover;
-  $('mpHost').hidden=!!MP.role;{const ha=document.querySelector('.hsact');if(ha)ha.hidden=MP.role==='client'};$('mpHost').disabled=!!MP.role;$('mpJoin').disabled=!!MP.role;$('mpCode').disabled=!!MP.role;$('mpLive').hidden=!H;{const nt=$('mpNote');if(nt){const st=!MP.role&&MP.status?String(MP.status):'';nt.textContent=st;nt.title=st;nt.hidden=!st}}
+  $('mpHost').hidden=!!MP.role;{const ha=document.querySelector('.hsact');if(ha)ha.hidden=MP.role==='client'};$('mpHost').disabled=!!MP.role;$('mpJoin').disabled=!!MP.role;$('mpCode').disabled=!!MP.role;$('mpCode').closest('.prow').hidden=H;$('mpLive').hidden=!H;try{if(menuOpen)menuItems()}catch(e){}{const nt=$('mpNote');if(nt){const st=!MP.role&&MP.status?String(MP.status):'';nt.textContent=st;nt.title=st;nt.hidden=!st}}
   {const tr=$('mpTopRow');if(tr)tr.textContent='';const tp=$('mpTop');if(tp)tp.hidden=!H;if(H&&tr){const c=add('span',MP.code,'code',tr);c.title='Invite code';const cp=btn('Copy',()=>copyText(MP.code,cp,c),null,tr);btn('New code',()=>hostNewCode(),null,tr);btn('Stop hosting',()=>{leave();mpStatus('Stopped hosting. Autosave kept in Saved worlds')},'danger',tr)}}
   if(C){const row=add('div',null,'mpcode');add('span','Connected to game',null,row).style.color='#9fb0d6';add('span',MP.code,'code',row);add('span',null,'grow',row);btn('Leave',()=>{leave();mpStatus('Left the game')},null,row)}
   const plw=$('mpPlist');if(plw)plw.textContent='';
@@ -25259,7 +25237,7 @@ async function joinGame(raw,pw){
   peer.on('error',e=>{if(MP.peer!==peer||MP.role==='client')return; /* already in: the directory server is only needed to find the host, losing it is no reason to leave the game */leave(true);mpStatus(e.type==='peer-unavailable'?'No game found with code '+code:e.type==='browser-incompatible'?"This browser can't do peer-to-peer":'Connection error ('+e.type+')')});
 }
 // the server is over: back to the real main menu, by a fresh start so nothing of the host's world is left running, with a note there saying why
-function serverGone(){if(MP.gone)return;MP.gone=true;MP.rejoin=null;MP.kicked=true;leave(true);MP.rejoin=null;NETGEN++;try{sessionStorage.setItem('vv-gone','1')}catch(e){}try{document.exitPointerLock()}catch(e){}
+function serverGone(){if(MP.gone)return;MP.gone=true;MP.rejoin=null;MP.kicked=true;leave(true);MP.rejoin=null;NETGEN++;try{sessionStorage.removeItem('vv-guest');sessionStorage.setItem('vv-gone','1')}catch(e){}try{document.exitPointerLock()}catch(e){}
   const f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:9999;background:#08121a;opacity:0;transition:opacity .35s';document.body.appendChild(f);requestAnimationFrame(()=>f.style.opacity=1);setTimeout(()=>location.reload(),420)}
 function goneCard(){try{if(!sessionStorage.getItem('vv-gone'))return;sessionStorage.removeItem('vv-gone')}catch(e){return}
   const w=document.createElement('div');w.id='goneCard';w.innerHTML='<div class="panel" role="alertdialog" aria-labelledby="goneT" aria-describedby="goneX"><div class="ptitle" id="goneT">Server closed</div><p id="goneX">The host disconnected.</p><button class="btn go" type="button">OK</button></div>';menu.appendChild(w);const b=w.querySelector('button');
@@ -25421,6 +25399,20 @@ async function rehostSnap(){if(MP.role!=='host'||MP.cover)return;rehostMark();tr
 setInterval(()=>{if(MP.role==='host')rehostMark()},3000);setInterval(()=>{if(MP.role==='host')rehostSnap()},15000);
 addEventListener('pagehide',()=>{if(MP.role==='host'){rehostSnap();for(const c of MP.conns.values())try{c.send({t:'away'});c.close({flush:true})}catch(e){}}}); // a refresh or a closed tab: friends hear at once instead of waiting out the silence
 addEventListener('pagehide',()=>{if(MP.role==='client'&&MP.hostConn&&MP.hostConn.open){const c=MP.hostConn;try{c.send({t:'bye'})}catch(e){}try{c.close({flush:true})}catch(e){}}});
+// ---------- playing on your own: the world saves itself as you go, and a refresh puts you straight back in it. Joined to a friend's game, a refresh joins it again ----------
+const SOLO='vv-solo',SOLO_G='vv-solo-gear',GUEST='vv-guest';
+let SOLO_OFF=false;const soloOn=()=>!SOLO_OFF&&WREADY&&started&&!MP.role&&!MP.cover&&!MP.rejoin&&!MP.building&&!WBUSY;
+const soloGear=()=>{const st=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,_new:undefined,cols:i.model?colsOf(i.model):undefined,model:i.model&&i.model.grid&&!Array.isArray(i.model.grid)?Object.assign({},i.model,{grid:Array.from(i.model.grid)}):i.model}),w={};for(const k in equip)w[k]=st(equip[k])||null;return{t:Date.now(),seed,mode:worldMode,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.dead?100:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(st),bag:bag.map(st),equip:w,ammo:Object.assign({},AMMO)}};
+let soloBusy=false;async function soloSnap(){if(!soloOn()||soloBusy)return;soloBusy=true;try{const sn=snapshotWorld('__solo');if(P.dead)sn.player.hp=100;await IDB.put('__solo',sn)}catch(e){}soloBusy=false}
+// what you're carrying and where you're standing is written the moment the page goes; the world itself is never more than a few seconds behind
+function soloMark(last){if(SOLO_OFF)return;try{const S=rhStore();if(!S)return;if(soloOn()){S.setItem(SOLO,JSON.stringify({t:Date.now(),seed,mode:worldMode}));S.removeItem(GUEST);if(last)try{S.setItem(SOLO_G,JSON.stringify(soloGear()))}catch(e){S.removeItem(SOLO_G)}}
+  else if(MP.role==='client'&&MP.code&&!MP.building&&!MP.kicked&&!MP.gone){S.setItem(GUEST,JSON.stringify({t:Date.now(),code:MP.code,pw:MP.lastPw||''}));S.removeItem(SOLO)}else if(MP.role==='host'){S.removeItem(SOLO);S.removeItem(GUEST)}}catch(e){}}
+function soloForget(){try{const S=rhStore();for(const k of[SOLO,SOLO_G,GUEST])S.removeItem(k)}catch(e){}}
+setInterval(()=>soloMark(false),3000);setInterval(()=>{if(!document.hidden)soloSnap()},12000);
+addEventListener('pagehide',()=>{soloMark(true);soloSnap()});document.addEventListener('visibilitychange',()=>{if(document.hidden){soloMark(true);soloSnap()}});
+async function soloLoad(){try{const S=rhStore(),m=JSON.parse(S.getItem(SOLO)||'null');if(!m)return null;const s=await IDB.get('__solo');if(!s||s.seed!==m.seed)return null;s.mode=modeNow(s.mode);if(!WT_SET.has(s.mode))return null;const g=JSON.parse(S.getItem(SOLO_G)||'null');S.removeItem(SOLO_G);if(g&&g.seed===s.seed&&g.t>=s.time-2000){for(const A of[g.inv,g.bag,Object.values(g.equip||{})])for(const it of A||[])if(it&&it.model&&Array.isArray(it.model.grid))it.model.grid=Uint8Array.from(it.model.grid);s.player=g.player;s.inv=g.inv;s.bag=g.bag;s.equip=g.equip;s.ammo=g.ammo;s.dayT=g.dayT}return s}catch(e){return null}}
+function guestRead(){try{const S=rhStore(),g=JSON.parse(S.getItem(GUEST)||'null');S.removeItem(GUEST);return g&&/^[A-Z0-9]{6}$/.test(String(g.code||''))&&Date.now()-(+g.t||0)<600000?g:null}catch(e){return null}}
+async function contShow(){const b=$('contBtn');if(!b)return;let ok=false;if(!started&&!MP.role)try{const s=await IDB.get('__solo');ok=!!(s&&WT_SET.has(modeNow(s.mode)));if(ok)b.querySelector('span').textContent='Continue: '+modeLabel(modeNow(s.mode))}catch(e){}b.hidden=!ok||started}
 function rehostRead(){let r=null;try{const s=rhStore();r=JSON.parse((s&&s.getItem(REHOST_KEY))||'null')}catch(e){}
   if(!r||!/^[A-Z0-9]{6}$/.test(String(r.code||''))||Date.now()-(+r.t||0)>REHOST_WINDOW){if(r)rehostClear();return null}return r}
 async function rehostLoad(r){let snap=null;try{snap=await IDB.get(rhSnapKey(r.code));if(snap&&!snap.code)snap.code=r.code}catch(e){}
@@ -25706,7 +25698,7 @@ function clientRecv(d){
     case'closed':serverGone();break;
     case'deny':MP.kicked=true;leave(true);mpStatus(String(d.why||'The host turned you away.').slice(0,140));genDone(String(d.why||'Removed from the server').slice(0,140),true);break;
     case'you':if(d.n){MP.name=cleanName(d.n)||MP.name}if(d.k)MP.myKey=String(d.k);break;
-    case'kick':MP.kicked=true;leave(true);mpStatus('The host removed you from the game.');break;
+    case'kick':MP.kicked=true;try{sessionStorage.removeItem('vv-guest')}catch(e){}leave(true);mpStatus('The host removed you from the game.');break;
     case'code':if(/^[A-Z0-9]{6}$/.test(String(d.code)))MP.code=d.code;mpUI();break;
   }
 }
@@ -28147,15 +28139,17 @@ loadingOn();
 (async()=>{
   // a refreshed host is put back in the exact world it was hosting BEFORE the first frame: no spawn-then-teleport, no hitch while the camera catches up
   let rh=null,snap=null;try{rh=rehostRead();if(rh)useSid(rh.sid);if(rh)coverReach(rh);if(rh)snap=await rehostLoad(rh)}catch(e){snap=null}
+  let solo=null,guest=null;if(!rh){solo=await soloLoad();if(solo)snap=solo;else guest=guestRead()}
   setTimeout(async()=>{
-    warmShaders();BOOTING=false;if(rh)loadingOn();else document.body.classList.add('noload');
+    warmShaders();BOOTING=false;if(rh||solo||guest)loadingOn();else document.body.classList.add('noload');
     if(snap){seed=+snap.seed;forcedModeOnce=snap.mode;forcedSize=NAT_SIZES.includes(snap.sz)?snap.sz:null;try{localStorage.setItem('vv-seed',seed)}catch(e){}
-      try{await buildWorldAsync()}catch(e){console.error(e)}forcedModeOnce=null;forcedSize=null;try{const b=CV.link&&CV.link.conn&&await coverAsk('get',9000);if(b)coverMerge(snap,b)}catch(e){console.error(e)}firstWorld();rehostApply(snap);CAM_SNAP=true;CAM_DD=0;
+      try{await buildWorldAsync()}catch(e){console.error(e)}forcedModeOnce=null;forcedSize=null;try{const b=CV.link&&CV.link.conn&&await coverAsk('get',9000);if(b)coverMerge(snap,b)}catch(e){console.error(e)}firstWorld();rehostApply(snap);if(solo){try{ABIL=new Set((solo.abil||[]).filter(k=>ABIL_DEF[k]));saveAbil()}catch(e){}try{setSpecies(solo.species&&AN[solo.species.a]?solo.species:null,true)}catch(e){}if(solo.player&&solo.player.avatar)try{applyAvatar(solo.player.avatar)}catch(e){}}CAM_SNAP=true;CAM_DD=0;
       try{await prewarmAsync(60000,5);fxRestore()}catch(e){console.error(e)}DYN.t0=performance.now()}
     else{worldMode=pickMode(seed);if(rh)await ensureWorld()}
     loadingOff();frame();detectAI();
     // the saved page has the title menu baked in as hidden, so open it here: this is what shows the Play button
-    try{if(!started)openMenu()}catch(e){console.error(e)}
+    try{if(solo){closeMenu(true);resumeHint(true)}else if(!started){openMenu();contShow()}}catch(e){console.error(e)}
+    if(guest){MP.rejoin={code:guest.code,pw:guest.pw||undefined,until:Date.now()+90000};mpStatus('Rejoining…');rejoinTry()}
     if(rh)setTimeout(()=>{try{hostGame(0,rh.code)}catch(e){console.error(e)}},300)},60)})();
 </script>
 </body>

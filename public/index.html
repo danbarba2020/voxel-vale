@@ -875,7 +875,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.772</div>
+<div class="lver">v1.773</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3929,7 +3929,10 @@ function wakeNear(x,y,z,r){for(const e of dyn){const p=e.b.position;if((p.x-x)**
 var GONE=null;
 // something wedged (a parked car a hair inside a wall, two bumpers locked together) shivers forever: never still enough to go to sleep, and working out all its contacts costs 5ms or more of every frame.
 // Whatever hasn't gone anywhere for a moment is at rest, whatever its speed says. If it's nudged awake again in the same spot it goes straight back
-function settleTick(dt){for(const e of dyn){const b=e.b;if(!b||b.type!==CANNON.Body.DYNAMIC||e.kind==='debris'||e.rag||e.tip||e===P.drive||e.ball||e===CARRY.r)continue;if(b.sleepState===CANNON.Body.SLEEPING)continue;const v=e.veh;if(v&&v.info&&(v.info.water||v.info.air)&&!v.dead||e.coast)continue;
+function settleTick(dt){for(const e of dyn){const b=e.b;if(!b||b.type!==CANNON.Body.DYNAMIC||e.kind==='debris'||e.rag||e.tip||e===P.drive||e.ball||e===CARRY.r)continue;if(b.sleepState===CANNON.Body.SLEEPING)continue;const v=e.veh;if(e.coast)continue;
+    // a boat nobody's in: it bobs while you're close enough to see it, and stops altogether when you aren't. One that's rubbing against a dock (all that speed, and going nowhere) is moored where it is: it would knock for good, and two of those were a third of every frame
+    if(v&&v.info&&v.info.water&&!v.dead){if([...(MP.players?MP.players.values():[])].some(r=>r.drv&&r.drv===e.vid)){e._bt=0;continue}const p=b.position,B=e._bw||(e._bw={x:p.x,z:p.z,t:0,s:0});B.t+=dt;B.s+=Math.hypot(b.velocity.x,b.velocity.z)*dt;let stop=Math.hypot(p.x-P.pos.x,p.z-P.pos.z)>60;if(B.t>1.5){if(B.s>1.2&&Math.hypot(p.x-B.x,p.z-B.z)<B.s*.3)stop=true;B.x=p.x;B.z=p.z;B.t=B.s=0}if(stop){b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.sleep()}continue}
+    if(v&&v.info&&v.info.air&&!v.dead)continue;
     const p=b.position,q=b.quaternion,s=e._rs||(e._rs={x:1e9,y:0,z:0,qx:0,qy:0,qz:0,t:0,n:0,aw:0});if(Math.abs(p.x-s.x)+Math.abs(p.z-s.z)>.14||Math.abs(p.y-s.y)>.1||Math.abs(q.x-s.qx)+Math.abs(q.y-s.qy)+Math.abs(q.z-s.qz)>.09){if(Math.abs(p.x-s.x)+Math.abs(p.z-s.z)+Math.abs(p.y-s.y)>.3)s.n=0;s.x=p.x;s.y=p.y;s.z=p.z;s.qx=q.x;s.qy=q.y;s.qz=q.z;s.t=0;if(!(v&&(s.aw+=dt)>3.5&&Math.hypot(b.velocity.x,b.velocity.z)<2&&Math.abs(b.velocity.y)<2))continue}
     s.t+=dt;s.aw+=dt;if(s.t>(s.n?.25:1.2)||v&&s.aw>3.5&&Math.hypot(b.velocity.x,b.velocity.z)<2){s.aw=0;s.t=0;s.n++;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.sleep()}}}
 function wakeUnsupported(){if(!GONE)return;const[x0,y0,z0,x1,y1,z1]=GONE;GONE=null;
@@ -4741,6 +4744,8 @@ function railConn(x,y,z,r){let m=null;const D=[[0,-1],[1,0],[0,1],[-1,0]];for(le
   if(!m)return null;for(let i=0;i<4;i++){const along=(r&1)?!(i&1):!!(i&1);if(!along)continue;const X=x+D[i][0],Z=z+D[i][1],c=shGet(X,y,Z),t=c&&shType(c);if(t===SH.RAIL||t===SH.HANDRAIL||shSolidFull(X,y,Z))m[i]=1}return m}
 // rotate a box (0..16 units, north = -z) about the cell centre by r quarter turns clockwise seen from above
 function rotB(b,r){let[x0,y0,z0,x1,y1,z1]=b;for(let i=0;i<r;i++){const nx0=16-z1,nx1=16-z0,nz0=x0,nz1=x1;x0=nx0;x1=nx1;z0=nz0;z1=nz1}return[x0,y0,z0,x1,y1,z1]}
+// does this handrail climb through open air (any of it), or along the top of a panelled side? The whole run goes by one answer, or it would step sideways halfway up
+function railOpen(x,y,z,r){const d=[[0,-1],[1,0],[0,1],[-1,0]][r],is=(a,b,c)=>{const q=shGet(a,b,c);return shType(q)===SH.HANDRAIL&&!shA(q)&&shRot(q)===r};let i=0;while(i<40&&is(x-d[0],y-1,z-d[1])){x-=d[0];y--;z-=d[1];i++}for(i=0;i<40;i++){if(!shSolidFull(x,y-1,z))return true;if(!is(x+d[0],y+1,z+d[1]))return false;x+=d[0];y++;z+=d[1]}return false}
 // visual boxes (and collision boxes when col=true); arm boxes for connections go N,E,S,W
 function shBoxes(code,x,y,z,col){const t=shType(code),r=shRot(code),a=shA(code),b=shB(code),out=[];const R=bx=>out.push(rotB(bx,r));
   switch(t){
@@ -4784,7 +4789,10 @@ function shBoxes(code,x,y,z,col){const t=shType(code),r=shRot(code),a=shA(code),
     case SH.STEP:R([0,0,0,16,8,8]);break;
     // the balustrade that goes with the plain one: up a flight of stairs (rot = the way you climb, as for STAIRS), or with a set, a rounded corner from the -z side to the +x side
     case SH.HANDRAIL:if(a){if(col){R([5,0,0,11,16,11]);R([5,0,5,16,16,11]);break}for(let i=0;i<=12;i++){const q=i/12*Math.PI/2,X=16-8*Math.cos(q),Z=8*Math.sin(q),x0=Math.max(0,X-2.9),x1=Math.min(16,X+2.9),z0=Math.max(0,Z-2.9),z1=Math.min(16,Z+2.9);R([x0,0,z0,x1,2,z1]);R([x0,13,z0,x1,16,z1]);if(i===3||i===9){R([X-1.4,2,Z-1.4,X+1.4,4,Z+1.4]);R([X-1,4,Z-1,X+1,11,Z+1]);R([X-1.4,11,Z-1.4,X+1.4,13,Z+1.4])}}break}
-      if(col){R([6,0,0,10,16,16]);break}for(let i=0;i<8;i++){const z=14-i*2,y=i*2;R([5,y,z,11,y+3,z+2]);R([5,y+13,z,11,y+17,z+2])}for(const z of[2,6,10,14]){const y=16-z;R([7,y,z-1,9,y+13,z+1])}break;
+      {// it runs up the edge of the steps themselves: down the middle of the space beside them it left a gap you could drop a foot through. On a solid panel it stays in the middle of the panel
+      const Q=[[0,-1],[1,0],[0,1],[-1,0]],T=(d,dy)=>shType(shGet(x+d[0],y+dy,z+d[1])),rt=Q[(r+1)&3],lf=Q[(r+3)&3],up=Q[r],sr=T(rt,0)===SH.STAIRS,sl=T(lf,0)===SH.STAIRS,o=sr===sl||!railOpen(x,y,z,r)?0:sr?5:-5;
+      if(col){R([6+o,0,0,10+o,16,16]);break}for(let i=0;i<8;i++){const z=14-i*2,y=i*2;R([5+o,y,z,11+o,y+3,z+2]);R([5+o,y+13,z,11+o,y+17,z+2])}for(const z of[2,6,10,14]){const y=16-z;R([7+o,y,z-1,9+o,y+13,z+1])}
+      if(o){const nt=T(up,1);if(RAILISH.has(nt)||nt===SH.RAIL){const a=Math.min(5,5+o),b=Math.max(11,11+o);R([a,14,0,b,17,3]);R([a,28,0,b,32,3]);R([a+1,17,.5,a+3,28,2.5]);R([b-3,17,.5,b-1,28,2.5])}} /* at the top it steps across to meet the landing's own railing */break}
     // two runs that meet turn the corner: a newel post with an arm to each, instead of one run stopping beside the other
     case SH.RAIL:{const m=railConn(x,y,z,r);if(m){if(col)out.push([6,0,6,10,16,10]);else out.push([4.5,0,4.5,11.5,2,11.5],[5.5,2,5.5,10.5,13,10.5],[4.5,13,4.5,11.5,17,11.5]);for(let i=0;i<4;i++)if(m[i])for(const q of col?[[6,0,0,10,16,6]]:[[5,0,0,11,2,4.5],[5,13,0,11,16,4.5],[6.5,2,.5,9.5,4,3.5],[7,4,1,9,11,3],[6.5,11,.5,9.5,13,3.5]])out.push(rotB(q,i));break}}
       if(col){R([0,0,6,16,16,10]);break}R([0,0,5,16,2,11]);R([0,13,5,16,16,11]);for(const k of[2,6,10,14]){R([k-1.5,2,6.5,k+1.5,4,9.5]);R([k-1,4,7,k+1,11,9]);R([k-1.5,11,6.5,k+1.5,13,9.5])}break;
@@ -6622,7 +6630,7 @@ const CAR_TYPES={
   monster:{L:34,W:16,ride:10,wr:7,ww:5,belt:15,prof:[[0,15],[.38,15],[.4,20],[.62,20],[.72,16],[1,15]],cab:[.4,.7],bed:[.02,.38],wheelsAt:[.2,.78],chunky:true,lift:true},
 };
 function genCar(st){
-  const T=CAR_TYPES[st.variant]||CAR_TYPES.sedan,g=G(),L=T.L,W=T.W,half=(W-1)/2;
+  const T=CAR_TYPES[st.variant]||CAR_TYPES.sedan,g=G(),L=T.L,W=T.W,half=Math.floor((W-1)/2); /* whole voxels: on an even width everything fixed to the sides landed one out on the left and flush on the right */
   const bodyH=st.colors[0],body=gcol(bodyH),bodyD=gcol(tone(bodyH,.72)),bodyL=gcol(tone(bodyH,1.22)),acc=gcol(st.colors[1]||'#f2f2f2'),trim=gcol(st.colors[2]||'#2a2d33');
   const glass=gcol(st.glass||'#7fc8ff'),glassD=gcol(tone(st.glass||'#7fc8ff',.65)),chrome=gcol('#c9ced6'),dark=gcol('#22252b'),roofC=st.roof?gcol(st.roof):null,seatC=gcol(st.seat||'#3a2b22');
   const top=z=>Math.round(lerpProf(T.prof,z/(L-1)));
@@ -6652,10 +6660,11 @@ function genCar(st){
     g.cyl('z',-3,T.belt,z1,1.6,1,dark)}
   // pickup / monster truck bed
   if(T.bed){const z0=Math.round(T.bed[0]*(L-1))+1,z1=Math.round(T.bed[1]*(L-1))-1;for(let z=z0;z<=z1;z++)for(let x=-half+2;x<=half-2;x++)for(let y=T.ride+2;y<=T.belt;y++)g.del(x,y,z);for(let z=z0;z<=z1;z++)for(let x=-half+2;x<=half-2;x++)g.set(x,T.ride+1,z,(z%3===0)?trim:bodyD)}
-  // bus / van windows along the sides
-  if(T.busWin||T.sideWin){const r0=T.busWin?.06:T.sideWin[0],r1=T.busWin?.9:T.sideWin[1];for(let z=Math.round(r0*L);z<=Math.round(r1*L);z++)for(let y=T.belt+1;y<=top(z)-2;y++)for(const s of[-1,1])g.set(s*half,y,z,(z%7===0)?body:(y===T.belt+1?glassD:glass));
+  // bus / van windows along the sides. The walls lean in above the belt line, so the glass goes in the wall itself: a pane at the full width stood off it, with nothing behind it at the front corners
+  const skin=(s,y,z)=>{for(let x=half;x>half-5;x--)if(g.get(s*x,y,z)!=null)return s*x;return null},pane=(s,y,z,c)=>{const x=skin(s,y,z);if(x!=null)g.set(x,y,z,c)};
+  if(T.busWin||T.sideWin){const r0=T.busWin?.06:T.sideWin[0],r1=T.busWin?.9:T.sideWin[1];for(let z=Math.round(r0*L);z<=Math.round(r1*L);z++)for(let y=T.belt+1;y<=top(z)-2;y++)for(const s of[-1,1])pane(s,y,z,(z%7===0)?body:(y===T.belt+1?glassD:glass));
     for(let y=T.belt+1;y<=top(L-1)-1;y++)for(let x=-half+1;x<=half-1;x++)g.set(x,y,L-1,(Math.abs(x)===half-1)?body:glass);
-    if(T.busWin){for(let z=0;z<L;z++)for(const s of[-1,1]){g.set(s*half,T.belt,z,acc);g.set(s*half,T.belt-3,z,acc)}for(let x=-4;x<=4;x++)g.set(x,top(L-1),L-1,gglow('#ffb43a'));for(let y=T.ride+1;y<=top(L-1)-2;y++)for(let z=L-8;z<=L-5;z++)g.set(half,y,z,y>T.belt?glass:chrome)}}
+    if(T.busWin){for(let z=0;z<L;z++)for(const s of[-1,1]){g.set(s*half,T.belt,z,acc);g.set(s*half,T.belt-3,z,acc)}for(let x=-4;x<=4;x++)g.set(x,top(L-1),L-1,gglow('#ffb43a'));for(let y=T.ride+1;y<=top(L-1)-2;y++)for(let z=L-8;z<=L-5;z++)pane(1,y,z,y>T.belt?glass:chrome)}}
   // wheels + arches
   const wz=T.wheelsAt.map(t=>Math.round(t*(L-1))),wy=T.wr;
   for(const z0 of wz)for(const s of[-1,1]){const deck=[];
@@ -6685,11 +6694,11 @@ function genCar(st){
   if(v==='police'){for(let z=0;z<L;z++)for(let y=T.ride+1;y<=T.belt;y++)for(const s of[-1,1])if(z>L*.25&&z<L*.7&&g.get(s*half,y,z)===body)g.set(s*half,y,z,gcol('#f4f4f4'));const ty=top(Math.round(L*.45));for(let x=-4;x<=4;x++)g.set(x,ty+1,Math.round(L*.45),x<0?gglow('#ff2a3a'):gglow('#3a7bff'))}
   if(st.variant==='raidvan'){const navy=gcol('#1c2433'),yel=gcol('#f2d21b'),blu=gcol('#1f4fd0'),stl=gcol('#3a3f48'),grl=gcol('#15171c'),ty=top(Math.round(L*.3));
     // battenburg checks down both sides, the blue light bar across the front of the roof and a second at the back, mesh grilles over every window, a push bar on the nose and a step at the back
-    for(let z=1;z<L-1;z++)for(let y=T.ride+2;y<=top(z)+1;y++)for(const s2 of[-1,1]){const c=g.get(s2*half,y,z);if(c==null)continue;if(c===glass||c===glassD){if((z+y)%2)g.set(s2*half,y,z,grl);continue}if(y>=T.belt-2&&y<=T.belt+1)g.set(s2*half,y,z,((Math.floor(z/3)+Math.floor((y-T.belt+2)/2))%2)?yel:blu);else if(y<T.belt-2&&(c===body||c===bodyD||c===bodyL||c===gcol('#f4f4f4')))g.set(s2*half,y,z,navy)}
+    for(let z=1;z<L-1;z++)for(let y=T.ride+2;y<=top(z)+1;y++)for(const s2 of[-1,1]){const X=skin(s2,y,z),c=X==null?null:g.get(X,y,z);if(c==null)continue;if(c===glass||c===glassD){if((z+y)%2)g.set(X,y,z,grl);continue}if(y>=T.belt-2&&y<=T.belt+1)g.set(X,y,z,((Math.floor(z/3)+Math.floor((y-T.belt+2)/2))%2)?yel:blu);else if(y<T.belt-2&&(c===body||c===bodyD||c===bodyL||c===gcol('#f4f4f4')))g.set(X,y,z,navy)}
     for(let x=-half;x<=half;x++)for(let y=T.ride+1;y<=top(L-1)+1;y++){const c=g.get(x,y,L-1);if(c===glass||c===glassD){if((x+y)%2)g.set(x,y,L-1,grl)}}
     for(let x=-half;x<=half;x++)for(let y=T.ride;y<=T.ride+4;y++)if(Math.abs(x)>=half-1||y===T.ride+1||y===T.ride+3)g.set(x,y,L,stl);for(const x of[-half+2,half-2])g.set(x,T.ride+2,L,stl);
     const tf=top(Math.round(L*.78));for(let x=-half+2;x<=half-2;x++)g.set(x,tf+1,Math.round(L*.78),x%3?gglow('#3a7bff'):gglow('#e8f0ff'));for(let x=-3;x<=3;x++)g.set(x,ty+1,1,gglow('#3a7bff'));
-    for(const s2 of[-1,1])for(const z0 of[Math.round(L*.18),Math.round(L*.42)])for(let z=z0;z<z0+6;z++)for(let y=T.belt+3;y<=T.belt+5;y++)g.set(s2*half,y,z,(z+y)%2?grl:glassD);for(let x=-half+1;x<=half-1;x++)g.set(x,T.ride,-1,stl);for(let z=Math.round(L*.15);z<Math.round(L*.6);z+=4)for(let x=-half+2;x<=half-2;x++)g.set(x,ty+1,z,stl)}
+    for(const s2 of[-1,1])for(const z0 of[Math.round(L*.18),Math.round(L*.42)])for(let z=z0;z<z0+6;z++)for(let y=T.belt+3;y<=T.belt+5;y++)pane(s2,y,z,(z+y)%2?grl:glassD);for(let x=-half+1;x<=half-1;x++)g.set(x,T.ride,-1,stl);for(let z=Math.round(L*.15);z<Math.round(L*.6);z+=4)for(let x=-half+2;x<=half-2;x++)g.set(x,ty+1,z,stl)}
   if(v==='taxi'){const ty=top(Math.round(L*.45));for(let x=-2;x<=2;x++)for(let y=ty+1;y<=ty+2;y++)g.set(x,y,Math.round(L*.45),gglow('#fff2a0'));for(let z=0;z<L;z+=2)for(const s of[-1,1])if(g.get(s*half,T.belt-1,z)===body)g.set(s*half,T.belt-1,z,dark)}
   if(v==='ambulance'||v==='fire'){for(let z=0;z<L;z++)for(const s of[-1,1])if(g.get(s*half,T.belt-1,z)!=null)g.set(s*half,T.belt-1,z,v==='fire'?gcol('#f4f4f4'):gcol('#e0262c'));const ty=top(L-3);for(let x=-half+1;x<=half-1;x++)g.set(x,ty+1,L-3,x%2?gglow('#ff2a3a'):gglow(v==='fire'?'#ffb000':'#3a7bff'))}
   if(v==='fire'){const ty=top(Math.round(L*.4));for(let z=4;z<L-6;z++)for(const s of[-1,1])g.set(s*3,ty+1,z,chrome);for(let z=4;z<L-6;z+=3)for(let x=-3;x<=3;x++)g.set(x,ty+1,z,chrome)}
@@ -9178,10 +9187,14 @@ function bubbleOff(m){m.sayQ=null;m.bubbleT=0;if(m.bubble){m.g.remove(m.bubble);
 // true while somebody is talking to you: everyone with nothing important to say waits
 function talkingToYou(me,pal){const now=performance.now();for(const o of mobs)if(o!==me&&o!==pal&&!o.dead&&(o.talking||o._lcT&&now-o._lcT<9000||o.conv&&o.conv.join)&&o.pos.distanceTo(P.pos)<17)return true;return false}
 // the same, or someone right beside them is already speaking: two bubbles that close would cover each other
-function voiceBusy(me,pal){if(talkingToYou(me,pal))return true;for(const o of mobs)if(o!==me&&o!==pal&&!o.dead&&(o.bubble||o.conv)&&Math.abs(o.pos.y-me.pos.y)<4&&o.pos.distanceTo(me.pos)<2.8)return true;return false}
+function voiceBusy(me,pal){if(me.bubble||engaged(me)||talkingToYou(me,pal))return true;for(const o of mobs)if(o!==me&&o!==pal&&!o.dead&&(o.bubble||o.conv)&&Math.abs(o.pos.y-me.pos.y)<4&&o.pos.distanceTo(me.pos)<2.8)return true;return false}
+// in the middle of talking with you: nothing else crosses their mind until it's over
+const engaged=m=>{const n=performance.now();return !!(m.talking||m.sayQ&&m.sayQ.length||m.conv&&m.conv.join||m._lcLast&&n-m._lcLast<25000||m._lcT&&n-m._lcT<20000)};
+// the writer sometimes runs out of room halfway through a word: end on the last whole thought, or the last whole word
+function wholeWords(t){t=String(t||'').replace(/\s+/g,' ').trim();if(!t||/[.!?…~*"'”’)\]:]$/.test(t))return t;const w=t.split(' '),l=w[w.length-1];const e=Math.max(t.lastIndexOf('. '),t.lastIndexOf('! '),t.lastIndexOf('? '));if(w.length<3||/^(a|i|\d+)$/i.test(l)||l.length>2||/^(me|it|so|up|in|on|no|he|we|us|to|go|do|be|by|my|at|an|as|if|is|of|or|ok|oh|yo|ha|hi|ma|pa|am)$/i.test(l))return t;return e>t.length*.4?t.slice(0,e+1):w.slice(0,-1).join(' ')+'...'}
 // returns how long it takes to say. whole: keep it in one bubble
 function mobSay(m,text,whole){if(m&&m.lines&&m.lines.includes(text)&&!npcAngry(m)&&(npcHurting(m)||npcScared(m)||npcOnDuty(m)))return; // nobody bleeding or terrified asks where the gift shop is
-  text=noEmoji(text);const L=whole?[text]:sayParts(text),T=L.reduce((a,t)=>a+Math.max(L.length>1?0:3,sayTime(t)),0);m.sayQ=L.slice(1);m.sayOnly=L.length<2;bubblePut(m,L[0]);return T}
+  text=wholeWords(noEmoji(text));const L=whole?[text]:sayParts(text).map((t,i,A)=>i<A.length-1?t.replace(/[\s,;:…]+$|(?<!\.)\.$|\.{2,}$/,'')+'...':t),T=L.reduce((a,t)=>a+Math.max(L.length>1?0:3,sayTime(t)),0);m.sayQ=L.slice(1);m.sayOnly=L.length<2;bubblePut(m,L[0]);return T}
 // a box with stepped corners, n steps of u
 function pixRect(g,x,y,w,h,u,n){for(let i=0;i<n;i++){const d=(n-i)*u;g.fillRect(x+d,y+i*u,w-d*2,u);g.fillRect(x+d,y+h-(i+1)*u,w-d*2,u)}g.fillRect(x,y+n*u,w,h-n*u*2)}
 function bubblePut(m,text){
@@ -9815,7 +9828,7 @@ function bikeNet(d){if(ownMine('k'+(d.vid||(d.v&&d.v[0]))))return;const q=dyn.fi
 function liftBike(e){if(P.lift||!e||!e.b)return;const b=e.b,q=new THREE.Quaternion(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w),h=vehHeading(b),u=new THREE.Vector3(0,1,0).applyQuaternion(q),rx=Math.cos(h),rz=-Math.sin(h),sd=(u.x*rx+u.z*rz)>=0?1:-1,g=floorAt(Math.floor(b.position.x),Math.floor(b.position.z),b.position.y+.6),gy=g==null?b.position.y-.3:g,v=e.veh;
   if(hook)releaseHook();cancelCharge();P.fly=false;ads=false;b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);
   P.lift={e,t:0,d:1.25,q0:q,q1:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),h),y0:b.position.y,y1:gy+(v.bottom||v.half.y),x:b.position.x+rx*sd*.78,z:b.position.z+rz*sd*.78,p0:P.pos.clone(),f:Math.atan2(-rx*sd,-rz*sd),yaw,pitch,s:0};SFX.play('place',.25)}
-function liftEnd(ok){const L=P.lift;if(!L)return;P.lift=null;const e=L.e;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(_){}if(!dyn.includes(e)||e.veh.dead)return;if(!ok){e.b.type=CANNON.Body.DYNAMIC;e.b.wakeUp();return}e._up=1;try{enterVehicle(e)}finally{e._up=0}}
+function liftEnd(ok){const L=P.lift;if(!L)return;P.lift=null;const e=L.e;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(_){}if(!dyn.includes(e)||e.veh.dead)return;if(!ok){e.b.type=CANNON.Body.DYNAMIC;e.b.wakeUp();return}bikeRight(e);e.b.position.y=L.y1+.01;e.b.type=CANNON.Body.DYNAMIC; /* it's up: now swing a leg over it like any other bike */if(vanOk(e))carBoard(e);else enterVehicle(e)}
 const liftK=L=>{const k=Math.max(0,Math.min(1,(L.t/L.d-.26)/.62));return k*k*(3-2*k)};
 // ---- getting in and out: over to the door, down into the seat and the legs follow; the same backwards to get out. If somebody's in it, they come out first, by the collar.
 // It's quick (about half a second), so it never holds up the driving, and nothing shows for things you don't climb into
@@ -9828,7 +9841,7 @@ function carBoard(e){if(P.van)return;const taken=remoteDriven(e)||e.vid&&MP.role
 function carLeave(){const e=P.drive;if(!e)return;const ok=vanOk(e)&&Math.abs(e.veh.v||0)<1.5&&!P.pilot,A=ok?vanAt(e,1):null;exitVehicle();if(!A||P.dead||P.pos.distanceTo(e.b.position)>7)return;const p1=P.pos.clone(),hd=vehHeading(e.b),b=e.b,sd=(p1.x-b.position.x)*Math.cos(hd)-(p1.z-b.position.z)*Math.sin(hd)<0?-1:1;
   P.van={k:'out',e,t:0,sd,hd,p1,s:0,sx:A.sx,sy:A.sy,sz:A.sz,g:A.g,d:e.veh.st.type==='bike'?.34:.5,bike:e.veh.st.type==='bike',f1:Math.atan2(p1.x-A.sx,p1.z-A.sz)};if(!P.van.bike)SFX.play('carDoor',.45);vanTick(0)}
 function vanEnd(){const L=P.van;if(!L)return;P.van=null;player.rotation.x=0;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(_){}
-  if(L.k==='out'){if(!P.dead&&!P.floored&&!P.drive){P.pos.copy(L.p1);P.face=L.f1}return}if(!P.dead&&!P.floored&&!P.drive&&dyn.includes(L.e)&&!L.e.veh.dead)enterVehicle(L.e)}
+  if(L.k==='out'){if(!P.dead&&!P.floored&&!P.drive){P.pos.copy(L.p1);P.face=L.f1}return}if(!P.dead&&!P.floored&&!P.drive&&dyn.includes(L.e)&&!L.e.veh.dead){enterVehicle(L.e);if(!fp)CAM_GLIDE=true}}
 const smst=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
 function vanTick(dt){const L=P.van;if(!L)return;const e=L.e;if(P.dead||P.floored||P.drive||!dyn.includes(e)||e.veh.dead||e.toppled||L.k==='in'&&(e.b.position.distanceTo(L.c0)>2.5||remoteDriven(e))){P.van=null;player.rotation.x=0;hand.visible=fpItem.visible=true;return}
   L.t+=dt;P.vel.set(0,0,0);if(e.ai){e.ai.v=0;e.ai.talkT=performance.now()+600}
@@ -9853,10 +9866,10 @@ function boardFx(m,e){if(!m||!e||!e.b||!m.g||!e.veh||!e.veh.half||m.pos.distance
 function boardTick(dt){for(let i=BOARDQ.length-1;i>=0;i--){const a=BOARDQ[i],e=a.e,g=a.g;a.t+=dt;if(!dyn.includes(e)||a.t>1.15){scene.remove(g);BOARDQ.splice(i,1);continue}const b=e.b.position,hd=vehHeading(e.b),c=Math.cos(hd),n=Math.sin(hd),u=smst(a.t/.4),k=smst((a.t-.4)/.7),L=a.D+(a.X-a.D)*k,x=b.x+c*L+n*a.Z,z=b.z-n*L+c*a.Z,y1=b.y-(e.veh.bottom||e.veh.half.y)+.2;g.position.set(a.x0+(x-a.x0)*u,a.y0+(y1-a.y0)*k-.2*Math.sin(k*Math.PI),a.z0+(z-a.z0)*u);
   const f=Math.atan2(b.x-g.position.x,b.z-g.position.z),fd=k>0?f+Math.atan2(Math.sin(hd-f),Math.cos(hd-f))*k:f;g.rotation.y=fd;g.rotation.x=.42*Math.sin(k*Math.PI);const q=a.q;if(q&&q.legL){const r=k>0?0:Math.sin(a.t*18)*.6;q.legL.rotation.x=r-1.4*k;q.legR.rotation.x=-r-1.4*Math.max(0,k*1.4-.4)}}}
 function liftTick(dt){const L=P.lift;if(!L)return;const e=L.e;if(P.dead||P.floored||P.drive||!dyn.includes(e)||!e.toppled||e.veh.dead){liftEnd(false);return}L.t+=dt;const a=Math.min(1,L.t/(L.d*.24)),k=liftK(L),b=e.b,q=L.q0.clone().slerp(L.q1,k);b.quaternion.set(q.x,q.y,q.z,q.w);b.position.y=L.y0+(L.y1-L.y0)*Math.sin(k*Math.PI/2);b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);
-  P.pos.x=L.p0.x+(L.x-L.p0.x)*a;P.pos.z=L.p0.z+(L.z-L.p0.z)*a;P.vel.set(0,0,0);P.face=L.f;if(fp){const w=L.f+Math.PI;yaw=L.yaw+Math.atan2(Math.sin(w-L.yaw),Math.cos(w-L.yaw))*a*a*(3-2*a);pitch=L.pitch+(.78-.42*k-L.pitch)*a}
+  P.pos.x=L.p0.x+(L.x-L.p0.x)*a;P.pos.z=L.p0.z+(L.z-L.p0.z)*a;P.pos.y=L.p0.y;L.px=P.pos.x;L.pz=P.pos.z;P.vel.set(0,0,0);P.face=L.f;if(fp){const w=L.f+Math.PI;yaw=L.yaw+Math.atan2(Math.sin(w-L.yaw),Math.cos(w-L.yaw))*a*a*(3-2*a);pitch=L.pitch+(.78-.42*k-L.pitch)*a}
   if(L.s<1&&k>.04){L.s=1;SFX.play('bikeUp',.6)}if(L.s<2&&L.t>L.d*.9){L.s=2;SFX.play('bikeDown',.5)}if(L.t>=L.d)liftEnd(true)}
 // both hands down on it, coming up with it
-function liftPose(){const L=P.lift;if(!L)return;hand.visible=false;const a=Math.min(1,L.t/(L.d*.24)),k=liftK(L),low=a*(1-k),K=P.sizeK||1;player.rotation.set(.62*low+.12*a,L.f,0,'YXZ');legL.rotation.set(-.62*low-.12*a-.35*low,0,.05);legR.rotation.set(-.62*low-.12*a+.3*low,0,-.05);armL.rotation.set(-(.55+.25*k)*a-.35*low,0,-.06);armR.rotation.set(-(.55+.25*k)*a-.35*low,0,.06);player.position.y-=.09*low*K;
+function liftPose(){const L=P.lift;if(!L)return;if(L.px!=null){P.pos.set(L.px,L.p0.y,L.pz);player.position.copy(P.pos)} /* the bike itself was shoving you out of the way as you stepped over it */hand.visible=false;const a=Math.min(1,L.t/(L.d*.24)),k=liftK(L),low=a*(1-k),K=P.sizeK||1;player.rotation.set(.62*low+.12*a,L.f,0,'YXZ');legL.rotation.set(-.62*low-.12*a-.35*low,0,.05);legR.rotation.set(-.62*low-.12*a+.3*low,0,-.05);armL.rotation.set(-(.55+.25*k)*a-.35*low,0,-.06);armR.rotation.set(-(.55+.25*k)*a-.35*low,0,.06);player.position.y-=.09*low*K;
   if(fp){fpRig.visible=true;fpRig.rotation.set(0,0,0);fpRig.position.set(0,0,0);fpItem.visible=false;fpArmL.visible=fpArmG.visible=true;fpArmL.scale.setScalar(.85);fpArmG.scale.setScalar(.85);const y=-.62+.3*a+.02*Math.sin(L.t*30)*low,z=-.5-.12*a;fpReach(fpArmL,-.21,y,z,-.3,-.45,.8);fpReach(fpArmG,.21,y,z,.3,-.45,.8)}}
 function bikeRight(q){if(!q||!q.toppled)return;const b=q.b,h=vehHeading(b);b.quaternion.setFromEuler(0,h,0);b.angularVelocity.set(0,0,0);b.velocity.set(0,0,0);b.position.y+=.25;if(b.angularFactor)b.angularFactor.set(0,1,0);b.mass=q._m0||60;b.updateMassProperties();b.angularDamping=.6;q.toppled=0}
 // traffic (and any other moving vehicle that isn't yours) knocks them over too
@@ -10146,7 +10159,7 @@ function updateMobs(dt){
     if(m===P.mount){sp=mountMove(m,dt)}else{
     if(near){m.walk=false;const want=Math.atan2(P.pos.x-p.x,P.pos.z-p.z);if(!(m.sleepT>0))m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5); // someone lying down stays put (their head follows you instead, see mobAnim)
      
-      if(npcAngry(m)&&!m.guide&&!m.vend&&m.spec.k==='person'){if(clock.elapsedTime-(m.said||0)>6){m.said=clock.elapsedTime;mobSay(m,angryLine(m))}}else if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/\bstole my /.test(m.grudge.what)?(w=>['You! Where\'s my '+w+'?!',w==='car'?'Car thief!':'Thief!','Don\'t you dare come near me.'])((m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[0,'car'])[1]):(m.wd||m.hp<mobMaxHp(m)*.8||/stab|cut|shot|shoot|knife|attack|hit/i.test(m.grudge.what))?['Stay back! Please!','Get away from me!','Somebody help me!']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45&&(m.mood==='aggressive'||!voiceBusy(m))){m.said=clock.elapsedTime;
+      if(npcAngry(m)&&!m.guide&&!m.vend&&m.spec.k==='person'){if(clock.elapsedTime-(m.said||0)>6){m.said=clock.elapsedTime;mobSay(m,angryLine(m))}}else if(npcGrudgeOn(m)&&clock.elapsedTime-(m.said||0)>12){m.said=clock.elapsedTime;mobSay(m,(/\bmy (scooter|bike)\b/.test(m.grudge.what)?['You! Where\'s my '+m.grudge.what.match(/\bmy (scooter|bike)\b/)[1]+'?!','Thief!','Don\'t you dare come near me.']:/\bstole my /.test(m.grudge.what)?(w=>['You! Where\'s my '+w+'?!',w==='car'?'Car thief!':'Thief!','Don\'t you dare come near me.'])((m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[0,'car'])[1]):(m.wd||m.hp<mobMaxHp(m)*.8||/stab|cut|shot|shoot|knife|attack|hit/i.test(m.grudge.what))?['Stay back! Please!','Get away from me!','Somebody help me!']:['Stay away from me!','You\'ve got a nerve.','Back off!'])[Math.floor(Math.random()*3)])}else if(m.lines&&clock.elapsedTime-m.said>45&&!engaged(m)&&(m.mood==='aggressive'||!voiceBusy(m))){m.said=clock.elapsedTime;
         if(m.guide||m.vend||m.mood==='aggressive'||(m.look&&CREATURE_BODY.has(m.look.body))||m.spec.k!=='person')mobSay(m,m.lines[Math.floor(Math.random()*m.lines.length)]);
         else if(!m.conv&&!m.talking&&clock.elapsedTime>talkNext&&Math.random()<.6){talkNext=clock.elapsedTime+9;ownLine(m,'greet')}}}
     else if(m.adz&&m.adz.out){}
@@ -15338,7 +15351,7 @@ function offlineNPC(m,msg,casual){const t=msg.toLowerCase();let place='';if(!m.g
   let a=/where i'?m pointing|over there|that way|go there|\bthere\b/.test(t)?'goto_pointed':/come (here|to me|over)|over here/.test(t)?'goto_here':pm&&findPlace(pm[1],m.pos)?(place=pm[1],'goto_place'):/follow|come with|with me/.test(t)?'follow':/\b(stay|wait|stop|halt)\b/.test(t)?'stay':/dance/.test(t)?'dance':/wander|explore|free|go away/.test(t)?'wander':/home/.test(t)?'go_home':'none';
   const remember=(msg.match(/\bmy name is (\w+)/i)||[])[1];const say=a==='goto_place'?['Off to the '+place+'!','Heading to the '+place+'.'][Math.floor(Math.random()*2)]:OFFLINE_SAY[a==='goto_pointed'?'goto_there':a];return{say:casual&&a==='none'?casualNPC(t):Array.isArray(say)?say[Math.floor(Math.random()*say.length)]:say||'Okay.',action:a,place,remember:remember?'The player is called '+remember:''}}
 async function talkToNPC(m,msg,opts={}){
-  m.mem=m.mem||{facts:[],opinions:{},log:[]};m.smart=true;if(m.conv){if(m.conv.other)m.conv.other.conv=null;m.conv=null}
+  m._lcLast=performance.now();m.mem=m.mem||{facts:[],opinions:{},log:[]};m.smart=true;if(m.conv){if(m.conv.other)m.conv.other.conv=null;m.conv=null}
   if(!opts.dialog)log('You → '+m.name.replace(/^✦ /,'')+': '+msg,'chat');m.yaw=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);mobSay(m,'…');
   let r=null;if(m.guide){const lt=' '+msg.toLowerCase().trim()+' ';
     if(/\b(follow|come with|come along|walk with|tag along|come here|lead the way)\b/.test(lt)&&!/\bhow\b/.test(lt)){if(!MP.role||mgAdmin(myId())){m.cmd={type:'follow'};m.path=null;r={say:"Of course! Lead the way and I'll stay close. Say \"stay here\" when you want me to wait.",action:'none'}}else r={say:"I'd love to, but I need to stay put. Other players might come looking for help, and this is where they'll find me. Ask me anything from here though!",action:'none'}}
@@ -15349,7 +15362,7 @@ async function talkToNPC(m,msg,opts={}){
   if(!m.alive&&!m.guide&&opts.casual&&r.action&&r.action!=='none')r={...r,action:'none',place:''}; // ordinary people answer in their own words, but only a Spark-lit one takes orders
   if(r.action==='stay'&&!/\b(stay|wait|stop|here|still|halt)\b/i.test(msg))r={...r,action:'none'};
   if(npcGrudgeOn(m)&&!m.guide&&(!AI.ok||!r.say||/^(okay|hmm|nice|interesting)/i.test(r.say))){const sorry=/\b(sorry|apolog|my bad|forgive)/i.test(msg);const gw=(m.grudge.what.match(/\bmy (scooter|bike)\b/)||m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[])[1]||'car';r={say:sorry?['Sorry? You took my '+gw+'! ...Fine. But I\'m watching you.','Hmph. An apology doesn\'t bring my '+gw+' back.'][Math.floor(Math.random()*2)]:['You\'ve got some nerve talking to me after that!','Thief! Give me back my '+gw+'!','I\'m not helping you. You stole my '+gw+'!','Get away from me, you '+gw+' thief!','Oh, NOW you want to chat?'][Math.floor(Math.random()*5)],action:'none'}}if(m.guide&&r.action!=='follow')r.action='none';
-  const say=clipText(r.say,420);mobSay(m,say);m.bubbleT=6;if(m.wantHome){m.wantHome=0;setTimeout(()=>{if(!m.talking||!opts.dialog){m.talking=false;sendHome(m)}else m.homeward=performance.now()+240000},3500)}if(!opts.dialog)log(m.name.replace(/^✦ /,'')+': '+say,'chat');
+  const say=clipText(wholeWords(r.say),420);m._lcLast=performance.now();const tk=mobSay(m,say)||0;m._lcLast+=Math.max(0,tk-15)*1000;if(m.sayOnly)m.bubbleT=Math.max(m.bubbleT,6);if(m.wantHome){m.wantHome=0;setTimeout(()=>{if(!m.talking||!opts.dialog){m.talking=false;sendHome(m)}else m.homeward=performance.now()+240000},3500)}if(!opts.dialog)log(m.name.replace(/^✦ /,'')+': '+say,'chat');
   m.mem.log=(m.mem.log||[]).concat([{player:msg.slice(0,140),me:say.slice(0,140)}]).slice(-12);
   if(r.remember&&String(r.remember).trim().length>2){m.mem.facts=(m.mem.facts||[]).concat([String(r.remember).slice(0,140)]).slice(-30)}
   if(r.opinion_about&&r.opinion){m.mem.opinions=m.mem.opinions||{};m.mem.opinions[String(r.opinion_about).slice(0,40)]=String(r.opinion).slice(0,100);const ks=Object.keys(m.mem.opinions);if(ks.length>20)delete m.mem.opinions[ks[0]]}
@@ -16066,7 +16079,7 @@ function smallTalk(m){
 const HEARD={l:null,get list(){if(!this.l)try{this.l=JSON.parse(localStorage.getItem('vv-heard')||'null')||{c:[],s:[]}}catch(e){this.l={c:[],s:[]}}return this.l},add(k,id){if(!(id>0))return;const a=this.list[k];if(a.includes(id))return;a.push(id);if(a.length>500)a.splice(0,a.length-500);try{localStorage.setItem('vv-heard',JSON.stringify(this.list))}catch(e){}}};
 const NLINES={p:new Map(),ask:new Map(),busy:false};
 async function ownFetch(role){const n=performance.now();if(NLINES.busy||n-(NLINES.ask.get(role)||-1e9)<240000)return;NLINES.busy=true;NLINES.ask.set(role,n);
-  try{const r=await aiFetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'lines',mode:'lines',role,heard:HEARD.list.s.slice(-400)})}),j=await r.json().catch(()=>({}));if(Array.isArray(j.lines)){const L=j.lines.filter(q=>q&&q.say&&!HEARD.list.s.includes(q.id)).map(q=>({id:+q.id||0,k:String(q.k),say:String(q.say).slice(0,140)}));if(L.length)NLINES.p.set(role,L)}}catch(e){}finally{NLINES.busy=false}}
+  try{const r=await aiFetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'lines',mode:'lines',role,heard:HEARD.list.s.slice(-400)})}),j=await r.json().catch(()=>({}));if(Array.isArray(j.lines)){const L=j.lines.filter(q=>q&&q.say&&!HEARD.list.s.includes(q.id)).map(q=>({id:+q.id||0,k:String(q.k),say:clipText(wholeWords(q.say),140)}));if(L.length)NLINES.p.set(role,L)}}catch(e){}finally{NLINES.busy=false}}
 // says something of their own (greet, work, rest, home). With nothing fresh to say they keep quiet: silence beats hearing the same line again
 function ownLine(m,kind){if(m.res&&kind==='greet'){if(m.houseSaid||voiceBusy(m)||m.conv||m.dead||npcScared(m)||m.angry>0)return false;m.houseSaid=1;mobSay(m,freshLine(HOUSE_SAY));return true}if(kind==='home'&&HL.q>.3&&!m.conv&&!m.dead&&m.pos&&m.pos.distanceTo(P.pos)<14&&!voiceBusy(m)&&!npcScared(m)&&!npcHurting(m)){mobSay(m,freshLine(HOME_SAY));return true}if(npcHurting(m)||npcOnDuty(m)||m.conv||m.talking||m.dead||npcScared(m)||m.angry>0||m.wd&&m.wd.out||!m.pos||m.pos.distanceTo(P.pos)>16||voiceBusy(m))return false;
   if(!AI.ok||AI.mode!=='cloud'){if(kind==='greet')mobSay(m,smallTalk(m));return kind==='greet'}
@@ -16110,7 +16123,7 @@ function joinConv(text){if(!AI.ok)return false;const now=performance.now(),fx=-M
     C.lines=lines;C.wait=false});return true}
 function convTick(dt){try{staffTick(dt)}catch(e){console.error(e)}if((sitT-=dt)<=0){sitT=.35;try{sitterTick()}catch(e){console.error(e)}}if((HL.t-=dt)<=0){HL.t=1;try{homeTick()}catch(e){console.error(e)}}convCd-=dt;for(const st of STATIONS){const o=st.userData.owner;if(!o||o.dead||!mobs.includes(o)||o.station!==st||!o.rt||o.rt.st!=='work'||o.pos.distanceTo(st.position)>4){STATIONS.delete(st);scene.remove(st);if(o&&o.station===st)o.station=null}}
   for(const m of mobs){const C=m.conv;if(!C)continue;const o=C.other;if(m.dead||o.dead||!mobs.includes(o)){m.conv=null;continue}if(npcScared(m)||npcScared(o)||npcOnDuty(m)||npcOnDuty(o)||npcHurting(m)||npcHurting(o)){m.conv=null;o.conv=null;continue}const you=C.join&&P.pos.distanceTo(m.pos)<12,want=Math.atan2((you?P.pos.x:o.pos.x)-m.pos.x,(you?P.pos.z:o.pos.z)-m.pos.z),gd=Math.hypot(o.pos.x-m.pos.x,o.pos.z-m.pos.z),dy=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw));if(you||gd>.55||m.cvY==null){if(Math.abs(dy)>.09)m.yaw+=dy*Math.min(1,dt*5);m.cvY=1}if(gd<1.15&&!you&&!m.sit&&!o.sit){const k=dt*.9,ux=gd>.02?(m.pos.x-o.pos.x)/gd:Math.sin(m.nid||1),uz=gd>.02?(m.pos.z-o.pos.z)/gd:Math.cos(m.nid||1);if(!hit(m.pos.x+ux*(k+.2),m.pos.y+.1,m.pos.z+uz*(k+.2))&&floorAt(Math.floor(m.pos.x+ux*.4),Math.floor(m.pos.z+uz*.4),m.pos.y)!=null){m.pos.x+=ux*k;m.pos.z+=uz*k}} /* face to face they settle a step apart and stop correcting: standing on top of each other, the way to face changed with every nudge */m.walk=false;m.t=1;
-    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){if(!C.join&&talkingToYou(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}const ln=C.lines.shift();if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m,say=ln.say.slice(0,150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join)gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a')}}}
+    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){if(!C.join&&talkingToYou(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}const ln=C.lines.shift();if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m,say=clipText(wholeWords(ln.say),150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join)gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a')}}}
   if(convCd>0)return;convCd=2.5;
   if(!AI.ok||chatBusy||clock.elapsedTime<chatNext)return;
   const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.vend&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<15&&Math.abs(m.pos.y-P.pos.y)<4&&(m.chatCd||0)<clock.elapsedTime);
@@ -16866,8 +16879,8 @@ function ptExec(k,n,depth=0){if(depth>80||!PROGS[k])return;if(depth===0)PT_STEPS
    case'wait':setTimeout(()=>goA(),Math.max(50,num(p.sec,1)*1000));return;
    case'chance':go(Math.random()*100<num(p.pct,50)?'yes':'no');return;
    case'ifp':{const w=p.who;if(w==='holds'){const it=inv[sel],q=pvFill(p.item??'').trim().toLowerCase(),ok=!!it&&!!q&&it.name.toLowerCase().includes(q)&&(!p.take||ptAsked(k));if(ok&&p.take)progTakeHeld();go(ok?'yes':'no');return}if(w!=='cash'&&w!=='bank'&&w!=='check'){go(ptWho(k,p)?'yes':'no');return}
-      const need=Math.round(num(p.amt,5)*100);if(w!=='check'){const may=ptMayCharge(k,need);if(may===null)return;if(!may){go('no');return}}if(w==='bank'){bankReq('pay',need,String(p.note||'Payment').slice(0,30)).then(r=>{goA(r&&r.ok?'yes':'no')});return}const ok=need>0&&cashPence()>=need;if(ok&&w!=='check')takeCash(need);go(ok?'yes':'no');return}
-   case'givemoney':{if(!(PROGS[k]&&PROGS[k].sup)){go();return}const a=Math.round(num(p.amt,5)*100);if(a>0){if(p.as==='bag'){addItem(moneyBagItem(a));try{afterInv()}catch(_){}}else if(p.as==='bank')bankReq('earn',a,'Reward',null,true);else{giveMoney(cashBreak(a));try{afterInv()}catch(_){}}genDone('Received '+fmtCash(a),false)}break}
+      const need=q25(num(p.amt,5)*100);if(w!=='check'){const may=ptMayCharge(k,need);if(may===null)return;if(!may){go('no');return}}if(w==='bank'){bankReq('pay',need,String(p.note||'Payment').slice(0,30)).then(r=>{goA(r&&r.ok?'yes':'no')});return}const ok=need>0&&cashPence()>=need;if(ok&&w!=='check')takeCash(need);go(ok?'yes':'no');return}
+   case'givemoney':{if(!(PROGS[k]&&PROGS[k].sup)){go();return}const a=q25(num(p.amt,5)*100);if(a>0){if(p.as==='bag'){addItem(moneyBagItem(a));try{afterInv()}catch(_){}}else if(p.as==='bank')bankReq('earn',a,'Reward',null,true);else{giveMoney(cashBreak(a));try{afterInv()}catch(_){}}genDone('Received '+fmtCash(a),false)}break}
    case'doorset':{if(T.kind!=='block'||ptGuard(k,()=>doorSet(T.x,T.y,T.z,p.do||'open',num(p.shut,0)))===false)ptHint('Not a door');break}
    case'toggle':{R.tog[n.id]=!R.tog[n.id];go(R.tog[n.id]?'on':'off');return}
    case'cooldown':{const now=performance.now();if(now<(R.cd[n.id]||0))return;R.cd[n.id]=now+num(p.sec,3)*1000;go();return}
@@ -17794,11 +17807,39 @@ function paintObject(root,hex,skip){const tg=new THREE.Color(hex),tl=.3*tg.r+.59
     for(let i=0;i<n;i++){const r=orig[i*3],g=orig[i*3+1],b=orig[i*3+2];if(kd&&kd.getX(i)===2){ca.array[i*3]=r;ca.array[i*3+1]=g;ca.array[i*3+2]=b;continue}
       if(near(r,g,b,...D)){const k=Math.min(1.6,(.3*r+.59*g+.11*b)/dl);ca.array[i*3]=Math.min(1,tg.r*k);ca.array[i*3+1]=Math.min(1,tg.g*k);ca.array[i*3+2]=Math.min(1,tg.b*k)}else{ca.array[i*3]=r;ca.array[i*3+1]=g;ca.array[i*3+2]=b}}
     ca.needsUpdate=true;did=true});return did}
+// who the can is pointing at, to the exact spot on them: people and animals, and anybody riding something open
+const PSPL={h:0,g:null,at:0,q:[],k:'',t:0},_spi=new THREE.Matrix4(),_sp1=new THREE.Vector3(),_sp2=new THREE.Vector3(),_sp3=new THREE.Vector3();
+const bodyParts=g=>{const L=[];g.traverse(o=>{if(o.isMesh&&!o.isSprite&&o.geometry&&o.geometry.attributes.color&&o.geometry.index)L.push(o)});return L};
+const riderOf=e=>e.netDrv&&e.netDrv.parent?e.netDrv:e.ai&&e.ai.drv&&e.ai.drv.parent?e.ai.drv:null;
+function bodyAim(RG){const o=raycaster.ray.origin,d=raycaster.ray.direction,C=[],near=(p,r)=>{_sp1.copy(p).sub(o);const t=_sp1.dot(d);return t>-r&&t<RG+r+8&&_sp1.addScaledVector(d,-t).lengthSq()<r*r};
+  for(const m of mobs){if(m.dead||!m.g||!m.g.visible||m.pos.distanceTo(P.pos)>RG+1)continue;const h=(m.rig&&m.rig.height||1.6)*(m.g.scale.x||1);_sp2.set(m.pos.x,m.pos.y+h*.5,m.pos.z);if(near(_sp2,Math.max(1,h)))C.push([m.g,m,null,h])}
+  for(const e of dyn){if(!e.veh||e.veh.dead||e===P.drive)continue;const g=riderOf(e);if(!g||!g.visible||Math.hypot(e.b.position.x-P.pos.x,e.b.position.z-P.pos.z)>RG+1.5)continue;_sp2.copy(e.b.position);if(near(_sp2,3))C.push([g,null,e,1.7])}
+  let B=null;for(const[g,m,e,h]of C){g.updateWorldMatrix(true,true);const L=bodyParts(g),q=raycaster.intersectObjects(L.filter(x=>{for(let y=x;y&&y!==g;y=y.parent)if(!y.visible)return false;return true}),false)[0];if(!q||B&&q.distance>B.t||q.point.distanceTo(P.pos)>RG+.6)continue;_spi.copy(q.object.matrixWorld).invert();
+    B={g,m:m||(e.ai?drvWho(e.ai):null),c:e,t:q.distance,pt:q.point.clone(),i:L.indexOf(q.object),p:q.point.clone().applyMatrix4(_spi),d:d.clone().transformDirection(_spi),face:m?sprFace(m):q.point.y>g.getWorldPosition(_sp3).y+.35}}return B}
+// one puff on one body. L: [which part of them, where on it, which way it was going, how wide, how thick]
+function paintPuff(g,L,hex,m){if(!g||!/^#[0-9a-f]{6}$/i.test(hex)||!Array.isArray(L)||L.length<9||!L.every(Number.isFinite)||m&&m.guide)return;const M=bodyParts(g),h=M[L[0]|0];if(!h)return;g.updateWorldMatrix(true,true);const R=Math.max(.04,Math.min(.4,L[7])),A=Math.max(.02,Math.min(.6,L[8])),wp=_sp1.set(L[1],L[2],L[3]).applyMatrix4(h.matrixWorld).clone(),wd=_sp2.set(L[4],L[5],L[6]).transformDirection(h.matrixWorld).clone(),c=new THREE.Color(hex),p=new THREE.Vector3(),n=new THREE.Vector3();
+  for(const o of M){const sc=o.matrixWorld.getMaxScaleOnAxis()||1;if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();const bs=o.geometry.boundingSphere;if(p.copy(bs.center).applyMatrix4(o.matrixWorld).distanceTo(wp)>bs.radius*sc+R)continue;_spi.copy(o.matrixWorld).invert();p.copy(wp).applyMatrix4(_spi);n.copy(wd).transformDirection(_spi);
+    if(!o.userData.ownGeo){const g0=o.geometry;o.geometry=g0.clone();o.userData.ownGeo=true;o.userData.origCol=g0.attributes.color.array.slice()}const G=o.geometry.attributes,q=G.position.array,nn=G.normal.array,ca=G.color,a=ca.array,kd=G.kind,r=R/sc,rr=r*r;let hit=false;
+    for(let i=0;i<ca.count-3;i+=4){const x=(q[i*3]+q[i*3+6])/2-p.x,y=(q[i*3+1]+q[i*3+7])/2-p.y,z=(q[i*3+2]+q[i*3+8])/2-p.z,dd=x*x+y*y+z*z;if(dd>rr||nn[i*3]*n.x+nn[i*3+1]*n.y+nn[i*3+2]*n.z>.25||kd&&kd.getX(i)===2)continue;const e=1-Math.sqrt(dd)/r;if(Math.random()>.25+e*1.3)continue;const k=Math.min(.75,A*(.5+e*1.1)),t=.9+((i*7919)%97)/97*.16;
+      for(let v=i*3;v<i*3+12;v+=3){a[v]+=(Math.min(1,c.r*t)-a[v])*k;a[v+1]+=(Math.min(1,c.g*t)-a[v+1])*k;a[v+2]+=(Math.min(1,c.b*t)-a[v+2])*k}hit=true}
+    if(hit)ca.needsUpdate=true}
+  if(m)PWEAR.set(m,{t:0,s:0});else{let w=null;for(const k of PWEAR.keys())if(k.g===g)w=k;PWEAR.set(w||{g},{t:0,s:0})}}
+function splatSend(H,L,hex){if(!MP.role)return;const id=H.c?'v'+H.c.vid:'m'+H.m.nid;if(!H.c&&!H.m.nid||H.c&&!H.c.vid)return;if(PSPL.q.length&&PSPL.k!==id+hex)splatFlush();PSPL.k=id+hex;PSPL.id=id;PSPL.c=hex;PSPL.q.push(L);if(performance.now()-PSPL.t>200||PSPL.q.length>7)splatFlush()}
+function splatFlush(){if(!PSPL.q.length)return;PSPL.t=performance.now();const d={t:'spl',id:PSPL.id,c:PSPL.c,l:PSPL.q};PSPL.q=[];sendUp(d)}
+function splatRecv(d){if(typeof d.id!=='string'||!Array.isArray(d.l))return;const v=d.id[0]==='v',k=d.id.slice(1),e=v?dyn.find(q=>q.vid===k&&q.veh):null,m=v?null:mobs.find(q=>String(q.nid)===k),g=e?riderOf(e):m&&m.g;if(g)for(const L of d.l.slice(0,10))paintPuff(g,L,d.c,m||null)}
+// somebody on a bike or in an open-top car being sprayed: they shout, then ride off or get off and run. Pepper spray takes them off it
+function riderSpray(e,hex,k,pid,pep,face){if(MP.role==='client'){const n=performance.now();SPRQ.rk=(SPRQ.rk||0)+k;if(n-(SPRQ.rt||0)<220)return;SPRQ.rt=n;sendUp({t:'sprv',v:e.vid,c:hex,k:+SPRQ.rk.toFixed(2),p:pep?1:0,f:face?1:0});SPRQ.rk=0;return}
+  const c=e.ai;if(!c||!c.drv||c.proxy)return;const now=clock.elapsedTime,at=pidPos(pid)||P.pos,S=c.spr&&now-c.spr.t<14?c.spr:(c.spr={n:0,st:0});S.n+=k;S.t=now;c.talkT=Math.max(c.talkT||0,performance.now()+700);const say=t=>{(c.say||(c.say={})).t=0;drvSayIt(c,t)};if(pid==='h')sprayLaw(drvWho(c),k,pep);
+  if(pep){if(S.n<.18)return;const had=new Set(mobs);try{lcDriverEject(c,false,{x:Math.sin(e.veh.hd||0)*1.5,y:2,z:Math.cos(e.veh.hd||0)*1.5},0)}catch(er){console.error(er)}try{lcCarRemove(c,true)}catch(er){}for(const m of mobs)if(!had.has(m)&&m.spec.k==='person'){blindMob(m,6,0,pid);break}if(bikeUnmanned(e))bikeTopple(e,Math.cos(e.veh.hd||0),-Math.sin(e.veh.hd||0),1);return}
+  if(!S.st){S.st=1;say(sprPick(SPR_1));return}if(S.st===1&&S.n>.9){S.st=2;c.talkT=0;say(sprPick(SPR_2[Math.random()<.5?'tell':'run']))}else if(S.st===2&&S.n>1.8){S.st=3;c.talkT=0;driverPanic(e,at)}}
 // paints what's in front of you and says where that is; null when there's nothing there (the paint just goes into the air)
 function paintAt(){const it=inv[sel];if(!it||it.type!=='paint')return null;const hex=it.paint||PAINT_COLS[0],wide=keys.ShiftLeft||keys.ShiftRight,RG=it.brush?4.2:9;
-  if(it.pep){const m=aimMob(5.5);if(!m)return null;try{sprayHit(m,hex,false,true)}catch(e){console.error(e)}return new THREE.Vector3(m.pos.x,m.pos.y+(m.spec.k==='person'?1.55:.7),m.pos.z)}
+  const H=bodyAim(it.pep?5.5:RG);
+  if(it.pep){const m=H?H.m:aimMob(5.5);if(!m)return null;try{H&&H.c?riderSpray(H.c,hex,.07,'h',1,H.face):sprayHit(m,hex,false,true)}catch(e){console.error(e)}return H?H.pt:new THREE.Vector3(m.pos.x,m.pos.y+(m.rig&&m.rig.height||1.6)*(m.g.scale.x||1)*.85,m.pos.z)}
+  // somebody in the way gets it, exactly where it lands, and more the longer it's held on them
+  if(H&&(!aim.e||!aim.point||H.t<aim.point.distanceTo(raycaster.ray.origin)+(H.c?.6:0))){PSPL.h=PSPL.g===H.g&&performance.now()-PSPL.at<400?PSPL.h+.07:0;PSPL.g=H.g;PSPL.at=performance.now();const L=[H.i,...H.p.toArray(),...H.d.toArray()].map(v=>+v.toFixed(2)).concat(+((it.brush?.1:wide?.24:.09+Math.min(.08,PSPL.h*.05))).toFixed(3),it.brush?.5:wide?.2:.27);
+    paintPuff(H.g,L,hex,H.m&&!H.c?H.m:null);splatSend(H,L,hex);try{H.c?riderSpray(H.c,hex,.07,'h',0,H.face):sprayHit(H.m,hex,it.brush)}catch(e){console.error(e)}return H.pt}
   if(aim.e&&aim.point&&aim.point.distanceTo(P.pos)<RG&&aim.e.kind!=='debris'&&aim.e.kind!=='rag'){const e=aim.e,wi=wheelOf(e,aim.obj);if(wi>=0){if(!(e.wpaint&&e.wpaint[wi]===hex)&&paintWheel(e,wi,hex)&&MP.role&&(e.pid||e.vid)&&!MP.applying)sendUp({t:'paint',k:e.pid||undefined,v:e.vid,w:wi,hex})}else if(e.paint!==hex&&paintEnt(e,hex)){e.paint=hex;if(e.net)e.net.paint=hex;if(MP.role&&(e.pid||e.vid)&&!MP.applying)sendUp({t:'paint',k:e.pid||undefined,v:e.vid,hex})}return aim.point}
-  const m=aimMob(RG);if(m){paintMob(m,hex);try{sprayHit(m,hex,it.brush)}catch(e){console.error(e)}return new THREE.Vector3(m.pos.x,m.pos.y+1,m.pos.z)}
   if(aim.hit){const h=aim.hit,c=new THREE.Vector3(h.x+.5,h.y+.5,h.z+.5);if(c.distanceTo(P.pos)>RG+.4)return null;const id=colorId(hex),cells=wide?[]:[[h.x,h.y,h.z]];
     if(wide)for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let q=-1;q<=1;q++){const x=h.x+a,y=h.y+b,z=h.z+q,v=get(x,y,z);if(!v||v===38||FURN.has(v)||v===CARVE)continue;if(!get(x+1,y,z)||!get(x-1,y,z)||!get(x,y+1,z)||!get(x,y-1,z)||!get(x,y,z+1)||!get(x,y,z-1))cells.push([x,y,z])}
     for(const[x,y,z]of cells){const v=get(x,y,z);if(!v||v===38||FURN.has(v)||v===CARVE||v===id)continue;const sh=shGet(x,y,z);setV(x,y,z,id);if(sh)setShape(x,y,z,sh)/* a half block stays a half block */}const r=raycaster.ray;return r.origin.clone().addScaledVector(r.direction,Math.max(.6,c.sub(r.origin).dot(r.direction)-.4))}return null}
@@ -18491,7 +18532,7 @@ function rideNet(d){if(!d||typeof d.st!=='string')return;if(d.st==='fail'){RIDE.
   if(!RIDE.c||RIDE.c.vid!==d.vid)RIDE.c={proxy:true,vid:d.vid,e:null,v:0};
   if(d.st==='coming'){RIDE.state='coming';setWaypoint(P.pos.x,P.pos.z,'Taxi',{keep:true,col:'#f5c23a'})}
   else if(d.st==='waiting'){RIDE.state='waiting';genDone('Your taxi has arrived',false);SFX.play('uiClick',.6)}
-  else if(d.st==='done'&&RIDE.state!=='done'){RIDE.state='done';const fare=Math.max(400,Math.round(+d.fare||400));bankReq('pay',fare,'Taxi to '+(RIDE.dest?RIDE.dest.label:'your stop')).then(r=>genDone('We are here: '+(RIDE.dest?RIDE.dest.label:'your stop')+'. '+(r&&r.ok?'Fare '+fmtCash(fare)+' paid by card.':'Have this one on me.')+' Press E to get out.',false));SFX.play('uiClick',.6)}}
+  else if(d.st==='done'&&RIDE.state!=='done'){RIDE.state='done';const fare=Math.max(400,q25(+d.fare||400));bankReq('pay',fare,'Taxi to '+(RIDE.dest?RIDE.dest.label:'your stop')).then(r=>genDone('We are here: '+(RIDE.dest?RIDE.dest.label:'your stop')+'. '+(r&&r.ok?'Fare '+fmtCash(fare)+' paid by card.':'Have this one on me.')+' Press E to get out.',false));SFX.play('uiClick',.6)}}
 const RIDES=new Map();
 // true if the cab has run out of route but is still well short of where it was asked to go
 function rideShort(c,d){try{const t=roadPointNear(d.x,d.z);if(!t||!c.e)return false;const p=c.e.b.position;return Math.hypot(p.x-t.x,p.z-t.z)>22}catch(e){return false}}
@@ -18506,7 +18547,7 @@ function rideTick(){if(MP.role==='host')try{rideHostTick(1/60)}catch(e){}const c
   if(!LC.cars.includes(c)){RIDE.c=null;RIDE.state=null;if(WPT.label==='Taxi')clearWaypoint();return}const p=c.e.b.position;
   if(RIDE.state==='coming'){if(WPT.label==='Taxi'&&WPT.at){WPT.at.x=p.x;WPT.at.z=p.z}if(c.arrived){RIDE.state='waiting';genDone('Your taxi has arrived',false);SFX.play('uiClick',.6)}}
   else if(RIDE.state==='riding'&&c.arrived&&rideShort(c,RIDE.dest)&&(RIDE.retry=(RIDE.retry||0)+1)<=8){lcRoute(c,RIDE.dest.x,RIDE.dest.z)}
-  else if(RIDE.state==='riding'&&c.arrived){RIDE.state='done';const fare=Math.max(400,Math.round(300+RIDE.dist/45*100));bankReq('pay',fare,'Taxi to '+RIDE.dest.label).then(r=>genDone('We are here: '+RIDE.dest.label+'. '+(r&&r.ok?'Fare '+fmtCash(fare)+' paid by card.':'Have this one on me.')+' Press E to get out.',false));SFX.play('uiClick',.6)}}
+  else if(RIDE.state==='riding'&&c.arrived){RIDE.state='done';const fare=Math.max(400,q25(300+RIDE.dist/45*100));bankReq('pay',fare,'Taxi to '+RIDE.dest.label).then(r=>genDone('We are here: '+RIDE.dest.label+'. '+(r&&r.ok?'Fare '+fmtCash(fare)+' paid by card.':'Have this one on me.')+' Press E to get out.',false));SFX.play('uiClick',.6)}}
 // ---- passenger seats: other players and following NPCs ride along. Offsets are in the vehicle's own frame ----
 function paxSeats(v){
   if(/skateboard|unicycle|segway|hoverboard/.test(v.st.variant||''))return[];
@@ -18972,14 +19013,22 @@ function sosScene(S,dt,cp){for(const m of S.crew)if((m.dead||!mobs.includes(m))&
   if(S.idle>(S.found?6:9)||S.t>(S.k==='fire'?900:360)){S.leaving=true;for(const m of crew)sosFxOff(m);const m=S.med&&crew.includes(S.med)&&!S.med.lr?S.med:crew.find(q=>!q.lr)||crew[0]; /* whoever did the patching up says so */if(m)mobSay(m,S.found?(S.k==='fire'?'That\'s out. We\'re heading back.':S.k==='police'?'Scene\'s secure. We\'re off.':'All patched up. Take care.'):(S.k==='fire'?'No fire here. Heading back.':S.k==='police'?'Nothing going on here. Heading back.':'Nobody hurt here. We\'ll head off.'))}}
 // ---- GARAGE: keep vehicles and have them brought to you ----
 const GAR={list:null};function garLoad(){if(GAR.list)return GAR.list;try{GAR.list=JSON.parse(localStorage.getItem('vv-garage')||'[]')}catch(e){GAR.list=[]}return GAR.list}function garSave(){try{localStorage.setItem('vv-garage',JSON.stringify(GAR.list.slice(0,20)))}catch(e){}}
-// is this saved vehicle already out in the world close to you (the one you saved or brought, or an identical one)? then there's nothing to bring
-function garNearby(g){let key=null;try{key=JSON.stringify(g.st)}catch(e){}for(const e of dyn){if(!e.veh||e.dead)continue;const p=e.b.position;if(P.drive!==e&&Math.hypot(p.x-P.pos.x,p.z-P.pos.z)>40)continue;if(e.garId===g.t)return e;if(key&&e.garId==null){try{if(JSON.stringify(e.veh.st)===key)return e}catch(er){}}}return null}
-function phoneGarageApp(b,mk){const L=garLoad(),cur=P.drive||nearestVehicle();
-  const sv=mk('button','btn2',cur?'Save '+(P.drive?'this vehicle':'the nearest vehicle'):'Get in or near a vehicle to save it');sv.type='button';sv.style.cssText='width:100%;height:36px;margin-bottom:10px';sv.disabled=!cur;
-  sv.onclick=()=>{const e=cur;if(!e||!e.veh||!e.veh.st)return;let st;try{st=JSON.parse(JSON.stringify(e.veh.st))}catch(er){genDone('That one can\'t be saved',true);return}const name=e.saveT?cap(String(e.saveT).trim()):cap((st.variant||st.type||'vehicle')+'');const ent={name,st,t:Date.now()};L.unshift(ent);e.garId=ent.t;garSave();genDone(name+' saved to your garage',false);phoneGo('garage')};
+// one saved vehicle, one vehicle in the world: bringing it moves the real one if it's out there somewhere, and only makes it if it isn't
+const garOut=g=>dyn.find(e=>e.veh&&!e.dead&&!e.veh.dead&&e.m&&(g.vid?e.vid===g.vid:e.garId===g.t))||null;
+// somebody else is in it: a driver off the street, another player, or one of your people waiting in the back
+const vehTaken=e=>e!==P.drive&&(!!(e.ai&&(e.ai.drv||e.ai.look))||remoteDriven(e)||e.hostCar!=null&&e.b.type===CANNON.Body.KINEMATIC||!!e.vid&&[...(MP.players?MP.players.values():[])].some(r=>r.drv===e.vid||r.ps&&r.ps[0]===e.vid)||mobs.some(m=>m.ride&&m.ride.e===e));
+const garMine=e=>!!(e&&e.veh&&e.veh.st&&!e.display&&!e.veh.dead&&!vehTaken(e)&&!(RIDE.c&&RIDE.c.e===e));
+function garNearest(){if(P.drive)return garMine(P.drive)?P.drive:null;let best=null,bd=2.2;for(const e of dyn){if(!garMine(e))continue;const p=e.b.position,d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z)-Math.max(e.veh.half.x,e.veh.half.z);if(d<bd&&Math.abs(p.y-P.pos.y)<4){bd=d;best=e}}return best}
+// the same vehicle, somewhere else, for everybody
+function vehMove(vid,x,y,z,f){const e=dyn.find(q=>q.vid===vid&&q.veh);if(!e)return false;if(e===P.drive||vehTaken(e)&&!MP.applying)return true;if(e.toppled){if(e.veh.st.type==='bike')bikeRight(e);else vehRighted(e)}try{coastEnd(e)}catch(_){}const b=e.b;b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.position.set(x,y,z);b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position);b.quaternion.setFromEuler(0,f,0);b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);e.veh.hd=f;e.veh.v=0;e.veh.pv=null;e.veh.shoveT=performance.now();b.wakeUp();return true}
+function phoneGarageApp(b,mk){const L=garLoad(),cur=garNearest(),had=cur&&L.find(g=>garOut(g)===cur);
+  const sv=mk('button','btn2',had?had.name+' is in your garage':cur?'Save '+(P.drive?'this vehicle':'the nearest vehicle'):'Get in or near an empty vehicle to save it');sv.type='button';sv.style.cssText='width:100%;height:36px;margin-bottom:10px';sv.disabled=!cur||!!had;
+  sv.onclick=()=>{const e=cur;if(!garMine(e)||!dyn.includes(e)){genDone('Somebody\u2019s in that one',true);phoneGo('garage');return}let st;try{st=JSON.parse(JSON.stringify(e.veh.st))}catch(er){genDone('That one can\'t be saved',true);return}const name=e.saveT?cap(String(e.saveT).trim()):cap((st.variant||st.type||'vehicle')+'');const ent={name,st,t:Date.now(),vid:e.vid};L.unshift(ent);e.garId=ent.t;garSave();genDone(name+' saved to your garage',false);phoneGo('garage')};
   if(!L.length){mk('div',null,'Your garage is empty.').style.color='#9fb0d6';return}
-  L.forEach((g,i)=>{const r=mk('div','row');const av=mk('div','av',(g.st.type||'V')[0].toUpperCase(),r);av.style.background='#4a5468';const tx=mk('div',null,null,r);mk('b',null,g.name,tx);const near0=garNearby(g),act=mk('small',null,near0?'Already nearby':'Tap to bring it here',tx);
-    r.onclick=()=>{if(garNearby(g)){genDone(g.name+' is already nearby',true);return}const a=yaw,x=P.pos.x-Math.sin(a)*5+Math.cos(a)*3,z=P.pos.z-Math.cos(a)*5-Math.sin(a)*3,y=groundAt(Math.floor(x),Math.floor(z))+2.5;try{const e=spawnVehicle(g.st,{x,y,z,f:a+Math.PI});if(e){e.garId=g.t;registerSpawn('dyn',e);genDone(g.name+' delivered',false);phoneClose()}}catch(er){console.error(er);genDone('Could not deliver that one',true)}};
+  L.forEach((g,i)=>{const r=mk('div','row');const av=mk('div','av',(g.st.type||'V')[0].toUpperCase(),r);av.style.background='#4a5468';const tx=mk('div',null,null,r);mk('b',null,g.name,tx);const o0=garOut(g),nearO=o=>o&&(P.drive===o||Math.hypot(o.b.position.x-P.pos.x,o.b.position.z-P.pos.z)<14),act=mk('small',null,o0&&vehTaken(o0)?'Somebody is driving it':nearO(o0)?'Already here':'Tap to bring it here',tx);
+    r.onclick=()=>{const o=garOut(g);if(o&&vehTaken(o)){genDone('Somebody else is driving it',true);return}if(nearO(o)){genDone(g.name+' is already here',true);return}const a=yaw,x=P.pos.x-Math.sin(a)*5+Math.cos(a)*3,z=P.pos.z-Math.cos(a)*5-Math.sin(a)*3,y=groundAt(Math.floor(x),Math.floor(z))+2.5;
+      try{if(o){if(MP.role&&!MP.applying)sendUp({t:'veh',st:o.vst,vid:o.vid,x:+x.toFixed(2),y:+y.toFixed(2),z:+z.toFixed(2),f:+(a+Math.PI).toFixed(3)});vehMove(o.vid,x,y,z,a+Math.PI);genDone(g.name+' delivered',false);phoneClose();return}
+        const e=spawnVehicle(g.st,{x,y,z,f:a+Math.PI,vid:g.vid});if(e){e.garId=g.t;if(!g.vid){g.vid=e.vid;garSave()}registerSpawn('dyn',e);genDone(g.name+' delivered',false);phoneClose()}}catch(er){console.error(er);genDone('Could not deliver that one',true)}};
     const del=mk('button',null,'✕',r);del.type='button';del.style.cssText='margin-left:auto;background:none;border:0;color:#9fb0d6;font-size:16px;cursor:pointer';del.onclick=e=>{e.stopPropagation();L.splice(i,1);garSave();phoneGo('garage')}})}
 // ---- GALLERY: your photos, full size, with delete and set-as-wallpaper ----
 function phoneGalleryApp(b,mk,arg){if(arg!=null&&PHONE.shots[arg]){const u=PHONE.shots[arg],im=mk('img');im.src=u;im.style.cssText='width:100%;border-radius:10px;margin-bottom:8px';const row=mk('div');row.style.cssText='display:flex;gap:6px;flex-wrap:wrap';
@@ -19018,7 +19067,7 @@ function encyBuild(){if(ENCY)return ENCY;const NICE={chefknife:'chef knife',brea
   try{for(const k of Object.keys(INS)){const D=INS[k];if(!D||!D.n||!D.re)continue;const n=D.n.toLowerCase();if(okRe(D.re,n))addNew(n,'Items',()=>{const r=insModel(k);return{md:r.g.pack(),sc:1/16,held:true}})}}catch(e){console.error(e)}
   try{for(const[n,k]of[['wall light','walllight'],['table lamp','tablelamp'],['ceiling light','ceiling'],['street lamp','streetlamp'],['spotlight','spotlight'],['fairy lights','fairy'],['candle','candle'],['lantern','lantern'],['floor lamp','lamp'],['light bulb','glowlight']])if(LIGHT_KINDS[k])addNew(n,'Items',()=>{const r=makeLightItem(k,' '+n+' ');return{md:r.g.pack(),sc:1/16,held:true}})}catch(e){console.error(e)}
   try{const AN2={fuel:'fuel can'};for(const k of Object.keys(AMMO_KINDS)){const n=(AN2[k]||AMMO_KINDS[k][0]).toLowerCase();let h=null;try{h=parseAmmoReq(' '+n+' ')}catch(e){}if(h&&h.k===k)addNew(n,'Items',null)}}catch(e){console.error(e)}
-  try{for(const n of['$1 bill','$5 bill','$10 bill','$20 bill','$50 bill','$100 bill','€5 note','€10 note','€20 note','€50 note','$1 coin','gold coin','silver coin','copper coin','nickel','dime','quarter','penny','cash'])if(moneyItems(n))addNew(n,'Items',null)}catch(e){console.error(e)}
+  try{for(const n of['$1 bill','$5 bill','$10 bill','$20 bill','$50 bill','$100 bill','£5 note','£10 note','£20 note','£50 note','€5 note','€10 note','€20 note','€50 note','$1 coin','£2 coin','£1 coin','50p coin','20p coin','10p coin','5p coin','2p coin','1p coin','gold coin','silver coin','copper coin','nickel','dime','quarter','penny','cash'])if(moneyItems(n))addNew(n,'Items',null)}catch(e){console.error(e)}
   for(const n of['grenade','molotov','sticky bomb','cherry bomb','bomb','dynamite','tnt','fishing rod','fishing net','grappling hook','jetpack','wings','broomstick','submarine','firework launcher','roman candle'])addNew(n,'Items',null);
   try{for(const k in GADS)addNew(GADS[k].n,'Weapons',()=>({md:gadMd(k),sc:1/16,held:true}));for(const[n,q]of[['stun gun','a stun gun'],['bolas','bolas']])addNew(n,'Weapons',()=>({md:captureItem(q).model,sc:1/16,held:true}))}catch(e){console.error(e)}
   try{for(const n of['parachute','binoculars','compass','frisbee','roller skates','shopping bag'])if(KIT.some(q=>q[0].test(n)))addNew(n,'Items',null)}catch(e){console.error(e)}
@@ -19110,8 +19159,8 @@ function phoneSpawnerApp(b,mk){const inp=mk('input');inp.placeholder='Search or 
   const grid=mk('div','ency');const info=mk('div','encyinfo'),bar=mk('div','encybar');mk('i',null,null,bar);bar.hidden=!!ACCT.own;
   const spawn=t=>{handleChat(t);SFX.play('uiClick',.4)},mine=()=>[...SPN.open()].reverse().map(([n,[c]])=>SPN_IDX&&SPN_IDX.get(n)||spnFind(n)||{name:n,cat:c}),lib=()=>ACCT.own?encyBuild():mine().sort((x,y)=>x.name.localeCompare(y.name));SPN.load();
   const io=('IntersectionObserver' in window)?new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){io.unobserve(x.target);const e=x.target._e;if(e)encyIcon(e,x.target.querySelector('i'))}},{rootMargin:'200px'}):null;
-  // money is named '$1 bill', '€5 note', so the words dollar / euro have to find the symbols
-  const CURW=[['$',/\b(dollars?|bucks?)\b/],['€',/\beuros?\b/]];
+  // money is named '$1 bill', '£5 note', '€5 note', so the words dollar / pound / euro have to find the symbols
+  const CURW=[['£',/\b(pounds?|quid)\b/],['$',/\b(dollars?|bucks?)\b/],['€',/\beuros?\b/]];
   const draw=()=>{ENCY_Q.length=0;grid.textContent='';const q=inp.value.trim().toLowerCase(),c=PHONE.ecat;let list;
     const cw=CURW.find(x=>x[1].test(q)),rest=cw?q.replace(cw[1],' ').split(/\s+/).filter(Boolean):[],money=e=>!!cw&&e.name.includes(cw[0])&&rest.every(w=>e.name.includes(w.replace(/s$/,'')));
     if(c==='Recent'&&!q)list=mine().slice(0,24);
@@ -19733,15 +19782,16 @@ let PT_GIVE=null;const MINT_NO='Only Super Admins can create money in this world
 // Nukes are admin only (single player counts as admin); a programmed block can hand one out if an admin made it
 function nukeOk(){return !MP.role||(PT_GIVE?!!(PT_GIVE.sup||PT_GIVE.admin):mgAdmin(myId()))}
 function mintOk(){if(PT_GIVE)return !MP.role||PT_GIVE.sup;return !MP.role||mgRole(myId())==='super'}
+const q25=p=>Math.round((+p||0)/25)*25; // money comes in quarters: every price, fare, wage and payout is worked out to the nearest one
 const fmtCash=p=>'$'+(p/100).toLocaleString('en-US',{minimumFractionDigits:p%100?2:0,maximumFractionDigits:p%100?2:0});
 const RATE={USD:1,GBP:1.27,EUR:1.09,GOLD:.5}; // what one of each currency's smallest coins is worth in cents
 // split an amount of pence into the fewest notes and coins
-function cashBreak(p){const out=[];for(const v of[10000,5000,2000,1000,500,100,25,10,5,1]){const n=Math.floor(p/v);if(n>0){out.push({cur:'USD',v,count:n,note:v>=100});p-=n*v}}return out}
+function cashBreak(p){p=q25(p);const out=[];for(const v of[10000,5000,2000,1000,500,100,25,10,5,1]){const n=Math.floor(p/v);if(n>0){out.push({cur:'USD',v,count:n,note:v>=100});p-=n*v}}return out}
 function cashPence(){let t=0;for(const it of[...inv,...bag])if(it&&it.type==='currency')t+=Math.round(it.value*it.count*(RATE[it.cur]||0));for(const it of[...inv,...bag])if(it&&it.type==='moneybag')t+=it.value*(it.count||1);return t}
-// take cash from your pockets, getting change back in pounds if it doesn't come out exact
+// take cash from your pockets (dollars, pounds, euros or gold, at what they're worth), getting change back in dollars if it doesn't come out exact
 function takeCash(need){let got=0;const all=[];[inv,bag].forEach((A,ai)=>A.forEach((it,i)=>{if(it&&(it.type==='currency'||it.type==='moneybag'))all.push({A,i,it,v:it.type==='moneybag'?it.value:Math.round(it.value*(RATE[it.cur]||0))})}));all.sort((a,b)=>a.v-b.v);
   for(const s2 of all){while(got<need&&s2.it.count>0){got+=s2.v;s2.it.count--}if(s2.it.count<=0)s2.A[s2.i]=null;if(got>=need)break}if(got>need)giveMoney(cashBreak(got-need));try{afterInv()}catch(e){}return got>=need}
-function moneyBagReq(t){t=' '+String(t||'').toLowerCase().replace(/,/g,'')+' ';if(!/money ?bag|bag of (money|cash|gold)|sack of (money|cash)|cash bag|bank bag|loot bag/.test(t))return null;const m=t.match(/[£$€]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:pounds?|quid|grand|k)\b/);let v=m?+(m[1]||m[2]):1000;if(/grand|\dk\b/.test(t)&&m&&m[2])v*=1000;return Math.max(1,Math.min(1e7,Math.round(v*100)))}
+function moneyBagReq(t){t=' '+String(t||'').toLowerCase().replace(/,/g,'')+' ';if(!/money ?bag|bag of (money|cash|gold)|sack of (money|cash)|cash bag|bank bag|loot bag/.test(t))return null;const m=t.match(/[£$€]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:pounds?|quid|grand|k)\b/);let v=m?+(m[1]||m[2]):1000;if(/grand|\dk\b/.test(t)&&m&&m[2])v*=1000;return Math.max(1,Math.min(1e7,q25(v*100*(/£|\b(pounds?|quid)\b/.test(t)?RATE.GBP:/€|\beuros?\b/.test(t)?RATE.EUR:1))))}
 function moneyBagModel(){const g=G(),a=gcol('#c9a06a'),d=gcol('#a07a48'),tie=gcol('#6a4a2a'),sym=gcol('#2f8a4a');g.sph(0,4,0,4.5,4,4.5,(x,y,z)=>y>6?d:a);g.box(-1,8,-1,2,2,2,tie);g.box(-2,10,-2,4,1,4,d);for(const[x,y]of[[0,3],[0,4],[0,5],[0,6],[-1,6],[1,6],[-1,4],[1,4],[-1,2],[0,2],[1,2]])g.set(x,y,4,sym);return g.pack()}
 let _mbm=null;function moneyBagItem(v){if(!_mbm)_mbm=moneyBagModel();return{name:'Money Bag ('+fmtCash(v)+')',type:'moneybag',value:v,count:1,power:0,model:_mbm}}
 function openMoneyBag(){const it=inv[sel];if(!it||it.type!=='moneybag')return;const v=it.value;if((it.count||1)>1)it.count--;else inv[sel]=null;giveMoney(cashBreak(v));try{afterInv()}catch(e){}SFX.play('coin',.6);genDone('Opened the bag: '+fmtCash(v),false)}
@@ -19850,7 +19900,7 @@ function bankHost(conn,d){if(MP.cover){try{conn.send({t:'bankr',q:d.q,ok:false,m
   if(op==='wd'&&res.ok)DA.out+=Math.max(0,Math.round(+d.amt||0));try{conn.send(Object.assign({t:'bankr',q:d.q},res))}catch(e){}}
 const BANK_DEP={};
 let BANK_Q=0;
-function bankReq(op,amt,note,to,adm,acct,pin,ecx){if(MP.cover||CV.sw)return Promise.resolve({ok:false,msg:BANK_SHUT});const who=acct||bankWho();if(!MP.role||MP.role==='host'){const ec=acct&&/^gang:/.test(acct)?'cartel':(ecx||myEcon()),sx=ec?'@'+ec:'',r=bankApply(who+sx,op,amt,note,to&&((/^(safe|gang):/.test(String(to))?to:bankKeyForName(to))+sx),pin,{once:(()=>{try{return op==='start'?'g'+mgMe().g.id+'_'+seed:undefined}catch(e){}})(),actor:bankWho()});if(op==='wd'&&r.ok)r.acct=who;if(!acct)BANK.me=r;if(r&&r.de)deMirror(r.de);return Promise.resolve(r)}
+function bankReq(op,amt,note,to,adm,acct,pin,ecx){if(amt>0)amt=/^(wd|xfer|atm)$/.test(op)?Math.floor(amt/25)*25:q25(amt);if(MP.cover||CV.sw)return Promise.resolve({ok:false,msg:BANK_SHUT});const who=acct||bankWho();if(!MP.role||MP.role==='host'){const ec=acct&&/^gang:/.test(acct)?'cartel':(ecx||myEcon()),sx=ec?'@'+ec:'',r=bankApply(who+sx,op,amt,note,to&&((/^(safe|gang):/.test(String(to))?to:bankKeyForName(to))+sx),pin,{once:(()=>{try{return op==='start'?'g'+mgMe().g.id+'_'+seed:undefined}catch(e){}})(),actor:bankWho()});if(op==='wd'&&r.ok)r.acct=who;if(!acct)BANK.me=r;if(r&&r.de)deMirror(r.de);return Promise.resolve(r)}
   return new Promise(res=>{const q=++BANK_Q;BANK.pend.push({q,res,acct});sendUp({t:'bank',q,op,amt,note,to,adm:!!adm,acct,pin,ec:ecx});setTimeout(()=>{const i=BANK.pend.findIndex(x=>x.q===q);if(i>=0){BANK.pend.splice(i,1);res({ok:false,msg:'The bank didn\'t answer'})}},6000)})}
 function bankRecv(d){if(d&&d.de)deMirror(d.de);const i=BANK.pend.findIndex(x=>x.q===d.q);const pe=i>=0?BANK.pend.splice(i,1)[0]:null;if(!pe||!pe.acct)BANK.me=d;if(pe)pe.res(d)}
 // pay all your cash into an account
@@ -20342,7 +20392,7 @@ const SAY_NET={last:new Map()};
   if(!MP.role||MP.applying||!m||!m.nid||!m.spec)return _say.apply(this,arguments);
   const now=performance.now(),runs=MP.role==='host'?(!m.netOwner||m.netOwner==='h'):m.netOwner===MP.id,direct=m.talking||(m._lcT&&now-m._lcT<20000);
   if(!runs&&!direct)return; // another game is speaking for them
-  const took=_say.apply(this,arguments),t=String(text||'').slice(0,240),k=m.nid+'|'+t;if(now-(SAY_NET.last.get(k)||0)<700)return took;SAY_NET.last.set(k,now);if(SAY_NET.last.size>300)SAY_NET.last.clear();
+  const took=_say.apply(this,arguments),t=clipText(text,420),k=m.nid+'|'+t;if(now-(SAY_NET.last.get(k)||0)<700)return took;SAY_NET.last.set(k,now);if(SAY_NET.last.size>300)SAY_NET.last.clear();
   try{sendUp({t:'msay',nid:m.nid,s:t})}catch(e){}return took}}
 
 
@@ -20388,7 +20438,7 @@ function ragRecv(d){if(ownMine('r'+d.k))return;let r=null;for(const q of RAGS)if
 function knockRecv(d){const m=mobById(d.nid);if(!m||m.knock||m.dead||!Array.isArray(d.i))return;const i=d.i.map(Number);if(!i.every(Number.isFinite))return;const was=MP.applying;MP.applying=true;try{knockMob(m,{x:i[0],y:i[1],z:i[2]},Math.max(0,Math.min(40,+d.s||0)))}finally{MP.applying=was}}
 {const _rw=ragWake;ragWake=function(r){const out=_rw.apply(this,arguments);if(r&&r.nid&&MP.role&&!MP.applying&&!RG_RECV)ragStream(r,true);return out}}
 {const _km2=killMob;killMob=function(m){const nid=m&&!m.dead&&m.nid,local=!MP.applying,out=_km2.apply(this,arguments);if(nid&&local&&MP.role)for(const r of RAGS)if(r.nid===nid)ragStream(r,true);return out}}
-function sayRecv(d){const m=mobById(d.nid);if(!m||typeof d.s!=='string')return;const was=MP.applying;MP.applying=true;try{mobSay(m,d.s.slice(0,240))}finally{MP.applying=was}}
+function sayRecv(d){const m=mobById(d.nid);if(!m||typeof d.s!=='string')return;const was=MP.applying;MP.applying=true;try{mobSay(m,clipText(d.s,420))}finally{MP.applying=was}}
 const DEAD_NET=[],mobWant=new Map();let mobSendT=0;
 const netMob=m=>m.nid&&m.spec&&!m.guide&&!m.dead&&m.g.parent;
 const mobById=id=>id?mobs.find(m=>m.nid===id):null;
@@ -21272,8 +21322,8 @@ function deTarget(){if(!cartelOn()||P.seat||P.drive)return null;if(OPX.jail)retu
     for(const sg of[-1,1]){const ex=v.b.position.x+ax.x*sg*(L+.6),ez=v.b.position.z+ax.z*sg*(L+.6);if(Math.hypot(ex-P.pos.x,ez-P.pos.z)<1.5)return{pt:new THREE.Vector3(ex,v.b.position.y+.6,ez),run:()=>{OPX.store='van';opPanel(true)}}}}
   return null}
 // ---- the vehicle dealer: buy once from the bank, then call it from your phone whenever you want it (one out at a time). The van has storage ----
-const DE_VEH=[['skateboard','Skateboard',20000,0],['bicycle','Bicycle',40000,0],['scooter','Scooter',90000,1],['hatchback','Hatchback',400000,1],['motorbike','Motorbike',250000,2],['white delivery van','Van (with storage)',600000,2],
-  ['saloon car','Saloon',900000,3],['pickup truck','Pickup Truck',800000,3],['suv','SUV',1400000,5],['sports car','Sports Car',2500000,7],['limousine','Limousine',4000000,9]];
+const DE_VEH=[['skateboard','Skateboard',7500,0],['bicycle','Bicycle',35000,0],['scooter','Scooter',120000,1],['hatchback','Hatchback',550000,1],['motorbike','Motorcycle',480000,2],['white delivery van','Van (with storage)',900000,2],
+  ['saloon car','Sedan',1400000,3],['pickup truck','Pickup Truck',1850000,3],['suv','SUV',2800000,5],['sports car','Sports Car',6500000,7],['limousine','Limousine',8500000,9]];
 // a picture of each vehicle for the dealer's list, drawn from the same model the game spawns
 const CAR_ICONS=new Map();function carIcon(k){if(CAR_ICONS.has(k))return CAR_ICONS.get(k);let u='';try{const t=' '+(k==='white delivery van'?'':'red ')+k+' ',v=detectVehicle(t);if(v){const st=vehStyle(v,t,7),gen=v.custom&&VEH_CUSTOM[v.custom]||VEH_GEN[st.type];u=makeIcon(gen(Object.assign({},st,{custom:v.custom,_rotor:null,_wheels:null})))}}catch(e){}CAR_ICONS.set(k,u);return u}
 const DE_COLS=['red','blue','black','white','silver','green','yellow','orange','purple'];
@@ -22150,7 +22200,7 @@ const HT={
 function shopBench(title,at,getL,o={}){BN.at=at;return BENCH(title,async B=>{B.table('#8f6846','#83603f');if(at.flat){B.box(11.6,.06,7,'#8a6242',0,.03,.2);if(at.drop>.05){const h=at.drop/B.K;B.box(11.6,h,7,'#74502f',0,-h/2,.2)}} /* a board over whatever low goods are already on their counter */B.eye=[2.3,6.3,9.3];B.who=at.who;/* low enough that whoever's serving is in view behind the goods */B.box(11.2,.95,1.95,'#8a6242',0,.475,-2.55);B.box(11.2,.08,.12,'#a87c55',0,.93,-1.55);const per=10,V={x:-2.7,z:2.3};B.box(5.3,.05,2.2,'#4a505c',V.x,.07,V.z);B.box(5.1,.05,2,'#2b2f37',V.x,.09,V.z);
     // two ways to pay, side by side: a card reader and an open register. Only the ones you can use are out
     const cash=o.mine||o.ways.includes('cash'),card=!o.mine&&o.ways.includes('card'),both=cash&&card,cx=both?1.45:o.mine?1.45:2.7,rx=both?4.35:2.7,SH2=.075*.5,ZR=1.75;
-    const tot=handCard('Total',fmtCash(0),2.1,.62,{bg:'#0d1a12',fg:'#7fd8a0',fg2:'#7fffa8'});tot.position.set(4.66,.14,3.28);/* the front right-hand corner, clear of the till drawer */B.sc.add(tot);
+    const tot=handCard('Total',fmtCash(0),2.1,.62,{bg:'#0d1a12',fg:'#7fd8a0',fg2:'#7fffa8'});{const ex=at.flat?5.8:6.2,ez=at.flat?3.7:3.49,gp=.16;tot.position.set(ex-gp-1.05,at.flat?.075:.02,ez-gp-.31)} /* the front right-hand corner, the same distance in from both edges and lying flat on the top (standing off it, it looked further from the front than from the side) */B.sc.add(tot);
     const reg=cash?B.add(HT.register(),cx,ZR,{k:.075,fixed:true,y:.05}):null,drw=cash?B.add(HT.drawer(),cx,ZR+.55,{k:.075,fixed:true,y:.06}):null;let open=true;
     const rd=card?B.add(HT.reader(),rx,ZR+.25,{k:.085,fixed:true,y:.05}):null,scr=card?handCard('','',.5,.4,{bg:'#0e1a14',fg:'#a9e6bf',px:110}):null;if(scr){scr.position.set(0,rd.h+.012,-.3);rd.g.add(scr)}
     const lab=(x,t)=>{const c=handCard(t,'',1.9,.46,{bg:'#20242c',fg:'#aab4c6',fg2:'#e6dcc0'});c.position.set(x,.13,.42);return c};
@@ -22737,7 +22787,7 @@ const ENG_T={ // ph: firing points in one engine cycle, a: strength of each, idl
 function engKind(st,I){const c=st.custom,v=st.variant;const C={apc:'d6',hearse:'v6',combine:'d3',sweeper:'d3',airboat:'prop',rover:'elec',drone:'fan',tank:'tank',mech:'servo',fireengine:'d6',tram:'tram',train:'d6',hovercraft:'fan',glider:'quiet',balloon:'burner',blimp:'prop',ufo:'ufo',crane:'d6',snowmobile:'single',carriage:'roll',quad:'single',golfcart:'elec',tuktuk:'single',minecart:'roll',sleigh:'quiet',rowboat:'quiet',canoe:'quiet',jetski:'single'};
   if(c&&C[c])return C[c];if(I.air==='heli')return'heli';if(I.air==='rocket')return'rocket';if(I.air)return v==='jet'||/jet|airliner/.test(v||'')?'jet':'prop';if(I.water)return v==='sailboat'?'quiet':'out';
   if(st.type==='bike')return v==='motorbike'?'twin':v==='bicycle'||v==='unicycle'?'cycle':v==='segway'||v==='hoverboard'?'elec':'roll';
-  if(st.type==='race')return'v10';if(st.type==='tractor')return'd3';if(st.type==='lorry'||v==='bus')return'd6';if(v==='sports')return'v8';if(v==='monster'||v==='pickup')return'truck';if(v==='convertible')return'v8x';if(v==='van'||v==='raidvan'||/van|ambulance|minibus|camper|mpv/.test(v||''))return'van';if(v==='suv'||/jeep|4x4|offroad|defender|landrover|safari/.test(v||''))return'suv';if(v==='limo'||v==='coupesuv'||v==='shootingbrake')return'v6';if(v==='hover')return'ufo';if(/mini|hatch|smart|beetle|fiat|city|kei/.test(v||'')||/\b(mini|hatchback|smart car|beetle)\b/.test(st._ck||''))return'small';if(/electric|tesla/.test((v||'')+(st._ck||'')))return'elec';return'i4'}
+  if(st.livery==='taxi')return'van';if(st.type==='race')return'v10';if(st.type==='tractor')return'd3';if(st.type==='lorry'||v==='bus')return'd6';if(v==='sports')return'v8';if(v==='monster'||v==='pickup')return'truck';if(v==='convertible')return'v8x';if(v==='van'||v==='raidvan'||/van|ambulance|minibus|camper|mpv/.test(v||''))return'van';if(v==='suv'||/jeep|4x4|offroad|defender|landrover|safari/.test(v||''))return'suv';if(v==='limo'||v==='coupesuv'||v==='shootingbrake')return'v6';if(v==='hover')return'ufo';if(/mini|hatch|smart|beetle|fiat|city|kei/.test(v||'')||/\b(mini|hatchback|smart car|beetle)\b/.test(st._ck||''))return'small';if(/electric|tesla/.test((v||'')+(st._ck||'')))return'elec';return'i4'}
 // the loop itself: `cyc` engine cycles of pressure pulses, wrapped round so it repeats without a seam
 function engLoop(T,rpm,sr,seed){let s=seed|0||7;const R=()=>{s=(s*1664525+1013904223)|0;return(s>>>0)/4294967296};const cy=120/rpm*sr,cyc=Math.max(6,Math.round(sr*(T.car?6:T.mo?7:1.5)/cy)),N=Math.round(cyc*cy),o=new Float32Array(N),k=T.k||0;
   const W=T.w||1,w=Math.min(cy*.045*Math.sqrt(W),sr*.0017*W),wn=Math.min(cy*.05*W,sr*.0045*W),L=Math.floor(Math.min(N-1,w*9));
@@ -22963,7 +23013,7 @@ const LOCAL_CHAT_R=30,LC_HEAR=16,PB={bubble:null};
 function sayOff(h){if(!h||!h.bubble)return;if(h.g)h.g.remove(h.bubble);h.bubble.material.map.dispose();h.bubble=null;h.bubbleT=0}
 // speech from inside a vehicle sits just above the roof, or just above the rider's head
 function carSayH(e){const v=e.veh,d=e.ai&&e.ai.drv;let t=v.half.y;try{if(d&&d.visible&&d.children.length){const b=new THREE.Box3().setFromObject(d);if(isFinite(b.max.y))t=Math.max(Math.min(t,b.max.y-e.b.position.y),b.max.y-e.b.position.y)}}catch(_){}return Math.min(t,v.half.y+1.6)-.62}
-function chatBubble(g,h,holder,text){holder.g=g;holder.rig={height:h};mobSay(holder,String(text).slice(0,120),true);const sp=holder.bubble,ms=(holder.bubbleT+1.5)*1000;setTimeout(()=>{if(holder.bubble===sp&&sp){g.remove(sp);sp.material.map.dispose();holder.bubble=null}},ms)}
+function chatBubble(g,h,holder,text){holder.g=g;holder.rig={height:h};clearTimeout(holder.cbT);mobSay(holder,clipText(text,240));const next=()=>{holder.cbT=setTimeout(()=>{if(!holder.bubble)return;if(holder.sayQ&&holder.sayQ.length){bubblePut(holder,holder.sayQ.shift());next()}else{const sp=holder.bubble;g.remove(sp);sp.material.map.dispose();holder.bubble=null}},(holder.bubbleT+(holder.sayQ&&holder.sayQ.length?.2:1.5))*1000)};next()} // a long one follows on, a bubble at a time
 const LC_GREET=/\b(hi|hello|hey|hiya|howdy|yo|greetings|sup|good (morning|afternoon|evening|day)|what'?s up)\b/i,LC_ALL=/\b(everyone|everybody|anyone|anybody|someone|somebody|guys|folks|people|y'?all|you all)\b/i,LC_HELP=/\b(help|please|need|emergency|hurt|stuck|lost|fire|thief|stop|careful|watch out|look out|follow|come|stay|wait)\b/i;
 const lcRx=n=>new RegExp('(^|[\\s,.!?@])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([\\s,.!?]|$)','i');
 // who hears it and finds it relevant: named, addressed by job, asked of the room, a greeting, a question or a plea, and close enough
@@ -25840,7 +25890,9 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='mop'){d.i=conn.pid;mopRecv(d);bcast(d,conn)}
   else if(d.t==='rise'){riseRecv(d);bcast(d,conn)}
   else if(d.t==='tire'){tireRecv(d);bcast(d,conn)}
-  else if(d.t==='sprm'){const m=mobById(d.nid);if(m&&/^#[0-9a-f]{6}$/i.test(d.c)&&!d.p&&!d.l)paintMob(m,d.c);if(m&&/^#[0-9a-f]{6}$/i.test(d.c))sprayReact(m,d.c,Math.max(0,Math.min(.6,+d.k||0)),conn.pid,!!d.b,typeof d.l==='string'?d.l.slice(0,8):null,!!d.f,!!d.p)}
+  else if(d.t==='spl'){const nw=performance.now();if(nw-(conn._st||0)>1000){conn._st=nw;conn._sn=0}if(++conn._sn>14)return;splatRecv(d);bcast(d,conn)}
+  else if(d.t==='sprv'){const e=dyn.find(q=>q.vid===d.v&&q.veh);if(e&&/^#[0-9a-f]{6}$/i.test(d.c))riderSpray(e,d.c,Math.max(0,Math.min(.6,+d.k||0)),conn.pid,!!d.p,!!d.f)}
+  else if(d.t==='sprm'){const m=mobById(d.nid);if(m&&/^#[0-9a-f]{6}$/i.test(d.c))sprayReact(m,d.c,Math.max(0,Math.min(.6,+d.k||0)),conn.pid,!!d.b,typeof d.l==='string'?d.l.slice(0,8):null,!!d.f,!!d.p)}
   else if(d.t==='nukethrow'){if(!nukeMay(id))return;nukeThrowFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='nuke'){if(!nukeMay(id,1)){NUKE_NO.set(id,{x:+d.x,y:+d.y,z:+d.z,t:performance.now()+4000});return}nukeFx(+d.x,+d.y,+d.z);bcast(d,conn)}
   else if(d.t==='rgf'){rgRecv(d);bcast(d,conn)}
@@ -25864,7 +25916,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='mob'){remoteMob(d);if(d.own===id){const m=mobById(d.nid);if(m)m.claim={id,x:+d.x,z:+d.z,f:+d.f||0,w:0,at:performance.now()}}bcast(d,conn)}
   else if(d.t==='mobrm'){const m=mobById(d.nid);if(m)mobGone(m);bcast(d,conn)}
   else if(d.t==='prog'||d.t==='progmv'){if(d.t==='progmv'?!progMoves(conn.pid,String(d.k||''),String(d.nk||'')):!progBlockOk(conn.pid,String(d.k||''))){try{conn.send({t:'prog',k:d.k,p:PROGS[d.k]||null})}catch(e){}return}if(d.t==='prog'&&d.p&&typeof d.p==='object'){if(mgRole(conn.pid)!=='super')d.p.sup=false;d.p.byk=tkey(conn.pid)}if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid)){d.p.admin=false;d.p.nodes=d.p.nodes.filter(nd=>!(nd&&PN[nd.type]&&PN[nd.type][1]==='admin'))}if(d.t==='prog'&&d.p&&Array.isArray(d.p.nodes)&&!mgAdmin(conn.pid))for(const nd of d.p.nodes)if(nd&&nd.type==='setvar'&&nd.p&&nd.p.scope==='server')nd.p.scope='player';applyProgMsg(d);bcast(d,conn)}
-  else if(d.t==='veh'){try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve){ve.fromNet=true;ve.owner=conn.pid}}catch(e){}bcast(d,conn)}
+  else if(d.t==='veh'){const ex=typeof d.vid==='string'&&dyn.find(e=>e.vid===d.vid&&e.veh);if(ex){if(ex===P.drive||vehTaken(ex)||![d.x,d.y,d.z,d.f].every(Number.isFinite))return;vehMove(d.vid,d.x,d.y,d.z,d.f);bcast(d,conn);return}try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve){ve.fromNet=true;ve.owner=conn.pid}}catch(e){}bcast(d,conn)}
   else if(d.t==='bx'){const nw=performance.now();if(nw-(conn._bx||0)<110)return;conn._bx=nw;const q={t:'bx',x:d.x|0,y:d.y|0,z:d.z|0};fx48(q.x,q.y,q.z);bcast(q,conn)}
   else if(d.t==='fx'){MP.applying=true;withFx(+d.sd||undefined,()=>explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q));MP.applying=false;bcast(d,conn)}
   else if(d.t==='sos'){try{sosCall(String(d.k),id)}catch(e){}}
@@ -25936,7 +25988,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
-    case'gad':gadRecv(d);break;case'spr':mistRecv(d);break;case'mop':mopRecv(d);break;case'rise':riseRecv(d);break;case'mfl':floorRecv(d);break;case'adz':adRecv(d);break;case'mpnt':{const m=mobById(d.nid);if(m)paintMob(m,d.c);break}case'rng':rgDo(d);break;case'nick':nickTake();break;case'tire':tireRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
+    case'gad':gadRecv(d);break;case'spr':mistRecv(d);break;case'mop':mopRecv(d);break;case'rise':riseRecv(d);break;case'mfl':floorRecv(d);break;case'adz':adRecv(d);break;case'spl':splatRecv(d);break;case'mpnt':{const m=mobById(d.nid);if(m)paintMob(m,d.c);break}case'rng':rgDo(d);break;case'nick':nickTake();break;case'tire':tireRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'msay':try{sayRecv(d)}catch(e){}break;case'pst':try{prodNet(d)}catch(e){}break;case'gops':try{gsRecv(d)}catch(e){}break;case'gtaker':try{gtakeRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;
@@ -25959,7 +26011,7 @@ function clientRecv(d){
     case'col':colNet(d);break;
     case'mob':remoteMob(d);break;
     case'prog':case'progmv':applyProgMsg(d);break;case'holo':applyHolo(d);break;case'sea':applyEnt(d);break;case'drop':applyDrop(d);break;case'hurt':applyHurt(d);break;case'take':applyTake(d);break;case'mobdie':applyDie(d);break;case'mobs':applyMobs(d);break;case'ents':if(Array.isArray(d.l))d.l.slice(0,80).forEach(applyEnt);break;
-    case'veh':try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve)ve.fromNet=true}catch(e){}break;
+    case'veh':if(typeof d.vid==='string'&&[d.x,d.y,d.z,d.f].every(Number.isFinite)&&vehMove(d.vid,d.x,d.y,d.z,d.f))break;try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve)ve.fromNet=true}catch(e){}break;
     case'bx':fx48(d.x|0,d.y|0,d.z|0);break;
     case'fx':withFx(+d.sd||undefined,()=>explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q));break;
     case'fires':fireSync(d.c);break;
@@ -26474,7 +26526,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   // ---- action animations (3rd person body + 1st person rig) ----
   try{gadTick(dt);vehWorkTick(dt)}catch(e){frameErr(e)}martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
   if(bwGizmo.visible&&!(inv[sel]&&inv[sel].type==='buildwand'))bwClear();
-  bwTick();bwAreaTick();paintTick(dt);remotePointTick(dt);try{rbTick(dt)}catch(e){}dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();screenTick();bdropTick(dt);mgTick(dt);botTick(dt);try{jetTick(dt)}catch(e){}try{regenTick()}catch(e){}try{livingTick(dt)}catch(e){console.error(e)}try{fireTick(dt)}catch(e){console.error(e)}try{ballTick(dt)}catch(e){}try{mechRemoteTick(dt)}catch(e){}try{tankTrackTick(dt)}catch(e){}try{instrTick(dt)}catch(e){}try{fearTick(dt)}catch(e){}corpseTick(dt);if(tick%6===0)selIdleTick();
+  bwTick();bwAreaTick();paintTick(dt);remotePointTick(dt);try{rbTick(dt)}catch(e){}dropTick();emoteTick();abilityTick(dt);spellTick();phoneTick();bdropTick(dt);mgTick(dt);botTick(dt);try{jetTick(dt)}catch(e){}try{regenTick()}catch(e){}try{livingTick(dt)}catch(e){console.error(e)}try{fireTick(dt)}catch(e){console.error(e)}try{ballTick(dt)}catch(e){}try{mechRemoteTick(dt)}catch(e){}try{tankTrackTick(dt)}catch(e){}try{instrTick(dt)}catch(e){}try{fearTick(dt)}catch(e){}corpseTick(dt);if(tick%6===0)selIdleTick();
   if(charging)charge=Math.min(1,charge+dt/chargeTime());
   let jn=0;hand.rotation.x=0;const ce=charging?sm(charge):0,full=charging&&charge>=1,jit=()=>full?Math.sin(clock.elapsedTime*(9+jn)+(jn++)*1.9)*.009:0;
   armR.rotation.set(armR.rotation.x,0,0);armL.rotation.set(armL.rotation.x,0,0);
@@ -27122,22 +27174,26 @@ const CAM_BT=new THREE.Vector3();
 // Only things you genuinely found in the world can be sold: blocks you broke out of the world as it was made, furniture you lifted from it, and fish you caught.
 // Anything from the spawner, a program, the Build menu, a saved edit, or another vendor has no `found` mark, so buyers turn it down.
 const VEND={mobs:new Map(),at:null};
-// ---- what things cost, in pounds, as they would in a real shop. Cheap things come in the packs they'd be sold in: key:price[:how many you get] ----
-const _priceT=`apple:5:12 banana:5:15 carrot:5:20 watermelon:6:2 cheese:5:2 bread:5:3 cookie:5:6 donut:6:4 cake:18 coffee:7:2 burger:9 hotdog:7 sandwich:5 pizza:13 icecream:5:2 croissant:6:3 muffin:6:2 bagel:7:2 pretzel:5:2 pie:7 cupcake:9:3 brownie:7:2 waffle:8 beer:7 stout:8 toast:5:2 hotchocolate:5 fries:5 kebab:10 taco:9:2 burrito:10 friedchicken:11 drumstick:6:2 sausage:6:4 steak:24 nachos:9 soda:5:3 subsandwich:8 orange:5:10 lemon:5:10 grapes:5:2 strawberry:6:2 pear:5:10 peach:5:6 plum:5:10 cherries:6:2 blueberries:6:2 pineapple:5:2 coconut:5:3 mango:6:4 kiwifruit:5:12 avocado:5:5 tomato:5:12 corn:5:6 potato:5:20 mushroom:5:12 broccoli:5:5 egg:5:12 milk:5:3 honey:7 lollipop:5:8 candycane:5:8 chocolatebar:5:3 gummybears:5:3 cottoncandy:5 marshmallow:5:2 macaron:9:4 milkshake:6 popcorn:6 smoothie:6 lemonade:5:2 energydrink:5:3 juice:5:3 waterbottle:5:6 sushi:12 ramen:13 spaghetti:12 soup:7 salad:8 ricebowl:9 dumplings:8 onigiri:6:2 fishandchips:12 bacon:6:4 crisps:5:4 cereal:5 friedegg:5:2 omelette:8 chocolatecake:24 pancake:9
- lantern:28 flashlight:24 umbrella:16 shovel:29 pickaxe:42 hoe:24 trowel:9 hammer:18 wrench:15 screwdriver:8 saw:17 crowbar:22 drill:95 nailgun:260 mop:14 paintbrush:7 paintcan:32 pepperspray:28 weldtorch:180 hose:26 fishingrod:65 fishingnet:28 walkietalkie:55 candle:6:3 tablelamp:35 lamp:60
- book:10 potion:35 orb:85 gem:950 trophy:45 necklace:480 ring:1450 coin:35 key:6 eightball:12 rubberduck:5 guitar:220 tablet:420 remote:15 camera:560 phone:650 balloon:5:6 teddy:24 ball:8 yoyo:9 cannonball:75 snowball:5:16 horseshoe:14
- skateboard:75 baseball:12 tennisball:7:4 golfball:22:12 bowlingball:95 volleyball:22 rugbyball:24 tennisracket:85 golfclub:120 hockeystick:60 pingpongball:6:6`;
+// ---- what things cost, in dollars, as they would in a real shop. Whole dollars, halves and quarters only, never .99: the smallest coin in anybody's pocket is a quarter. key:price[:how many you get, for things sold by the box] ----
+const _priceT=`apple:0.75 banana:0.25 orange:1 lemon:0.75 pear:1 peach:1.25 plum:0.75 grapes:4 strawberry:4.5 cherries:5.5 blueberries:4.5 pineapple:4 coconut:3.5 mango:2 kiwifruit:0.75 watermelon:6.5 avocado:1.75 tomato:0.75 carrot:0.5 potato:0.75 corn:0.75 broccoli:2.5 mushroom:0.5 honey:8.5
+ bread:3.75 croissant:3.5 bagel:2.5 pretzel:4 toast:2.5 cookie:2 donut:1.75 muffin:3.25 cupcake:3.75 brownie:3.25 macaron:2.75 pie:14 cake:26 chocolatecake:30 waffle:8 pancake:8.5 cereal:5.25 egg:4.25:12 milk:4 cheese:5.5 bacon:3.5 friedegg:2.5 omelette:11 crisps:2.25 popcorn:5 marshmallow:3.25
+ coffee:3.5 hotchocolate:4.25 milkshake:6.5 smoothie:7 juice:3.5 lemonade:3.25 soda:2 energydrink:3.5 waterbottle:1.5 beer:6 stout:7
+ burger:9.5 hotdog:4.5 sandwich:8.5 subsandwich:9.5 pizza:15 fries:4 kebab:10.5 taco:3.75 burrito:11 friedchicken:12 drumstick:2.5 sausage:3.5 steak:28 nachos:9.5 fishandchips:15 sushi:14 ramen:14.5 spaghetti:13.5 soup:7.5 salad:10.5 ricebowl:11.5 dumplings:9 onigiri:3.5
+ icecream:4.5 lollipop:0.5 candycane:0.5 chocolatebar:2 gummybears:2.75 cottoncandy:5
+ lantern:28 flashlight:18 umbrella:16 shovel:29 pickaxe:38 hoe:24 trowel:9 hammer:18 wrench:16 screwdriver:7.5 saw:19 crowbar:24 drill:95 nailgun:260 mop:16 paintbrush:6.5 paintcan:36 pepperspray:16 weldtorch:180 hose:32 fishingrod:60 fishingnet:28 walkietalkie:45 candle:6 tablelamp:35 lamp:60
+ book:15 potion:35 orb:85 gem:950 trophy:45 necklace:480 ring:1450 coin:35 key:5 eightball:13 rubberduck:4.5 guitar:220 tablet:450 remote:15 camera:650 phone:800 balloon:1.25 teddy:22 ball:6.5 yoyo:7.5 cannonball:75 snowball:0.25 horseshoe:14
+ skateboard:75 baseball:8.5 tennisball:5.5:3 golfball:24:12 bowlingball:95 volleyball:25 rugbyball:28 tennisracket:85 golfclub:110 hockeystick:60 pingpongball:4.5:6`;
 const VEND_PRICE={},VEND_PACK={};for(const q of _priceT.trim().split(/\s+/)){const[k,p,n]=q.split(':');VEND_PRICE[k]=Math.round(p*100);if(n)VEND_PACK[k]=+n}
-const VEND_LABEL={icecream:'Ice Cream',hotdog:'Hot Dog',teddy:'Teddy Bear',orb:'Crystal Ball',flashlight:'Torch',gem:'Cut Gemstone',coin:'Antique Coin',ring:'Gold Ring',necklace:'Gold Necklace'};
+const VEND_LABEL={icecream:'Ice Cream',hotdog:'Hot Dog',teddy:'Teddy Bear',orb:'Crystal Ball',flashlight:'Flashlight',crisps:'Chips',candycane:'Candy Cane',hotchocolate:'Hot Chocolate',fishandchips:'Fish and Chips',gem:'Cut Gemstone',coin:'Antique Coin',ring:'Gold Ring',necklace:'Gold Necklace'};
 // things that are made from a description: key:[what to make, name, price in pounds, how many]
 const GOODS={
-  jeans:['blue jeans','Blue Jeans',38],bjeans:['black jeans','Black Jeans',38],chinos:['brown chinos','Chinos',32],joggers:['grey joggers','Joggers',26],shorts:['navy shorts','Shorts',18],skirt:['red skirt','Red Skirt',28],trousers:['black trousers','Smart Trousers',45],dungarees:['blue dungarees','Dungarees',48],
-  tee:['white t-shirt','White T-Shirt',12],btee:['black t-shirt','Black T-Shirt',12],rtee:['red t-shirt','Red T-Shirt',12],polo:['green polo','Polo Shirt',24],shirt:['white shirt','White Shirt',29],bshirt:['blue shirt','Blue Shirt',29],jersey:['red jersey','Football Shirt',65],tank:['grey tank top','Tank Top',10],
-  hoodie:['black hoodie','Black Hoodie',42],ghoodie:['grey hoodie','Gray Hoodie',42],phoodie:['pink hoodie','Pink Hoodie',42],jumper:['cream jumper','Knitted Jumper',46],cardigan:['green cardigan','Cardigan',48],blazer:['navy blazer','Blazer',110],coat:['brown coat','Wool Coat',165],leatherj:['black leather jacket','Leather Jacket',240],denimj:['blue denim jacket','Denim Jacket',68],
-  trainers:['white trainers','White Trainers',85],btrainers:['black trainers','Black Trainers',85],rtrainers:['red trainers','Red Trainers',95],shoes:['black shoes','Leather Shoes',78],loafers:['brown loafers','Loafers',70],sandals:['brown sandals','Sandals',26],slippers:['red slippers','Slippers',14],
+  jeans:['blue jeans','Blue Jeans',38],bjeans:['black jeans','Black Jeans',38],chinos:['brown chinos','Chinos',32],joggers:['grey joggers','Joggers',26],shorts:['navy shorts','Shorts',18],skirt:['red skirt','Red Skirt',28],trousers:['black trousers','Dress Pants',45],dungarees:['blue dungarees','Overalls',48],
+  tee:['white t-shirt','White T-Shirt',12],btee:['black t-shirt','Black T-Shirt',12],rtee:['red t-shirt','Red T-Shirt',12],polo:['green polo','Polo Shirt',24],shirt:['white shirt','White Shirt',29],bshirt:['blue shirt','Blue Shirt',29],jersey:['red jersey','Soccer Jersey',65],tank:['grey tank top','Tank Top',10],
+  hoodie:['black hoodie','Black Hoodie',42],ghoodie:['grey hoodie','Gray Hoodie',42],phoodie:['pink hoodie','Pink Hoodie',42],jumper:['cream jumper','Knit Sweater',46],cardigan:['green cardigan','Cardigan',48],blazer:['navy blazer','Blazer',110],coat:['brown coat','Wool Coat',165],leatherj:['black leather jacket','Leather Jacket',240],denimj:['blue denim jacket','Denim Jacket',68],
+  trainers:['white trainers','White Sneakers',85],btrainers:['black trainers','Black Sneakers',85],rtrainers:['red trainers','Red Sneakers',95],shoes:['black shoes','Leather Shoes',78],loafers:['brown loafers','Loafers',70],sandals:['brown sandals','Sandals',26],slippers:['red slippers','Slippers',14.5],
   cap:['a baseball cap','Cap',18],beanie:['a beanie','Beanie',14],cowboy:['a cowboy hat','Cowboy Hat',55],tophat:['a top hat','Top Hat',95],hardhat:['a hard hat','Hard Hat',16],santahat:['a santa hat','Santa Hat',7],backpack:['a backpack','Backpack',45],cape:['a red cape','Cape',35],
-  binoculars:['binoculars','Binoculars',120],compass:['a compass','Compass',22],parachute:['a parachute','Parachute',1450],grapple:['a grappling hook','Grappling Hook',180],extinguisher:['a fire extinguisher','Fire Extinguisher',38],jetpack:['a jetpack','Jetpack',285000],
-  football:['a football','Football',20],basketball:['a basketball','Basketball',25],skates:['roller skates','Roller Skates',68],gloves:['boxing gloves','Boxing Gloves',45],frisbee:['a frisbee','Frisbee',9],batb:['a baseball bat','Baseball Bat',35],batc:['a cricket bat','Cricket Bat',75],
+  binoculars:['binoculars','Binoculars',120],compass:['a compass','Compass',22],parachute:['a parachute','Parachute',1450],grapple:['a grappling hook','Grappling Hook',180],extinguisher:['a fire extinguisher','Fire Extinguisher',38],jetpack:['a jetpack','Jetpack',95000],
+  football:['a football','Soccer Ball',20],basketball:['a basketball','Basketball',25],skates:['roller skates','Roller Skates',68],gloves:['boxing gloves','Boxing Gloves',45],frisbee:['a frisbee','Frisbee',9],batb:['a baseball bat','Baseball Bat',35],batc:['a cricket bat','Cricket Bat',75],
   headphones:['headphones','Headphones',160],waterg:['a super soaker','Water Gun',24],foamg:['a nerf gun','Foam Dart Blaster',22],violin:['a violin','Violin',320],trumpet:['a trumpet','Trumpet',260],sax:['a saxophone','Saxophone',780],
   chainsaw:['a chainsaw','Chainsaw',310],hatchet:['a hatchet','Hatchet',34],machete:['a machete','Machete',38],sledge:['a sledgehammer','Sledgehammer',44],
   dagger:['a dagger','Dagger',90],spear:['a spear','Spear',180],mace:['a mace','Mace',260],flail:['a flail','Flail',290],rapier:['a rapier','Rapier',420],longsword:['a longsword','Claymore',680],katana:['a katana','Katana',850],baxe:['a battle axe','Battle Axe',540],whammer:['a war hammer','Warhammer',620],scythe:['a scythe','Scythe',140],staff:['a quarterstaff','Quarterstaff',60],nunchucks:['a pair of nunchucks','Nunchucks',32],shield:['an iron shield','Iron Shield',310],
@@ -27210,11 +27266,11 @@ const vendPrice=k=>{const kp=k.split('|');return k.startsWith('gear:')?GEAR[k.sl
 let _worth=null;
 function itemWorth(it){if(!_worth){_worth=new Map();const add=(n,p)=>{n=String(n).toLowerCase().replace(/[^a-z]/g,'');if(!_worth.has(n))_worth.set(n,p)};for(const k in VEND_PRICE){add(k,VEND_PRICE[k]/(VEND_PACK[k]||1));if(VEND_LABEL[k])add(VEND_LABEL[k],VEND_PRICE[k]/(VEND_PACK[k]||1))}for(const k in GOODS)add(GOODS[k][1],GOODS[k][2]*100/(GOODS[k][3]||1));for(const a of ARMS_ROWS)add(a[1],a[0].startsWith('ammo:')?a[2]/AMMO_KINDS[a[0].slice(5)][3]:a[2]);add('shotgun',140000);add('rifle',380000)}
   if(it.armor&&!it.cloth){const g=gearOf(it);if(g)return g.p}return _worth.get(String(it.name||'').toLowerCase().replace(/[^a-z]/g,''))||0}
-function vendOffer(it,buys){if(it&&!it.found&&(buys==='pawn'||buys==='any')&&it.paid>0&&it.type!=='ammo')return Math.max(1,Math.round(it.paid*.3));if(!it||!it.found)return 0;
-  if(it.type==='fish')return buys==='block'?0:[25,60,150,400,1200][it.rar|0]||25;
+function vendOffer(it,buys){if(it&&!it.found&&(buys==='pawn'||buys==='any')&&it.paid>0&&it.type!=='ammo')return Math.max(25,q25(it.paid*.3));if(!it||!it.found)return 0;
+  if(it.type==='fish')return buys==='block'?0:[450,900,2200,7500,26000][it.rar|0]||450;
   if(buys==='fish')return 0;
-  if(it.type==='block'){if(buys==='fish')return 0;const id=it.block;if(FURN.has(id))return 120;if(id===6||id===8||id===12)return 4;if(id===3||id===13)return 3;if(it.shape)return 3;return 2}
-  if(buys==='pawn'||buys==='any'){const w=itemWorth(it);return w?Math.max(1,Math.round(w*.4)):it.type==='gun'?9000:it.armor?1200:it.type==='ammo'?20:300}
+  if(it.type==='block'){if(buys==='fish')return 0;const id=it.block;return FURN.has(id)?500:id===6||id===8||id===12?50:25}
+  if(buys==='pawn'||buys==='any'){const w=itemWorth(it);return w?Math.max(25,q25(w*.4)):it.type==='gun'?9000:it.armor?1200:it.type==='ammo'?25:300}
   return 0}
 // The host (or a solo player) runs the vendors, like every other townsperson: they appear when any player is near, everyone sees the same
 // vendor doing the same thing, and the stall details travel in the spec so every copy can open its shop.
@@ -27253,7 +27309,7 @@ const SHOP=(()=>{
     if(cartelOn()){if(!own){const r=await deCarBuy(v[0]);if(!/^Bought/.test(r)){say(r,true);return}}const r2=deCarCall(v[0],at);say(r2,!/is here/.test(r2));SFX.play('coin',.6);render();return}
     const r=await bankReq('pay',v[2],'Bought a '+v[1]);if(!r.ok){say(r.msg==='Not enough money'?'Your bank account needs '+fmtCash(v[2]):(r.msg||'The bank said no'),true);return}
     const t=' '+DE_COLS[Math.floor(Math.random()*DE_COLS.length)]+' '+v[0]+' ',st=vehStyle(detectVehicle(t),t);let e=null;const cs=curSpawn;try{curSpawn=null;e=spawnVehicle(st,{x:at.x,y:(m.vend.y||P.pos.y)+1,z:at.z,f:0})}catch(er){console.error(er)}finally{curSpawn=cs}
-    try{const L=garLoad(),ent={name:v[1],st:JSON.parse(JSON.stringify(st)),t:Date.now()};L.unshift(ent);if(e)e.garId=ent.t;garSave()}catch(er){}SFX.play('coin',.8);say('Bought a '+v[1]+'. It\'s out front, and saved in your Garage');mobSay(m,'Enjoy the ride!');render()}
+    try{const L=garLoad(),ent={name:v[1],st:JSON.parse(JSON.stringify(st)),t:Date.now(),vid:e&&e.vid||undefined};L.unshift(ent);if(e)e.garId=ent.t;garSave()}catch(er){}SFX.play('coin',.8);say('Bought a '+v[1]+'. It\'s out front, and saved in your Garage');mobSay(m,'Enjoy the ride!');render()}
   async function buy(k,n,way){if(!cur)return;const pr=vendPrice(k)*n,v0=vendItem(k),pk=v0.count||1,it=Object.assign(v0,{count:n*pk});if(!canHold(it)){say('Your inventory is full',true);return}
     {const e=await charge(pr,way,cur.vendS.title);if(e){say(e,true);return}}it.paid=vendPrice(k)/pk;if(it.type==='ammo')giveAmmoItems(it.ammoK,it.count);else{delete it.ammoK;addItem(it)}try{afterInv()}catch(e){}say('Bought '+(n*pk>1?n*pk+'× ':'')+it.name+' for '+fmtCash(pr));const th=cur.vendS.thanks||['Enjoy!','Thank you!','Pleasure doing business!'];mobSay(cur,th[Math.floor(Math.random()*th.length)]);
     if(cur.vendS.illegal&&copNear(P.pos.x,P.pos.z,22)&&Math.random()<.7){try{setCrime(P.pos.x,P.pos.z,2)}catch(e){}say('A cop saw that!',true)}render()}
@@ -27895,25 +27951,38 @@ function lazyFurnTick(){if(NEWFURN.size){const t=performance.now()/1000;for(cons
   redraw()}
 // LIFTS: a real lift. An enclosed 2x2 shaft runs up the building with sliding doors on every floor; the car travels between floors
 // (doors close, it rides up or down the open shaft, a chime, doors open). Call it from any floor at the doors.
-const LIFTS=[];
+const LIFTS=[],FULLOP=q=>!GLASS_IDS.has(q)&&!isDoorId(q);
 function liftColumn(b){const G=b.G,inside=(x,y,z)=>{if(!getRaw(x,y-1,z))return false;for(let k=2;k<=12;k++)if(getRaw(x,y+k,z))return true;return false}; // 12: a tower's double-height lobby still counts as indoors
   const ok2=(x,z,f)=>{const y=G+(b.fh||4)*f+1;return inside(x,y,z)&&inside(x+1,y,z)&&inside(x,y,z+1)&&inside(x+1,y,z+1)};
   // find the real floor levels in each 2x2 column (setbacks shift upper floors off the 4-block grid) and take the column that serves the most
   const open=q=>!q||FURN.has(q)||q===DECOR||q===DECOR_T;
   const levels=(x,z)=>{const out=[];for(let y=G+1;y<=G+(b.fh||4)*b.total+(b.fh||4);y++){if([[0,0],[1,0],[0,1],[1,1]].every(([i,k])=>inside(x+i,y,z+k)&&!open(getRaw(x+i,y-1,z+k))&&open(getRaw(x+i,y,z+k))&&open(getRaw(x+i,y+1,z+k)))){out.push(y);y+=2}}return out};
   let col=b.fixed?[b.fixed.x,b.fixed.z]:null,ys=b.fixed?b.fixed.ys.slice():[];
-  // the lift goes in a corner of the room: try the cells nearest each inside corner, keep the one that serves the most floors (nearest its corner on a tie)
-  if(!b.fixed){const x0=b.x+1,z0=b.z+1,x1=b.x+b.w-3,z1=b.z+b.d-3,cand=[];for(const[cx,cz,sx,sz]of[[x0,z0,1,1],[x1,z0,-1,1],[x0,z1,1,-1],[x1,z1,-1,-1]])for(let a=0;a<5;a++)for(let c=0;c<5;c++)cand.push([cx+sx*a,cz+sz*c,a+c]);
-    cand.sort((p,q)=>p[2]-q[2]);let bestD=1e9;for(const[x,z,dd]of cand){if(x-1<b.x||z-1<b.z||x+2>b.x+b.w-1||z+2>b.z+b.d-1)continue;const l=levels(x,z);if(l.length>1&&(l.length>ys.length||l.length===ys.length&&dd<bestD)){col=[x,z];ys=l;bestD=dd}}}
-  for(let r=0;!b.fixed&&!col&&r<Math.max(b.w,b.d)&&ys.length<b.total;r++)for(let a=-r;a<=r;a++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(c))!==r)continue;const x=(b.lobbyAt?b.lobbyAt[0]:Math.floor(b.x+b.w/2))+a,z=(b.lobbyAt?b.lobbyAt[1]:Math.floor(b.z+b.d/2))+c;if(x-1<b.x||z-1<b.z||x+2>b.x+b.w-1||z+2>b.z+b.d-1)continue;const l=levels(x,z);if(l.length>1&&l.length>ys.length){col=[x,z];ys=l}}
-  if(!col)return;const[x,z]=col;
-  // doors go on the side with the most open floor in front of them
-  const SIDE=[[0,-1],[1,0],[0,1],[-1,0]],DC=s=>s===0?[[x,z-1],[x+1,z-1]]:s===2?[[x+1,z+2],[x,z+2]]:s===1?[[x+2,z],[x+2,z+1]]:[[x-1,z+1],[x-1,z]];
-  let side=b.fixed?b.fixed.side:0,best=b.fixed?1e9:-1;for(let s=0;s<4;s++){const[dx,dz]=SIDE[s];let n=0;for(const y of ys)for(const[cx,cz]of DC(s)){const px=cx+dx,pz=cz+dz;if(!getRaw(px,y,pz)&&!getRaw(px,y+1,pz)&&getRaw(px,y-1,pz))n++}if(n>best){best=n;side=s}}
+  // what's indoors on each level: anything a body three wide can walk to from the street is outside, covered or not (a porch, an arcade, a balcony), and each room is measured, so the doors never open on a cupboard
+  const X0=b.x-4,Z0=b.z-4,NX=b.w+8,NZ=b.d+8,LV=new Map(),solid=(X,y,Z)=>{const q=getRaw(X,y,Z);return !!q&&(isDoorId(q)||!open(q))},lv=y=>{let M=LV.get(y);if(M)return M;const N=NX*NZ,op=new Uint8Array(N),big=new Uint8Array(N),out=new Uint8Array(N),fl=new Uint8Array(N),room=new Int32Array(N),S=[];for(let c=0,k=0;c<NZ;c++)for(let a=0;a<NX;a++,k++){const X=X0+a,Z=Z0+c;op[k]=!solid(X,y,Z)&&!solid(X,y+1,Z)?1:0;fl[k]=solid(X,y-1,Z)?1:0}
+    for(let c=1;c<NZ-1;c++)for(let a=1;a<NX-1;a++){let q=1;for(let u=-1;u<2&&q;u++)for(let v=-1;v<2;v++)if(!op[(c+u)*NX+a+v]){q=0;break}big[c*NX+a]=q}
+    const seen=new Uint8Array(N),Q=[];for(let c=1;c<NZ-1;c++)for(let a=1;a<NX-1;a++)if((a===1||c===1||a===NX-2||c===NZ-2)&&big[c*NX+a]){seen[c*NX+a]=1;Q.push(c*NX+a)}while(Q.length){const k=Q.pop();for(let u=-1;u<2;u++)for(let v=-1;v<2;v++)out[k+u*NX+v]=1;for(const d of[1,-1,NX,-NX]){const q=k+d,a=q%NX;if(a>0&&a<NX-1&&q>=NX&&q<N-NX&&big[q]&&!seen[q]){seen[q]=1;Q.push(q)}}}
+    let id=0;for(let k=0;k<N;k++){if(room[k]||!op[k]||!fl[k]||out[k])continue;id++;let n=0;const W=[k];room[k]=id;while(W.length){const q=W.pop();n++;const a=q%NX;for(const d of[a<NX-1?1:0,a>0?-1:0,NX,-NX]){const r=q+d;if(d&&r>=0&&r<N&&!room[r]&&op[r]&&fl[r]&&!out[r]){room[r]=id;W.push(r)}}}S[id]=n}
+    LV.set(y,M={out,room,S});return M};
+  const at=(X,Z)=>(Z-Z0)*NX+X-X0,SIDE=[[0,-1],[1,0],[0,1],[-1,0]],DCA=(x,z,s)=>s===0?[[x,z-1],[x+1,z-1]]:s===2?[[x+1,z+2],[x,z+2]]:s===1?[[x+2,z],[x+2,z+1]]:[[x-1,z+1],[x-1,z]];
+  // part of the outside of the building: solid, with the open air (or the end of the plot) on its far side
+  const skin=(X,y,Z)=>{if(!solid(X,y,Z)&&!solid(X,y+1,Z))return false;for(const[u,v]of SIDE){const A=X+u,B=Z+v;if(A<X0+1||B<Z0+1||A>=X0+NX-1||B>=Z0+NZ-1||!solid(A,y,B)&&lv(y).out[at(A,B)])return true}return false};
+  let side=b.fixed?b.fixed.side:0;
+  // the whole shaft stands inside the walls, in a corner if it can, where its doors open into a proper room on the most floors
+  if(!b.fixed){const cand=[];for(let X=b.x+1;X<=b.x+b.w-3;X++)for(let Z=b.z+1;Z<=b.z+b.d-3;Z++)cand.push([X,Z]);let bs=-1e9;
+    for(const[X,Z]of cand){const l=levels(X,Z);if(l.length<2||l.length*100+60<bs)continue;const F=[],mid=l.filter(y=>{const o=lv(y).out;return![[0,0],[1,0],[0,1],[1,1]].some(([u,v])=>o[at(X+u,Z+v)])});if(mid.length<2)continue;
+      let hits=0,near=0;for(let a=-1;a<=2;a++)for(let c=-1;c<=2;c++){if(a>=0&&a<=1&&c>=0&&c<=1)continue;for(const y of[mid[0],mid[mid.length>>1]]){if(skin(X+a,y,Z+c)){const q=getRaw(X+a,y+1,Z+c);hits+=q&&!FULLOP(q)?4:.2}else if(solid(X+a,y,Z+c))near+=.3}}
+      for(const[u,v]of SIDE){const A=X+(u>0?3:u<0?-2:0),B=Z+(v>0?3:v<0?-2:0);if(A>=X0&&B>=Z0&&A<X0+NX&&B<Z0+NZ&&solid(A,mid[0],B))near+=2}
+      for(let s=0;s<4;s++){const[u,v]=SIDE[s],D=DCA(X,Z,s),ok=mid.filter(y=>{const M=lv(y);return D.every(([p,q])=>!skin(p,y,q)&&M.S[M.room[at(p+u,q+v)]]>=10)&&M.room[at(D[0][0]+u,D[0][1]+v)]===M.room[at(D[1][0]+u,D[1][1]+v)]});if(ok.length<2)continue;const sc=ok.length*100-hits*3+near;if(sc>bs){bs=sc;col=[X,Z];ys=ok;side=s}}}}
+  if(!col)return;const[x,z]=col,DC=s=>DCA(x,z,s);
   const doors=DC(side),rot=[0,3,2,1][side],[sdx,sdz]=SIDE[side],wall=b.fixed&&b.fixed.wall||colorId('#a7adb5'),trim=b.fixed&&b.fixed.trim||colorId('#5d656f'),cabF=b.fixed&&b.fixed.cab||colorId('#3a3e46'),isDoor=(a,c)=>doors.some(d=>d[0]===a&&d[1]===c);
+  // the outside of the building is left exactly as it was built, windows and all: the shaft never replaces a piece of it
+  const SK=new Set();if(!b.fixed)for(const y of ys)for(let a=-1;a<=2;a++)for(let c=-1;c<=2;c++)for(let yy=y;yy<=y+3;yy++)if(!(a>=0&&a<=1&&c>=0&&c<=1)&&solid(x+a,yy,z+c)&&(skin(x+a,y,z+c)||x+a<=b.x||z+c<=b.z||x+a>=b.x+b.w-1||z+c>=b.z+b.d-1))SK.add((x+a)+','+(z+c)+','+yy);
   for(let y=ys[0];y<ys[ys.length-1];y++)for(let a=0;a<2;a++)for(let c=0;c<2;c++)put(x+a,y,z+c,0);
+  // past a floor it doesn't stop at it's still walled in
+  if(!b.fixed)for(let y=ys[0];y<=ys[ys.length-1]+2;y++)for(let a=-1;a<=2;a++)for(let c=-1;c<=2;c++)if((a<0||a>1||c<0||c>1)&&!solid(x+a,y,z+c)&&!(isDoor(x+a,z+c)&&ys.some(q=>y===q||y===q+1)))put(x+a,y,z+c,wall);
   ys.forEach((y,i)=>{for(let a=-1;a<=2;a++)for(let c=-1;c<=2;c++){const X=x+a,Z=z+c,edge=a===-1||a===2||c===-1||c===2;
-      for(let yy=y;yy<=y+2;yy++){if(!edge){put(X,yy,Z,0);continue}if(isDoor(X,Z)&&yy<=y+1)continue;put(X,yy,Z,yy===y+2?trim:wall)}
+      for(let yy=y;yy<=y+2;yy++){if(!edge){put(X,yy,Z,0);continue}if(isDoor(X,Z)&&yy<=y+1)continue;if(!b.fixed&&SK.has(X+','+Z+','+yy))continue;put(X,yy,Z,yy===y+2&&isDoor(X,Z)?trim:wall)}
       if(!edge&&i>0)put(X,y-1,Z,0)} // the shaft is open between floors
     for(const[X,Z]of doors)put(X,y+2,Z,trim);
     doors.forEach(([X,Z],k)=>{furnRot.set(I(X,y,Z),rot);furnRot.set(I(X,y+1,Z),rot);put(X,y,Z,k?72:70);put(X,y+1,Z,60);for(const yy of[y,y+1]){const q=getRaw(X+sdx,yy,Z+sdz);if(q&&(FURN.has(q)||q===DECOR||q===DECOR_T))put(X+sdx,yy,Z+sdz,0)}})});
@@ -28513,7 +28582,7 @@ function frame(ts){requestAnimationFrame(frame);if(!WREADY||WBUSY||PREWARM)retur
   let left=0;if(raw>.055&&SLOW_RAW>.055)left=Math.min(raw,MP.role==='host'&&MP.players.size?.5:.25)-FRAME_DT;SLOW_RAW=raw;const lim=raw*(MP.role==='host'&&MP.players.size?750:500);
   let d=FRAME_DT;for(;;){const t0=performance.now();NET_BACK=Math.max(0,left)*1000;simStep(d);const now=performance.now();if(left<=.004||now-FRAME_T0+(now-t0)>lim)break;d=Math.min(.05,left);left-=d}
   NET_BACK=0;
-  const _p1=PERF?performance.now():0;try{memTick(raw)}catch(e){}try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(planet.visible)planet.position.copy(camera.position).addScaledVector(PLDIR,380);SKYB.tick();if(HPL.length)hpLay();occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();drawFrame()}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}if(DBG.on)try{dbgFrame(raw)}catch(e){DBG.on=false;console.error(e)}}
+  const _p1=PERF?performance.now():0;try{memTick(raw)}catch(e){}try{if(invOpen)renderDoll(clock.elapsedTime);sky.position.copy(camera.position);if(planet.visible)planet.position.copy(camera.position).addScaledVector(PLDIR,380);SKYB.tick();if(HPL.length)hpLay();occTick();batTick();if(PERF){renderer.info.autoReset=false;renderer.info.reset()}benchCam();sleepCam();try{screenTick()}catch(e){frameErr(e)} /* once the camera has stopped moving for this frame: worked out any earlier, the picture trails behind the screen it's on */drawFrame()}catch(e){frameErr(e)}if(PERF){PERF.step+=_p1-_p0;PERF.render+=performance.now()-_p1;PERF.n++;PERF.draws=renderer.info.render.calls}if(DBG.on)try{dbgFrame(raw)}catch(e){DBG.on=false;console.error(e)}}
 // a hidden tab gets no frames, and page timers drop to one a second: while anyone in a shared game is tabbed out, a worker's clock keeps the world going, without drawing it
 const BGW={w:null,last:0,n:0,cost:0},NLQ=[];
 function netLater(f,ms){if(document.hidden&&BGW.w)NLQ.push([performance.now()+ms,f]);else setTimeout(f,ms)}

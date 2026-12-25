@@ -874,7 +874,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.763</div>
+<div class="lver">v1.764</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3460,8 +3460,8 @@ function mesh(g,colour,x0,x1,y0,y1,z0,z1,kf=kindOf){
   const world=MESH_WORLD,V=meshRead(g,x0,x1,y0,y1,z0,z1),nx=x1-x0+2,nz=z1-z0+2,ny=y1-y0+2,ST=[1,nx*nz,nx],OFF=[1,-1,nx*nz,-nx*nz,nx,-nx];let F=0;
   for(let y=1;y<ny-1;y++)for(let z=1;z<nz-1;z++){let i=1+nx*(z+nz*y);for(let x=1;x<nx-1;x++,i++)if(V[i])for(let f=0;f<6;f++)if(!V[i+OFF[f]])F++}
   const n4=F*4,pos=new Float32Array(n4*3),nor=new Float32Array(n4*3),clr=new Float32Array(n4*3),aos=new Float32Array(n4),kinds=new Float32Array(n4),skys=new Float32Array(n4),edg=new Float32Array(n4*4),idx=n4>65535?new Uint32Array(F*6):new Uint16Array(F*6),c=[0,0,0],v=[0,0,0],ao=[0,0,0,0];
-  // open to the sky: nothing above this block in its column (snow settles there, never on floors indoors)
-  const tops=world?new Int16Array(nx*nz).fill(-2):null,skyAt=(x,y,z)=>{if(!world)return 1;const k=x-x0+nx*(z-z0);let t=tops[k];if(t===-2){t=-1;for(let yy=H-1;yy>=0;yy--)if(get(x,yy,z)){t=yy;break}tops[k]=t}return y>=t?1:0};
+  // open to the sky: nothing above this block in its column (snow settles there, never on floors indoors). 0 covered, 1 open, 2 a model: it can be anywhere, so the shader looks up the height map around you
+  const tops=world?new Int16Array(nx*nz).fill(-2):null,skyAt=(x,y,z)=>{if(!world)return 2;const k=x-x0+nx*(z-z0);let t=tops[k];if(t===-2){t=-1;for(let yy=H-1;yy>=0;yy--)if(get(x,yy,z)){t=yy;break}tops[k]=t}return y>=t?1:0};
   let b=0,q=0;
   for(let y=y0;y<y1;y++)for(let z=z0;z<z1;z++){let i=1+nx*(z-z0+1+nz*(y-y0+1));for(let x=x0;x<x1;x++,i++){
     const id=V[i];if(!id)continue;let kd=-1;
@@ -3661,13 +3661,23 @@ function buildHorizon(seed){
   horizon.add(new THREE.Mesh(g,mat));
 }
 const flash=new THREE.PointLight(0xffb347,0,9,2);scene.add(flash);
+const EYEU={value:new THREE.Vector3()},HMU={value:null},WETU={value:0},WETT={value:0}; // rain: how wet the ground is, and a clock for the rings in the puddles
 const SNOWU={value:0}; // ice age: how much snow lies on every upward face
 function voxelMaterial(extra={},opts={}){
   const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true},extra));m.extensions={derivatives:true};
-  m.onBeforeCompile=sh=>{sh.uniforms.uSnow=SNOWU;if(opts.df)sh.uniforms.uDF=opts.df;if(opts.born){sh.uniforms.uNowS=BORNU;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float born;varying float vBorn;').replace('#include <begin_vertex>','#include <begin_vertex>\nvBorn=born;');sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uNowS;varying float vBorn;').replace('void main() {','void main() {\n if(vBorn>0.){float ap=clamp((uNowS-vBorn)/.7,0.,1.);float n3=fract(41.3214*fract(dot(gl_FragCoord.xy,vec2(.0731,.00911))));if(ap<=n3)discard;}')}if(opts.fade){sh.uniforms.uLoad=FADEU.uLoad;sh.uniforms.uWorldF=FADEU.uWorld;sh.uniforms.uFadeOn=FADEU.uFadeOn}
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float ao;attribute float kind;attribute float sky;attribute vec4 edg;varying vec4 vEdg;varying float vAo;varying float vKind;varying float vSky;varying vec3 vVox;varying vec3 vNrm;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvAo=ao;vKind=kind;vSky=sky;vVox=position;vNrm=normal;vEdg=edg;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow;varying vec4 vEdg;varying float vAo;varying float vKind;varying float vSky;varying vec3 vVox;varying vec3 vNrm;\nfloat vh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}')
+  m.onBeforeCompile=sh=>{sh.uniforms.uSnow=SNOWU;sh.uniforms.uWet=WETU;sh.uniforms.uHm=HMU;sh.uniforms.uEye=EYEU;sh.uniforms.uWetT=WETT;if(opts.df)sh.uniforms.uDF=opts.df;if(opts.born){sh.uniforms.uNowS=BORNU;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float born;varying float vBorn;').replace('#include <begin_vertex>','#include <begin_vertex>\nvBorn=born;');sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uNowS;varying float vBorn;').replace('void main() {','void main() {\n if(vBorn>0.){float ap=clamp((uNowS-vBorn)/.7,0.,1.);float n3=fract(41.3214*fract(dot(gl_FragCoord.xy,vec2(.0731,.00911))));if(ap<=n3)discard;}')}if(opts.fade){sh.uniforms.uLoad=FADEU.uLoad;sh.uniforms.uWorldF=FADEU.uWorld;sh.uniforms.uFadeOn=FADEU.uFadeOn}
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float ao;attribute float kind;attribute float sky;attribute vec4 edg;varying vec4 vEdg;varying float vAo;varying float vKind;varying float vSky;varying vec3 vVox;varying vec3 vNrm;varying vec3 vSW;varying float vUp;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n{vec4 wq=vec4(position,1.);vec3 wn=normal;\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;wn=mat3(instanceMatrix)*wn;\n#endif\nvSW=(modelMatrix*wq).xyz;vUp=normalize(mat3(modelMatrix)*wn).y;}\nvAo=ao;vKind=kind;vSky=sky;vVox=position;vNrm=normal;vEdg=edg;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow;uniform float uWet;uniform float uWetT;varying vec4 vEdg;varying float vAo;varying float vKind;varying float vSky;varying vec3 vVox;varying vec3 vNrm;varying vec3 vSW;varying float vUp;uniform sampler2D uHm;uniform vec3 uEye;\n// how open to the sky this bit is\nfloat opn(){if(vSky<.5)return 0.;if(vSky<1.5)return step(.5,vNrm.y);if(vUp<.6)return 0.;float d=distance(vSW,uEye);if(d<1.4||d>46.)return 0.;return texture2D(uHm,(floor(vSW.xz)+.5)/96.).r<=vSW.y+.35?.85:0.;}\nfloat vh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(vh(i),vh(i+vec2(1.,0.)),f.x),mix(vh(i+vec2(0.,1.)),vh(i+vec2(1.,1.)),f.x),f.y);}')
+      .replace('#include <fog_fragment>',`
+#ifdef USE_FOG
+ if(uWet>.01&&vNrm.y>.5&&vSky>.5&&vSky<1.5&&vKind<1.5){ // standing water: puddles in the dips, a thin sheen on everything else, both picking up the sky, with rings where drops land
+  vec2 w=floor(vVox.xz*8.+1e-3)/8.;vec3 V=vVox-uEye;float ds=length(V);float fr=pow(1.-abs(V.y)/max(ds,.01),4.);
+  float flatG=vKind>.5?.35:1.;float pud=smoothstep(.60,.66,vn(w*.21+7.3)*.7+vn(w*.63)*.3)*smoothstep(.3,.8,uWet)*flatG;float ring=0.;
+  if(ds<26.&&uWet>.3){vec2 g=vVox.xz*1.1;vec2 c=floor(g);float h=vh(c),t=fract(uWetT*(.7+.5*h)+h*7.);vec2 q=fract(g)-.5-(vec2(vh(c+3.1),vh(c+9.7))-.5)*.4;float r=length(floor(q*9.)/9.);ring=(1.-smoothstep(.0,.07,abs(r-t*.32)))*(1.-t)*(1.-ds/26.);}
+  gl_FragColor.rgb*=1.-.22*pud;gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,clamp(uWet*(.03+.3*fr)*flatG+pud*(.09+.6*fr),0.,.85))+fogColor*ring*(.05+pud*.28);}
+#endif
+#include <fog_fragment>`)
       .replace('#include <color_fragment>',`
         vec3 base=vColor;vec3 an=abs(vNrm);
         vec2 uw=an.x>.5?vVox.yz:(an.y>.5?vVox.zx:vVox.xy);
@@ -3697,7 +3707,8 @@ function voxelMaterial(extra={},opts={}){
           vec2 g8=fract(uw*8.+1e-3);vec2 ge=min(g8,1.-g8);
           base*=1.-(1.-smoothstep(0.,.1,min(ge.x,ge.y)))*.06*tf;
         }
-        if(uSnow>0.&&vNrm.y>.5&&vSky>.5)base=mix(base,vec3(.93,.96,1.),uSnow);
+        float op=uWet>0.||uSnow>0.?opn():0.;if(uWet>0.)base*=1.-.3*uWet*op;
+        if(uSnow>0.&&op>0.){vec2 sw=floor(vVox.xz*4.+1e-3)/4.;float sn=vn(sw*.55)*.65+vh(sw)*.35;float sc=smoothstep(sn-.12,sn+.12,uSnow*1.3-.15)*op;base=mix(base,vec3(.93,.96,1.)*(.965+.05*vh(floor(uw*8.+1e-3))),sc);}
         float fw=length(fwidth(uw));
         float ed=1.;
         if(vKind>3.5&&vKind<4.5){vec2 e=min(f,1.-f);ed=min(e.x,e.y);}
@@ -4491,7 +4502,7 @@ function shGlass(ci){if(!shpChunk[ci])return null;const cx=ci%NCX,cz=Math.floor(
   for(let z=cz*CS;z<cz*CS+CS;z++)for(let x=cx*CS;x<cx*CS+CS;x++)for(let y=0,k=I(x,0,z);y<top;y++,k+=W*D){const id=vox[k];if(!id||!GLASS_IDS.has(id))continue;const code=SHP.get(k);if(code)shEmit(A,x,y,z,code,id,true)}return A}
 function putGlass(ci,yTop,wg,A){const cx=ci%NCX,cz=Math.floor(ci/NCX);let g=mesh(getGlass,terrainColour,cx*CS,cx*CS+CS,0,yTop,cz*CS,cz*CS+CS);if(A===undefined)A=shGlass(ci);
   if(A&&A.idx.length){GLSH.add(ci);const n0=g.attributes.position.count,n1=A.pos.length/3,o=new THREE.BufferGeometry();
-    for(const[k,z,src]of[['position',3,A.pos],['normal',3,A.nor],['color',3,A.clr],['ao',1,A.aos],['kind',1,A.kinds],['sky',1,null],['edg',4,A.edg]]){const a=new Float32Array((n0+n1)*z);a.set(g.attributes[k].array);if(src)a.set(src,n0*z);o.setAttribute(k,new THREE.BufferAttribute(a,z))}
+    for(const[k,z,src]of[['position',3,A.pos],['normal',3,A.nor],['color',3,A.clr],['ao',1,A.aos],['kind',1,A.kinds],['sky',1,A.skys],['edg',4,A.edg]]){const a=new Float32Array((n0+n1)*z);a.set(g.attributes[k].array);if(src)a.set(src,n0*z);o.setAttribute(k,new THREE.BufferAttribute(a,z))}
     const ix=new Uint32Array(g.index.count+A.idx.length);ix.set(g.index.array);for(let i=0,b=g.index.count;i<A.idx.length;i++)ix[b+i]=A.idx[i]+n0;o.setIndex(new THREE.BufferAttribute(ix,1));o.computeBoundingSphere();g.dispose();g=o}else GLSH.delete(ci);
   g=packGeo(g);if(!g.attributes.position||!g.attributes.position.count){g.dispose();return}const m=new THREE.Mesh(g,glassMat);m.renderOrder=1;m.receiveShadow=true;wg.add(m);chunkGlass[ci]=m}
 const disposeCM=m=>{if(m.isGroup){for(const k of m.children)k.geometry.dispose()}else m.geometry.dispose()};
@@ -4728,22 +4739,22 @@ function* buildChunkShapesGen(ci){LATES.delete(ci);if(!shpChunk[ci])return null;
   for(let x=cx*CS;x<cx*CS+CS;x++){yield;for(let z=cz*CS;z<cz*CS+CS;z++)for(let y=0,k=I(x,0,z),top=Math.min(H,chunkTop[ci]+2);y<top;y++,k+=W*D){const id=vox[k];if(!id)continue;const code=SHP.get(k);if(!code||GLASS_IDS.has(id))continue;
     shEmit(A,x,y,z,code,id)}}
   return A.idx.length?shGeoMesh(A):null}
-const shArrays=()=>({pos:[],nor:[],clr:[],aos:[],kinds:[],edg:[],idx:[]});
+const shArrays=()=>({pos:[],nor:[],clr:[],aos:[],kinds:[],skys:[],edg:[],idx:[],tc:new Map()});
 // glass only: true when this face is pressed against another piece of glass, which would otherwise show as a line through the pane
 function shGlHid(bs,b,x,y,z,nx,ny,nz){const a=nx?0:ny?1:2,s=nx+ny+nz>0,pl=b[s?a+3:a],u=(a+1)%3,w=(a+2)%3,hit=(L,p)=>{for(const q of L)if(q!==b&&q[s?a:a+3]===p&&q[u]<=b[u]&&q[u+3]>=b[u+3]&&q[w]<=b[w]&&q[w+3]>=b[w+3])return true;return false};
   if(hit(bs,pl))return true;if(pl!==(s?16:0))return false;const X=x+nx,Y=y+ny,Z=z+nz;if(!GLASS_IDS.has(get(X,Y,Z)))return false;const c=shGet(X,Y,Z);return c?hit(shBoxes(c,X,Y,Z,false),s?0:16):true}
 function shEmit(A,x,y,z,code,id,gls){const{pos,nor,clr,aos,kinds,edg,idx}=A,c=[0,0,0];
-    terrainColour(id,x,y,z,c);const kd=kindOf(id);
+    terrainColour(id,x,y,z,c);const kd=kindOf(id);let tp=A.tc.get(x+W*z);if(tp===undefined)A.tc.set(x+W*z,tp=colTop(x,z));const op=tp<=y+1?1:0;
     const bs=shBoxes(code,x,y,z,false);for(const bx of bs){const x0=x+bx[0]/16,y0=y+bx[1]/16,z0=z+bx[2]/16,x1=x+bx[3]/16,y1=y+bx[4]/16,z1=z+bx[5]/16;
       const F=[[1,0,0,x1,[[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]]],[-1,0,0,x0,[[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]]],[0,1,0,y1,[[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]]],[0,-1,0,y0,[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]]],[0,0,1,z1,[[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]]],[0,0,-1,z0,[[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]]]];
       for(const[nx,ny,nz,pl,vs]of F){if(gls&&shGlHid(bs,bx,x,y,z,nx,ny,nz))continue;// skip faces flush against a full opaque neighbour
         if((nx>0&&pl===x+1)||(nx<0&&pl===x)||(ny>0&&pl===y+1)||(ny<0&&pl===y)||(nz>0&&pl===z+1)||(nz<0&&pl===z)){if(shSolidFull(x+nx,y+ny,z+nz)&&getVis(x+nx,y+ny,z+nz)!==11)continue}
         const base=pos.length/3,sh=ny<0?.72:ny>0?1:(nx?.86:.93);
-        for(const v of vs){pos.push(v[0],v[1],v[2]);nor.push(nx,ny,nz);clr.push(c[0]*sh,c[1]*sh,c[2]*sh);aos.push(1);kinds.push(kd);edg.push(0,0,0,0)}
+        for(const v of vs){pos.push(v[0],v[1],v[2]);nor.push(nx,ny,nz);clr.push(c[0]*sh,c[1]*sh,c[2]*sh);aos.push(1);kinds.push(kd);A.skys.push(ny>0?op:0);edg.push(0,0,0,0)}
         idx.push(base,base+1,base+2,base,base+2,base+3)}}}
 function shGeo(A){const{pos,nor,clr,aos,kinds,edg,idx}=A;const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(clr,3));
-  geo.setAttribute('ao',new THREE.Float32BufferAttribute(aos,1));geo.setAttribute('kind',new THREE.Float32BufferAttribute(kinds,1));geo.setAttribute('edg',new THREE.Float32BufferAttribute(edg,4));geo.setIndex(idx);geo.computeBoundingSphere();return packGeo(geo)}
+  geo.setAttribute('ao',new THREE.Float32BufferAttribute(aos,1));geo.setAttribute('kind',new THREE.Float32BufferAttribute(kinds,1));geo.setAttribute('sky',new THREE.Float32BufferAttribute(A.skys,1));geo.setAttribute('edg',new THREE.Float32BufferAttribute(edg,4));geo.setIndex(idx);geo.computeBoundingSphere();return packGeo(geo)}
 function shGeoMesh(A){const m=new THREE.Mesh(shGeo(A),shpMat);m.castShadow=m.receiveShadow=true;return m}
 // ---- collision: player AABB against shape boxes; also reports the surface you land on / bump into ----
 let SH_TOP=-1e9,SH_BOT=1e9;
@@ -5028,7 +5039,7 @@ const WX_TYPES=[['normal','Clear'],['overcast','Overcast'],['windy','Windy'],['f
 const WX_SET=new Set(WX_TYPES.map(w=>w[0])),wxLabel=k=>(WX_TYPES.find(w=>w[0]===k)||WX_TYPES[0])[1];
 // pk: kind of precipitation, pre: how heavy, gray: how overcast, dim: sunlight lost, fog: how much the view distance closes in, snow: how much snow settles on the ground
 const WX_P={normal:{pk:null,pre:0,gray:0,dim:0,fog:0,snow:0,wind:0},overcast:{pk:null,pre:0,gray:.42,dim:.28,fog:.05,snow:0,wind:.12},windy:{pk:null,pre:0,gray:.12,dim:.06,fog:0,snow:0,wind:.75},fog:{pk:null,pre:0,gray:.5,dim:.24,fog:.7,snow:0,wind:0},drizzle:{pk:'rain',pre:.17,gray:.42,dim:.27,fog:.12,snow:0,wind:.05},
-  rain:{pk:'rain',pre:.5,gray:.55,dim:.4,fog:.2,snow:0,wind:.2},thunder:{pk:'rain',pre:.95,gray:.85,dim:.6,fog:.32,snow:0,wind:.6},snow:{pk:'snow',pre:.4,gray:.35,dim:.22,fog:.16,snow:.5,wind:.06},blizzard:{pk:'snow',pre:1,gray:.6,dim:.45,fog:.62,snow:.8,wind:1}};
+  rain:{pk:'rain',pre:.5,gray:.55,dim:.4,fog:.2,snow:0,wind:.2},thunder:{pk:'rain',pre:.95,gray:.85,dim:.6,fog:.32,snow:0,wind:.6},snow:{pk:'snow',pre:.4,gray:.46,dim:.2,fog:.16,snow:1,wind:.05},blizzard:{pk:'snow',pre:1,gray:.6,dim:.45,fog:.62,snow:1,wind:1}};
 // ---- NATURAL: the weather makes up its own mind. Each spell lasts anything from a few hours to well over a day of game time, and leads into something that could follow it: cloud builds before rain, rain before thunder, snow before a blizzard
 const WXN={on:false,left:0,cold:false},WX_NEXT={normal:{overcast:4,windy:2,fog:1.4,drizzle:.8},overcast:{normal:3,rain:2.6,drizzle:2,windy:1.2,fog:.6},windy:{normal:2.4,overcast:2,rain:1.4},fog:{normal:2.5,overcast:1.4,drizzle:.6},drizzle:{rain:2,overcast:1.6,normal:1.8},rain:{overcast:2,drizzle:1.6,thunder:1.7,normal:1.2},thunder:{rain:2.4,overcast:1.4,windy:.6},snow:{overcast:1.6,normal:1.6,blizzard:1.3},blizzard:{snow:3,overcast:1}},
   WX_LAST={normal:[.45,1.5],overcast:[.15,.55],windy:[.2,.6],fog:[.12,.35],drizzle:[.12,.4],rain:[.2,.7],thunder:[.12,.35],snow:[.25,.9],blizzard:[.14,.4]}; // in days
@@ -5039,18 +5050,19 @@ function wxPick(k){const dry=worldMode==='desert',N=Object.assign({},WX_NEXT[k]|
   let t=0;for(const q in N)t+=N[q];t*=Math.random();for(const q in N)if((t-=N[q])<=0)return q;return'normal'}
 function wxNatural(dt){if(!WXN.on||MP.role==='client'||disIsOn())return;WXN.left-=dt;if(WXN.left>0)return;const k=wxPick(WX.k);WXN.left=wxSpell(k);setWeather(k,false);SRV.cfg.wxNow=k;try{srvSaveCfg()}catch(e){}if(MP.role==='host')bcast({t:'wx',k,q:1})}
 function wxFromCfg(first){const c=SRV.cfg.weather;WXN.on=c==='natural';const k=WXN.on?(WX_SET.has(SRV.cfg.wxNow)?SRV.cfg.wxNow:'normal'):WX_SET.has(c)?c:'normal';if(WXN.on)WXN.left=wxSpell(k)*(.3+Math.random()*.7);if(first)WX.k=k;else setWeather(k)}
-const WX={k:'normal',wind:0,gust:0,pre:0,gray:0,dim:0,fog:0,snow:0,pk:'rain',flash:0,flash2:0,boltT:5,boltLife:0,shown:false,covered:false};
+const WX={k:'normal',wind:0,gust:0,pre:0,gray:0,dim:0,fog:0,snow:0,pk:'rain',flash:0,fl:null,flT:0,ind:0,indT:0,boltT:5,boltLife:0,shown:false,covered:false};
 function setWeather(k,notify){k=WX_SET.has(k)?k:'normal';const was=WX.k;WX.k=k;if(k!==was){WX.boltT=2+Math.random()*4;if(notify)try{genDone('Weather: '+wxLabel(k),false,'tip')}catch(e){}}}
 function hostSetWeather(k){if(k==='natural'){SRV.cfg.weather=k;SRV.cfg.wxNow=WX.k;WXN.on=true;WXN.left=20+Math.random()*60;srvSaveCfg();return}WXN.on=false;if(!WX_SET.has(k))k='normal';SRV.cfg.weather=k;srvSaveCfg();setWeather(k,true);if(MP.role==='host')bcast({t:'wx',k})}
-const cWxGrey=new THREE.Color(0x707a86),cWxStorm=new THREE.Color(0x3a4350),cWxSnow=new THREE.Color(0xb4bfcb),cWxFlash=new THREE.Color(0xdfe9ff),_wxC=new THREE.Color();
+const _snC=new THREE.Color(),SNOWD={v:0};const cWxGrey=new THREE.Color(0x8a939d),cWxStorm=new THREE.Color(0x3a4350),cWxSnow=new THREE.Color(0xb4bfcb),cWxFlash=new THREE.Color(0xdfe9ff),_wxC=new THREE.Color();
 function wxSky(u,day){
-  const g=Math.min(1,WX.gray*1.75);u.uClr.value=Math.max(0,1-g*1.25);
+  const g=Math.min(1,WX.gray*2.1);u.uClr.value=Math.max(0,1-g*1.25);
   if(g>.005){ // overcast: the sky fades toward a flat grey that still follows the time of day
     const base=WX.k==='thunder'?cWxStorm:(WX.k==='snow'||WX.k==='blizzard')?cWxSnow:cWxGrey;
     _wxC.copy(base).multiplyScalar(.12+.88*day);
     u.uTop.value.lerp(_wxC,g*.85);u.uMid.value.lerp(_wxC,g*.92);u.uHor.value.lerp(_wxC,g);u.uNight.value*=1-.9*Math.min(1,g*1.4)}
   if(WX.flash>.01){u.uTop.value.lerp(cWxFlash,WX.flash*.7);u.uMid.value.lerp(cWxFlash,WX.flash*.8);u.uHor.value.lerp(cWxFlash,WX.flash*.85)}}
-function wxLight(){if(WX.dim>.005){sun.intensity*=1-WX.dim;hemi.intensity*=1-.22*WX.dim}if(WX.flash>.01)hemi.intensity+=WX.flash*1.3}
+// cloud takes the hard edge off: the sun and its shadows fade out, and the light comes evenly from the whole sky instead
+function wxLight(){if(WX.dim>.005){sun.intensity*=1-.95*Math.min(1,Math.max(WX.dim*1.1,WX.gray*1.55));hemi.intensity*=1+.3*WX.gray-.5*WX.dim}if(WX.flash>.01)hemi.intensity+=WX.flash*1.3*(1-.65*WX.ind)}
 function wxClouds(){if(WX.gray>.005){_wxC.setHex(0x2a3038);cloudMat.emissive.lerp(_wxC,Math.min(1,WX.gray*.85))}}
 const _wxUp=new THREE.Vector3(0,1,0),_wxD=new THREE.Vector3(),wxBoltMat=new THREE.MeshBasicMaterial({color:0xf0f5ff,fog:false,transparent:true,opacity:.95,depthWrite:false});let wxBolt=null;
 function wxStrike(){
@@ -5064,27 +5076,39 @@ function wxStrike(){
   const seg=(A,B,w)=>{const len=A.distanceTo(B);if(len<.01)return;const m=new THREE.Mesh(new THREE.BoxGeometry(w,len,w),wxBoltMat);m.position.copy(A).add(B).multiplyScalar(.5);_wxD.copy(B).sub(A).normalize();m.quaternion.setFromUnitVectors(_wxUp,_wxD);m.frustumCulled=false;wxBolt.add(m)};
   for(let i=0;i<n;i++)seg(pts[i],pts[i+1],.9);
   for(let f=0;f<2;f++){let q=pts[4+Math.floor(Math.random()*10)].clone();for(let i=0;i<4;i++){const nq=q.clone();nq.x+=(Math.random()-.5)*14;nq.z+=(Math.random()-.5)*14;nq.y-=6+Math.random()*8;seg(q,nq,.45);q=nq}}
-  wxBolt.visible=true;WX.boltLife=.4;WX.flash=1;WX.flash2=.12;
-  const dist=Math.hypot(x-P.pos.x,z-P.pos.z),cover=WX.covered?.45:1;
-  setTimeout(()=>{try{SFX.play('thunder',Math.max(.2,1-dist/200)*cover)}catch(e){}},Math.min(2600,dist*10))}
+  wxBolt.visible=true;WX.boltLife=.4;wxFlash(1);
+  const dist=Math.hypot(x-P.pos.x,z-P.pos.z);wxThunder(dist)}
+// each strike flickers in its own way: one to four pulses, close together
+function wxFlash(p){WX.fl=[];let t=0;const n=1+Math.floor(Math.random()*3.6);for(let i=0;i<n;i++){WX.fl.push([t,p*(i?.45+Math.random()*.5:1)]);t+=.06+Math.random()*.13}WX.flT=0}
+function wxThunder(d){setTimeout(()=>{try{SFX.play('thunder',Math.max(.3,1-d/520),Math.min(1,d/200))}catch(e){}},Math.min(3200,d*9))}
+// most of a storm is lightning inside the cloud, a long way off: the sky lights up, and the rumble comes later
+function wxSheet(){wxFlash(.3+Math.random()*.35);wxThunder(180+Math.random()*220)}
+// how closed in you are, 0 (open air) to 1 (a room with the door shut): something overhead, and walls in how many directions
+const WX_DIR=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+function wxInside(){const v=P.drive&&P.drive.veh,x=P.pos.x,z=P.pos.z,y=P.pos.y+1.2;let ind=0;if(disCovered(x,P.pos.y,z)){let n=0;const by=Math.floor(y);for(const[a,b]of WX_DIR)for(let r=1;r<=14;r++){const q=getRaw(Math.floor(x+a*r),by,Math.floor(z+b*r));if(q&&(NAV_SOLID(q)||GLASS_IDS.has(q))&&!FURN.has(q)){n++;break}}ind=.3+.7*Math.max(0,Math.min(1,(n-3)/4.5))}
+  if(v&&!/bike|cycle|scooter|moped|atv|quad|kart|skate|segway|wagon|carriage|jet ?ski|boat|raft|canoe|buggy|tractor|balloon/i.test((v.label||'')+' '+(v.type||'')+' '+(v.name||'')))ind=Math.max(ind,.55);return ind}
 function wxTick(dt){
   const space=worldMode==='space',T=(space?WX_P.normal:WX_P[WX.k])||WX_P.normal,k=1-Math.exp(-dt/(WXN.on||MP.role==='client'?9:2.5));wxNatural(dt); // on its own it rolls in slowly
   for(const f of['pre','gray','dim','fog','snow','wind'])WX[f]+=(T[f]-WX[f])*k;
   {const t=clock.elapsedTime;WX.gust=WX.wind*(.62+.25*Math.sin(t*.37)+.18*Math.sin(t*.91+1.3)+.1*Math.sin(t*2.3))}
   if(T.pk&&(T.pk===WX.pk||WX.pre<.06||!WXN.on))WX.pk=T.pk;
   const dis=disIsOn()&&disLocal.k,under=document.body.classList.contains('underwater');
-  if(tick%10===0)WX.covered=(WX.pre>.02)?disCovered(P.pos.x,P.pos.y,P.pos.z):false;
+  if(tick%12===0&&(WX.pre>.02||WX.wind>.02)){WX.covered=disCovered(P.pos.x,P.pos.y,P.pos.z);WX.indT=wxInside()}WX.ind+=((WX.indT||0)-WX.ind)*Math.min(1,dt*2.6);
   // rain and snow reuse the disaster particle system, whose roof check keeps it from falling on people indoors
   if(!dis){if(WX.pre>.03&&!under){disPrecip(WX.pk,WX.pre,dt);WX.shown=true}else if(WX.shown){disPrecip(null,0,dt);WX.shown=false}}
   // snow settles on every upward face open to the sky, and melts away again when the weather clears
-  if(!(disIsOn()&&disLocal.k==='ice')){const tg=WX.snow,s=SNOWU.value;if(s!==tg){SNOWU.value+=(tg-s)*Math.min(1,dt*(tg>s?.03:.05));if(tg===0&&SNOWU.value<.002)SNOWU.value=0}}
-  if(WX.fog>.005&&!space&&!under){scene.fog.near*=1-.95*WX.fog;scene.fog.far*=1-.8*WX.fog}
-  if(WX.k==='thunder'&&!space&&WX.pre>.4){WX.boltT-=dt;if(WX.boltT<=0){WX.boltT=4+Math.random()*11;wxStrike()}}
-  if(WX.flash2>0){WX.flash2-=dt;if(WX.flash2<=0)WX.flash=Math.max(WX.flash,.7)}
-  WX.flash=Math.max(0,WX.flash-dt*3.4);
+  if(!(disIsOn()&&disLocal.k==='ice')){const tg=space||worldMode==='desert'&&!WX.pre?0:WX_P[WX.k].snow,s=SNOWU.value,up=WX.k==='blizzard'?1/28:1/55;if(s<tg){if(WX.pre>.1||s>0)SNOWU.value=Math.min(tg,s+dt*up)}else if(s>tg&&SNOWD.v<.05)SNOWU.value=Math.max(0,s-dt/60)}
+  if(WETU.value>0||SNOWU.value>0)hmTick();
+  try{snowTick(dt,space)}catch(e){frameErr(e)}try{wxTalk(dt,space)}catch(e){frameErr(e)}
+  {const wt=WX.pk==='rain'&&WX.pre>.03&&!space?Math.min(1,.4+WX.pre*1.1):0,w0=WETU.value;WETU.value+=(wt-w0)*Math.min(1,dt*(wt>w0?.09:.022));if(wt===0&&WETU.value<.004)WETU.value=0;WETT.value=(WETT.value+dt)%600}
+  // fog comes and goes in banks rather than sitting still
+  if(WX.fog>.005&&!space&&!under){const t=clock.elapsedTime,br=Math.min(.97,WX.fog*(1+.13*Math.sin(t*.09)+.07*Math.sin(t*.23+2)));scene.fog.near*=1-.95*br;scene.fog.far*=1-.8*br}
+  if(!dis)try{wxDebris(under||space?0:WX.gust,dt)}catch(e){}
+  if(WX.k==='thunder'&&!space&&WX.pre>.4){WX.boltT-=dt;if(WX.boltT<=0){WX.boltT=3+Math.random()*8;if(Math.random()<.45)wxStrike();else wxSheet()}}
+  WX.flash=Math.max(0,WX.flash-dt*(WX.flash>.35?6:2.2));if(WX.fl){WX.flT+=dt;while(WX.fl.length&&WX.fl[0][0]<=WX.flT)WX.flash=Math.max(WX.flash,WX.fl.shift()[1]);if(!WX.fl.length)WX.fl=null}
   if(wxBolt){WX.boltLife-=dt;wxBolt.visible=WX.boltLife>0&&(Math.floor(WX.boltLife*45)%4!==0)}
-  try{SFX.wind(space||under?0:WX.gust*(WX.covered?.3:1))}catch(e){}
-  try{SFX.rain(space||under?0:(WX.pk==='rain'?WX.pre:WX.pre*.25)*(WX.covered?.4:1))}catch(e){}
+  // snow falls without a sound; everything goes through one filter that closes as you go indoors
+  try{SFX.weather(space||under||WX.pk!=='rain'?0:WX.pre,space||under?0:WX.gust,WX.ind,WX.covered&&!P.drive)}catch(e){}
   if(WX.pk==='rain'&&WX.pre>.1&&!under){const nn=WX.pre*dt*14;let c=Math.floor(nn)+(Math.random()<nn%1?1:0);while(c-->0){const rx=P.pos.x+(Math.random()-.5)*36,rz=P.pos.z+(Math.random()-.5)*36;if(getRaw(Math.floor(rx),Math.floor(WLS-.3),Math.floor(rz))===38)ripple(rx,rz,.25+Math.random()*.3)}}}
 function updateSky(dt){
   if(!timeLock)dayT=(dayT+dt/DAYLEN)%1;
@@ -5096,7 +5120,7 @@ function updateSky(dt){
   scene.fog.color.copy(u.uHor.value);renderer.setClearColor(u.uHor.value);if(horizon.children[0])horizon.children[0].material.color.setRGB(.35+.65*day,.38+.62*day,.5+.5*day);
   if(e>0){LIGHTDIR.copy(SUNDIR);sun.intensity=.72*smooth(0,.22,e);sun.color.setHex(0xffb070).lerp(cW,smooth(.05,.35,e))}
   else{LIGHTDIR.copy(SUNDIR).negate();sun.intensity=.3*smooth(0,.2,-e);sun.color.setHex(0x9db4ff)}
-  hemi.intensity=.24+.3*day;hemi.color.setHex(0x3a4a80).lerp(cHd,day);hemi.groundColor.setHex(0x1a1c2a).lerp(cHg,day);if(worldMode==='space'){hemi.intensity=.2+.14*day;hemi.groundColor.setHex(0x2a2b30)}
+  hemi.intensity=.24+.3*day;hemi.color.setHex(0x3a4a80).lerp(cHd,day);hemi.groundColor.setHex(0x1a1c2a).lerp(cHg,day);if(SNOWU.value>.3)hemi.groundColor.lerp(_snC.setHex(0x93a6cc).lerp(cWxSnow,day),(SNOWU.value-.3)*.75);if(worldMode==='space'){hemi.intensity=.2+.14*day;hemi.groundColor.setHex(0x2a2b30)}
   wxLight();
   cloudMat.emissive.setHex(0x0c1020).lerp(cCl,day);wxClouds();
   water.material.color.setHex(0x0d2a55).lerp(cWa,day);
@@ -5218,7 +5242,6 @@ const SFX=(()=>{
       const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=1500;hp.Q.value=.5;const pk=ctx.createBiquadFilter();pk.type='peaking';pk.frequency.value=4300;pk.Q.value=.8;pk.gain.value=7;const lo=ctx.createBiquadFilter();lo.type='lowpass';lo.frequency.value=9500;const g=ctx.createGain();g.gain.value=0;s.connect(hp).connect(pk).connect(lo).connect(g).connect(master);s.start();sprayN={g,t:-9,v:0}}
     const S=sprayN,gap=now-S.t;S.v=gap<.05?Math.max(v,S.v*.97):v;if(gap>.12){nz(.014,2600,1700,1.6,.5*v,'bandpass',0,false,.001);nz(.07,3200,5200,.7,.32*v,'bandpass',.008,false,.002)}
     S.t=now;const q=S.g.gain;if(q.cancelAndHoldAtTime)q.cancelAndHoldAtTime(now);else q.cancelScheduledValues(now);q.setTargetAtTime(S.v*.17,now,.018);q.setTargetAtTime(0,now+.075,.028)}
-  let rainG=null;
   let waterG=null;
   // chainsaw engine: a buzzy saw wave with a two-stroke putter that revs up with the level (0 = off)
   let sawN=null;
@@ -5242,11 +5265,27 @@ const SFX=(()=>{
     else{const arp=[0,2,1,3,0,2,1,3];rnote(t,mf(ch[arp[b%8]]),beat*2,.06,'triangle',.005);if(b%4===0)rnote(t,mf(ch[0]-12),beat*4,.07,'sine',.01);if(b===0||b===6||b===8||b===12)rnote(t,mf(ch[(b/2)%4]+24),beat*(b===12?4:2),.045,'sine',.02)}}
   function setRadio(st,v){if(v!=null)RAD.vol=v;if(!ctx)init();if(!ctx)return;if(!RAD.bus){RAD.bus=ctx.createGain();RAD.bus.connect(master)}RAD.bus.gain.setTargetAtTime(st?RAD.vol*.9:0,ctx.currentTime,.15);
     if(st!==RAD.st){RAD.st=st;RAD.step=0;RAD.next=ctx.currentTime+.1}if(st&&!RAD.iv)RAD.iv=setInterval(()=>{if(!RAD.st||!ctx||document.hidden)return;const beat=60/BPM[RAD.st]/4;if(RAD.next<ctx.currentTime)RAD.next=ctx.currentTime+.05;while(RAD.next<ctx.currentTime+.3){radioStep(RAD.next,RAD.st,RAD.step++);RAD.next+=beat}},90);if(!st&&RAD.iv){clearInterval(RAD.iv);RAD.iv=null}}
-  // wind: two bands of noise that swell and drop with the gusts, low and breathy, never whistling
-  let windG=null;function setWind(l){if(!ctx||vol<=0||!windG&&l<.02)return;if(!windG){const b=ctx.createBuffer(1,ctx.sampleRate*5,ctx.sampleRate),d=b.getChannelData(0);let y=0;for(let i=0;i<d.length;i++){y+=.06*((Math.random()*2-1)-y);d[i]=y*3.4}for(let i=0;i<4000;i++){const k=i/4000;d[i]=d[i]*k+d[d.length-4000+i]*(1-k)}
-      const s=ctx.createBufferSource();s.buffer=b;s.loop=true;s.loopEnd=5-4000/ctx.sampleRate;const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=300;f.Q.value=.4;const g=ctx.createGain();g.gain.value=0;s.connect(f).connect(g).connect(master);s.start();windG={g,f}}
-    l=Math.max(0,l);windG.g.gain.setTargetAtTime(l*.32,ctx.currentTime,.5);windG.f.frequency.setTargetAtTime(220+l*620,ctx.currentTime,.6)}
-  function setRain(l){if(!ctx||vol<=0)return;if(!rainG){const b=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource();s.buffer=b;s.loop=true;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=2600;f.Q.value=.35;const g=ctx.createGain();g.gain.value=0;s.connect(f).connect(g).connect(master);s.start();rainG=g}rainG.gain.setTargetAtTime(Math.max(0,l)*.09,ctx.currentTime,.4)}
+  // WEATHER: rain and wind and thunder share one bus. Indoors its filter closes and it drops back, and the drumming on the roof comes through instead
+  let WB=null;
+  function wxLoop(sec,fill,x=.25){const sr=ctx.sampleRate,n=Math.floor(sr*sec),k=Math.floor(sr*x),raw=new Float32Array(n+k);fill(raw,sr);const b=ctx.createBuffer(1,n,sr),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=i<k?raw[i]*Math.sqrt(i/k)+raw[n+i]*Math.sqrt(1-i/k):raw[i];const s=ctx.createBufferSource();s.buffer=b;s.loop=true;return s}
+  const wxF=(t,f,q)=>{const n=ctx.createBiquadFilter();n.type=t;n.frequency.value=f;if(q!=null)n.Q.value=q;return n},wxG=(v=0)=>{const g=ctx.createGain();g.gain.value=v;return g};
+  function wxBus(){if(WB)return WB;const lp=wxF('lowpass',16000,.3),g=wxG(1);lp.connect(g).connect(master);
+    // the steady hush, soft at the top so it never hisses
+    const hush=wxLoop(5,(d)=>{let a=0,b2=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;a=a*.86+w*.14;b2=b2*.4+w*.6;d[i]=(a*1.5+b2*.35)}}),hg=wxG(),hf=wxF('lowpass',5200,.3),hh=wxF('highpass',260,.4);hush.connect(hf).connect(hh).connect(hg).connect(lp);
+    // single drops, close by: thousands of tiny ticks, each its own pitch and weight
+    const drops=(rate,f0,f1,dec,amp)=>(d,sr)=>{const n=Math.floor(d.length/sr*rate);for(let k=0;k<n;k++){const at=Math.floor(Math.random()*d.length),f=f0*Math.pow(f1/f0,Math.random()),v=amp*Math.pow(Math.random(),2.6),L=Math.floor(sr*dec*(.5+Math.random())),w=6.283*f/sr;for(let i=0;i<L&&at+i<d.length;i++){const e=Math.exp(-5*i/L)*Math.min(1,i/12);d[at+i]+=v*e*(Math.sin(w*i)*.55+(Math.random()*2-1)*.45)}}};
+    const pat=wxLoop(7,drops(150,900,4200,.012,.9)),pg=wxG();pat.connect(pg).connect(lp);
+    // heavy rain: the low roar of it all hitting the ground
+    const roar=wxLoop(5,(d)=>{let y=0;for(let i=0;i<d.length;i++){y+=.05*((Math.random()*2-1)-y);d[i]=y*4}}),rg=wxG(),rf=wxF('lowpass',520,.3);roar.connect(rf).connect(rg).connect(lp);
+    // on the roof above you: soft low knocks, not filtered with the rest
+    const roof=wxLoop(8,drops(70,140,520,.05,.8)),og=wxG(),of=wxF('lowpass',900,.3);roof.connect(of).connect(og).connect(master);
+    // wind: low and breathy, never a whistle
+    const wind=wxLoop(9,(d,sr)=>{let y=0,m=.6,mt=.6;for(let i=0;i<d.length;i++){if(i%Math.floor(sr*.4)===0)mt=.35+Math.random()*.75;m+=(mt-m)*.00006;y+=.06*((Math.random()*2-1)-y);d[i]=y*3.4*m}},.6),wf=wxF('lowpass',300,.4),wg=wxG();wind.connect(wf).connect(wg).connect(lp);
+    for(const n of[hush,pat,roar,roof,wind])n.start();return WB={lp,g,hg,hf,pg,rg,og,wf,wg}}
+  function setWx(rain,wind,ind,roof){if(!ctx||vol<=0)return;if(!WB&&rain<.02&&wind<.02)return;const B=wxBus(),t=ctx.currentTime,S=(p,v,k=.5)=>p.setTargetAtTime(v,t,k);rain=Math.max(0,rain);wind=Math.max(0,wind);ind=Math.max(0,Math.min(1,ind));
+    S(B.lp.frequency,16000*Math.pow(.034,ind),.25);S(B.g.gain,1-.52*ind,.25);
+    S(B.hg.gain,Math.pow(rain,.8)*.066);S(B.hf.frequency,3200+rain*2600);S(B.pg.gain,rain>.01?.1+.09*Math.min(1,rain*2):0);S(B.rg.gain,Math.max(0,rain-.3)*.15);S(B.og.gain,roof?ind*Math.pow(rain,.7)*.2:0,.4);
+    S(B.wg.gain,wind*.24);S(B.wf.frequency,220+wind*620,.6)}
   const S={
     gunPistol:(v=1,b=1)=>WSND.gun('pistol',v,b),
     gunRifle:(v=1,b=1)=>WSND.gun('rifle',v,b),
@@ -5370,9 +5409,12 @@ const SFX=(()=>{
     chime:(v=1)=>{const N=[1047,1175,1319,1568,1760];for(let i=0;i<5;i++){const f=N[Math.floor(Math.random()*5)],d=i*.13+Math.random()*.1;tn(1.6,f,f,.05*v,'sine',d);tn(.8,f*2.7,f*2.7,.016*v,'sine',d)}},
     boing:(v=1)=>{tn(.3,150,520,.3*v,'triangle');tn(.22,300,900,.08*v,'sine',.03)},
     sawCut:(v=1)=>{nz(.11,2800,1500,2.2,.1*v,'bandpass');nz(.09,700,400,1,.08*v,'lowpass')},
-    thunder:(v=1)=>{nz(.5,420,90,.5,.5*v,'lowpass');nz(2.8,280,45,.5,.55*v,'lowpass',.08);nz(1.8,160,35,.6,.4*v,'lowpass',.55);tn(1.9,72,28,.5*v,'sine',.05)}
+    crunch:(v=1)=>{const g=v*(.8+Math.random()*.4),p=.85+Math.random()*.3;nz(.11,520*p,260,.7,.34*g,'lowpass',0,false,.012);for(let i=0,t=0;i<9;i++){const k=Math.sin(Math.PI*(i+.6)/9.6);nz(.014+Math.random()*.022,(1500+Math.random()*2300)*p,900*p,1.3,.2*g*k*(.5+Math.random()*.8),'bandpass',t,false,.002);t+=.008+Math.random()*.014+(i===4?.03:0)}},
+    // h: how far off it is, 0 (overhead) to 1. Close by it tears and cracks first; far away only the low roll reaches you
+    thunder:(v=1,h=.4)=>{const was=out;out=wxBus().lp;try{const near=1-h;if(near>.45){const c=v*(near-.35)*1.5;for(let i=0,t=0;i<3+Math.floor(Math.random()*3);i++){nz(.05+Math.random()*.09,3800-Math.random()*1600,700,.6,.5*c*(i?.55:1),'bandpass',t,true,.002);t+=.03+Math.random()*.07}nz(.5,900,110,.5,.7*c,'lowpass',.05,true,.004);tn(.9,88,34,.55*c,'sine',.04)}
+      let t=near>.45?.12:0;const n=5+Math.floor(Math.random()*4);for(let i=0;i<n;i++){const L=1.1+Math.random()*1.9,k=1-i/(n+2);nz(L,150+near*170+Math.random()*90,48,.5,v*(1+2.6*h)*(.3+Math.random()*.45)*k,'lowpass',t,true,.09+h*.35);t+=.25+Math.random()*(.5+h*.5)}}finally{out=was}}
   };
-  return{init,ac:()=>ctx?{ctx,master}:null,rain:setRain,wind:setWind,water:setWater,saw:setSaw,radio:setRadio,radioSt:()=>RAD.st,radioVol:()=>RAD.vol,play:(n,v=1,h)=>{if(!ctx||!S[n]||vol<=0)return;try{S[n](v,h)}catch(e){}},setVol(v){vol=v;if(master)master.gain.value=v}};
+  return{init,ac:()=>ctx?{ctx,master}:null,weather:setWx,water:setWater,saw:setSaw,radio:setRadio,radioSt:()=>RAD.st,radioVol:()=>RAD.vol,play:(n,v=1,h)=>{if(!ctx||!S[n]||vol<=0)return;try{S[n](v,h)}catch(e){}},setVol(v){vol=v;if(master)master.gain.value=v}};
 })();
 const distVol=(x,y,z)=>Math.max(0,1-Math.hypot(x-P.pos.x,y-P.pos.y,z-P.pos.z)/70);
 
@@ -7651,7 +7693,7 @@ function tryPlace(text,h){const t=' '+String(text).toLowerCase()+' ',w=' '+h.w+'
   const f=PLACE_FALL[h.w.split(' ').pop()];if(f&&(!e||e[0]==='house'&&h.w!=='house'))e=BUILD_RE.find(b=>b[0]===f)||e;if(!e)return false;const md=spawnBuilding(e[2],t);if(!md)return false;
   log('✦ '+modName(parseMods(t),cap(h.ws.filter(q=>!/^(a|an|the|some|giant|big|huge|tiny|small|little|old|red|blue|green)$/.test(q)).slice(-3).join(' ')||e[0])),'ok');return true}
 let headK=null;
-const GUN_ALIAS=[[/\b(m-?16|m-?4|m4a1|ar-?15|scar-?[hl]?|famas|aug|g36)\b/gi,'assault rifle'],[/\b(p-?90|mp-?5|mp-?7|ump-?45|mac-?10|vector smg)\b/gi,'smg'],[/\b(glock( ?\d\d)?|beretta|m1911|colt 45|walther ppk|sig sauer|desert eagle|deagle)\b/gi,'pistol'],[/\bbroken bottle\b/gi,'shiv'],[/\bbayonet\b/gi,'combat knife'],[/\b(pool|snooker) cue\b/gi,'quarterstaff']];
+const GUN_ALIAS=[[/^((?:(?!\b(?:enemy|army|military|police|swat|angry|hostile|friendly|evil|good|old|young|female|male|elite|zombie|robot|skeleton|alien|with|who|named|called)\b).)*)\bsniper\s*$/i,'$1sniper rifle'],[/\b(m-?16|m-?4|m4a1|ar-?15|scar-?[hl]?|famas|aug|g36)\b/gi,'assault rifle'],[/\b(p-?90|mp-?5|mp-?7|ump-?45|mac-?10|vector smg)\b/gi,'smg'],[/\b(glock( ?\d\d)?|beretta|m1911|colt 45|walther ppk|sig sauer|desert eagle|deagle)\b/gi,'pistol'],[/\bbroken bottle\b/gi,'shiv'],[/\bbayonet\b/gi,'combat knife'],[/\b(pool|snooker) cue\b/gi,'quarterstaff']];
 function tryGenerate1(text){text=String(text||'');for(const[a,b]of GUN_ALIAS)text=text.replace(a,b);text=tankyText(String(text||'').replace(/\b(tank|zombie|skeleton|robot|goblin|troll|demon|mummy|vampire|alien|ghost|werewolf|golem|soldier|knight|gorilla)\b/gi,q=>q.toLowerCase())).replace(/\b(?:the\s+)?bat ?mobile\b/i,'black armoured sports car').replace(/\b(metal(?:lic)?|steel|iron|alumin(?:i)?um|wooden|wood|titanium|gold(?:en)?|silver|chrome|brass|copper|bronze|diamond|carbon(?: fib(?:re|er))?|spiked|spiky|barbed(?: wire)?|nail(?:ed)?|sports?|rounders|softball|little league|swinging|heavy|plastic|foam|glass)( +[a-z]+)? +bat(s)?\b(?! ?(?:wing|cave|man|girl|animal|creature|costume|mask))/i,(q,a,b,c)=>/^ *(baseball|cricket|softball|vampire|fruit)$/.test(b||'')?q:a+(b||'')+' baseball bat'+(c||''));if(mgBlockSpawn()){genDone('Spawning is turned off in this minigame',true);return true}if(flowerPot(text))return true;if(!cartelOn()&&adultText(' '+text.toLowerCase()+' ')){genDone('Drugs and the drug trade are only in the Drug Empire minigame',true);return true}{const nm=String(text||'').trim().match(NAMED_RE);if(nm&&!/\b(spell ?book|book|song|film|movie|ship called|boat called)\b/i.test(nm[1])){const name=cleanName(nm[2].replace(/\b[a-z]/g,c=>c.toUpperCase())).slice(0,24);if(name){const cnt=parseInt((nm[1].match(/^\s*(\d+)\b/)||[])[1])||1;pendingName={name,n:Math.min(20,cnt),until:performance.now()+45000};text=nm[1]}}}{const sx=speciesText(text);if(sx){genDone(sx,false,'spawn');return true}}{const sb=makeSpellbook(text);if(sb){addItem(sb);log('✦ '+sb.name,'ok');return true}}{const sp=creatureModSplit(text);if(sp){pendingMods=sp.mods;try{if(tryGenerate(sp.head))return true}finally{pendingMods=null}}}{const ab=abilityText(text);if(ab){log('✦ '+ab,'ok');return true}}{const bi=beltItemFor(text);if(bi){giveBelt(bi);log('✦ '+bi.name,'ok');return true}}{const mb=moneyBagReq(text);if(mb){if(!mintOk()){log(MINT_NO,'err');return true}addItem(moneyBagItem(mb));try{afterInv()}catch(_){}log('✦ Money bag ('+fmtCash(mb)+'). Click it to open','ok');return true}}{const hk0=headKind(text),mo=hk0&&hk0.k!=='thing'?null:moneyItems(text);if(mo){if(!mintOk()){log(MINT_NO,'err');return true}log('✦ '+giveMoney(mo),'ok');return true}}if(/\bninja ?(swords?|blades?|claws?|stars?|smoke|weapons?)\b|ninjato|kusarigama|tessen|war ?fan|\btonfas?\b|smoke ?bombs?|shuriken|throwing (kunai|stars?)|\bkunais?\b|tekko|shuko/i.test(text)&&!/\b(with|holding|carrying|wielding|armed)\b/i.test(text)){const nm=tryWeapon2(text,parseColors(' '+text.toLowerCase()+' '));if(nm){log('✦ '+nm,'ok');return true}}genMods=parseMods(' '+text.toLowerCase()+' ');headK=headKind(text);if(headK&&headK.k==='vehicle')text=singularize(text);try{let r=tryGenerate0(text);if(!r){const s2=singularize(text);if(s2!==text)r=tryGenerate0(s2)}return r}finally{genMods=null;headK=null}}
 function detectShapeVeh(t){const fc=t.match(/\b([a-z]{3,}) (?:car|kart|buggy)\b/);if(fc&&!/^(sports|race|racing|police|taxi|muscle|toy|cable|golf|rental|electric|flying|armou?red|family|classic|vintage|old|new|fast|little|small|big|giant|tiny|red|blue|green|yellow|black|white|pink|purple|orange|grey|gray|silver|gold|rally|stock|drift|stunt|super|hyper|city|street|monster|bumper|go|dune|getaway|patrol|squad|news|tow|sleeper|dining|train|subway|tram|roller|my|your|the|cool|nice|luxury|limo|smart|self|driving)$/.test(fc[1])&&modelForWord(fc[1]))return fc[1];const sm=t.match(/\b([a-z]{3,})[ -]?mobile\b/)||t.match(/\b(?:car|vehicle|kart|buggy|truck) (?:shaped like|that looks like|made (?:out )?of) (?:a |an )?([a-z ]+?)\s*$/)||t.match(/\b(?:a |an )?([a-z ]+?) on wheels\b/);
   if(sm&&!/^(auto|snow|ice ?cream|home|bat|mobile|car)$/.test(sm[1].trim())&&modelForWord(sm[1].trim()))return sm[1].trim();return null}
@@ -15047,7 +15089,7 @@ function useLifeWand(){swingT=.25; // left and right click both land here, with 
   let m=aimMob(14);
   // a click on a vehicle is for the vehicle: it must not reach a creature behind it, a body, or anything that frees the mouse
   if(aim.e&&aim.e.veh&&aim.point){const vd=aim.point.distanceTo(camera.position);if(!m||vd<new THREE.Vector3(m.pos.x,m.pos.y+.8,m.pos.z).distanceTo(camera.position)){if(aim.point.distanceTo(P.pos)<16)sparkVehicle(aim.e);return}}
-  if(!m&&reviveAim())return;if(!m){genDone('Aim at a creature, person or vehicle to keep them',true);return}if(m.guide){mobSay(m,"I'm already very much alive, thank you!");genDone("The Spark Tool doesn't work on the guide",true);return}
+  if(!m&&reviveAim())return;if(!m){genDone('No target',true);return}if(m.guide){mobSay(m,"I'm already very much alive, thank you!");genDone("The Spark Tool doesn't work on the guide",true);return}
   if(!m.alive&&(m.mood==='aggressive'||m.angry>0)){genDone("The Spark Tool doesn't work on "+m.name.replace(/^✦ /,'')+' while they are aggressive toward you',true);return}
   if(m.alive){const mine=m.lifeOwner===ACCT_OWNER()||!m.lifeOwner||(MP.role&&mgAdmin(myId()));if(mine){unLife(m);return}sparkBurst(m.pos.x,m.pos.y+1,m.pos.z,'#7affb0',10,4);genDone(m.name.replace(/^✦ /,'')+' is already here to stay');return}
   {const cap=keepCap(),mine=keptCount();if(mine>=cap){genDone('You can only keep '+cap+' in the world at a time',true);return}}
@@ -15092,7 +15134,7 @@ function npcWhere(m){const x=Math.floor(m.pos.x),y=Math.floor(m.pos.y),z=Math.fl
   let b=null,bd=1e9;for(const p of places||[]){const d=Math.hypot(p.x-m.pos.x,p.z-m.pos.z);if(d<bd&&!/^(houses|suburbs|shops|old town|green)$/.test(p.name)){bd=d;b=p}}
   const nm=b&&bd<Math.max(10,(b.r||8)+4)?b.name:null,atWork=!!m.vend||!!(m.rt&&m.rt.st==='work');
   if(m.res&&roof)return{where_you_are:'at home, inside your own house, '+(m.bed?'in bed, woken up from sleep':m.seat?'sitting down for a quiet evening':'pottering about')+'. The player has walked into your house uninvited',at_work_now:'no, you are off duty at home'};
-  return{where_you_are:roof?(nm?'inside the '+nm:'indoors'):(isCityMode()?'outside, walking in the street':'outdoors')+(nm?' near the '+nm:''),at_work_now:m.spec.k==='person'&&m.look&&m.look.role?(atWork?'yes':'no, you are off duty and just out and about'):undefined}}
+  const wxn={normal:SNOWD.v>.05?'clear, with snow still lying on the ground':'',overcast:'overcast and gray',windy:'very windy',fog:'thick fog',drizzle:'drizzling',rain:'raining',thunder:'a thunderstorm',snow:'snowing'+(SNOWD.v>.05?', with fresh snow on the ground':''),blizzard:'a blizzard'}[WX.k];return{weather_right_now:wxn||undefined,where_you_are:roof?(nm?'inside the '+nm:'indoors'):(isCityMode()?'outside, walking in the street':'outdoors')+(nm?' near the '+nm:''),at_work_now:m.spec.k==='person'&&m.look&&m.look.role?(atWork?'yes':'no, you are off duty and just out and about'):undefined}}
 function npcContext(m){m.mem=m.mem||{facts:[],opinions:{},log:[]};const near=mobs.filter(o=>o!==m&&!o.dead&&o.pos.distanceTo(m.pos)<18).slice(0,6).map(o=>o.name);const it=inv[sel];
   return{player_name:MP.name||undefined,player_species:P.species?((SPX.sizeK&&SPX.sizeK!==1?(SPX.sizeK>1?'big ':'small '):'')+SPX.name.toLowerCase()+' (the player turned themselves into this animal)'):'human',...npcPersona(m),...npcWhere(m),name:m.name.replace(/^✦ /,''),what:m.spec.k==='person'?(m.look&&jobOf(m.look)||'person'):m.spec.a,description:m.spec.t,mood:m.mood,current_task:m.cmd&&m.cmd.type,grievance:npcGrudgeOn(m)?'Only '+Math.max(1,Math.round((performance.now()-m.grudge.t)/60000))+' minute(s) ago the player '+m.grudge.what+'. You are still angry and hurt about it: be cold, sarcastic or furious with them, bring it up, and do not do favors for them unless they genuinely apologize (even then, stay wary).':undefined,memories:(m.mem.facts||[]).slice(-20),opinions:m.mem.opinions||{},
     recent_conversation:(m.mem.log||[]).slice(-8),you_said_earlier:(m.mem.said||[]).length?m.mem.said:undefined,conversation_just_now:chatRecall(m),free_will:!m.alive&&!m.guide?'you do not take orders from strangers':undefined,time_of_day:dayT<.22||dayT>.78?'night':dayT<.35?'morning':dayT<.65?'afternoon':'evening',player_holding:it?it.name:'nothing',player_distance:Math.round(m.pos.distanceTo(P.pos)),nearby:near,known_places:nearbyPlaces(m.pos),player_pointing:(()=>{const pt=pointedSpot();return pt?(pt.who?'at '+pt.who.name:'at a spot '+Math.round(Math.hypot(pt.x-m.pos.x,pt.z-m.pos.z))+'m from you'):'no'})(),disaster_now:worldMode==='disaster'?(disGuideContext()+(DIS.ph==='active'?' You are in the middle of it right now: you are scared and focused on staying safe.':'')).slice(0,600):undefined,world:disIsOn()?(worldMode==='city'?'a city plagued by natural disasters':'a land plagued by natural disasters'):worldMode==='city'?'a huge city':worldMode==='village'?'a wide wild land of mountains, forests, rivers and plains where a few small hut-dwelling societies live among ancient ruins; there are no towns':'a '+modeLabel(worldMode).toLowerCase()+' world'}}
@@ -15229,7 +15271,7 @@ function buildWandDown(){
   if(bw&&bw.drag)return; // held click repeats: never restart a stretch that's in progress
   if(bw&&bw.hover>=0){bw.drag=true;bw.acc=[0,0];bw.axis=bw.hover%3;bw.moved=0;bw.mode='stretch';bw.row=false;bw.base=[[bw.x,bw.y,bw.z]];bw.group=bw.base.slice();bw.added=[];bw.ox=bw.x;bw.oy=bw.y;bw.oz=bw.z;bw.t0=[0,1,2].map(a=>bwAxisT(a));bw.cont=null;bw.reanchor=false;bw.lastT=0;bwKeys();for(let i=0;i<6;i++)bwArrowState(i,i%3===bw.axis?'active':'dim');SFX.play('uiClick',.4);return}
   if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){bwClear();repairVehicle(aim.e);return}
-  if(!aim.hit){bwClear();return}const h=aim.hit;if(!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone('Only works on blocks you placed',true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
+  if(!aim.hit){if(!bw)genDone('No target',true);bwClear();return}const h=aim.hit;if(!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone('Not your block',true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
   if(!bw||!inGroup){bwSelect(h.x,h.y,h.z);if(!bwSelect.tip){bwSelect.tip=1;genDone('Drag an arrow to stretch · Shift: whole row · Ctrl: move block',false)}}else{bw.x=h.x;bw.y=h.y;bw.z=h.z;bwGizmo.position.set(h.x+.5,h.y+.5,h.z+.5)}}
 // Shift: the whole row, column, wall or box of your blocks around the selected one, however it was built. Lines across the drag are followed first
 function bwRow(ax){const mine=c=>inB(c[0],c[1],c[2])&&MINE.has(I(c[0],c[1],c[2]))&&getRaw(c[0],c[1],c[2])!==38,at=[bw.x,bw.y,bw.z],lo=at.slice(),hi=at.slice();
@@ -15718,7 +15760,7 @@ function localTalk(m,msg){const t=' '+msg.toLowerCase().replace(/[^\w' ?!.]/g,' 
   if(is(/\b(your name|who are you|what are you called)\b/))return out(say([firstName(m)+'. And you?','I\'m '+firstName(m)+'.',shy?firstName(m)+'. Why?':'People call me '+firstName(m)+'.']));
   if(is(/what do you do|your job|do for (a living|work)|are you a |where do you work/))return out(job&&role!=='villager'?say(['I\'m '+(/^[aeiou]/i.test(job)?'an ':'a ')+job+'. It pays the bills.',cap(job)+'. Going on '+(3+psHash(seed,7)%19)+' years.','I\'m '+(/^[aeiou]/i.test(job)?'an ':'a ')+job+'. '+pickOf(['Someone has to be.','You?','It\'s not as exciting as it sounds.'])]):say(['Bit of this, bit of that.','I\'m between things at the moment.','Nothing you\'d have heard of.']));
   if(is(/how (are|r) (you|u|ya)|how'?s it going|how are things|how you doing|you (ok|okay|alright|all right|good)\b|what'?s up|how'?s your (day|night|evening)/))return out(say(night?['Tired. You?','Ready for bed, honestly.','Fine. It\'s late, though.']:wet?['Damp.','I\'d be better indoors.','Can\'t complain. Well, I could. Look at it.']:grumpy?['I\'ve been worse.','Fine. Do I look not fine?','Getting through it.']:warm?['Doing well, thanks. How about you?','Good, actually. Slept properly for once.','Can\'t complain. You?']:['Not bad. You?','All right, thanks.','Same as yesterday.','Bit tired, but all right.']));
-  if(is(/\b(weather|rain|raining|snow|storm|sunny|cold|hot|forecast)\b/))return out(say(wet?['It was dry when I left.','They never get the forecast right.','I quite like it, from inside.']:night?['Clear enough. Cold, though.','No idea. It\'s dark.']:['It\'s holding up.','Make the most of it.','I don\'t trust it. It always turns.']));
+  if(is(/\b(weather|rain|raining|snow|storm|sunny|cold|hot|forecast)\b/))return out(say(WX.k==='snow'||WX.k==='blizzard'||SNOWD.v>.05?['Snow. I still get excited, don\'t tell anyone.','Cold, but look at it.','It\'s pretty. It\'s also in my boots.']:WX.k==='fog'?['I\'d tell you if I could see it.','Foggy. It\'ll burn off.']:WX.k==='windy'?['Windy. Hold on to something.','I\'ve lost one hat already.']:wet?['It was dry when I left.','They never get the forecast right.','I quite like it, from inside.']:night?['Clear enough. Cold, though.','No idea. It\'s dark.']:['It\'s holding up.','Make the most of it.','I don\'t trust it. It always turns.']));
   if(is(/what time|the time\b/)){const h=Math.floor(dayT*24),mi=Math.floor((dayT*24-h)*60/5)*5;return out('About '+((h+11)%12+1)+':'+String(mi).padStart(2,'0')+(h<12?' in the morning':h<18?' in the afternoon':' at night')+'.')}
   if(is(/where (are|r) you (going|headed|off to)|what are you (doing|up to)|what you doing/))return out(m.res?say(['Sitting in my own house. You?','Nothing, and enjoying it.','Trying to have a quiet one.']):m.homeward>performance.now()||night?say(['Home. Finally.','Heading back before it gets any later.']):m.seat?say(['Taking five minutes.','Watching the world go by.','Drinking this before it goes cold.']):say(['Just walking.','Errands. It\'s always errands.','I came out for one thing and I\'ve forgotten what.','Stretching my legs.']));
   if(is(/where do you live|your (house|home|place)\b/)){const h=findPlace('house',m.pos);return out(m.res?'Here. You\'re in it.':h?say(['Over '+dirTo(m.pos,h)+'. I\'m not telling you which door.',cap(dirTo(m.pos,h))+' of here. Nice and quiet.']):'Not far.')}
@@ -16469,7 +16511,7 @@ WANTED: hurting people or stealing in a city brings the police, from one star up
 ABILITIES: type "super jump", "double jump", "front roll" (C), "dash" (X), "glide", "wall climb" or "super speed". Type it again to turn it off. "turn me into a bear" makes you an animal, "turn me back" undoes it.
 BEDS: right click a bed indoors at night to sleep until morning. You can't use one somebody is already in. There are single, double and other beds in the Build tab.
 CHECKPOINT: spawn "a checkpoint", place it and walk onto it to make it your spawn point.
-WEATHER: Natural changes by itself; admins can also pick rain, storm, snow, fog and more in Server settings.
+WEATHER: Natural changes by itself; admins can also pick rain, storm, snow, fog and more in Server settings. Snow covers the city in about a minute and then piles up; feet and tires leave tracks, and it melts when the weather clears. Click snowy ground with empty hands to make a snowball. Rain leaves puddles, and everything sounds softer from indoors.
 TRAINS: they stop at every station; walk on, sit down, and walk between carriages. The Trains app shows the way to a station.
 MEDICS: paramedics come to people who are badly hurt or killed and can bring them back; a helicopter comes for people on roofs.
 MINIGAMES (Esc or the phone): Team Deathmatch, Free For All, Zombie Infection, Drug Empire or your own. You can fill empty places with bots.
@@ -18872,7 +18914,7 @@ let SPN_IDX=null;
 function spnFind(n){if(!SPN_IDX){SPN_IDX=new Map();for(const e of encyBuild())if(!SPN_IDX.has(e.name.toLowerCase()))SPN_IDX.set(e.name.toLowerCase(),e);for(const e of encyBuild())if(e.key&&!SPN_IDX.has(e.key))SPN_IDX.set(e.key,e)}for(const q of[n,n.replace(/ies$/,'y'),n.replace(/es$/,''),n.replace(/s$/,''),'a '+n])if(SPN_IDX.has(q))return SPN_IDX.get(q);return null}
 // things you come across count as well: what you pick up, who and what you meet up close, what you drive, and the places you walk into.
 // Only names the spawner knows are kept, with the describing words dropped from the front until one fits ("rusty red pickup" is a pickup)
-const FOUND={seen:new Set(),q:[],t:0,say:0},FOUND_AS={cafe:'coffee shop',superstore:'supermarket',theatre:'playhouse',football:'football pitch','arms dealer':'gun shop',armoury:'armory','fashion store':'clothes shop','city hall':'town hall',flats:'apartment','office tower':'office',pool:'swimming pool'};
+const FOUND={seen:new Set(),q:[],t:0},FOUND_AS={cafe:'coffee shop',superstore:'supermarket',theatre:'playhouse',football:'football pitch','arms dealer':'gun shop',armoury:'armory','fashion store':'clothes shop','city hall':'town hall',flats:'apartment','office tower':'office',pool:'swimming pool'};
 function spnLoose(n){n=spnName(n);for(let w=n.split(' ');w.length;w.shift()){const e=spnFind(w.join(' '));if(e)return e}return null}
 function foundOne(raw,cat){raw=String(raw||'');if(!raw)return;const k=cat+'|'+raw;if(FOUND.seen.has(k))return;if(FOUND.seen.size>6000)FOUND.seen.clear();FOUND.seen.add(k);const e=cat==='Buildings'?spnFind(FOUND_AS[raw]||raw):spnLoose(raw);if(!e||cat&&!cat.split(',').includes(e.cat))return;const n=e.name.toLowerCase();if(SPN.open().has(n))return;SPN.add(n,e.cat);FOUND.q.push(cap(e.name))}
 function foundTick(){if(!started||menuOpen||P.dead||captureItems)return;for(const it of inv.concat(bag))if(it&&it.name)foundOne(it.name,'Items,Weapons,Wearables,Props');if(!FOUND.t){FOUND.t=1;FOUND.q.length=0} // what you start with isn't news
@@ -18880,7 +18922,7 @@ function foundTick(){if(!started||menuOpen||P.dead||captureItems)return;for(cons
   const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let n=0;for(const m of mobs){if(m.dead||n>5)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,d=Math.hypot(dx,dz);if(d>8||d>1&&(dx*fx+dz*fz)/d<.6||Math.abs(m.pos.y-P.pos.y)>5)continue;const ani=m.spec&&m.spec.k!=='person',nm=ani?m.spec.a||m.spec.t:m.look&&m.look.role;if(!nm||FOUND.seen.has((ani?'Animals':'People')+'|'+nm))continue;n++;if(sightClear(P.pos.x,P.pos.y+1.5,P.pos.z,m.pos.x,m.pos.y+1,m.pos.z,.6))foundOne(nm,ani?'Animals':'People')}
   if(aim&&aim.e&&aim.point&&aim.point.distanceTo(camera.position)<(fp?5:5+dist))foundOne(aim.e.veh?vehNameOf(aim.e):aim.e.pname||aim.e.name||aim.e.label||aim.e.item&&aim.e.item.name,aim.e.veh?'Vehicles':'Props,Items');
   if(places)for(const p of places)if(Math.abs(p.x-P.pos.x)<30&&Math.abs(p.z-P.pos.z)<30&&Math.hypot(p.x-P.pos.x,p.z-P.pos.z)<Math.min(14,(p.r||8)*.75))foundOne(p.name,'Buildings');
-  const now=performance.now();if(FOUND.q.length&&now>FOUND.say){FOUND.say=now+7000;const L=FOUND.q.splice(0),x=L.length-3;if(!ACCT.own)genDone('New in your Spawner: '+L.slice(0,3).join(', ')+(x>0?' and '+x+' more':''),false,'tip')}}
+  FOUND.q.length=0}
 setInterval(()=>{try{foundTick()}catch(e){console.error(e)}},900);
 // called with what was there before: what turned up says which kind of thing it was
 const spnBefore=()=>({m:mobs.length,d:dyn.length,i:new Map(inv.concat(bag).filter(Boolean).map(q=>[q,q.count]))});
@@ -24166,7 +24208,7 @@ function bwAreaTick(){
   o.lab.style.display='block'}
 function bwAreaUp(){
   const A=bwArea;if(!A)return;bwAreaCancel();
-  const list=bwAreaList(A.a,A.b);if(!list.length){genDone('None of your blocks in that area',true);return}
+  const list=bwAreaList(A.a,A.b);if(!list.length){genDone('Not your blocks',true);return}
   undoBegin('delete area');try{breakVoxels(list,null,true)}finally{undoEnd()}
   genDone('Deleted '+list.length+' block'+(list.length===1?'':'s')+' (Ctrl+Z undoes)')}
 addEventListener('mouseup',e=>{if(e.button===2&&bwArea)bwAreaUp()});
@@ -24893,6 +24935,7 @@ function primary(){
   if(P.drive&&isMech(P.drive)){mechFire(P.drive);return}
   try{if(!inv[sel]||!/gun|bow|grapple|bomb/.test(inv[sel].type))corpseClick()}catch(e){}
   if(P.species&&!P.drive&&!P.mount){speciesPrimary();return}
+  try{if(snowScoop())return}catch(e){}
   if(inv[sel]&&inv[sel].type==='powertool'){usePowerTool();return}
   if(inv[sel]&&inv[sel].type==='paint'){sprayHeld=true;sprayT=0;return}
   if(isMop(inv[sel])&&!P.drive&&!P.mount&&!aimMob(3.4)&&!(aim.e&&aim.point&&aim.point.distanceTo(P.pos)<3.4&&(aim.e.veh||aim.e.rag))){mopHeld=true;return}
@@ -24938,7 +24981,7 @@ function secondary(){
   if(P.dead||P.floored||P.rising)return;
   if(P.drive&&isMech(P.drive)){mechMissiles(P.drive);return}
   if(P.species&&!P.drive&&!P.mount){speciesSecondary();return}
-  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.e&&aim.e.kind==='prop'&&aim.point&&aim.point.distanceTo(P.pos)<16&&dismantleProp(aim.e))return;if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){breakAt(h.x,h.y,h.z,0,true);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('Only removes blocks you placed',true)}return}
+  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.e&&aim.e.kind==='prop'&&aim.point&&aim.point.distanceTo(P.pos)<16&&dismantleProp(aim.e))return;if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){breakAt(h.x,h.y,h.z,0,true);puff(h.x+.5,h.y+.5,h.z+.5,.8,'#9be3ba');SFX.play('place',.4)}else genDone('Not your block',true)}return}
   if(inv[sel]&&inv[sel].type==='powertool'){usePowerTool();return}
   if(inv[sel]&&inv[sel].type==='spellbook'){if(inv[sel].spells.length>1)cycleSpell(inv[sel]);return}
 
@@ -26126,7 +26169,7 @@ const FPSM={el:null,n:0,t:0,worst:0,last:0};
 const PERF=/[?&]perf=1\b/.test(location.search)?{step:0,render:0,n:0}:null;
 function fpsTick(){const now=performance.now();if(!FPSM.el){FPSM.el=document.createElement('div');FPSM.el.id='fpsMeter';document.body.appendChild(FPSM.el);FPSM.t=now;FPSM.last=now}
   const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.fps=Math.round(fps);FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms'+pingText()+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
-function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}try{opTick(dt)}catch(e){console.error(e)}try{prodTick(dt)}catch(e){console.error(e)}try{adultTick(dt)}catch(e){console.error(e)}try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4))}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{cpTick(dt)}catch(e){}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{rangeTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{autoDispatchTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
+function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}try{opTick(dt)}catch(e){console.error(e)}try{prodTick(dt)}catch(e){console.error(e)}try{adultTick(dt)}catch(e){console.error(e)}try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4),(WX.dim-.35)*1.7)}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{cpTick(dt)}catch(e){}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{rangeTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{autoDispatchTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick(dt);
   updateLife(dt);
@@ -26570,25 +26613,119 @@ function disCovered(x,y,z){const bx=Math.floor(x),bz=Math.floor(z);for(let yy=Ma
 let disHurtT=0;
 function disHurt(n,why,dt){if(n<.02)return;disHurtT-=dt;if(disHurtT>0||P.dead)return;disHurtT=.5;hurt(n,why)}
 // ---- precipitation: rain and acid fall as streaks, snow and ash drift as flakes, all in a box that follows the camera ----
-let disPts=null,disRain=null;const PRE_N=7000,PRE_B=50,PRE_H=40;
-// the highest block in each column, so rain and snow stop on roofs instead of falling through them indoors
-let COLTOP=null,colTopT=0;
-function colTop(x,z){x=Math.floor(x);z=Math.floor(z);if(x<0||z<0||x>=W||z>=D)return 0;if(!COLTOP||COLTOP.length!==W*D)COLTOP=new Uint16Array(W*D);const k=x+W*z;let v=COLTOP[k];if(v)return v-1;
-  const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);let y=Math.min(H-1,(chunkTop[ci]||H-1)+1);while(y>0&&!get(x,y,z))y--;COLTOP[k]=y+2;return y+1}
-function disPreInit(){const a=new Float32Array(PRE_N*3);for(let i=0;i<PRE_N;i++){a[i*3]=(Math.random()-.5)*PRE_B;a[i*3+1]=Math.random()*PRE_H;a[i*3+2]=(Math.random()-.5)*PRE_B}return a}
-function disPrecip(kind,I,dt){const streak=kind==='rain'||kind==='acid';
-  if(disPts)disPts.visible=!!kind&&I>0&&!streak;if(disRain)disRain.visible=!!kind&&I>0&&streak;if(!kind||I<=0)return;
-  if(streak&&!disRain){const g=new THREE.BufferGeometry();g.userData.p=disPreInit();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(PRE_N*6),3));disRain=new THREE.LineSegments(g,new THREE.LineBasicMaterial({transparent:true,depthWrite:false}));disRain.frustumCulled=false;scene.add(disRain)}
-  if(!streak&&!disPts){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(disPreInit(),3));disPts=new THREE.Points(g,new THREE.PointsMaterial({size:.09,transparent:true,depthWrite:false}));disPts.frustumCulled=false;scene.add(disPts)}
-  const st={rain:[0xb8c8da,0,30,0,.55],acid:[0xa6e050,0,24,0,.7],snow:[0xffffff,.2,4.5,5,.95],ash:[0x2e2a28,.16,2.6,1.2,.85]}[kind],o=streak?disRain:disPts;
-  o.material.color.setHex(st[0]);o.material.opacity=Math.min(st[4],.2+I);if(!streak)o.material.size=st[1];
-  colTopT-=dt;if(colTopT<=0&&COLTOP){colTopT=3;COLTOP.fill(0)}
-  const p=streak?disRain.geometry.userData.p:disPts.geometry.attributes.position.array,n=Math.floor(PRE_N*Math.min(1,.12+I)),w=Math.sin(clock.elapsedTime*.4)*st[3]+(kind==='rain'||kind==='acid'?2:0)+WX.gust*(kind==='snow'?15:8),H2=PRE_B/2;
-  const ox=camera.position.x,oy=camera.position.y-PRE_H*.4,oz=camera.position.z;
-  for(let i=0;i<n;i++){p[i*3+1]-=st[2]*dt*(.8+((i*7)%10)*.04);p[i*3]+=w*dt;if(p[i*3+1]>0&&oy+p[i*3+1]<colTop(ox+p[i*3],oz+p[i*3+2]))p[i*3+1]=-1;if(p[i*3+1]<0){p[i*3+1]+=PRE_H;p[i*3]=(Math.random()-.5)*PRE_B;p[i*3+2]=(Math.random()-.5)*PRE_B}if(p[i*3]>H2)p[i*3]-=PRE_B;if(p[i*3]<-H2)p[i*3]+=PRE_B}
-  if(streak){const L=disRain.geometry.attributes.position.array,len=.9;for(let i=0;i<n;i++){L[i*6]=p[i*3];L[i*6+1]=p[i*3+1];L[i*6+2]=p[i*3+2];L[i*6+3]=p[i*3]-w*.03;L[i*6+4]=p[i*3+1]+len;L[i*6+5]=p[i*3+2]}disRain.geometry.setDrawRange(0,n*2);disRain.geometry.attributes.position.needsUpdate=true}
-  else{disPts.geometry.setDrawRange(0,n);disPts.geometry.attributes.position.needsUpdate=true}
-  o.position.set(camera.position.x,camera.position.y-PRE_H*.4,camera.position.z)}
+// All of it is worked out on the graphics card: each drop is a seed that falls past a fixed spot in the world, and a small height map around you stops it on whatever is on top there
+let COLTOP=null; // kept for old callers
+function colTop(x,z){x=Math.floor(x);z=Math.floor(z);if(x<0||z<0||x>=W||z>=D)return 0;const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);let y=Math.min(H-1,(chunkTop[ci]||H-1)+1);while(y>0&&!get(x,y,z))y--;return y+1}
+const HMN=96,HMA=new Float32Array(HMN*HMN*2),HMX=new Int32Array(HMN*HMN).fill(-99999),HMZ=new Int32Array(HMN*HMN).fill(-99999);let hmTex=null,hmC=null,hmRow=0,hmAt=-1;
+// where snow lies in a column: on the first whole block, looking down past plants, signs and furniture; none on water, glass, slopes and half blocks
+function snowTop(x,z,y){for(let n=0;y>=0&&n<5;y--,n++){const v=getRaw(x,y,z);if(!v)continue;if(v===38||v===60||v===58||GLASS_IDS.has(v))return 0;const sc=SHP.get(I(x,y,z));if(sc)return sc===1?y+.5:0;if(NAV_SOLID(v))return y+1}return 0}
+const _md=(a,n)=>((a%n)+n)%n;
+function hmTick(){EYEU.value=camera.position;if(hmAt===tick&&hmTex)return;hmAt=tick;if(!hmTex){hmTex=new THREE.DataTexture(HMA,HMN,HMN,THREE.RGFormat,THREE.FloatType);hmTex.internalFormat='RG32F';hmTex.wrapS=hmTex.wrapT=THREE.RepeatWrapping;hmTex.magFilter=hmTex.minFilter=THREE.NearestFilter}
+  const cx=Math.floor(camera.position.x)-HMN/2,cz=Math.floor(camera.position.z)-HMN/2,mx=_md(cx,HMN),mz=_md(cz,HMN),key=cx+':'+cz,moved=key!==hmC;hmC=key;
+  for(let j=0;j<HMN;j++){const roll=j===hmRow;if(!moved&&!roll)continue;const z=cz+_md(j-mz,HMN);for(let i=0;i<HMN;i++){const x=cx+_md(i-mx,HMN),k=i+HMN*j,nw=HMX[k]!==x||HMZ[k]!==z;if(roll||nw){if(nw&&TRD)trClear(i,j);HMX[k]=x;HMZ[k]=z;const t=colTop(x,z);HMA[k*2]=t;HMA[k*2+1]=t?snowTop(x,z,t-1):0}}}
+  hmRow=(hmRow+1)%HMN;HMU.value=hmTex;hmTex.needsUpdate=true}
+// ---- LYING SNOW: a real layer, one piece per block, that deepens while it falls. Feet, paws and tires press it down, and fresh snow slowly fills the marks in ----
+const TRN=HMN*8;let TRD=null,trTex=null,trDirty=false,trT=0,trFill=0,SNM=null;
+function trClear(i,j){for(let b=0;b<8;b++){const o=(j*8+b)*TRN+i*8;TRD.fill(0,o,o+8)}trDirty=true}
+// one mark: middle, facing, half width and half length in blocks
+function trStamp(x,z,yaw,hw,hl,v){if(!TRD)return;const c=Math.cos(yaw),s=Math.sin(yaw),r=Math.ceil(Math.max(hw,hl)*8)+1,X=Math.floor(x*8),Z=Math.floor(z*8);for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){const dx=(X+a+.5)/8-x,dz=(Z+b+.5)/8-z,u=dx*c-dz*s,w=dx*s+dz*c;if(Math.abs(u)>hw+.03||Math.abs(w)>hl+.03)continue;const k=_md(X+a,TRN)+TRN*_md(Z+b,TRN);if(TRD[k]<v)TRD[k]=v}trDirty=true}
+const snowAt=(x,z)=>{const X=Math.floor(x),Z=Math.floor(z),k=_md(X,HMN)+HMN*_md(Z,HMN);return HMX[k]===X&&HMZ[k]===Z?HMA[k*2+1]:0};
+const onSnow=(p,t=.6)=>{if(SNOWD.v<.04)return false;const h=snowAt(p.x,p.z);return h>0&&Math.abs(p.y-h)<t};
+function snowMesh(){const box=new THREE.BoxGeometry(1,1,1).toNonIndexed();box.translate(.5,.5,.5);const g=new THREE.InstancedBufferGeometry(),n=box.attributes.position.count,keep=[];for(let i=0;i<n;i+=3)if(box.attributes.normal.getY(i)>-.5)keep.push(i,i+1,i+2);
+  const pick=(a,z)=>{const o=new Float32Array(keep.length*z);keep.forEach((k,i)=>{for(let c=0;c<z;c++)o[i*z+c]=a.array[k*z+c]});return new THREE.BufferAttribute(o,z)},one=(v,z)=>new THREE.BufferAttribute(new Float32Array(keep.length*z).fill(v),z);
+  g.setAttribute('position',pick(box.attributes.position,3));g.setAttribute('normal',pick(box.attributes.normal,3));g.setAttribute('color',one(1,3));g.setAttribute('ao',one(1,1));g.setAttribute('kind',one(0,1));g.setAttribute('sky',one(0,1));g.setAttribute('edg',one(0,4));
+  const c=new Float32Array(HMN*HMN*2);for(let i=0;i<HMN*HMN;i++){c[i*2]=i%HMN;c[i*2+1]=Math.floor(i/HMN)}g.setAttribute('cell',new THREE.InstancedBufferAttribute(c,2));g.instanceCount=HMN*HMN;
+  TRD=new Uint8Array(TRN*TRN);trTex=new THREE.DataTexture(TRD,TRN,TRN,THREE.RedFormat,THREE.UnsignedByteType);trTex.wrapS=trTex.wrapT=THREE.RepeatWrapping;trTex.magFilter=trTex.minFilter=THREE.NearestFilter;trTex.unpackAlignment=1;trTex.needsUpdate=true;
+  const m=voxelMaterial(),base=m.onBeforeCompile,U={uSH:{value:hmTex},uTr:{value:trTex},uSO:{value:new THREE.Vector2()},uDep:{value:0},uSpk:{value:1}};m.customProgramCacheKey=()=>'snow-blanket';
+  m.onBeforeCompile=sh=>{base(sh);Object.assign(sh.uniforms,U);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>\nattribute vec2 cell;uniform sampler2D uSH;uniform vec2 uSO;uniform float uDep;uniform vec3 uEye;float sh1(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}float sv(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sh1(i),sh1(i+vec2(1.,0.)),f.x),mix(sh1(i+vec2(0.,1.)),sh1(i+vec2(1.,1.)),f.x),f.y);}`)
+      .replace('vVox=position;','').replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>',`#include <begin_vertex>
+ vec2 w0=uSO+cell;float tp=texture2D(uSH,(w0+.5)/${HMN}.).g;float rd=length(w0+.5-uEye.xz);float dn=floor(uDep*(.62+.76*sv(w0*.16))*(1.-smoothstep(36.,46.,rd))*32.+.5)/32.;if(tp<1.||dn<.03)transformed=vec3(0.,-900.,0.);else transformed=vec3(w0.x+position.x,tp-.01+position.y*dn,w0.y+position.z);vVox=transformed;`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uTr;uniform float uSpk;').replace('float fw=length(fwidth(uw));',`{float hv=vh(floor(uw*8.+1e-3)+floor(vVox.y*8.)*3.);base=vec3(.93,.96,1.)*(.965+.05*hv);
+          if(an.y>.5){vec2 q=(floor(vVox.xz*8.+1e-3)+.5)/${TRN}.;float t=texture2D(uTr,q).r,e1=texture2D(uTr,q+vec2(1.,0.)/${TRN}.).r,e2=texture2D(uTr,q+vec2(0.,1.)/${TRN}.).r;
+            base=mix(base,vec3(.66,.72,.83),t*.8);base*=1.+clamp(t-max(e1,e2),-.6,.6)*-.12; // pressed snow is bluer, and its edge catches the light
+            vec2 g2=floor(vVox.xz*16.);float gl=vh(g2+3.7);if(gl>.985&&t<.2){vec3 V=normalize(uEye-vVox);float a2=fract(gl*517.+dot(V,vec3(3.1,1.7,2.3))*2.);base+=vec3(smoothstep(.9,1.,a2)*uSpk*(1.-smoothstep(10.,24.,distance(uEye,vVox))));}}
+          else base*=vec3(.93,.95,.98);}
+        float fw=length(fwidth(uw));`)};
+  SNM=new THREE.Mesh(g,m);SNM.frustumCulled=false;SNM.receiveShadow=true;SNM.userData.U=U;scene.add(SNM)}
+const SNW=new WeakMap();
+function snowStep(o,p,yaw,dt,hw,hl,gap,stance){let q=SNW.get(o);if(!q){SNW.set(o,{x:p.x,z:p.z,f:1});return false}const dx=p.x-q.x,dz=p.z-q.z,d=dx*dx+dz*dz;if(d<gap*gap)return false;q.x=p.x;q.z=p.z;if(d>9)return false;q.f=-q.f;const h=Math.atan2(dx,dz);trStamp(p.x+Math.cos(h)*stance*q.f,p.z-Math.sin(h)*stance*q.f,h,hw,hl,215);return true}
+function snowTick(dt,space){const ice=disIsOn()&&disLocal.k==='ice',k=WX.k,tg=space?0:ice?.42:k==='blizzard'?.5:k==='snow'?.3:0;
+  // it only starts to pile up once the ground is white; clear weather melts it, rain faster still
+  if(SNOWD.v<tg){if(SNOWU.value>.75)SNOWD.v=Math.min(tg,SNOWD.v+dt*(k==='blizzard'?.0042:.0016))}else if(SNOWD.v>tg)SNOWD.v=Math.max(tg,SNOWD.v-dt*(tg>0?.0006:WX.pk==='rain'&&WX.pre>.1?.006:.0022));
+  const on=SNOWD.v>.02;if(!on){if(SNM)SNM.visible=false;return}hmTick();if(!SNM)snowMesh();SNM.visible=true;const U=SNM.userData.U;U.uDep.value=SNOWD.v;U.uSH.value=hmTex;U.uSO.value.set(Math.floor(camera.position.x)-HMN/2,Math.floor(camera.position.z)-HMN/2);U.uSpk.value=.12+.5*Math.max(0,SUNDIR.y)*(1-WX.gray);
+  // cells are laid out from the corner of the area, so the height map (which repeats every 96 blocks) lines up by itself
+  if(!P.dead&&!P.drive&&!P.mount&&!P.fly&&onSnow(P.pos,.35)&&snowStep(P,P.pos,0,dt,.1,.19,keys.ShiftLeft?.98:.72,.13)){SFX.play('crunch',(P.crouch?.35:.8)*(.6+SNOWD.v))}
+  const cx=P.pos.x,cz=P.pos.z;let loud=0;for(const m of mobs){if(m.dead||m.seat||m.ride||Math.abs(m.pos.x-cx)>46||Math.abs(m.pos.z-cz)>46||!onSnow(m.pos,.5))continue;const h=(m.rig&&m.rig.height||1.8)*(m.g.scale.y||1),per=m.spec.k==='person',z=Math.max(.35,Math.min(3,h/1.8));if(snowStep(m,m.pos,0,dt,.1*z,(per?.19:.12)*z,.66*z,.13*z)&&loud<2){const d=Math.hypot(m.pos.x-cx,m.pos.z-cz);if(d<13){loud++;SFX.play('crunch',.34*Math.min(1.3,z)*Math.pow(1-d/13,1.6))}}}
+  for(const e of dyn){const v=e.veh;if(!v||!v.half||!e.b)continue;const b=e.b.position;if(Math.abs(b.x-cx)>46||Math.abs(b.z-cz)>46)continue;const h=snowAt(b.x,b.z);let q=SNW.get(e);if(!q)SNW.set(e,q={x:b.x,z:b.z});const dx=b.x-q.x,dz=b.z-q.z,d=Math.hypot(dx,dz);if(d<.12)continue;q.x=b.x;q.z=b.z;if(d>6||!h||b.y-v.half.y>h+.9)continue;const w=e.b.quaternion,hd=Math.atan2(2*(w.w*w.y+w.x*w.z),1-2*(w.y*w.y+w.x*w.x)),bike=v.st&&v.st.type==='bike',ox=bike?0:v.half.x*.78,c=Math.cos(hd),s=Math.sin(hd),n=Math.ceil(d/.24);
+    for(let i=0;i<n;i++){const X=b.x-dx*i/n,Z=b.z-dz*i/n;for(const sd of bike?[0]:[-1,1])for(const l of[-.62,.62])trStamp(X+c*ox*sd+s*v.half.z*l,Z-s*ox*sd+c*v.half.z*l,hd,bike?.07:.14,.16,255)}}
+  trT-=dt;trFill+=dt;if(trT<=0){trT=.1;if(trFill>4&&(WX.pk==='snow'&&WX.pre>.05)){trFill=0;const f=k==='blizzard'?9:3;for(let i=0;i<TRD.length;i++)if(TRD[i])TRD[i]=TRD[i]>f?TRD[i]-f:0;trDirty=true}if(trDirty){trDirty=false;trTex.needsUpdate=true}}
+  // breath hangs in the cold
+  if((snowTick.b=(snowTick.b||0)-dt)<=0){snowTick.b=.5;const near=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.indoor&&m.pos.distanceTo(P.pos)<11);if(near.length&&Math.random()<.8){const m=near[Math.floor(Math.random()*near.length)],h=(m.rig&&m.rig.height||1.8)*(m.g.scale.y||1);puff(m.pos.x+Math.sin(m.yaw)*.42,m.pos.y+h*.84,m.pos.z+Math.cos(m.yaw)*.42,.16,0xe9eef6,1.3)}if(WX.ind<.3&&!P.dead&&Math.random()<.22){const f=camera.getWorldDirection(_prV);const y=P.pos.y+1.5;puff(P.pos.x+f.x*.5,y,P.pos.z+f.z*.5,.13,0xe9eef6,1.3)}}}
+// bare hands and snow at your feet: you come up with a snowball
+function snowScoop(){if(inv[sel]&&!sheathed||SNOWD.v<.12||!aim.hit||P.drive||P.mount)return false;const h=aim.hit,x=h.x+.5,z=h.z+.5;if(Math.abs(snowAt(x,z)-h.y-1)>.6||Math.hypot(x-P.pos.x,z-P.pos.z)>3.6||aimMob(4))return false;const it=captureItem('a snowball');if(!it)return false;swingT=.25;trStamp(x,z,0,.3,.3,255);SFX.play('crunch',1);addItem(it);return true}
+// ---- PEOPLE NOTICE THE WEATHER ----
+const WX_SAY={
+  start:{snow:['Is that snow?','Oh, it\'s snowing. Look.','Snow! Actual snow.','Called it. I said it smelled like snow.'],rain:['Was that a drop?','Here it comes.','And there\'s the rain.'],drizzle:['Is it spitting?','Felt a drop.'],thunder:['That sky is not messing about.','Did you hear that?','Storm\'s here.'],blizzard:['Okay, this just got serious.','I can\'t see the end of the street.'],fog:['Where did the street go?','Fog\'s rolling in.'],windy:['Hold on to your hat.','Wind\'s picking up.'],normal:['Oh, the sun\'s back.','About time it cleared up.','Look at that sky.']},
+  snow:['Listen. It\'s so quiet.','I love that crunch.','I haven\'t seen it like this in years.','My toes went numb an hour ago.','I\'m making a snowman later. Don\'t judge me.','Walk where it\'s fresh. Trust me.','Everything looks better in white.','Someone\'s going to hit me with a snowball, I know it.','I caught one on my tongue. No regrets.','Half the city calls in sick on a day like this.','I wore the wrong shoes.','Watch your step, it\'s slick by the curb.'],
+  deep:['It\'s over my boots now.','I parked somewhere around here. Under one of these.','Who\'s shoveling this? Not me.','It just keeps piling up.'],
+  blizzard:['I can\'t feel my face.','Why am I outside?','Get indoors, seriously.','I walked into a lamp post back there.','It\'s coming in sideways!'],
+  rain:['I like the sound of it, though.','My socks have given up.','Everything smells good after this.','Third umbrella this year.','It\'s only water. Cold, relentless water.','Mind the puddles.','Good for the plants, they say.'],
+  drizzle:['It\'s that fine stuff that soaks you anyway.','Not enough for an umbrella. Too much for my hair.','Make up your mind, sky.'],
+  thunder:['That one was close.','Count the seconds. That\'s how far it is.','I\'m not standing under a tree.','My dog\'s going to be under the bed.','Did the lights just flicker?'],
+  fog:['I just said hello to a mailbox.','It\'s like walking through a cloud.','You came out of nowhere.','I like it. Feels like a secret.'],
+  windy:['There goes my hair.','A leaf just slapped me.','Someone\'s laundry went past earlier.','I leaned into it and it stopped. Nearly fell.'],
+  overcast:['It\'s going to rain. My knee says so.','Gray suits this city.','Could go either way, that sky.'],
+  clear:['Beautiful day.','Feels good out here.','Not a cloud. Well, a few.'],
+  melt:['It\'s all turning to slush.','Shame. It was pretty while it lasted.'],
+  in:{snow:['Look at it coming down out there.','Best seen from inside, with something hot.','I could watch that all day.'],rain:['Listen to it on the roof.','I\'ll wait here until it lets up.','Cozy in here, isn\'t it?'],blizzard:['I\'m not going back out in that.','We might be here a while.'],thunder:['Glad I\'m in here.','That one shook the windows.']}},
+ WX_DUO={snow:[['Remember when we used to get snow days?','I still take them.'],['Race you to the corner.','In this? You first.'],['It\'s so quiet.','It was.'],['Your nose is red.','It\'s festive.']],rain:[['You\'re soaked.','I\'m aware.'],['They said sunny.','They always say sunny.'],['Share my umbrella?','That\'s barely an umbrella.']],thunder:[['One, two, three...','Stop counting.'],['It can\'t hit the same place twice.','Tell that to my uncle.']],fog:[['Is that you?','Depends who\'s asking.'],['I can\'t see a thing.','You\'re facing a wall.']],windy:[['What?','I said it\'s windy!'],['Was that your hat?','It was.']],blizzard:[['Why are we out here?','You wanted milk.']],overcast:[['Think it\'ll rain?','I did my hair. So yes.']]};
+let wxTkT=9,wxTkK=null,wxTkNew=0;
+function wxTalk(dt,space){if(space||MP.role==='client'||P.dead)return;if(wxTkK===null)wxTkK=WX.k;if(WX.k!==wxTkK){wxTkK=WX.k;wxTkNew=70;wxTkT=Math.min(wxTkT,WXN.on?9:5)}if(wxTkNew>0)wxTkNew-=dt;if((wxTkT-=dt)>0)return;const k=WX.k,wild=k!=='normal'||SNOWD.v>.05;wxTkT=(wild?11:55)+Math.random()*(wild?16:60);
+  const ok=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.conv&&!m.talking&&!m.bubble&&!m.crim&&!(m.angry>0)&&!(m.flee>0)&&m.mood!=='aggressive'&&!m.bed&&!npcScared(m)&&!npcHurting(m)&&!npcOnDuty(m)&&m.pos.distanceTo(P.pos)<13&&Math.abs(m.pos.y-P.pos.y)<4&&!voiceBusy(m));if(!ok.length){wxTkT=4;return}
+  const m=ok[Math.floor(Math.random()*ok.length)],inn=disCovered(m.pos.x,m.pos.y,m.pos.z),L=[];
+  if(inn){const q=WX_SAY.in[k==='drizzle'?'rain':k];if(!q)return;L.push(...q)}
+  else{if(wxTkNew>0&&WX_SAY.start[k]){L.push(...WX_SAY.start[k]);wxTkNew=Math.min(wxTkNew,22)}else if(k==='normal')L.push(...(SNOWD.v>.05?WX_SAY.melt:isNight()?[]:WX_SAY.clear));else{L.push(...(WX_SAY[k]||[]));if(SNOWD.v>.24)L.push(...WX_SAY.deep)}
+    const D=WX_DUO[k==='drizzle'?'rain':k],o=D&&!(wxTkNew>40)&&Math.random()<.45&&ok.find(q=>q!==m&&q.pos.distanceTo(m.pos)<4.5&&!disCovered(q.pos.x,q.pos.y,q.pos.z));
+    if(o){const d=D[Math.floor(Math.random()*D.length)];if(!talkRecent.includes(d[0])){talkRecent.push(d[0]);const C={other:o,lead:true,t:.3,lines:[{who:0,say:d[0]},{who:1,say:d[1]}]};m.conv=C;o.conv={other:m,lead:false};return}}}
+  if(L.length)mobSay(m,freshLine(L))}
+const PRE_VS=`attribute vec4 sd;uniform sampler2D uH;uniform vec3 uBox,uOff,uCam,uAx,uUp;uniform vec4 uSz;uniform float uT,uSway,uHole;varying float vA;varying vec2 vU;varying float vS;
+void main(){vec3 B=uBox;vec3 o=uCam+vec3(0.,B.y*.2,0.);vec3 p=mod(sd.xyz*B+uOff*(.82+.36*sd.w)-o+B*.5,B)-B*.5+o;float tt=uT*(.6+sd.w)+sd.x*40.;p.xz+=vec2(sin(tt),cos(tt*.83+sd.z*9.))*uSway;
+ float top=texture2D(uH,(floor(p.xz)+.5)/96.).r;vec3 d=p-uCam;float ds=length(d);float sz=max(uSz.x*(.65+.8*fract(sd.w*7.3)),ds*uSz.w);
+ vec3 al=uUp*sz*uSz.z+uAx*uSz.y*(.7+.6*fract(sd.w*3.1));vec3 sdv=normalize(cross(al,d))*sz;vU=uv;vS=sd.w;
+ vA=(1.-smoothstep(.38,.5,max(abs(d.x)/B.x,abs(d.z)/B.z)))*smoothstep(uHole,uHole+1.,ds);
+ if(p.y<top||vA<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+ gl_Position=projectionMatrix*viewMatrix*vec4(p+sdv*(uv.x-.5)-al*uv.y,1.);}`,
+PRE_FS=`uniform vec3 uCol;uniform float uA,uKind,uLit;varying float vA;varying vec2 vU;varying float vS;
+void main(){vec3 c=uCol;float a=uA*vA;if(uKind<.5)a*=(1.-vU.y)*(.45+.55*fract(vS*11.));else if(uKind>1.5){float k=fract(vS*5.7);c=k<.3?vec3(.44,.42,.20):k<.55?vec3(.58,.40,.17):k<.8?vec3(.30,.40,.18):vec3(.50,.26,.14);}
+ if(a<.01)discard;gl_FragColor=vec4(c*uLit,a);}`,
+SPL_VS=`attribute vec4 sd;uniform sampler2D uH;uniform vec3 uCam;uniform float uT;varying float vF,vA;varying vec2 vU;float h1(float n){return fract(sin(n)*43758.5453);}
+void main(){float cy=uT*(2.6+sd.w)+sd.x*50.,id=floor(cy);vF=fract(cy);vU=uv;vec2 r=vec2(h1(id*1.37+sd.y*917.),h1(id*2.11+sd.z*613.))*40.;vec2 q=mod(r-uCam.xz+20.,40.)-20.;vec2 w=q+uCam.xz;float y=texture2D(uH,(floor(w)+.5)/96.).r;vec3 p=vec3(w.x,y,w.y);vec3 d=p-uCam;float ds=length(d);
+ vA=(1.-smoothstep(6.,19.,length(q)))*(1.-smoothstep(12.,24.,abs(d.y)));if(y<1.||vA<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 s=normalize(vec3(d.z,0.,-d.x));float k=.75+.5*sd.w;
+ gl_Position=projectionMatrix*viewMatrix*vec4(p+s*(uv.x-.5)*.26*k+vec3(0.,uv.y*.17*k+.01,0.),1.);}`,
+SPL_FS=`uniform vec3 uCol;uniform float uA,uLit;varying float vF,vA;varying vec2 vU;void main(){vec2 c=floor(vU*vec2(9.,6.));float x=abs(c.x-4.);float sp=floor(1.+3.*vF),y=floor(14.*vF*(1.-vF)+.2);float on=(x==sp&&abs(c.y-y)<.5)||(x<1.&&c.y<=floor(3.*(1.-vF*1.6)))||(c.y<1.&&x<=sp&&x>sp-1.5)?1.:0.;float a=on*uA*vA*(1.-vF);if(a<.02)discard;gl_FragColor=vec4(uCol*uLit,a);}`;
+// how many, box, speed down, flake/drop size, streak length, square (1) or streak only (0), least size by distance, sway, color, opacity
+const PRE_K={rain:{n:15000,b:[46,32,46],v:27,w:.013,l:.95,q:0,m:.0011,sw:0,c:0xc3d0de,a:.5,k:0},acid:{n:8000,b:[56,36,56],v:22,w:.035,l:.9,q:0,m:.0014,sw:0,c:0xa6e050,a:.65,k:0},snow:{n:9000,b:[56,26,56],v:1.9,w:.05,l:.012,q:1,m:.0022,sw:.45,c:0xffffff,a:.95,k:1},ash:{n:4500,b:[56,34,56],v:2.2,w:.09,l:0,q:1,m:.002,sw:.5,c:0x2e2a28,a:.85,k:1},leaf:{n:420,b:[60,22,60],v:1.7,w:.17,l:.03,q:.8,m:.001,sw:1.1,c:0xffffff,a:1,k:2},sand:{n:3600,b:[56,22,56],v:.8,w:.035,l:.5,q:.4,m:.0014,sw:.5,c:0xd9b77c,a:.5,k:1}};
+const FALL={};let SPL=null,fallCam=null;const _prV=new THREE.Vector3(),_prU=new THREE.Vector3();
+function fallGeo(n,seed){const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(12),3));g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array([0,0,1,0,1,1,0,1]),2));g.setIndex([0,1,2,0,2,3]);const a=new Float32Array(n*4);for(let i=0;i<a.length;i++)a[i]=Math.random();g.setAttribute('sd',new THREE.InstancedBufferAttribute(a,4));return g}
+const fallLit=()=>Math.min(1.15,(worldMode==='space'?.5:.22+.78*smooth(-.12,.22,SUNDIR.y))*(1-.25*WX.dim)+WX.flash*.6);
+function fallMake(kind){const K=PRE_K[kind],m=new THREE.ShaderMaterial({vertexShader:PRE_VS,fragmentShader:PRE_FS,transparent:true,depthWrite:kind==='leaf',side:THREE.DoubleSide,uniforms:{uH:{value:null},uBox:{value:new THREE.Vector3(...K.b)},uOff:{value:new THREE.Vector3()},uCam:{value:new THREE.Vector3()},uAx:{value:new THREE.Vector3(0,-1,0)},uUp:{value:new THREE.Vector3(0,1,0)},uSz:{value:new THREE.Vector4(K.w,K.l,K.q,K.m)},uT:{value:0},uSway:{value:K.sw},uHole:{value:.4},uCol:{value:new THREE.Color(K.c)},uA:{value:K.a},uKind:{value:K.k},uLit:{value:1}}});
+  const o=new THREE.Mesh(fallGeo(K.n),m);o.frustumCulled=false;o.renderOrder=6;scene.add(o);return FALL[kind]=o}
+// I: how hard it's coming down, wind: how hard it's blown sideways
+function fallRun(kind,I,dt,wind){const K=PRE_K[kind],o=FALL[kind]||fallMake(kind),u=o.material.uniforms,t=clock.elapsedTime;o.visible=true;hmTick();u.uH.value=hmTex;
+  const heavy=K.k===0?.55+.45*I:1,wa=.5+Math.sin(t*.05)*.35,sx=Math.cos(wa),sz=Math.sin(wa),vs=K.v*(kind==='snow'?1+wind*.9:heavy>.9?1.12:.85+.2*I),hx=(K.k===0?1.2+wind*13:wind*(kind==='snow'?17:kind==='leaf'?13:22)+Math.sin(t*.4)*.6);
+  u.uOff.value.x+=hx*sx*dt;u.uOff.value.z+=hx*sz*dt;u.uOff.value.y-=vs*dt;if(u.uOff.value.lengthSq()>4e8)u.uOff.value.set(0,0,0);
+  u.uCam.value.copy(camera.position);u.uT.value=t%3600;if(!fallCam)fallCam={p:camera.position.clone(),v:new THREE.Vector3(),t:0};
+  if(fallCam.t!==tick){fallCam.t=tick;_prV.copy(camera.position).sub(fallCam.p).divideScalar(Math.max(.004,dt));fallCam.p.copy(camera.position);if(_prV.length()<90)fallCam.v.lerp(_prV,Math.min(1,dt*5))}
+  _prV.set(hx*sx,-vs,hx*sz).addScaledVector(fallCam.v,-.8);const sp=_prV.length();u.uAx.value.copy(_prV).divideScalar(sp||1).multiplyScalar(-1);_prU.set(0,1,0).applyQuaternion(camera.quaternion);u.uUp.value.copy(_prU).multiplyScalar(-1);u.uAx.value.multiplyScalar(-1);
+  u.uSz.value.y=K.k===0?K.l*(.45+.65*I)*Math.min(1.5,sp/K.v):K.l+(kind==='leaf'?0:Math.min(.16,Math.max(0,sp-5)*.007));u.uSz.value.x=K.w*(K.k===0?.6+.5*I:1);
+  u.uHole.value=P.drive?1.9:K.k===0?1.5:1.9;u.uA.value=K.k===0?K.a*(.5+.5*I):K.a;u.uLit.value=fallLit();o.geometry.instanceCount=Math.floor(K.n*Math.min(1,kind==='leaf'||kind==='sand'?I:.06+I*.94))}
+function splashRun(I){if(!SPL){const m=new THREE.ShaderMaterial({vertexShader:SPL_VS,fragmentShader:SPL_FS,transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{uH:{value:null},uCam:{value:new THREE.Vector3()},uT:{value:0},uCol:{value:new THREE.Color(0xc4d0dc)},uA:{value:.5},uLit:{value:1}}});SPL=new THREE.Mesh(fallGeo(3200),m);SPL.frustumCulled=false;SPL.renderOrder=5;scene.add(SPL)}
+  const u=SPL.material.uniforms;SPL.visible=true;u.uH.value=hmTex;u.uCam.value.copy(camera.position);u.uT.value=clock.elapsedTime%600;u.uLit.value=fallLit();SPL.geometry.instanceCount=Math.floor(3200*Math.min(1,.05+I))}
+function disPrecip(kind,I,dt){for(const k of['rain','acid','snow','ash'])if(FALL[k]&&k!==kind)FALL[k].visible=false;const wet=kind==='rain'||kind==='acid';if(SPL&&!(wet&&I>0))SPL.visible=false;if(!kind||I<=0){if(FALL[kind])FALL[kind].visible=false;return}
+  fallRun(kind,I,dt,WX.gust);if(wet)splashRun(I)}
+// loose leaves on a windy day, blown sand in the desert
+function wxDebris(g,dt){const k=worldMode==='desert'?'sand':'leaf',on=g>.22&&WX.pk!=='snow'||g>.22&&WX.pre<.03;for(const q of['leaf','sand'])if(FALL[q]&&(q!==k||!on))FALL[q].visible=false;if(on)fallRun(k,Math.min(1,(g-.2)*1.6),dt,g)}
 // ---- earthquake: shaking ground and buildings that come down for a while ----
 const DIS_RESTORE=[];
 function disPickBuilding(x,z){if(!cityInfo)return -1;let best=-1,bd=1e9;cityInfo.boxes.forEach((b,i)=>{if(b[4]>40)return;const cx=b[0]+b[3]/2,cz=b[2]+b[5]/2,d=Math.hypot(cx-x,cz-z)+Math.random()*30;if(d<bd&&d<90){bd=d;best=i}});return best}

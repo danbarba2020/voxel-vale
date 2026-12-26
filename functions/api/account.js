@@ -13,7 +13,8 @@ async function setup(db){if(ready)return;
   await db.prepare('CREATE TABLE IF NOT EXISTS tickets (tk TEXT PRIMARY KEY, iph TEXT, rid INTEGER, dev TEXT, created INTEGER)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER, t INTEGER)').run();
-  await db.prepare('CREATE TABLE IF NOT EXISTS spawned (rid INTEGER NOT NULL, name TEXT NOT NULL, cat TEXT, t INTEGER, PRIMARY KEY (rid,name))').run();ready=true}
+  await db.prepare('CREATE TABLE IF NOT EXISTS spawned (rid INTEGER NOT NULL, name TEXT NOT NULL, cat TEXT, t INTEGER, PRIMARY KEY (rid,name))').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS campaign (rid INTEGER PRIMARY KEY, v TEXT NOT NULL, n INTEGER NOT NULL, t INTEGER)').run();ready=true}
 const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const rnd=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return hex(a)};
 const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
@@ -56,6 +57,13 @@ export async function onRequest({request,env}){
       if(add.length){const n=(await db.prepare('SELECT COUNT(*) n FROM spawned WHERE rid=?').bind(w.rid).first()).n,now=Date.now();if(n<4000)await db.batch(add.map((q,i)=>db.prepare('INSERT INTO spawned (rid,name,cat,t) VALUES (?,?,?,?) ON CONFLICT(rid,name) DO UPDATE SET t=excluded.t').bind(w.rid,q[0],q[1],now+i)))}
       if(b.quiet)return json({ok:true});
       const r=await db.prepare('SELECT name,cat,t FROM spawned WHERE rid=? ORDER BY t DESC LIMIT 4000').bind(w.rid).all();return json({ok:true,own:OWN.has(w.rid),list:(r.results||[]).map(q=>[q.name,q.cat,q.t])})}
+    // how far through the campaign this account is. n counts the saves: a save only goes in on top of the one it was made from, otherwise the newer one comes back instead
+    if(op==='campaign'){const w=await who(db,b.token);if(!w)return json({error:'signed out'},401);
+      const cur=await db.prepare('SELECT v,n FROM campaign WHERE rid=?').bind(w.rid).first(),out=c=>({ok:true,n:c?c.n:0,v:c?JSON.parse(c.v):null});if(b.v===undefined)return json(out(cur));
+      const v=b.v,t=v&&typeof v==='object'&&!Array.isArray(v)?JSON.stringify(v):'';if(!t||t.length>5000||!Number.isInteger(v.at)||v.at<0||v.at>200)return json({error:'bad save'},400);
+      if((cur?cur.n:0)!==(b.n|0))return json(Object.assign(out(cur),{old:true}));
+      const r=cur?await db.prepare('UPDATE campaign SET v=?,n=n+1,t=? WHERE rid=? AND n=?').bind(t,Date.now(),w.rid,cur.n).run():await db.prepare('INSERT OR IGNORE INTO campaign (rid,v,n,t) VALUES (?,?,1,?)').bind(w.rid,t,Date.now()).run();
+      if(!(r.meta&&r.meta.changes))return json(Object.assign(out(await db.prepare('SELECT v,n FROM campaign WHERE rid=?').bind(w.rid).first()),{old:true}));return json({ok:true,n:(cur?cur.n:0)+1})}
     // a new password needs the old one, and signs every other computer out
     if(op==='password'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);if(await limited(db,'pw:'+w.rid,6,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
       const nx=String(b.next||'');if(nx.length<6||nx.length>100)return json({error:'Passwords need 6 to 100 characters'},400);const row=await db.prepare('SELECT pw,salt FROM accounts WHERE rid=?').bind(w.rid).first();

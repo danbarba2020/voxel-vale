@@ -887,7 +887,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.863</div>
+<div class="lver">v1.864</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -8251,7 +8251,7 @@ function seatMount(){const m=P.mount;if(!m)return;if(m.tag)m.tag.visible=false;i
 // on a bike, a mount or in an open seat, the upper body turns to where you're looking: head first, then the shoulders, and with a gun out the arm points it there, right round behind you if need be. Hips, legs and the hand on the bars stay with the ride
 let RDT=.016;const _raQ=new THREE.Quaternion(),_raP=new THREE.Quaternion(),_raY=new THREE.Vector3(0,1,0),_raX=new THREE.Vector3(1,0,0),RIDEA={t:0,h:0,s:0,k:0,tk:-1,b:null};
 // on your own two feet your head sits straight on your neck, whatever turned it before
-function headLevel(){const G=player.userData.rag,h=G&&G.head;if(!h||h.parent!==player||P.emote||P.rising||P.lift||P.van||P.floored||P.dead)return;const R=player.userData.headRest||(player.userData.headRest=h.position.clone()),r=h.rotation;if(Math.abs(r.x)+Math.abs(r.y)+Math.abs(r.z)>.002)r.set(0,0,0);if(h.position.distanceToSquared(R)>1e-6)h.position.copy(R)}
+function headLevel(){const G=player.userData.rag,h=G&&G.head;if(!h||h.parent!==player||P.emote||P.rising||P.lift||P.van||P.floored||P.dead)return;const R=player.userData.headRest||(player.userData.headRest=h.position.clone()),r=h.rotation,hy=P._bh||0;if(Math.abs(r.x)+Math.abs(r.y-hy)+Math.abs(r.z)>.002)r.set(0,hy,0);if(h.position.distanceToSquared(R)>1e-6)h.position.copy(R)}
 function riderReset(){riderGripOff();const G=player.userData.rag,B=RIDEA.b;if(!B||!G)return;RIDEA.b=null;RIDEA.t=RIDEA.h=RIDEA.k=0;legL.position.copy(B[0]);legR.position.copy(B[1]);if(G.head){G.head.rotation.set(0,0,0);headPivotFix(G.head)}}
 function riderAim(gun){const G=player.userData.rag;if(!G||P.dead)return;if(!RIDEA.b)RIDEA.b=[legL.position.clone(),legR.position.clone()];const d=raycaster.ray.direction,base=player.rotation.y;let rel=Math.atan2(d.x,d.z)-base;rel=Math.atan2(Math.sin(rel),Math.cos(rel));const bars=P.drive&&fpSpec(P.drive.veh).bars;if(bars){/* one hand stays on the bars, so to shoot straight behind you turn to the right, which brings that shoulder forward: the other way it would be dragged off the grip */if(rel>(RIDEA.s<0?2.7:2.95)){rel-=6.2832;RIDEA.s=-1}else RIDEA.s=Math.sign(rel)||1}else if(Math.abs(rel)>2.5&&RIDEA.s&&Math.sign(rel)!==RIDEA.s)rel+=RIDEA.s*6.2832;else RIDEA.s=Math.sign(rel)||1; // looking straight behind: stay turned the way you already are
   const el=Math.asin(Math.max(-1,Math.min(1,d.y)));if(RIDEA.tk!==tick){RIDEA.tk=tick;const dt=Math.min(.05,RDT||.016),tw=gun?Math.max(-1.45,Math.min(bars?.62:1.45,rel*.8)):Math.max(-.7,Math.min(.7,rel*.3)),k=Math.min(1,dt*11);RIDEA.t+=(tw-RIDEA.t)*k;const hw=Math.max(-1.25,Math.min(1.25,rel-RIDEA.t));RIDEA.h+=(hw-RIDEA.h)*k;RIDEA.k+=((gun?1:0)-RIDEA.k)*k}const T=RIDEA.t;
@@ -25803,6 +25803,18 @@ function meleePose(R,L,H,type,k,h,rest,grip){const S=MSW[type],g=H.children[0],m
   if(grip){M.b0.copy(H.position).applyQuaternion(R.quaternion).add(R.position);M.b1.copy(M.y).applyQuaternion(M.q);let bd=grip[0],be=9;for(let i=0;i<=8;i++){const d=grip[0]+(grip[1]-grip[0])*i/8,e=Math.abs(M.a.copy(M.b0).addScaledVector(M.b1,d).sub(L.position).length()-.62);if(e<be-.003){be=e;bd=d}}
     M.a.copy(M.b0).addScaledVector(M.b1,bd).sub(L.position).normalize();L.quaternion.copy(rest.l).slerp(G.q.setFromUnitVectors(G.dn,M.a),grip[2]?1:Math.min(1,u*1.6))}
   return true}
+// things that leave the hand: javelins, knives, axes, boomerangs, stars
+const thrownIt=it=>!!it&&it.type==='gun'&&!!it.proj&&!!(it.proj.thrown||it.proj.returns)&&it.gclass!=='sling',longThrow=it=>/javelin|spear|harpoon|pilum|trident|lance/i.test(it.name||'')||it.gclass==='javelin'&&!/kni(fe|ves)|kunai|axe|dart|star|shuriken|dagger|hatchet|tomahawk|cleaver|hammer|frisbee|disc|plate|card|horse/i.test(it.name||'');
+const _tc={k:0,t:9,last:0,hid:false};
+// the throw, seen from outside: cocked back over the shoulder with the other arm out in front, whipped forward over the top, followed through, and only then the next one in hand
+function throwPose(R,L,H,it,rest,dt,cock,p){const C=_tc,G=_gh,M=_ms,sg=Math.sign(R.position.x)||1;if(!rest.r)return 0;const V3=(o,x,y,z)=>o.set(x*sg,y,z).normalize(),t=C.t,go=t<.5,u=go?Math.max(1-sm(Math.max(0,Math.min(1,(t-.24)/.26))),cock):cock;if(u<.005)return 0;
+  const a=go?sm(Math.min(1,t/.075)):0,b=go?sm(Math.max(0,Math.min(1,(t-.06)/.11))):0;V3(M.a,.5,.66,-.34);if(go&&t<.3){V3(M.e,.18,.8,.6);M.a.lerp(M.e,a).normalize();V3(M.e,-.32,-.52,.78);M.a.lerp(M.e,b).normalize()}
+  M.qr.copy(rest.r).multiply(rest.h);R.quaternion.copy(rest.r).slerp(G.q.setFromUnitVectors(G.dn,M.a),u);
+  const g=H.children[0],m=g&&g.children[0],md=it&&it.model;if(m&&md&&md.ny>1.5*Math.min(md.nx,md.nz)&&!isDisc(it)&&it.gclass!=='boomerang'&&it.type!=='bomb'){const long=longThrow(it);
+    M.y.set(0,1,0).applyQuaternion(g.quaternion);M.x.set(1,0,0).applyQuaternion(m.quaternion).applyQuaternion(g.quaternion);if(/^darts?$/i.test(it.name||''))M.y.applyQuaternion(m.quaternion);M.x.addScaledVector(M.y,-M.x.dot(M.y)).normalize();M.z.crossVectors(M.x,M.y);M.li.setFromRotationMatrix(M.m.makeBasis(M.x,M.y,M.z)).invert();
+    if(long)M.b0.set(0,Math.sin(p)+.06,Math.cos(p)).normalize();else V3(M.b0,.05,.8,-.6);M.n.set(1,0,0);M.e.crossVectors(M.n,M.b0).normalize();M.n.crossVectors(M.b0,M.e).negate();M.z.crossVectors(M.e,M.b0);M.q0.setFromRotationMatrix(M.m.makeBasis(M.e,M.b0,M.z)).multiply(M.li);M.q.copy(M.qr).slerp(M.q0,u);H.quaternion.copy(R.quaternion).invert().multiply(M.q)}
+  else H.quaternion.copy(rest.h);
+  const f=go?b:0;V3(M.b1,-.25,-.12+-.75*f,.95-1.2*f);L.quaternion.copy(rest.l).slerp(G.q.setFromUnitVectors(G.dn,M.b1),u*.9);return u}
 // reloading, seen from outside: the gun held up in front of the chest and rolled over, the other hand going from it to the belt and back. The magazine goes with it
 const RLT={g:null,m:null,src:null,o:null};
 function rlClear(){const Q=RLT;if(!Q.src)return;if(Q.g&&Q.g.parent)Q.g.parent.remove(Q.g);if(Q.m&&Q.m.parent)Q.m.parent.remove(Q.m);if(Q.o)Q.o.visible=true;Q.g=Q.m=Q.src=Q.o=null}
@@ -25860,8 +25872,9 @@ function fpBowPose(dt,ce,up){const B=FPH.on,r=FPH.r+=((up?1:0)-FPH.r)*(1-Math.ex
   fpStr(B.a,_fbA,_fbN);fpStr(B.b,_fbN,_fbB);
   const nocked=up&&charging&&r>.35;B.ar.visible=nocked;if(nocked){_fhD.set(0,0,-14).sub(_fbN).normalize(); // pointing at whatever the crosshair is on
     B.ar.position.copy(_fbN).addScaledVector(_fhD,.33);B.ar.quaternion.setFromUnitVectors(Z,_fhD)}
-  fpReach(fpArmL,_fbG.x-.03,_fbG.y-.035,_fbG.z+.02,-.4,-.85,.32);
-  if(up)fpReach(fpArmG,_fbN.x+.075,_fbN.y-.06,_fbN.z+.02,.6,-.8,.12);else fpReach(fpArmG,.42,-.62,-.5,.3,-.7,.5)}
+  // both forearms kept slim and out to the sides, so the bow itself stays in view
+  fpArmL.scale.setScalar(mix(.8,.5));fpArmG.scale.setScalar(mix(1,.6));fpReach(fpArmL,_fbG.x-mix(.03,.035),_fbG.y-mix(.035,.0),_fbG.z+.02,mix(-.4,-.86),mix(-.85,-.48),mix(.32,.3));
+  if(up)fpReach(fpArmG,_fbN.x+.05,_fbN.y-.03,_fbN.z+.02,.86,-.5,.2);else fpReach(fpArmG,.42,-.62,-.5,.3,-.7,.5)}
 // instruments: [item x,y,z, rx,ry,rz, longest side], left hand, right hand
 const FP_INS={strum:[[-.02,-.29,-.54,.35,0,1.25,.86],[-.3,-.2,-.5],[.2,-.3,-.42]],violin:[[-.13,-.21,-.42,-1.25,.35,.0,.5],[-.2,-.13,-.66],[.24,-.17,-.5]],cello:[[-.03,-.36,-.68,-.1,0,.05,1],[-.1,-.13,-.62],[.24,-.3,-.52]],
   horn:[[0,-.2,-.5,0,0,0,.55],[-.12,-.24,-.46],[.1,-.24,-.46]],tuba:[[.02,-.36,-.62,0,.4,0,.62],[-.18,-.3,-.5],[.2,-.3,-.5]],sax:[[.04,-.28,-.52,.3,0,0,.56],[-.05,-.22,-.46],[.1,-.33,-.46]],pipe:[[0,-.23,-.44,.75,0,Math.PI,.42],[-.05,-.2,-.44],[.05,-.28,-.52]],
@@ -25948,9 +25961,9 @@ function updateHand(){hpReload();
    fpItem.add(m);fpArmL.userData.two=it.type==='gun'&&TWO_HANDED.has(it.gclass||'rifle')||it.type!=='gun'&&!!it.mclass&&TWO_MELEE.has(it.mclass);
    // two-handed guns: the left hand reaches under the barrel, a third of the way back from the muzzle, like holding a foregrip
    fpArmL.userData.grip=false;if(it.type==='gun'&&fpArmL.userData.two&&pistolLike){m.updateMatrix();const bb=new THREE.Box3(),sk=m.scale.x,c=new THREE.Vector3();for(const a of[-1,1])for(const b2 of[-1,1])for(const d2 of[-1,1]){c.set(a*md.nx/2,b2*md.ny/2,d2*md.nz/2).multiplyScalar(1).applyMatrix4(m.matrix);bb.expandByPoint(c)}
-     const G=new THREE.Vector3((bb.min.x+bb.max.x)/2,bb.min.y+(bb.max.y-bb.min.y)*.12,bb.min.z+(bb.max.z-bb.min.z)*.24),d0=new THREE.Vector3(.62,.34,-.7).normalize(),L=9*V;
+     const G=new THREE.Vector3((bb.min.x+bb.max.x)/2,bb.min.y+(bb.max.y-bb.min.y)*.12,bb.min.z+(bb.max.z-bb.min.z)*.24),xb9=it.gclass==='crossbow',d0=xb9?new THREE.Vector3(.3,.86,-.42).normalize():new THREE.Vector3(.62,.34,-.7).normalize(),L=9*V;if(xb9){fpArmL.scale.setScalar(.5);G.y-=.012;G.z+=(bb.max.z-bb.min.z)*.16}
      fpArmL.position.copy(G);fpArmL.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d0.clone().negate());fpArmL.userData.grip=true}
-   else if(bigTwo(it)){const sk=m.scale.x,len=md.ny*sk;let hx=0,hn=0;for(const v of md.list||[])if(v[1]<=3){hx+=v[0];hn++}const x0=(hn?hx/hn+.5-md.nx/2:0)*sk;m.position.y=len/2-len*.16;if(it.mclass!=='axe')m.position.x-=0;fpItem.rotation.set(-.42,-.1,.42);fpItem.position.set(.03,.08,-.04);fpItem.updateMatrix();
+   else if(it.gclass==='crossbow'){}else if(bigTwo(it)){const sk=m.scale.x,len=md.ny*sk;let hx=0,hn=0;for(const v of md.list||[])if(v[1]<=3){hx+=v[0];hn++}const x0=(hn?hx/hn+.5-md.nx/2:0)*sk;m.position.y=len/2-len*.16;if(it.mclass!=='axe')m.position.x-=0;fpItem.rotation.set(-.42,-.1,.42);fpItem.position.set(.03,.08,-.04);fpItem.updateMatrix();
      fpArmL.scale.setScalar(.44);fpArmL.position.set(x0,it.mclass==='greatsword'?.075:Math.min(.115,len*.17),0).applyMatrix4(fpItem.matrix);fpArmL.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(-.4,-.9,.2).normalize());fpArmL.userData.two=true;fpArmL.userData.grip=true}
    else if(it.type!=='gun'&&it.type!=='bow'&&it.mclass&&TWO_MELEE.has(it.mclass)&&!isScythe(it)&&!handleTop(it)){fpItem.updateMatrix();fpArmL.scale.setScalar(.5);fpArmL.position.set(0,.2,0).applyMatrix4(fpItem.matrix);fpArmL.quaternion.copy(FPA.lb);fpArmL.userData.two=true;fpArmL.userData.grip=true}
    else if(isScythe(it)&&m.scale.x){
@@ -26636,8 +26649,8 @@ const _slZ=new THREE.Vector3(0,0,1),_slV=new THREE.Vector3(),_slW=new THREE.Vect
 function slingTick(dt){const it=inv[sel];if(!it||it.gclass!=='sling'){SLG.k=SLG.v=0;SLG.re=1;return}const r0=SLG.re;SLG.re=charging?1:Math.min(1,(clock.elapsedTime-lastShot)/SL_RE);if(r0<.84&&SLG.re>=.84&&SLG.re<1&&slLoaded())SFX.play('place',.35);
   if(charging&&chargeKind==='sling'){SLG.k+=(sm(charge)-SLG.k)*Math.min(1,dt*22);SLG.v=0}else{SLG.v+=(-SLG.k*2600-SLG.v*34)*Math.min(dt,.02);SLG.k+=SLG.v*Math.min(dt,.02);if(Math.abs(SLG.k)<.004&&Math.abs(SLG.v)<.2)SLG.k=SLG.v=0;SLG.k=Math.max(-.14,SLG.k)}slingBend(fp?SLG.fp:SLG.tp,SLG.k,SLG.re)}
 let _slR=0;function slingPose(dt,ce,bob){const ld=!charging&&SLG.re<1,up=charging&&chargeKind==='sling'||ld,r=_slR+=((up?1:0)-_slR)*(1-Math.exp(-dt*(up?13:6))),mix=(a,b)=>a+(b-a)*r,T=clock.elapsedTime,sh=charging&&charge>=1?Math.sin(T*23)*.0022:0,sw=Math.sin(T*1.5)*.003*(1-r)+Math.abs(bob)*.012*(1-r*.7),tl=ld?Math.sin(Math.min(1,SLG.re*1.05)*Math.PI):0;
-  const x=mix(.25,.075)+sh,y=mix(-.37,-.29)+sw+tl*.02,z=mix(-.6,-.72)-kick*.02;fpItem.position.set(x,y,z);fpItem.rotation.set(mix(-.12,.03)-tl*.12,mix(.28,.03)+tl*.1,mix(.06,0)+tl*.1);fpArmG.scale.setScalar(.8);fpReach(fpArmG,x+.005,y-.02,z+.03,.5,-.78,.5);
-  const M=SLG.fp,L=fpArmL;L.userData.two=charging||ld;L.visible=L.userData.two;L.scale.setScalar(.5);if(!M||!L.visible)return;
+  const x=mix(.25,.075)+sh,y=mix(-.37,-.29)+sw+tl*.02,z=mix(-.6,-.72)-kick*.02;fpItem.position.set(x,y,z);fpItem.rotation.set(mix(-.12,.03)-tl*.12,mix(.28,.03)+tl*.1,mix(.06,0)+tl*.1);fpArmG.scale.setScalar(mix(.8,.56));fpReach(fpArmG,x+.005,y-mix(.02,.035),z+.03,mix(.5,.74),mix(-.78,-.62),mix(.5,.3));
+  const M=SLG.fp,L=fpArmL;L.userData.two=charging||ld;L.visible=L.userData.two;L.scale.setScalar(.42);if(!M||!L.visible)return;
   // the other hand: on the pouch while it pulls, away with it after the shot, then down for a stone and back up
   fpItem.updateMatrixWorld(true);const w=_slW.copy(ld&&SLG.re>.42?M.st:M.at);w.z-=1.3;M.o.localToWorld(w);fpItem.parent.worldToLocal(w);const d=ld?SLG.re<.42?Math.sin(SLG.re/.42*Math.PI/2):Math.max(0,(SLG.re-.86)/.14):0;
   fpReach(L,w.x-(ld?.12*d:0),w.y-.045-(ld?.3*d:0),w.z+.012,-.55,-.83,.1)}
@@ -26753,7 +26766,7 @@ function trailMesh(){if(TRL.m)return TRL.m;const N=(TRL.n-1)*TRL.sub+1,g=new THR
   for(let i=0;i<N-1;i++)ix.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);g.setIndex(ix);TRL.g=g;const m=TRL.m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,transparent:true,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));m.frustumCulled=false;m.castShadow=false;m.visible=false;m.userData.noRay=true;m.raycast=()=>{};return m}
 // first person: whatever the weapon does, the forearms keep coming up from your own shoulders to wherever your fists are, instead of turning with the blade
 const FPA={q:new THREE.Quaternion(),r:new THREE.Quaternion(),rb:new THREE.Quaternion().setFromEuler(new THREE.Euler(2.45,.3,0)),rd:new THREE.Vector3(),ld:new THREE.Vector3(-.4,-.9,.2).normalize(),lb:new THREE.Quaternion(),h:new THREE.Vector3(),d:new THREE.Vector3()};FPA.rd.set(0,1,0).applyQuaternion(FPA.rb);FPA.lb.setFromUnitVectors(new THREE.Vector3(0,1,0),FPA.ld);
-const fpBlade=it=>!!it&&(it.type==='sword'||it.type==='dagger'||it.mclass&&it.type!=='gun'&&it.type!=='bow')&&!isBoxGloves(it)&&!FPH.on;
+const fpBlade=it=>!!it&&(thrownIt(it)||it.type==='bomb'&&!it.nuke||it.type==='sword'||it.type==='dagger'||it.mclass&&it.type!=='gun'&&it.type!=='bow')&&!isBoxGloves(it)&&!FPH.on;
 function fpArms(it){if(!fpBlade(it)||RL.it)return;const A=FPA;A.r.copy(fpRig.quaternion).invert();
   A.h.copy(fpArmG.position).applyQuaternion(fpRig.quaternion).add(fpRig.position);A.d.set(.44,-1.08,.02).sub(A.h).normalize();fpArmG.quaternion.copy(A.r).multiply(A.q.setFromUnitVectors(A.rd,A.d)).multiply(A.rb);
   if(fpArmL.visible&&fpArmL.userData.grip){A.h.copy(fpArmL.position).applyQuaternion(fpRig.quaternion).add(fpRig.position);A.d.set(-.3,-1.1,.06).sub(A.h).normalize();fpArmL.quaternion.copy(A.r).multiply(A.q.setFromUnitVectors(A.ld,A.d)).multiply(A.lb)}}
@@ -27182,11 +27195,12 @@ const handW=new THREE.Vector3(),up3=new THREE.Vector3(0,1,0);
 const strGeo=new THREE.BufferGeometry();strGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(9),3));
 const bowString=new THREE.Line(strGeo,new THREE.LineBasicMaterial({color:0xf8f8f0}));bowString.frustumCulled=false;bowString.visible=false;scene.add(bowString);
 const sA=new THREE.Vector3(),sB=new THREE.Vector3(),sC=new THREE.Vector3(),sH=new THREE.Vector3();
-function updateBowString(ce){
+let bowArr=null;
+function updateBowString(ce){if(bowArr)bowArr.visible=false;
   const it=inv[sel];if(!it||it.type!=='bow'||sleep){bowString.visible=false;return}
   const md=it.model,mx=Math.max(md.nx,md.ny,md.nz),tipX=md.nx/2-.5,half=md.ny/2-.5;
   if(fp){bowString.visible=false;return;const s=.5/mx;sA.set(tipX*s,half*s,0);sB.set(tipX*s,-half*s,0);fpItem.localToWorld(sA);fpItem.localToWorld(sB);sC.copy(sA).add(sB).multiplyScalar(.5);if(ce>0){sH.set(tipX*s-.05*ce,0,.3*ce);fpItem.localToWorld(sH);sC.lerp(sH,1)}}
-  else{player.updateMatrixWorld(true);const s=.85/mx;sA.set(tipX*s,0,half*s);sB.set(tipX*s,0,-half*s);handL.localToWorld(sA);handL.localToWorld(sB);sC.copy(sA).add(sB).multiplyScalar(.5);if(ce>0){hand.getWorldPosition(sH);sC.lerp(sH,ce)}}
+  else{player.updateMatrixWorld(true);const s=.85/mx;sA.set(tipX*s,0,half*s);sB.set(tipX*s,0,-half*s);handL.localToWorld(sA);handL.localToWorld(sB);sC.copy(sA).add(sB).multiplyScalar(.5);if(ce>0){hand.getWorldPosition(sH);sC.lerp(sH,Math.min(1,ce*3));if(!bowArr){bowArr=arrowMesh();const q=bowArr.children[0];if(q){q.scale.x*=.5;q.scale.y*=.5;q.position.x*=.5;q.position.y*=.5}bowArr.scale.setScalar(.85);scene.add(bowArr)}handL.getWorldPosition(sH).sub(sC).normalize();bowArr.visible=true;bowArr.position.copy(sC).addScaledVector(sH,.4);bowArr.quaternion.setFromUnitVectors(Z,sH)}}
   const p=strGeo.attributes.position;p.setXYZ(0,sA.x,sA.y,sA.z);p.setXYZ(1,sC.x,sC.y,sC.z);p.setXYZ(2,sB.x,sB.y,sB.z);p.needsUpdate=true;bowString.visible=true;
 }
 function updateRope(dt){
@@ -28560,7 +28574,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   // model animation
   const hs=(P.seat&&P.seat.walk)||Math.hypot(P.vel.x,P.vel.z);
   if(!fp&&hs>1.2&&performance.now()-lastLook>450&&!charging&&!hook&&!act&&!(inv[sel]&&inv[sel].type==='gun'&&clock.elapsedTime-lastShot<1.4)){const tg=P.face+Math.PI,dd=Math.atan2(Math.sin(tg-yaw),Math.cos(tg-yaw));if(Math.abs(dd)<2.3)yaw+=dd*Math.min(1,dt*(P.fly?1.8:.8)*Math.min(1,hs/7))}
-  const gunUp=inv[sel]&&(inv[sel].type==='gun'||(inv[sel].type==='grapple'&&(fp||holdBtn===0)))&&(fp||clock.elapsedTime-lastShot<Math.max(1.4,1/((inv[sel].proj&&inv[sel].proj.rate)||1)+.6)||holdBtn===0||ads)&&!(P.fly&&!ads&&!fp);P.aimOut=!!(gunUp&&inv[sel]&&inv[sel].type==='gun'&&!P.dead&&!P.drive);
+  const gunUp=inv[sel]&&(inv[sel].type==='gun'||(inv[sel].type==='grapple'&&(fp||holdBtn===0)))&&(fp||clock.elapsedTime-lastShot<Math.max(1.4,1/((inv[sel].proj&&inv[sel].proj.rate)||1)+.6)||holdBtn===0||ads||charging&&inv[sel].gclass==='crossbow')&&!(P.fly&&!ads&&!fp);P.aimOut=!!(gunUp&&inv[sel]&&inv[sel].type==='gun'&&!P.dead&&!P.drive);
   if(P.seat)P.face=P.seat.yaw;
   else if(sleep){}
   else if(P.emote&&/^(lie|sit|meditate|pushups|pet)$/.test(P.emote.k)){} // on the floor: looking round turns the camera, not the body
@@ -28615,21 +28629,21 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   }else if(charging&&chargeKind!=='bow'){
     armR.rotation.set(.5-3.98*ce+jit(),0,-.25*ce);hand.rotation.x=ce*(-.79-armR.rotation.x); // keep the thrown thing pointing forward-up in the cocked hand
     armL.rotation.x=-.6*ce-.4*ce;armL.rotation.y=.3*ce;twist=.6*ce;lean=-.14*ce;
-    F=[-.65*ce+jit(),.18*ce,-.28*ce,.38+.16*ce,-.34+.3*ce,-.58+.02*ce];
+    F=[-.45*ce+jit(),.18*ce,-.28*ce,.36+.05*ce,-.34+.25*ce,-.58];
   }else if(pointT>0){pointT=Math.max(0,pointT-dt);armR.rotation.set(-1.55+Math.max(-.7,Math.min(.7,pitch))*.8,0,-.05);twist=.25;F=[.45,0,0,.34,-.28,-.63]
   }else if(throwT>0){
     throwT=Math.max(0,throwT-dt);const k=1-throwT/(throwKind==='bow'?.22:.3),sk=Math.sin(k*Math.PI/2);
     if(throwKind==='bow'){armL.rotation.set(-1.57,.2*(1-k),.12);armR.rotation.set(-1.4,.4*(1-k)-.2,0);F=[0,.05*(1-k),-.25,.12,-.22,-.58+.12*(1-k)]}
     else if(throwKind==='hook'){armR.rotation.x=-2.6}
     else{armR.rotation.x=2.8+1.98*sk;hand.rotation.x=(1-sk)*(-.79-armR.rotation.x); // overarm: from cocked behind the head, forward over the top (not swinging down past the hip)
-      twist=.6-1.05*sm(k);lean=.3*Math.sin(k*Math.PI);armL.rotation.x=-.8+.6*k;F=[-.65+1.5*sk,.18-.18*sk,-.28+.28*sk,.54-.2*sk,-.04-.42*sk,-.56-.22*sk]}
+      twist=.6-1.05*sm(k);lean=.3*Math.sin(k*Math.PI);armL.rotation.x=-.8+.6*k;const th=thrownIt(itH),fq=sm(Math.min(1,k/.5)),fr=sm(Math.max(0,(k-.55)/.45)),long=th&&longThrow(itH),A0=th?long?[-.95,.05,0,.36,-.06,-.5]:[.45,.1,.1,.38,-.1,-.5]:[-.45,.18,-.28,.41,-.09,-.58],A1=[long?-1.0:-.5,-.1,.1,.1,-.3,-.86];F=A0.map((v,i)=>v+(A1[i]-v)*fq+(NF[i]-A1[i])*fr*.6)}
   }else if(hook){const hx=hook.anchor.x-P.pos.x,hy=hook.anchor.y-(P.pos.y+1.4),hz=hook.anchor.z-P.pos.z,el=Math.atan2(hy,Math.hypot(hx,hz)||.001);if(!fp){let df=Math.atan2(hx,hz)-P.face;df=Math.atan2(Math.sin(df),Math.cos(df));P.face+=df*Math.min(1,dt*10);player.rotation.y=P.face}armR.rotation.x=Math.max(-3.05,Math.min(-.4,-Math.PI/2-el));F=[.45,0,0,.34,-.28,-.63]}
   else if(EAT){const k=Math.min(1,EAT.t/.18),ch=EAT.drink?Math.sin(EAT.t*5)*.012:Math.sin(EAT.t*17)*.028;
     if(EAT.drink)F=[0,0,0,.34,-.34,-.58];else{F=[.2*k,.4*k,.12*k,.34-.27*k,-.34+.13*k+ch,-.58+.22*k];if(SMOKES.test(EAT.it.name||''))armR.rotation.set(-2.15*k+ch*5,0,-.4*k);else P._eb=ch}twist=0}
   else if(itH&&itH.type==='instrument'&&!(inWater&&!P.ground)){instrPose(itH,dt)}
   else if(itH&&(itH.type==='gun'||itH.type==='grapple')&&gunUp){
     const two=itH.type==='gun'&&TWO_HANDED.has(itH.gclass||'rifle');armR.rotation.set(-1.55+kick*.35-pitch*.6,-.12,0);if(two)armL.rotation.set(-1.5+kick*.3-pitch*.6,.78,.05);else armL.rotation.set(-1.5+kick*.3-pitch*.6,.42,.12);lean=-kick*.07;
-    const xb=itH.gclass==='crossbow'?1:0,Fh=[.02+kick*.2,(Math.random()-.5)*kick*.03,0,.2+xb*.04,-.16-xb*.13+kick*.02,-.6+kick*.09+(xb&&charging?.05*ce:0)],Fa=[kick*.1,0,0,.06-xb*.04,-.26-xb*.07+kick*.01,-.5+kick*.06];if(itH.type==='gun'&&FPTOP.it===itH)Fa[4]=Math.min(Fa[4],-.045-FPTOP.y+kick*.01);F=Fh.map((v,i)=>v+(Fa[i]-v)*adsK);
+    const xb=itH.gclass==='crossbow'?1:0,Fh=[.02+kick*.2,(Math.random()-.5)*kick*.03,0,.2+xb*.04,-.16-xb*.13+kick*.02,-.6+kick*.09+(xb&&charging?.05*ce:0)],Fa=[kick*.1,0,0,.06-xb*.04,-.26-xb*.07+kick*.01,-.5+kick*.06];if(itH.type==='gun'&&FPTOP.it===itH)Fa[4]=Math.min(Fa[4],-.045-FPTOP.y+kick*.01);F=Fh.map((v,i)=>v+(Fa[i]-v)*adsK);if(thrownIt(itH)){const c=Math.max(adsK,holdBtn===0&&fp?0:0),A0=longThrow(itH)?[-.95,.05,0,.36,-.06,-.5]:[.45,.1,.1,.38,-.1,-.5];F=NF.map((v,i)=>v+(A0[i]-v)*c)}
   }else if(itH&&itH.type==='bow'){if(P.ground&&!P.fly)armL.rotation.set(-.9,.2,.1);F=[0,0,-.25,.12,-.22,-.58]}
   else if(itH&&!(swingT>0)&&((itH.type==='gun'&&TWO_HANDED.has(itH.gclass||'rifle'))||(itH.mclass&&TWO_MELEE.has(itH.mclass)&&itH.type!=='gun')||itH.pole)&&!(STROKE.k>0&&isMop(itH))&&!(inWater&&!P.ground)){
     const sw3=P.ground&&!(P.airK>.5)?Math.sin(P.phase)*Math.min(1,hs/5)*.12:0,isGun=itH.type==='gun';
@@ -28649,7 +28663,7 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   // stopping or setting off while crouched: the arms ease from one pose into the other
   {const C=P._cra||(P._cra={v:null,t:0,c:false}),still=!!emCr,busy=act||charging||throwT>0||swingT>0||EAT||CARRY.r||P.emote||P.mart;if(still!==C.c){C.c=still;C.t=P.crouching||still?.34:.2}
     if(C.t>0&&C.v&&!busy){const k=1-Math.exp(-dt*11);[armR,armL].forEach((o,i)=>{const r=o.rotation,q=C.v;r.set(q[i*3]+(r.x-q[i*3])*k,q[i*3+1]+(r.y-q[i*3+1])*k,q[i*3+2]+(r.z-q[i*3+2])*k)});C.t-=dt}else C.t=0;C.v=[armR.rotation.x,armR.rotation.y,armR.rotation.z,armL.rotation.x,armL.rotation.y,armL.rotation.z]}
-  {const g=!!itH&&itH.type==='gun'&&!itH.wand&&!SLING_LIKE.test(itH.gclass||'')&&!(itH.proj&&itH.proj.thrown)&&hand.children.length&&!charging&&!(throwT>0)&&!act&&!EAT&&!CARRY.r&&!P.mart&&!P.drive&&!P.emote&&!emN&&!P.roll&&!(inWater&&!P.ground)&&!hook&&!(pointT>0)&&!PET.m,rl=g&&(RL.it===itH||RL.pump>0&&RL.pumpIt===itH),two=g&&TWO_HANDED.has(itH.gclass||'rifle'),t=g&&(rl||two||gunUp)?1:0;
+  {const g=!!itH&&itH.type==='gun'&&!itH.wand&&!SLING_LIKE.test(itH.gclass||'')&&!(itH.proj&&itH.proj.thrown)&&hand.children.length&&(!charging||itH.gclass==='crossbow')&&!(throwT>0)&&!act&&!EAT&&!CARRY.r&&!P.mart&&!P.drive&&!P.emote&&!emN&&!P.roll&&!(inWater&&!P.ground)&&!hook&&!(pointT>0)&&!PET.m,rl=g&&(RL.it===itH||RL.pump>0&&RL.pumpIt===itH),two=g&&TWO_HANDED.has(itH.gclass||'rifle'),t=g&&(rl||two||gunUp)?1:0;
     P._gh=(P._gh||0)+(t-(P._gh||0))*(1-Math.exp(-dt*(t?16:14)));if(!rl)rlClear();if(rl&&g)rlHold(armR,armL,hand,itH,P._gh);else if(P._gh>.01&&g){P._ghU=(P._ghU||0)+((gunUp?1:0)-(P._ghU||0))*(1-Math.exp(-dt*20));const q=P._ghU,o={two,p:pitch,kick,bob:P.ground&&!(P.airK>.5)?Math.sin(P.phase)*Math.min(1,hs/5)*.09:0};
       if(q>.02&&q<.98&&two){o.up=0;gunHold(armR,armL,hand,P._gh,o);_ghA.copy(armR.quaternion);_ghB.copy(armL.quaternion);_ghC.copy(hand.quaternion);o.up=1;gunHold(armR,armL,hand,1,o);armR.quaternion.slerp(_ghA,1-q);armL.quaternion.slerp(_ghB,1-q);hand.quaternion.slerp(_ghC,1-q)}else{o.up=two?q>=.5:1;gunHold(armR,armL,hand,P._gh,o)}}else if(!g)P._gh=0}
   // food and drink are carried level, out in front, not hanging from the fist
@@ -28658,7 +28672,17 @@ function step(dt){BORNU.value=performance.now()/1000;try{drugTick(dt)}catch(e){}
   // melee: the body carries the blade through the move (how it's held between swings is remembered, so each one starts and ends there)
   let msOn=false;{const C=P._mr||(P._mr={});if(act&&itH&&itH.type!=='gun'&&hand.children.length&&!isBoxGloves(itH)&&!/knuckle/i.test(itH.name||'')){const big=bigTwo(itH),pole=itH.pole||itH.mclass&&TWO_MELEE.has(itH.mclass);msOn=meleePose(armR,armL,hand,act.type,Math.min(1,act.t/act.d),act.kind==='spear'?.5:.62,C,big?[itH.mclass==='greatsword'?.12:.14,itH.mclass==='greatsword'?.24:.5,1]:pole?[.25,.75]:null);if(msOn&&big)P._tw=1}}
   if(bigTwo(itH)&&hand.children.length&&!msOn){const on=!charging&&!(throwT>0)&&!(emN&&!act)&&!EAT&&!CARRY.r&&!P.mart&&!P.drive&&!(inWater&&!P.ground)&&!P.fly&&!P.roll,t=act?0:1;P._tw=(P._tw??1)+(t-(P._tw??1))*(1-Math.exp(-dt*(act?26:11)));if(on)twoGrip(armR,armL,hand,P._tw<.01?0:P._tw,P.ground&&!(P.airK>.5)?Math.sin(P.phase)*Math.min(1,hs/5)*.09:0,itH.mclass==='greatsword')}else P._tw=1;
-  if(!act&&hand.children.length&&!charging&&!(throwT>0)){const C=P._mr;(C.r||(C.r=new THREE.Quaternion())).copy(armR.quaternion);(C.l||(C.l=new THREE.Quaternion())).copy(armL.quaternion);(C.h||(C.h=new THREE.Quaternion())).copy(hand.quaternion)}
+  // bow and slingshot: side on to the target, the arm that holds it along the aim, the other hand on the string right back along the shot
+  {const rel=throwT>0&&throwKind==='bow',sl=itH&&itH.type==='gun'&&itH.gclass==='sling'&&charging&&chargeKind==='sling',b=(sl||itH&&itH.type==='bow'&&(charging&&chargeKind==='bow'||rel))&&!P.drive&&!P.fly&&!P.mart&&!CARRY.r&&!act;P._bw=(P._bw||0)+((b?1:0)-(P._bw||0))*(1-Math.exp(-dt*(b?16:9)));
+    if(b){if(!rel)P._bd=ce;const A=sl?armR:armL,B=sl?armL:armR,w=P._bw,d=P._bd||0,G=_gh,M=_ms,tw=(Math.sign(B.position.x)||1)*(.22+(sl?.4:.5)*d),cp=Math.cos(pitch);twist=tw*w;M.b0.set(-Math.sin(twist)*cp,Math.sin(pitch),Math.cos(twist)*cp).normalize();
+      M.b1.set(0,0,1).addScaledVector(M.b0,-M.b0.z);if(M.b1.lengthSq()>.02)M.b1.normalize().multiplyScalar(.2+.3*d);else M.b1.set(0,0,0);M.b1.add(M.b0).normalize();M.y.copy(M.b1).negate();M.z.set(0,1,0).addScaledVector(M.b1,-M.b1.y).normalize();M.x.crossVectors(M.y,M.z);A.quaternion.slerp(G.q.setFromRotationMatrix(M.m.makeBasis(M.x,M.y,M.z)),w);
+      M.a.copy(A.position).addScaledVector(M.b1,.6).addScaledVector(M.b0,-(.08+(sl?.2:.46)*d)-(rel?.12:0));if(sl)M.a.y+=.12;M.a.sub(B.position).normalize();B.quaternion.slerp(G.q.setFromUnitVectors(G.dn,M.a),w);lean=0}
+    P._bh=b?-twist*.92:0}
+  // throwing
+  let thOn=0;{const C=_tc,ok=!act&&!CARRY.r&&!P.mart&&!P.drive&&!P.emote&&!emN&&!P.roll&&!P.fly&&!(inWater&&!P.ground)&&!hook&&!(itH&&(itH.nuke||bulkIs(itH)))&&!P.dead,th=thrownIt(itH);C.t+=dt;if(throwT>0&&throwKind==='bomb'&&throwT>C.last+.05)C.t=0;C.last=throwT;const want=ok?charging&&chargeKind==='bomb'?ce:th&&gunUp&&!fp&&C.t>.3?1:0:0;C.k=charging&&chargeKind==='bomb'?Math.max(want,C.k*Math.exp(-dt*10)):C.k+(want-C.k)*(1-Math.exp(-dt*15));
+    if(ok&&(C.k>.005||C.t<.5)){thOn=throwPose(armR,armL,hand,itH,P._mr,dt,C.k,pitch);if(th&&!(throwT>0))twist-=.4*C.k}
+    const hid=C.t<.3&&(th||!!itH&&itH.type==='bomb');if(hid||C.hid){C.hid=hid;for(const h of[hand,fpItem])for(const c of h.children)c.visible=!hid}}
+  if(!act&&hand.children.length&&!charging&&!(throwT>0)&&!(thOn>0)){const C=P._mr;(C.r||(C.r=new THREE.Quaternion())).copy(armR.quaternion);(C.l||(C.l=new THREE.Quaternion())).copy(armL.quaternion);(C.h||(C.h=new THREE.Quaternion())).copy(hand.quaternion)}
   if(eqBack.userData.capeG&&eqBack.children.length){const c=eqBack.userData.capeG,w=P.ground?Math.min(.24,hs*.032)+Math.abs(Math.sin(P.phase))*Math.min(1,hs/5)*.04:Math.max(-.1,Math.min(.34,-P.vel.y*.03+.05)),t=.03+w+Math.sin(clock.elapsedTime*1.4)*.012;c.rotation.x+=(t-c.rotation.x)*Math.min(1,dt*7)}
   if(!sleep){player.rotation.y=P.face+twist;if(lean!==null&&!P.fly&&!(inWater&&!P.ground))player.rotation.x=lean}
   if(P.emote&&P.emoteDy)player.position.y+=P.emoteDy;

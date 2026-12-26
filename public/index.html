@@ -902,7 +902,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.877</div>
+<div class="lver">v1.878</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6142,12 +6142,23 @@ function smoothGrid(md){const nx=md.nx,ny=md.ny,nz=md.nz,X=nx+4,Y=ny+4,Z=nz+4,o=
     if(id[q])for(const st of S)if(id[q-st]?!id[q-2*st]&&!id[q+st]:!id[q+st]||!id[q+2*st]){thin=true;break}
     if(thin)v=id[q];else{const w=b[q]*.421875+(b[q+dx]+b[q+dy]+b[q+dz])*.140625+(b[q+dx+dy]+b[q+dx+dz]+b[q+dy+dz])*.046875+b[q+dx+dy+dz]*.015625;if(w>.47)v=id[q]||id[q+dx]||id[q+dy]||id[q+dz]||id[q+dx+dy]||id[q+dx+dz]||id[q+dy+dz]||id[q+dx+dy+dz]}
     out[i+N[0]*(k+N[2]*j)]=v}return{nx:N[0],ny:N[1],nz:N[2],grid:out}}
+// squares side by side in one plane, the same color and just as lit, drawn as one: a flat-sided model needs far fewer faces and looks no different
+const flatColour=(id,x,y,z,o)=>{const b=cOf(id)||COL[1];o[0]=b[0]*.985;o[1]=b[1]*.985;o[2]=b[2]*.985};
+function mergeFlat(geo){const at=k=>geo.attributes[k].array,p=at('position'),n=at('normal'),c=at('color'),ao=at('ao'),kd=at('kind'),F=p.length/12,pl=new Map(),keep=[];
+  for(let i=0;i<F;i++){const b=i*4,b3=b*3,d=Math.abs(n[b3])>.5?0:Math.abs(n[b3+1])>.5?1:2,u=(d+1)%3,w=(d+2)%3;if(ao[b]!==ao[b+1]||ao[b]!==ao[b+2]||ao[b]!==ao[b+3]){keep.push(i);continue}
+    let mu=1e9,mw=1e9;for(let k=0;k<4;k++){mu=Math.min(mu,p[b3+k*3+u]);mw=Math.min(mw,p[b3+k*3+w])}const key=d+'|'+n[b3+d]+'|'+p[b3+d]+'|'+c[b3]+'|'+c[b3+1]+'|'+c[b3+2]+'|'+ao[b]+'|'+kd[b];let m=pl.get(key);if(!m)pl.set(key,m=new Map());m.set(mu+mw*512,i)}
+  const out=[];for(const m of pl.values())for(const k0 of[...m.keys()].sort((a,b)=>a-b)){if(!m.has(k0))continue;let a=1,h=1;while((k0+a)%512&&m.has(k0+a))a++;for(;;){let ok=1;for(let q=0;q<a&&ok;q++)if(!m.has(k0+q+h*512))ok=0;if(!ok)break;h++}out.push([m.get(k0),a,h]);for(let j=0;j<h;j++)for(let q=0;q<a;q++)m.delete(k0+q+j*512)}
+  for(const i of keep)out.push([i,1,1]);if(out.length===F)return geo;
+  const src=geo.index.array,N=out.length,big=N*4>65535,ix=big?new Uint32Array(N*6):new Uint16Array(N*6),g=new THREE.BufferGeometry(),A={};for(const k in geo.attributes){const a=geo.attributes[k];A[k]=[a.array,new Float32Array(N*4*a.itemSize),a.itemSize]}
+  out.forEach(([i,a,h],j)=>{for(const k in A){const[s,t,z]=A[k];for(let q=0;q<4*z;q++)t[j*4*z+q]=s[i*4*z+q]}const b3=i*12,P=A.position[1],d=Math.abs(n[b3])>.5?0:Math.abs(n[b3+1])>.5?1:2,u=(d+1)%3,w=(d+2)%3;let mu=1e9,mw=1e9;for(let k=0;k<4;k++){mu=Math.min(mu,p[b3+k*3+u]);mw=Math.min(mw,p[b3+k*3+w])}
+    for(let k=0;k<4;k++){const o=j*12+k*3;if(P[o+u]>mu)P[o+u]=mu+a;if(P[o+w]>mw)P[o+w]=mw+h}for(let q=0;q<6;q++)ix[j*6+q]=src[i*6+q]-i*4+j*4});
+  for(const k in A)g.setAttribute(k,new THREE.BufferAttribute(A[k][1],A[k][2]));g.setIndex(new THREE.BufferAttribute(ix,1));g.computeBoundingSphere();return g}
 function modelMesh(md,smooth){
   if(smooth&&md.grid&&!md.sharp&&md.nx&&Math.max(md.nx,md.ny,md.nz)<=44&&md.nx*md.ny*md.nz<=5000&&md.nx*md.ny*md.nz!==(md.list?md.list.length:0)){const h=modelMesh(smoothGrid(md)),i=h.children[0];i.geometry.scale(.5,.5,.5);i.position.multiplyScalar(.5);return h}
   const g=(x,y,z)=>x<0||y<0||z<0||x>=md.nx||y>=md.ny||z>=md.nz?0:md.grid[x+md.nx*(z+md.nz*y)];
   // identical models are only meshed once: building a traffic car or townsperson from scratch cost tens of ms each time
-  const gd=md.grid,wd=gd instanceof Uint16Array,key=(wd||gd instanceof Uint8Array)&&gd.length<=40000?md.nx+'.'+md.ny+(wd?'w':'.')+seed+'.'+worldMode+':'+GEO_TXT.decode(wd?new Uint8Array(gd.buffer,gd.byteOffset,gd.byteLength):gd):null;let geo=key&&GEO_CACHE.get(key);
-  if(geo){GEO_CACHE.delete(key);GEO_CACHE.set(key,geo);geo=geo.clone()}else{geo=mesh(g,worldColour,0,md.nx,0,md.ny,0,md.nz,id=>GLOW.has(id)?2:4);if(key){GEO_CACHE.set(key,geo.clone());if(GEO_CACHE.size>600)GEO_CACHE.delete(GEO_CACHE.keys().next().value)}}
+  const gd=md.grid,wd=gd instanceof Uint16Array,key=(wd||gd instanceof Uint8Array)&&gd.length<=40000?(md.flat?'f':'')+md.nx+'.'+md.ny+(wd?'w':'.')+seed+'.'+worldMode+':'+GEO_TXT.decode(wd?new Uint8Array(gd.buffer,gd.byteOffset,gd.byteLength):gd):null;let geo=key&&GEO_CACHE.get(key);
+  if(geo){GEO_CACHE.delete(key);GEO_CACHE.set(key,geo);geo=geo.clone()}else{geo=mesh(g,md.flat?flatColour:worldColour,0,md.nx,0,md.ny,0,md.nz,id=>GLOW.has(id)?2:md.flat?3:4);if(md.flat)geo=mergeFlat(geo);if(key){GEO_CACHE.set(key,geo.clone());if(GEO_CACHE.size>600)GEO_CACHE.delete(GEO_CACHE.keys().next().value)}}
   const inner=new THREE.Mesh(geo,worldMat);inner.castShadow=true;inner.position.set(-md.nx/2,-md.ny/2,-md.nz/2);
   const m=new THREE.Group();m.add(inner);return m;
 }
@@ -11381,11 +11392,11 @@ function layerRig(root){if(!root)return;const L=[],go=(o,rk)=>{const u=o.userDat
   L.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const n=L.length,top=30;L.forEach(([,,o],i)=>{const q=n>top?Math.floor(i*top/n):i,m=layMat(q);LAYSET.add(m);o.material=m})}
 // ---- what you wear is the model in the picture. It's cut at the shoulders, hips, knees and elbows, each piece is fitted to the part of the body it covers and moves with it, and the body underneath is slimmed or hidden so nothing pokes through ----
 const _wornMd=new Map(),_wornCut=new WeakMap();
-function wornModel(it,slot){const m=it.model;if(m&&m.min&&m.list)return m;const a=it.armor,k=slot+'|'+a.join()+'|'+(it.cloth?it.name:'')+'|'+(it.glow||'');let r=_wornMd.get(k);if(!r){r=it.cloth?clothModel(slot,a,it.name):a[3]&&a[3]!=='plate'?gearIcon(slot,a,a[3]):genArmorIcon(slot,a,it.glow||null);if(_wornMd.size>80)_wornMd.clear();_wornMd.set(k,r)}return r}
+function wornModel(it,slot){const m=it.model;if(m&&m.min&&m.list)return m;const a=it.armor,k=slot+'|'+a.join()+'|'+(it.cloth?it.name:'')+'|'+(it.glow||'');if(isPlate(it))return plateIcon(slot,a,a[3],it.glow||null);let r=_wornMd.get(k);if(!r){r=it.cloth?clothModel(slot,a,it.name):a[3]&&a[3]!=='plate'?gearIcon(slot,a,a[3]):genArmorIcon(slot,a,it.glow||null);if(_wornMd.size>80)_wornMd.clear();_wornMd.set(k,r)}return r}
 // the blocks of a model that fn keeps, moved to wherever it says ([x,y,z], or several of them); remembered per model
 function wornFill(p){const g=G(),mn=p.min,M=new Map();for(const[a,b,c,id]of p.list)M.set(a+','+b+','+c,id);for(let y=0;y<p.ny;y++)for(let x=0;x<p.nx;x++)for(let z=0;z<p.nz;z++){const at=(a,c)=>M.get(a+','+y+','+c);let id=at(x,z);if(!id){const s=x<p.nx/2?1:-1,t=z<p.nz/2?1:-1;for(let k=1;k<6&&!id;k++)id=at(x+s*k,z)||at(x,z+t*k)||at(x-s*k,z)||at(x,z-t*k)}if(id)g.set(x+mn[0],y+mn[1],z+mn[2],id)}return g.pack()}
 function wornCut(md,key,fn,fill){let C=_wornCut.get(md);if(!C)_wornCut.set(md,C={});if(C[key]!==undefined)return C[key];const g=G(),mn=md.min,own=new Set(),add=[];let n=0;for(const[a,b,c,id]of md.list){const r=fn(a+mn[0],b+mn[1],c+mn[2]);if(!r)continue;g.set(r[0],r[1],r[2],id);own.add(r[0]+','+r[1]+','+r[2]);n++;if(r[3])add.push([r[3][0],r[3][1],r[3][2],id])}
-  for(const[x,y,z,id]of add)if(!own.has(x+','+y+','+z))g.set(x,y,z,id);if(!n)return C[key]=null;let p=g.pack();if(fill)p=wornFill(p);if(md.sharp)p.sharp=md.sharp;return C[key]=p}
+  for(const[x,y,z,id]of add)if(!own.has(x+','+y+','+z))g.set(x,y,z,id);if(!n)return C[key]=null;let p=g.pack();if(fill)p=wornFill(p);if(md.sharp)p.sharp=md.sharp;if(md.flat)p.flat=true;return C[key]=p}
 // put a piece on a limb: model (x,y,z) lands at o + (x,y,z)*s, in sixteenths of a block from the limb's own joint. low: it hangs from the knee or elbow and bends with it
 function wornPut(limb,md,slot,o,sc,low){if(!limb||!md)return null;const m=itemMesh(md),mn=md.min,g=new THREE.Group();m.scale.set(sc[0]*V,sc[1]*V,sc[2]*V);const at=(k,n)=>(o[k]+(mn[k]+(n-1)/2)*sc[k])*V;m.position.set(at(0,md.nx),at(1,md.ny),at(2,md.nz));
   if(low!=null){g.position.y=low*V;m.position.y-=low*V;lowsOf(limb).push(g)}g.add(m);g.userData.armor=slot;m.traverse(q=>{q.userData.armor=slot});limb.add(g);return g}
@@ -11447,14 +11458,14 @@ function dressArmor(R,eq){
   for(const ch of R.torso.children)if(ch.userData.fit)ch.visible=!(eq.chest&&eq.chest.armor);
   const c0=eq.chest&&eq.chest.armor,su=isSuit(eq.chest)?c0:null,hc=eq.head&&eq.head.armor,gl=k=>eq[k]&&eq[k].glow;
   if(su)wornSuit(R,wornModel(eq.chest,'chest'),!hc&&!(eq.head&&eq.head.hat),!(eq.legs&&eq.legs.armor&&!eq.legs.cloth),!(eq.feet&&eq.feet.armor&&!eq.feet.cloth));
-  else if(c0)wornChest(R,eq.chest,wornModel(eq.chest,'chest'));
-  if(hc)wornHead(R,eq.head,wornModel(eq.head,'head'));
+  else if(isPlate(eq.chest))wornPlate(R,'chest',eq.chest);else if(c0)wornChest(R,eq.chest,wornModel(eq.chest,'chest'));
+  if(isPlate(eq.head))wornPlate(R,'head',eq.head);else if(hc)wornHead(R,eq.head,wornModel(eq.head,'head'));
   const L=eq.legs&&eq.legs.armor&&!(su&&eq.legs.cloth)?eq.legs:null,F=eq.feet&&eq.feet.armor&&!(su&&eq.feet.cloth)?eq.feet:null;
   const robe=!su&&c0&&eq.chest.cloth&&/kimono|dressing gown|bathrobe|onesie|pyjama|pajama/i.test(eq.chest.name||'');R._shod=!!(F&&!/sandal|flip|heel|slipper/i.test(F.name||''));
   if(L||su||robe){const r=R.torso&&R.torso.parent;if(r)for(const ch of r.children)if(ch.userData.skirtG&&ch.visible){ch.userData.uh=1;ch.visible=false}}
   if(L&&!robe||su)for(const l of[R.legL,R.legR])wornHide(l,1);if(c0)for(const a of[R.armL,R.armR])if(!eq.chest.cloth||!/tank|vest|waistcoat|gilet/i.test(eq.chest.name||''))wornHide(a,1);
-  if(robe);else if(L)wornLegs(R,wornModel(L,'legs'),'legs',L.cloth,L.name);
-  if(F)wornFeet(R,wornModel(F,'feet'),'feet',F.cloth)
+  if(robe);else if(isPlate(L))wornPlate(R,'legs',L);else if(L)wornLegs(R,wornModel(L,'legs'),'legs',L.cloth,L.name);
+  if(isPlate(F))wornPlate(R,'feet',F);else if(F)wornFeet(R,wornModel(F,'feet'),'feet',F.cloth)
 }
 // clothes on their own: jackets with sleeves, collars and zips, trousers and shorts with a waistband and pockets, trainers with laces and a pale sole
 function clothModel(slot,cols,words){const g=G(),w=String(words||'').toLowerCase(),B=gcol(cols[0]),D=gcol(cols[1]),L=gcol(cols[2]),ab=Math.abs,WH=gcol('#f1f1ee'),K=gcol('#22252b'),ZP=gcol('#c9ced6');
@@ -11480,7 +11491,7 @@ function clothModel(slot,cols,words){const g=G(),w=String(words||'').toLowerCase
   if(slot==='feet'){const boot=/boot/.test(w),slip=/sandal|slipper|flip|croc|clog/.test(w);for(const s of[-1,1])for(let x=-3;x<=3;x++)for(let y=0;y<(boot?10:7);y++)for(let z=-5;z<=7;z++){const cx=x+s*4.4,W2=3-(z>4?(z-4)*.55:z<-3?.5:0);if(ab(x)>W2)continue;if(y<=1){g.set(cx,y,z,y===0&&!slip?(boot?K:WH):boot?K:WH);continue}
       const top=z<1?(boot?9.5:5.6+(z<-3?.8:0)):5.4-(z-1)*.55;if(y>top)continue;if(ab(x)<2&&y>3&&z>-4&&z<0)continue;if(slip&&!(z>0&&z<4))continue;g.set(cx,y,z,z>=0&&z<4&&y>=top-1&&ab(x)<=1?(z%2?WH:D):ab(x)>=2&&y===3&&z>-3&&z<3?L:z>5?L:z<-3?D:B)}return g.pack()}
   return genArmorIcon(slot,cols,null)}
-function genArmorIcon(slot,cols,glow){
+function genArmorIcon(slot,cols,glow){if(/^(head|chest|legs|feet)$/.test(slot))return plateIcon(slot,cols,cols[3]||'plate',glow);
   const g=G(),f=armorFn(cols,slot==='legs'?'legs':slot,glow),B=gcol(cols[0]),Dk=gcol(cols[1]),Lt=gcol(cols[2]),GL=glow?gglow(glow):gcol('#e0b13a'),IN=gcol('#1d1f24'),ab=Math.abs;
   if(slot==='head'){for(let x=-8;x<=8;x++)for(let y=0;y<17;y++)for(let z=-9;z<=9;z++){const dy=y>8?(y-8)/8.4:0,rx=7.6,rz=8.6,d=Math.hypot(x/rx,dy,z/rz),di=Math.hypot(x/(rx-1.4),y>8?(y-8)/7:0,z/(rz-1.4));if(d>1)continue;if(ab(x)<1&&y>8&&d>.86&&z<8){g.set(x,y,z,Lt);continue}if(di<1&&y<15)continue;
       if(z>3&&y>=6&&y<=8&&ab(x)>0&&ab(x)<6)continue;if(z>3&&y<6&&ab(x)<=1&&y>1)continue;g.set(x,y,z,y<=1?Dk:y===9?Dk:ab(x)===6&&y===9?GL:(x+z+y*2)%11===0?Lt:B)}for(let y=2;y<10;y++)g.set(0,y,9,y>5?Lt:0);return g.pack()}
@@ -11563,7 +11574,111 @@ function gearFn(cols,p,glow){const st=String(cols[3]||'plate');if(st==='plate')r
     if(s==='race')return p==='chest'&&F&&cx<.6?M:(p==='arm'||p==='legs')&&side?L:p==='chest'&&h>.6&&h<.72?L:p==='legs'&&F&&h>.5&&h<.72?M:B;if(s==='bomb')return p==='chest'&&h>.84?D:p==='chest'&&F&&h>.12&&h<.66&&cx<nx*.36?(cx>nx*.3||h<.2?D:L):y%4===0?D:B;
     if(s==='space')return p==='chest'&&F&&h>.35&&h<.62&&cx<2.6?(cx<1?gglow('#5ad1ff'):D):p==='arm'&&h>.66&&h<.76?L:p==='legs'&&h>.8?L:y%5===0?D:cuff?M:B;return B}}
 // the picture in your hand, in shops and in the bag: suits are shown whole, the rest are built from the armour shapes in their own pattern
-function gearIcon(slot,cols,style){const C=[...cols.slice(0,3),style||cols[3]||'plate'],st=C[3],g=G();if(st==='plate')return genArmorIcon(slot,cols,null);
+// ---- plate, mail, leather and tactical gear, drawn once for the picture and the wearer alike. Two units to a body block: big flat surfaces with cut corners, and the fine detail kept for where the eye goes
+// (visor, brow, shoulders, badge, buckle, knees). Every piece is drawn round one part of a standard body, and stretched to fit whoever puts it on
+const PL_BODY={head:[11,9,9,2],torso:[10,8,6,2],arm:[3,10,4,1],hips:[12,6,8,2],leg:[4,11,5,1]},_plKit=new Map();
+const isPlate=it=>!!(it&&it.armor&&!it.cloth&&!/^(suit|mask|life)/.test(it.armor[3]||''));
+const plShut=st=>/^(scale|power|weave|riot)$/.test(st),plKey=c=>{for(const k in ARMOURS)if(ARMOURS[k][7].slice(0,3).join()===c.slice(0,3).join())return k;for(const k in SUITS)if(SUITS[k][7].slice(0,3).join()===c.slice(0,3).join())return k;return''};
+const PL_HELM={steel:'slit',knight:'great',titanium:'strip',obsidian:'eyes',netherite:'horned',bronze:'crest',golden:'crown',diamond:'gem'};
+function plateKit(slot,cols,st,glow){st=st||'plate';const ck=slot+'|'+cols.slice(0,3).join()+'|'+st+'|'+(glow||'');let kit=_plKit.get(ck);if(kit){_plKit.delete(ck);_plKit.set(ck,kit);return kit}
+  const key=plKey(cols),mix=(a,b,t)=>'#'+new THREE.Color(a).lerp(new THREE.Color(b),t).getHexString(),lam=st==='lamel',pw=st==='power',sc=st==='scale',we=st==='weave',tac=st==='tac',ri=st==='riot',mail=st==='mail',soft=st==='cloth'||st==='stud',pl=st==='plate',hk=pl?PL_HELM[key]||'open':'';
+  const lit=glow||(pw||we&&key==='graphene'?cols[2]:sc?'#ffb02e':key==='obsidian'?'#b07aff':null);
+  const h0=cols[0],h1=lam?tone(cols[0],.62):pw?tone(cols[0],.68):cols[1],h2=pw?tone(cols[0],1.28):we&&key==='graphene'?mix(cols[0],cols[2],.45):cols[2],h3=lam||pw?cols[1]:tone(cols[1],.6);
+  const B=gcol(h0),D=gcol(h1),L=gcol(h2),C=gcol(h3),A=lit?gglow(lit):gcol(lam||soft?(lam?cols[2]:'#c9a24a'):{knight:'#2f5fa8',steel:'#8f2a35',golden:'#a52a3a',titanium:'#d8762a',bronze:'#7a2f22',netherite:'#c9a24a',diamond:'#f4fbff'}[key]||'#d0a23c'),B2=gcol(mix(h0,h1,.4)),K=gcol('#17191d'),ST=gcol('#c9ced6'),ab=Math.abs;
+  const grid=()=>{const m=new Map(),k=(x,y,z)=>(x+200)+(y+200)*1000+(z+200)*1e6;return{m,set(x,y,z,c){if(c)m.set(k(x,y,z),c);else m.delete(k(x,y,z))},get:(x,y,z)=>m.get(k(x,y,z)),each(f){for(const[q,v]of m)f(q%1000-200,Math.floor(q/1000)%1000-200,Math.floor(q/1e6)-200,v)}}};
+  // a block with cut corners, solid unless it's told to be a shell
+  const box=(g,x0,x1,y0,y1,z0,z1,cut,f,shell)=>{for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const dx=Math.min(x-x0,x1-x),dz=Math.min(z-z0,z1-z);if(dx+dz<cut)continue;const e=dx===0||dz===0||dx+dz===cut;if(shell&&!e)continue;for(let y=y0;y<=y1;y++){const q=e?f(x,y,z):C;if(q)g.set(x,y,z,q)}}};
+  const slab=(g,x0,x1,y0,y1,z,f)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const q=typeof f==='function'?f(x,y):f;if(q)g.set(x,y,z,q)}};
+  // what the big surfaces are made of
+  const skin=(u,y)=>mail?((u+y+400)%2?B:B2):sc?((y>>1)+((u+400+((y>>1)&1?2:0))>>2))%2?B:B2:we?(((u+400)>>1)+((y+400)>>1))%2?B:B2:st==='stud'?((u+400)%4===0&&(y+400)%4===1?L:B):soft?((u+400)%5===0?B2:B):B;
+  const P={},W=(p,i)=>{const d=PL_BODY[p];return[d[0]+d[3],d[1]*2,d[2]+d[3]]};
+  if(slot==='head'){const g=P.head=grid(),[hx,T,hz]=W('head'),X=hx-1,Z=hz-1,shut=plShut(st)||/^(slit|great|strip|eyes|horned)$/.test(hk);
+    if(tac){const lo=(x,z)=>z>=Z-3?11:ab(x)>=X-1&&z>-6?5:z<=-6?2:8;
+      for(let y=2;y<=T+3;y++){const t=Math.max(0,y-(T-2)),q=[0,0,1,2,3,5][t]||0,ct=[2,3,4,5,6,6][t]||2;for(let x=-X+q;x<=X-q;x++)for(let z=-Z+q;z<=Z-q;z++){const s=(X-q-ab(x))+(Z-q-ab(z));if(s<ct||y<lo(x,z))continue;if(!(ab(x)===X-q||ab(z)===Z-q||s===ct)&&y<T)continue;g.set(x,y,z,y===lo(x,z)?D:B)}}
+      for(let x=-X+3;x<=X-3;x++){g.set(x,11,Z+1,D);g.set(x,12,Z+1,B)}slab(g,-2,2,13,16,Z+1,(x,y)=>ab(x)===2||y===13||y===16?D:K);slab(g,-1,1,14,15,Z+2,K);
+      for(const s of[-1,1]){for(let z=-6;z<=4;z++){g.set(s*(X+1),12,z,D);if(z%2===0)g.set(s*(X+1),13,z,K)}for(let y=5;y<=10;y++)for(let z=-3;z<=3;z++)if(ab(z)+ab(y-7.5)<5)g.set(s*(X+1),y,z,ab(z)<2&&y>5&&y<10?K:D);for(let y=0;y<5;y++)g.set(s*(X-1),y,Math.round(1+(4-y)*1.4),K)}
+      for(let x=-X+1;x<X;x++)if(ab(x)<X-3)g.set(x,0,Z-1,K);slab(g,-3,3,12,14,-Z-1,L);if(key==='firehelm'){for(let x=-X-1;x<=X+1;x++)for(let z=-Z-4;z<=Z+3;z++)if((ab(x)>=X||ab(z)>=Z)&&(z<=Z+1||ab(x)<X-2)&&(z>=-Z-2||ab(x)<X-3))g.set(x,11,z,D);slab(g,-3,3,12,18,Z+2,(x,y)=>ab(x)<=3-Math.max(0,y-16)?(ab(x)===3||y===12?A:L):0)}}
+    else{
+      const face=(x,y)=>{const a=ab(x);if(hk==='open'||hk==='crown'||hk==='gem')return a<=7&&y>=3&&y<=12&&!(a<=1&&y>=6)&&!(a>=5&&y<=6);if(hk==='crest')return a<=7&&y>=8&&y<=12&&!(a<=1)||a<=2&&y<8;if(lam)return a<=7&&y>=6&&y<=12;if(mail)return a<=6&&y>=2&&y<=12&&!(a>=5&&(y<4||y>10));if(soft)return a<=8&&y<=11;return false};
+      const wall=(x,y,z)=>{const fr=z===Z,a=ab(x);if(fr&&face(x,y))return 0;if(soft)return y<4&&z>2?0:y===12||y===4?D:skin(x+z,y);if(mail)return skin(x+z,y);
+        if(lam)return y<=5&&fr&&a<=8?K:y===13?L:y<=5?D:B;if(sc)return fr&&a<=8&&a>=1&&y>=(a<3?9:8)&&y<=11?A:fr&&a<=8&&(y===7||y===12)?K:y<=1?L:skin(x+z,y);
+        if(pw)return fr&&a<=8&&y>=8&&y<=12?A:fr&&a<=9&&y>=7&&y<=13?K:y<=1?C:B;if(ri)return fr&&a<=9&&y>=1&&y<=12?0:y===13||y<=1?D:B;if(we)return fr&&a<=9&&y>=6&&y<=12?(y===12||y===6||a===9?C:K):y<=1?D:y===4&&!fr?L:skin(x+z,y);
+        if(hk==='slit')return fr&&y>=9&&y<=10&&a<=8&&a>0?K:y<=1||y===13||y===14?D:B;if(hk==='great')return fr&&y===10&&a<=8&&a>1?K:y<=1?D:B;if(hk==='strip')return fr&&y>=8&&y<=11&&a<=9?(y===8||y===11||a===9?D:A):y<=1||y===14?D:B;
+        if(hk==='eyes')return fr&&a>=2&&a<=6&&y>=9&&y<=10?A:fr&&a>=1&&a<=7&&y>=8&&y<=11?K:y<=1?L:(x*3+y*5+z*7+900)%29<3?D:B;if(hk==='horned')return fr&&a>=2&&a<=7&&y===9+(a>4?1:0)?A:fr&&a>=1&&a<=8&&y>=8&&y<=11?K:y<=1||y===13?D:B;
+        return y<=1||y===13||y===14?D:B};
+      for(let y=0;y<=T+3;y++){const t=Math.max(0,y-(T-1)),q=[0,1,2,3,5][t]||0,ct=[2,2,4,5,5][t];for(let x=-X+q;x<=X-q;x++)for(let z=-Z+q;z<=Z-q;z++){const s=(X-q-ab(x))+(Z-q-ab(z));if(s<ct||!(ab(x)===X-q||ab(z)===Z-q||s===ct)&&y<T)continue;const c=y<=T-2?wall(x,y,z):lam&&x%6===0?D:mail||soft||sc||we?skin(x+z,y):B;if(c)g.set(x,y,z,c)}}
+      const ridge=(c1,c2,up)=>{for(let z=-Z+3;z<=Z-3;z++){const y=T+5+(up||0)-(ab(z)>Z-5?2+(up?1:0):ab(z)>Z-7?1:0);for(let q=T+2;q<=y;q++)g.set(0,q,z,q===y?c2:c1)}};
+      if(hk&&hk!=='strip'&&hk!=='eyes'&&hk!=='horned'&&hk!=='great')slab(g,-X+3,X-3,13,14,Z+1,(x,y)=>y===13&&x%4===0?L:D);
+      if(hk==='open'||hk==='crown'||hk==='gem'||hk==='crest'){slab(g,-1,1,6,13,Z+1,L);if(hk!=='crest')for(const s of[-1,1])slab(g,s>0?6:-9,s>0?9:-6,2,6,Z+1,(x,y)=>ab(x)===6||y===6||y===2?D:B)}
+      if(hk==='open')ridge(D,L);
+      if(hk==='crest'){for(const s of[-1,1])slab(g,s>0?3:-8,s>0?8:-3,1,7,Z+1,(x,y)=>ab(x)===3||y===1||ab(x)===8?D:B);for(let z=-Z-2;z<=Z-2;z++){const h=6-Math.round(((z+1)/(Z+1))**2*2.4);for(let y=T-(z<-Z?6:0);y<=T+3+h;y++)for(const x of[-1,0,1])if(z>=-Z||y<=T+3+h-1)g.set(x,y,z,y<=T+4?D:A)}}
+      if(hk==='crown'){for(let x=-X;x<=X;x++)for(let z=-Z;z<=Z;z++)if((ab(x)===X||ab(z)===Z)&&(X-ab(x))+(Z-ab(z))>=2||(X-ab(x))+(Z-ab(z))===2){const u=ab(x)===X?z:x,h=[4,2,1,0,1,2][(u+36)%6]-1;for(let y=T-3;y<=T-1+h;y++)g.set(x,y,z,y===T-3?D:L);if(h===3)g.set(x,T-2,z,A)}slab(g,-1,1,T-2,T,Z+1,A)}
+      if(hk==='gem'){slab(g,-2,2,12,17,Z+2,(x,y)=>ab(x)+ab(y-14.5)<=2.6?(ab(x)<1&&y>14?A:L):0);for(const s of[-1,1])for(let i=0;i<7;i++)for(const z of[-2,-1,0])g.set(s*(X-2-(i>>1)+3),T-3+i,z,i>4?A:L);ridge(D,L)}
+      if(hk==='slit'){slab(g,-X+3,X-3,2,8,Z+1,(x,y)=>ab(x)>X-3-(8-y)*.5?0:y===8||y===2?D:ab(x)<=6&&ab(x)>=3&&y%2===0&&y>2?K:B);slab(g,0,0,2,8,Z+2,L);slab(g,-X+3,X-3,11,12,Z+1,(x,y)=>y===11?D:B);for(const s of[-1,1])for(let y=8;y<=12;y++)for(let z=1;z<=5;z++)if(ab(y-10)+ab(z-3)<3)g.set(s*(X+1),y,z,L);ridge(D,L)}
+      if(hk==='great'){slab(g,-8,8,9,11,Z+1,(x,y)=>y===10?0:L);slab(g,-1,1,1,16,Z+1,L);for(const s of[-1,1])for(const y of[3,5,7])for(const x of[4,6])g.set(s*x,y,Z,K);slab(g,-X+3,X-3,1,1,Z+1,D);for(let i=0;i<13;i++){const z=-i,h=Math.round(5*Math.sin((i+2)/14*Math.PI)),w=i<10?1:0;for(let x=-w;x<=w;x++)for(let y=T+3;y<=T+4+h;y++)g.set(x,y,z+3,y===T+4+h?gcol('#e9edf2'):A);if(i>8)for(let y=T-2-(i-9);y<T+5;y++)for(const x of[-1,0,1])if(!x||y>T)g.set(x,y,Math.max(z+3,-Z-2),A)}}
+      if(hk==='strip'){for(const s of[-1,1])for(let y=4;y<=13;y++)for(let z=-3;z<=3;z++)if(ab(y-9)+ab(z)<6)g.set(s*(X+1),y,z,ab(y-9)+ab(z)<2?A:D);slab(g,-6,6,2,6,Z+1,(x,y)=>ab(x)>6-(6-y)*.6?0:y===6||y===2?D:ab(x)%3===0?D:B);for(let z=-Z+5;z<=Z-4;z++)for(const x of[-4,4])g.set(x,T+3,z,L)}
+      if(hk==='eyes'){for(let z=-Z+4;z<=Z-4;z+=1)for(let y=T+2;y<=T+4+((z+40)%4===0?3:(z+40)%4===2?0:1);y++)g.set(0,y,z,y>T+4?L:D);for(const s of[-1,1])for(let i=0;i<5;i++)for(let z=0;z<3-(i>3?1:0);z++)g.set(s*(X+1+(i>>1)),11+i,z-1,i>3?A:L);slab(g,-4,4,1,6,Z+1,(x,y)=>ab(x)<=4-(6-y)*.5?(ab(x)===0?L:D):0)}
+      if(hk==='horned'){for(const s of[-1,1])for(let i=0;i<9;i++)for(let a=0;a<3-(i>6?1:0);a++)for(let z=0;z<3-(i>6?1:0);z++)g.set(s*(i<4?X+1+i:X+4-(i>6?1:0)+a-1),i<4?10+a+(i>>1):8+i+(a>9?0:0),z-1,i>6?A:i%3===2?D:L);slab(g,-6,6,2,6,Z+1,(x,y)=>ab(x)<=6-(6-y)*.7?(y===6||ab(x)<1?A:D):0);ridge(D,A)}
+      if(lam){for(let k=0;k<3;k++)for(let x=-X-1-k;x<=X+1+k;x++)for(let z=-Z-1-k;z<=Z-6;z++)if(ab(x)===X+1+k||z===-Z-1-k){g.set(x,5-k*2,z,k%2?D:B);g.set(x,4-k*2,z,L)}slab(g,-7,7,13,14,Z+1,L);slab(g,-2,2,14,17,Z+1,(x,y)=>ab(x)+ab(y-15)<=2?A:0);for(const s of[-1,1])for(const[a,b]of[[3,15],[4,16],[5,17],[6,18],[7,19],[8,21],[8,22],[9,24]])for(let q=0;q<2;q++){g.set(s*a,b+q,Z+2,L);g.set(s*(a+1),b+q,Z+2,L)}slab(g,-5,5,3,3,Z+1,D);for(let x=-3;x<=3;x+=2)g.set(x,4,Z+1,L)}
+      if(sc){for(const s of[-1,1]){for(let i=0;i<9;i++)for(let a=0;a<3;a++)for(let b=0;b<3;b++)if(i<6||a<2&&b<2)g.set(s*(6+a+(i>4?1:0)),T-1+i,-2-i+b+(i>5?i-5:0),i>6?A:i%3===2?D:L);slab(g,s>0?2:-8,s>0?8:-2,12,13,Z+1,(x,y)=>y-12<=(ab(x)-2)/3?L:0)}for(let z=-Z+6;z<=Z-6;z+=4)for(let y=0;y<3-(z>4?1:0);y++)for(let q=0;q<2;q++)g.set(0,T+4+y,z+q,y===2?L:D);slab(g,-3,3,1,5,Z+1,(x,y)=>ab(x)<=3-(5-y)*.4?D:0);for(const x of[-2,0,2])g.set(x,2,Z+2,L)}
+      if(pw){for(const s of[-1,1]){for(let y=6;y<=14;y++)for(let z=-4;z<=4;z++)if(ab(y-10)+ab(z)<7)for(let q=1;q<=2;q++)g.set(s*(X+q),y,z,q===2&&ab(y-10)+ab(z)<3?A:q===2&&ab(y-10)+ab(z)<5?C:D);for(let y=12;y<22;y++)g.set(s*(X+2),y,-3,y>20?A:C)}slab(g,-5,5,1,5,Z+1,(x,y)=>ab(x)===5||y===1||y===5?C:y%2?K:C);for(let z=-Z+6;z<=Z-6;z++)for(const x of[-1,0,1])g.set(x,T+4,z,x?C:L)}
+      if(ri){slab(g,-X+3,X-3,1,13,Z+1,(x,y)=>y===13||y===1||ab(x)===X-3?K:gcol(x-y>-3&&x-y<1||x-y===3?'#b8d2df':'#8fb1c4'));for(const s of[-1,1]){for(let y=10;y<=14;y++)for(let z=3;z<=7;z++)if(ab(y-12)+ab(z-5)<4)g.set(s*(X+1),y,z,ab(y-12)+ab(z-5)<2?L:K);for(let y=2;y<=8;y++)g.set(s*(X+1),y,-1,D)}slab(g,-6,6,3,7,-Z-1,(x,y)=>y===3||y===7?K:D);for(let z=-Z+5;z<=Z-5;z++)for(const x of[-1,0,1])g.set(x,T+4,z,x?D:L)}
+      if(we){slab(g,-6,6,2,5,Z+1,(x,y)=>ab(x)<=6-(5-y)*.8?(y===5?L:D):0);for(const s of[-1,1]){for(let y=7;y<=11;y++)for(let z=-4;z<=3;z++)g.set(s*(X+1),y,z,y===9&&z>-3?(lit?A:L):D)}for(let z=-Z+5;z<=Z-4;z++)g.set(0,T+4,z,lit?A:L)}
+      if(mail){for(let k=0;k<2;k++)for(let x=-X-k;x<=X+k;x++)for(let z=-Z-k;z<=Z+k;z++)if((ab(x)===X+k||ab(z)===Z+k)&&(X+k-ab(x))+(Z+k-ab(z))>=2)g.set(x,-k,z,skin(x+z,-k));for(let x=-X+2;x<=X-2;x++)g.set(x,13,Z+1,L);for(let z=-Z+2;z<=Z-2;z++)for(const s of[-1,1])g.set(s*(X+1),13,z,L);slab(g,-X+2,X-2,13,13,-Z-1,L);slab(g,-1,1,12,14,Z+2,D)}
+      if(soft){for(let x=-X+2;x<=X-2;x++){g.set(x,12,Z+1,D);g.set(x,13,Z+1,L)}for(const s of[-1,1]){for(let y=1;y<=5;y++)for(let z=-3;z<=3;z++)if(ab(z)<4-(y<3?3-y:0))g.set(s*(X+(y<4?0:1)),y,z,y===1||ab(z)===3?D:B);g.set(s*X,5,0,A)}if(st==='stud')slab(g,-1,1,6,13,Z+1,L);for(let y=T+4;y<T+6;y++)for(const[x,z]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]])if(y<T+5||!x&&!z)g.set(x,y,z,D)}
+    }kit={shut}}
+  if(slot==='chest'){const g=P.torso=grid(),[hx,hy,hz]=W('torso'),X=hx-1,Z=hz-1;
+    if(!soft)for(let x=-6;x<=6;x++)for(let z=-6;z<=6;z++)if((ab(x)===6||ab(z)===6)&&ab(x)+ab(z)<12)for(let y=hy;y<=hy+2;y++)g.set(x,y,z,y===hy+2?(tac?D:L):C);
+    box(g,-X,X,0,hy-1,-Z,Z,2,(x,y,z)=>{const u=ab(x)===X?z:x;if(y===hy-1)return D;if(tac||ri)return y<6?C:B;if(mail||soft)return y===0?D:skin(u,y);return y<6?(pw||we?C:lam?((y>>1)%2?D:B):y%2?D:C):lam?(y===8||y===12?L:B):sc||we?skin(u,y):B});
+    if(tac){slab(g,-X+1,X-1,3,hy-2,Z+1,(x,y)=>ab(x)===X-1||y===3||y===hy-2?D:B);for(const x0 of[-8,-2,4]){for(let q=2;q<=3;q++)slab(g,x0,x0+4,4,8,Z+q,(x,y)=>y===8?D:q===3&&(x===x0||x===x0+4)?0:B);slab(g,x0+2,x0+2,6,7,Z+4,K)}slab(g,-7,-2,11,13,Z+2,(x,y)=>L);slab(g,3,7,10,13,Z+2,K);g.set(7,14,Z+2,K);g.set(7,15,Z+2,K);slab(g,-7,7,4,hy-4,-Z-1,(x,y)=>y%3===0?D:B);slab(g,-4,4,10,12,-Z-2,L);for(const s of[-1,1])for(let y=5;y<10;y++)for(let z=-4;z<=4;z++)g.set(s*(X+1),y,z,y===7?K:D)}
+    else if(ri){slab(g,-X+1,X-1,3,hy-2,Z+1,(x,y)=>ab(x)===X-1||y===3||y===hy-2||y===8?D:B);slab(g,-X+3,X-3,9,hy-4,Z+2,(x,y)=>ab(x)===X-3||y===9?L:B);slab(g,-6,6,11,13,Z+3,(x,y)=>K);slab(g,-X+1,X-1,3,hy-3,-Z-1,(x,y)=>y===8||ab(x)<1?D:B);slab(g,-6,6,10,12,-Z-2,K)}
+    else if(soft){slab(g,0,0,1,hy-2,Z+1,D);for(let y=2;y<hy-2;y+=3)for(const s of[-1,1]){g.set(s,y,Z+1,A);g.set(s*2,y,Z+1,D)}slab(g,-X+2,X-2,hy-3,hy-2,Z+1,(x,y)=>L);slab(g,-X+2,X-2,hy-3,hy-2,-Z-1,(x,y)=>L);for(const s of[-1,1])slab(g,s>0?4:-7,s>0?7:-4,2,5,Z+1,(x,y)=>y===5?D:B)}
+    else if(mail){slab(g,-4,4,9,hy-2,Z+1,(x,y)=>ab(x)<=4-Math.max(0,11-y)?(ab(x)===4-Math.max(0,11-y)||y===hy-2?L:D):0);slab(g,-X+2,X-2,2,3,Z+1,gcol('#5e3a1e'));slab(g,-X+2,X-2,2,3,-Z-1,gcol('#5e3a1e'));for(const s of[-1,1])for(let z=-Z+2;z<=Z-2;z++)for(const y of[2,3])g.set(s*(X+1),y,z,gcol('#5e3a1e'));slab(g,-1,1,1,4,Z+2,A)}
+    else{// the breastplate stands proud of the body, narrowing to the waist
+      slab(g,-X+2,X-2,5,hy-2,Z+1,(x,y)=>{const w=X-2-Math.max(0,8-y);if(ab(x)>w)return 0;const rim=ab(x)>=w||y===5||y===hy-2;return rim?(pw?D:L):lam?(y%3===0?D:B):pw?(ab(x)===4&&y>7?C:B):sc||we?skin(x,y):B});
+      if(lam)slab(g,-3,3,8,14,Z+2,(x,y)=>{const d=Math.hypot(x,y-11);return d<=3.3?(d>2.2||ab(x)<1&&y>9?A:K):0});
+      else if(sc)slab(g,-3,3,7,13,Z+2,(x,y)=>ab(x)+ab(y-10)<=3?(ab(x)+ab(y-10)<=2?A:L):0);
+      else if(pw){slab(g,-3,3,7,13,Z+2,(x,y)=>{const d=Math.hypot(x,y-10);return d<=3.4?(d<=2.3?A:C):0});for(const s of[-1,1])slab(g,s>0?6:-8,s>0?8:-6,7,8,Z+2,A)}
+      else if(we){for(const s of[-1,1])for(let i=0;i<7;i++){g.set(s*(8-i),13-i,Z+2,lit?A:L);g.set(s*(8-i),12-i,Z+2,D)}slab(g,0,0,5,8,Z+2,lit?A:L)}
+      else{const em={steel:'bar',knight:'cross',golden:'sun',titanium:'chev',obsidian:'gem',diamond:'gem',netherite:'chev',bronze:'sun'}[key]||'cross';
+        if(em==='cross'){slab(g,-1,1,7,13,Z+2,A);slab(g,-3,3,10,11,Z+2,A)}else if(em==='sun')slab(g,-4,4,6,14,Z+2,(x,y)=>{const d=Math.hypot(x,y-10);return d<=2.3?A:d<=4.3&&(ab(x)===ab(y-10)||!x||y===10)?L:0});else if(em==='chev')for(const s of[-1,1])for(let i=0;i<6;i++){g.set(s*i,8+i,Z+2,A);g.set(s*i,7+i,Z+2,D)}else if(em==='gem')slab(g,-3,3,6,13,Z+2,(x,y)=>{const d=ab(x)+ab(y-9.5)*.8;return d<=3?(d<=1.7?A:L):0});else{slab(g,0,0,6,13,Z+2,L);for(const s of[-1,1])slab(g,s>0?3:-7,s>0?7:-3,11,11,Z+2,A)}
+        if(em!=='sun')for(const s of[-1,1])for(const y of[7,12])g.set(s*(X-4),y,Z+2,L)}
+      slab(g,-X+3,X-3,4,hy-3,-Z-1,(x,y)=>ab(x)<=0?(lit&&(pw||we)?A:L):sc||we?skin(x,y):B)}
+    // right arm (the left is its reflection): layered shoulder, sleeve, flared cuff
+    const a=P.arm=grid(),[ax,ay,az]=W('arm'),lay=(y,out,zz,cut,f,solid)=>{for(let x=-ax-1;x<=ax+out;x++)for(let z=-zz;z<=zz;z++){const dx=ax+out-x,dz=zz-ab(z);if(dx+dz<cut)continue;if(!solid&&dx&&dz&&dx+dz!==cut&&x>-ax-1)continue;const c=typeof f==='function'?f(x,z):f;a.set(x,y,z,c)}},T1=pw||lit&&we?A:L,M1=lam?D:B,sk=y=>mail||sc||we||soft?(x,z)=>skin(x+z,y):B;
+    if(tac){lay(ay+2,0,az-1,2,B,1);lay(ay+1,1,az,2,B,1);for(let y=ay;y>ay-4;y--)lay(y,2,az+1,3,y===ay-3?D:B);kit={bare:1}}
+    else if(soft||mail){box(a,-ax,ax,4,ay-4,-az,az,2,(x,y,z)=>y<6?D:skin(x+z,y));lay(ay+1,0,az,2,sk(ay+1),1);for(let y=ay;y>ay-6;y--)lay(y,1,az+(mail?0:1),2,y===ay-5?(mail?D:L):sk(y));box(a,-ax-1,ax+1,4,mail?6:8,-az-1,az+1,2,(x,y,z)=>y===4||y===(mail?6:8)?(mail?L:D):mail?skin(x+z,y):gcol(tone(cols[1],.85)));if(!mail)for(let z=-1;z<=1;z++)a.set(ax+2,6,z,A)}
+    else{box(a,-ax,ax,5,ay-6,-az,az,2,()=>C);lay(ay+2,0,az-1,2,sk(ay+2),1);lay(ay+1,1,az,2,sk(ay+1),1);lay(ay,2,az+1,3,sk(ay));lay(ay-1,2,az+1,3,sk(ay-1));lay(ay-2,2,az+1,3,T1);lay(ay-3,2,az+1,3,lam?M1:sk(ay-3));lay(ay-4,2,az+1,3,lam?M1:sk(ay-4));lay(ay-5,2,az+1,3,L);lay(ay-6,1,az,2,sk(ay-6));lay(ay-7,1,az,2,L);
+      if(sc||key==='obsidian'||key==='netherite')for(const z of[-2,1])for(let i=0;i<4;i++)for(let q=0;q<2-(i>2?1:0);q++)a.set(ax+(i>>1),ay+3+i,z+q,i>2?A:L);if(key==='golden'||key==='knight'||key==='diamond')for(let z=-1;z<=1;z++)for(let y=ay-2;y<=ay;y++)if(ab(z)+ab(y-ay+1)<2)a.set(ax+3,y,z,A);
+      box(a,-ax-1,ax+1,4,9,-az-1,az+1,2,(x,y,z)=>y===9||y===4?L:sc||we?skin(x+z,y):B);if(pw||lit&&we)for(let z=-2;z<=2;z++)a.set(ax+2,7,z,A)}}
+  if(slot==='legs'){const g=P.hips=grid(),[hx,hy,hz]=W('hips'),X=hx-1,Z=hz-1,cl=soft||tac;
+    box(g,-X+1,X-1,0,hy,-Z+1,Z-1,1,(x,y,z)=>y>=hy-3||!cl?C:skin(ab(x)===X-1?z:x,y));slab(g,-3,3,hy-4,hy,Z,(x,y)=>ab(x)===3||y===hy-4||y===hy?(tac||ri?D:A):K);
+    if(tac){for(const s of[-1,1]){for(let q=0;q<2;q++)slab(g,s>0?5:-9,s>0?9:-5,3,hy-4,Z+q,(x,y)=>y===hy-4?D:B);for(let z=-3;z<=3;z++)for(let y=2;y<=hy-4;y++)g.set(s*X,y,z,y===hy-4?D:B)}}
+    else if(soft)for(const f of[1,-1])slab(g,-X+2,X-2,1,hy-4,f*Z,(x,y)=>ab(x)<2?0:y===1||ab(x)===2?D:skin(x,y));
+    else{for(const s of[-1,1])for(const f of[1,-1])slab(g,s>0?2:-X+1,s>0?X-1:-2,0,hy-4,f*Z,(x,y)=>{const u=ab(x),q=Math.max(0,3-(u-2));if(y<q)return 0;return y===q||u===2||u===X-1?L:lam?(y%4===3?D:B):pw&&u===6&&y>3&&f>0?A:mail||sc||we?skin(x,y):B});
+      for(const s of[-1,1])for(let z=-Z+2;z<=Z-2;z++)for(let y=1;y<=hy-4;y++)g.set(s*X,y,z,y===1?L:mail||sc||we?skin(z,y):B)}
+    const l=P.leg=grid(),[lx,ly,lz]=W('leg');box(l,-lx,lx,5,ly-1,-lz,lz,2,(x,y,z)=>{const u=ab(x)===lx?z:x;return cl?(y===5?D:skin(u,y)):y>=6&&y<=11?(mail||sc||we?skin(u,y):B):y===12?D:mail?skin(u,y):C});
+    if(tac||ri){slab(l,-4,4,9,15,lz+1,(x,y)=>(ab(x)===4&&(y===9||y===15))?0:y===9||y===15||ab(x)===4?D:K);slab(l,-2,2,10,14,lz+2,(x,y)=>K);if(ri)slab(l,-lx+1,lx-1,5,8,lz+1,(x,y)=>x%3===0?D:B)}
+    else if(soft)slab(l,-3,3,9,14,lz+1,(x,y)=>ab(x)===3||y===9||y===14?D:B2);
+    else{slab(l,-lx+1,lx-1,ly-8,ly-3,lz+1,(x,y)=>y===ly-8||ab(x)===lx-1?L:mail||sc||we?skin(x,y):B);slab(l,-3,3,10,15,lz+1,()=>B);slab(l,-3,3,9,16,lz+2,(x,y)=>{const w=y<11?y-8:y>14?17-y:3;return ab(x)<=w?(ab(x)===w||y===9||y===16?L:pw||lit&&we?A:sc?L:B):0});slab(l,0,0,5,8,lz+1,L)}}
+  if(slot==='feet'){const l=P.foot=grid(),[lx,ly,lz]=W('leg'),R=key==='wellies',top=soft||tac||ri?9:7,cl=soft||tac;box(l,-lx,lx,4,top,-lz,lz,2,(x,y,z)=>y===top?(cl?D:L):cl?(z===lz&&ab(x)<=2&&!R?(y%2?L:K):skin(ab(x)===lx?z:x,y)):mail||sc||we?skin(ab(x)===lx?z:x,y):B);
+    box(l,-lx-1,lx+1,1,4,-lz-1,lz+1,2,(x,y)=>y===4?(cl?B:L):y===1&&cl?D:B);for(let k=0;k<3;k++)for(let x=-lx+2;x<=lx-2;x++)for(let y=1;y<=3-(k>1?1:0);y++)l.set(x,y,lz+1+k,y===3-(k>1?1:0)?(cl?(k===0&&ab(x)<=1&&!R?L:B):k%2?D:L):y===1&&cl?D:B);
+    for(let x=-lx-1;x<=lx+1;x++)for(let z=-lz-1;z<=lz+3;z++)if(!(ab(x)>lx-2&&z>lz+1||ab(x)===lx+1&&z===-lz-1))l.set(x,0,z,K);if(pw)for(const s of[-1,1])for(let z=-2;z<=2;z++)l.set(s*(lx+2),2,z,A)}
+  const pack=(...L)=>{const q=G();for(const[g,dx,dy,mir]of L)g.each((x,y,z,c)=>q.set((mir?-x:x)+dx,y+dy,z,c));const m=q.pack();m.sharp=m.flat=true;return m};
+  kit=kit||{};kit.slot=slot;kit.st=st;for(const k in P){kit[k]=pack([P[k],0,0]);if(k==='arm'||k==='leg'||k==='foot')kit[k+'L']=pack([P[k],0,0,true])}
+  kit.icon=slot==='head'?kit.head:slot==='chest'?pack([P.arm,14,-4],[P.arm,-14,-4,true],[P.torso,0,0]):slot==='legs'?pack([P.leg,6,0],[P.leg,-6,0,true],[P.hips,0,21]):pack([P.foot,8,0],[P.foot,-8,0,true]);
+  _plKit.set(ck,kit);if(_plKit.size>60)_plKit.delete(_plKit.keys().next().value);return kit}
+const plateIcon=(slot,cols,st,glow)=>plateKit(slot,cols,st,glow).icon;
+// saved from before the pictures were redrawn: give it today's
+function gearFresh(it){if(!isPlate(it)||it.model&&it.model.flat)return false;const s=slotOf(it);if(!/^(head|chest|legs|feet)$/.test(s))return false;it.model=plateIcon(s,it.armor,it.armor[3],it.glow||null);it.icon=null;return true}
+// put a kit on a body: each piece round its own part, bending at the knee and the elbow
+function wornPlate(R,slot,it){const kit=plateKit(slot,it.armor,it.armor[3],it.glow||null),tacit=kit.st==='tac',put=(l,p,md,o)=>{if(!l||!md)return;const b=wornBox(l);if(!b)return;const d=PL_BODY[p],s=[.5*(b.x1-b.x0+d[3])/(d[0]+d[3]),.5*(b.y1-b.y0)/d[1],.5*(b.z1-b.z0+d[3])/(d[2]+d[3])],at=[(b.x0+b.x1)/2,b.y0+s[1]/2,(b.z0+b.z1)/2];
+    if(!o){wornPut(l,md,slot,at,s);return}const j=o.at;wornPut(l,wornCut(md,'up',(x,y,z)=>o.up(x,y,z)?[x,y,z]:null),slot,at,s);wornPut(l,wornCut(md,'lo',(x,y,z)=>o.lo(x,y,z)?[x,y,z]:null),slot,at,s,b.y0+j)};
+  if(slot==='head'){if(kit.shut)wornHide(R.head);else wornHide(R.head,1);put(R.head,'head',kit.head)}
+  else if(slot==='chest'){wornHide(R.torso);put(R.torso,'torso',kit.torso);for(const a of[R.armL,R.armR]){if(!a)continue;const left=a.position.x<0;put(a,'arm',left?kit.armL:kit.arm,{at:5,up:(x,y)=>y>=9,lo:(x,y)=>y<=11});if(!kit.bare)wornSlim(a,.9,.98,.9)}}
+  else if(slot==='legs'){wornHide(R.hips);put(R.hips,'hips',kit.hips);const z=PL_BODY.leg[2]+1;for(const l of[R.legL,R.legR]){if(!l)continue;put(l,'leg',l.position.x<0?kit.legL:kit.leg,{at:5,up:(x,y,q)=>y>=9,lo:(x,y,q)=>y<=(q>z?8:11)});wornSlim(l,.9,1,.9)}}
+  else for(const l of[R.legL,R.legR]){if(!l)continue;const b=wornBox(l),d=PL_BODY.leg,md=l.position.x<0?kit.footL:kit.foot,s=[.5*(b.x1-b.x0+d[3])/(d[0]+d[3]),.5*(b.y1-b.y0)/d[1],.5*(b.z1-b.z0+d[3])/(d[2]+d[3])];wornPut(l,md,slot,[(b.x0+b.x1)/2,b.y0+s[1]/2,(b.z0+b.z1)/2],s,b.y0+5);if(!wornBase(l).userData.s0)wornSlim(l,.9,1,.9)}}
+function gearIcon(slot,cols,style){const C=[...cols.slice(0,3),style||cols[3]||'plate'],st=C[3],g=G();if(!/^(suit|mask|life)/.test(st))return plateIcon(slot,C,st,null);
   const part=(p,x0,y0,z0,nx,ny,nz)=>{const f=gearFn(C,p)(nx,ny,nz);for(let x=0;x<nx;x++)for(let y=0;y<ny;y++)for(let z=0;z<nz;z++){if(x&&y&&z&&x<nx-1&&y<ny-1&&z<nz-1)continue;const corner=(x===0||x===nx-1)&&(z===0||z===nz-1);if(corner&&p!=='head')continue;const c=f(x,y,z);if(c)g.set(x0+x,y0+y,z0+z,c)}};
   if(/^suit/.test(st)){for(const s of[-5,1]){part('legs',s,3,-2,5,9,5);part('feet',s,0,-2,5,3,7)}part('hips',-5,11,-2,11,3,5);part('chest',-5,14,-2,11,11,6);part('arm',-10,14,-2,5,11,5);part('arm',6,14,-2,5,11,5);part('head',-5,25,-4,11,11,11);return g.pack()}
   const ab=Math.abs,K=gcol('#17191d'),D=gcol(C[1]),L=gcol(C[2]),B=gcol(C[0]),ST=gcol('#8f97a1');
@@ -25603,7 +25718,7 @@ function attachEquip(anchors,withOff,E){E=E||equip;
   const nonArmor=k=>E[k]&&!E[k].armor;
   if(nonArmor('head')&&!E.head.hat)put('head',.72,(m,md,s)=>{m.position.y=md.ny*s/2-.08});
   if(nonArmor('chest'))put('chest',.62,(m,md,s)=>{m.position.z=.05});
-  put('back',E.back&&E.back.back==='wings'?1.5:E.back&&E.back.back==='backpack'?.82:.95,(m,md,s)=>{m.rotation.y=Math.PI;if(E.back.back==='cape'){const k=V*.5,mn=[-md.nx/2,5-md.ny,18-md.nz];m.scale.setScalar(k);m.rotation.y=0;m.position.set(0,(mn[1]+md.ny/2)*k,(mn[2]+md.nz/2)*k);const C=new THREE.Group();C.position.set(0,21.7*V-1.15,-4.1*V+.3);C.add(m);m.userData.into=C}else if(E.back.back==='wings')m.position.y=.15});
+  put('back',E.back&&E.back.back==='wings'?1.5:E.back&&E.back.back==='backpack'?.82:.95,(m,md,s)=>{m.rotation.y=Math.PI;if(E.back.back==='cape'){const k=V*.5,mn=[-md.nx/2,5-md.ny,18-md.nz];m.scale.setScalar(k);m.rotation.y=0;m.position.set(0,(mn[1]+md.ny/2)*k,(mn[2]+md.nz/2)*k);const C=new THREE.Group();C.position.set(0,21.7*V-1.15,-(isPlate(E.chest)?5.5:4.1)*V+.3);C.add(m);m.userData.into=C}else if(E.back.back==='wings')m.position.y=.15});
   // a chain hangs in two halves: down the chest to the pendant, and flat across the shoulders round the back of the neck
   if(E.neck&&anchors.neck&&E.neck.model&&E.neck.model.list&&E.neck.model.min&&E.neck.model.ny>E.neck.model.nx*1.1){const md=E.neck.model,mn=md.min,k=mn[1]+Math.round(md.ny*.46),s=.36/md.nx,fr=wornCut(md,'nf',(x,y,z)=>y<=k?[x,y,z]:null),bk=wornCut(md,'nb',(x,y,z)=>y>=k?[x,z,k-y]:null),thick=E.chest&&E.chest.armor?.075:.035;
     for(const[p,oy,oz]of[[fr,-.125-k*s,.012+thick],[bk,-.122+thick*.35,.012+thick]]){if(!p)continue;const m=itemMesh(p),c=i=>(p.min[i]+([p.nx,p.ny,p.nz][i]-1)/2)*s;m.scale.setScalar(s);m.position.set(c(0)-(mn[0]+(md.nx-1)/2)*s,c(1)+oy,c(2)+oz);m.traverse(o=>o.castShadow=true);anchors.neck.add(m)}}
@@ -25612,7 +25727,7 @@ function attachEquip(anchors,withOff,E){E=E||equip;
   if(E.back&&E.back.back==='backpack'&&anchors.back&&E.back.model){const n={};let b=0;for(const v of E.back.model.list||[]){n[v[3]]=(n[v[3]]||0)+1;if(n[v[3]]>(n[b]||0))b=v[3]}const q=cOf(b)||[.4,.3,.2],mt=new THREE.MeshLambertMaterial({color:new THREE.Color(q[0]*.7,q[1]*.7,q[2]*.7)}),fz=E.chest&&E.chest.armor?.575:.505;for(const x of[-.19,.19])for(const[w,h,d,y,z]of[[.075,.5,.03,-.06,fz],[.075,.03,fz,.185,fz/2]]){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mt);m.position.set(x,y,z);m.castShadow=true;anchors.back.add(m)}}
 }
 const eqNeck=new THREE.Group(),eqHead=new THREE.Group(),eqChest=new THREE.Group(),eqBack=new THREE.Group(),eqOff=new THREE.Group();
-function updateEquip(){attachEquip({head:eqHead,neck:eqNeck,chest:eqChest,back:eqBack,offhand:inv[sel]&&inv[sel].type==='bow'?null:eqOff},true);dressArmor(player.userData.rag,equip);fitHat(player.userData.rag,equip);try{drawBelt()}catch(e){}for(const g of[eqNeck,eqHead,eqChest,eqBack,eqOff])g.userData.lay=4;layerRig(player)}
+function updateEquip(){for(const k in equip)if(equip[k])gearFresh(equip[k]);attachEquip({head:eqHead,neck:eqNeck,chest:eqChest,back:eqBack,offhand:inv[sel]&&inv[sel].type==='bow'?null:eqOff},true);dressArmor(player.userData.rag,equip);fitHat(player.userData.rag,equip);try{drawBelt()}catch(e){}for(const g of[eqNeck,eqHead,eqChest,eqBack,eqOff])g.userData.lay=4;layerRig(player)}
 const pvCam=new THREE.OrthographicCamera(-.95,.95,1.35,-1.35,.1,50);pvCam.position.set(0,0,10);
 const AVATARS=[{id:'monk',label:'Monk',robe:'#f0902c'},{id:'samurai',label:'Samurai',role:'samurai',seed:7},{id:'knight',label:'Knight',role:'knight',seed:11},{id:'wizard',label:'Wizard',role:'wizard',seed:3},{id:'ninja',label:'Ninja',role:'ninja',seed:5},{id:'pirate',label:'Pirate',role:'pirate',seed:8},
   {id:'astronaut',label:'Astronaut',role:'astronaut',seed:2},{id:'robot',label:'Robot',role:'robot',seed:4},{id:'princess',label:'Princess',role:'princess',seed:6},{id:'cowboy',label:'Cowboy',role:'cowboy',seed:9},{id:'viking',label:'Viking',role:'viking',seed:12},{id:'explorer',label:'Explorer',role:'explorer',seed:14},{id:'superhero',label:'Hero',role:'superhero',seed:15},{id:'skeleton',label:'Skeleton',role:'skeleton',seed:1}];

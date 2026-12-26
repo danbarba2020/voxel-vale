@@ -902,7 +902,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.875</div>
+<div class="lver">v1.876</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -3991,7 +3991,12 @@ seabed.rotation.x=-Math.PI/2;seabed.position.set(W/2,4.55,D/2);seabed.receiveSha
 
 // ---------- physics ----------
 const world=new CANNON.World({gravity:new CANNON.Vec3(0,-24,0)});
-world.broadphase=new CANNON.SAPBroadphase(world);world.allowSleep=true;world.solver.iterations=8;
+world.broadphase=new CANNON.SAPBroadphase(world);
+// only something that can be pushed is worth testing: a car being driven is moved by its own code, so checking all of its parts against every block of the road under it was pure cost
+{const f=world.broadphase.needBroadphaseCollision;world.broadphase.needBroadphaseCollision=function(a,b){return(a.type===CANNON.Body.DYNAMIC||b.type===CANNON.Body.DYNAMIC)&&f.call(this,a,b)}}
+// who touched whom, kept as a short list. The library's own version is a table of every pair of bodies there is, wiped every step: four milliseconds of it with a couple of thousand blocks under a pile-up
+{const mk=()=>({m:new Set(),k(a,b){const i=a.id,j=b.id;return i>j?i*67108864+j:j*67108864+i},get(a,b){return this.m.has(this.k(a,b))?1:0},set(a,b,v){if(v)this.m.add(this.k(a,b));else this.m.delete(this.k(a,b))},reset(){if(this.m.size)this.m.clear()},setNumObjects(){}});world.collisionMatrix=mk();world.collisionMatrixPrevious=mk()}
+world.allowSleep=true;world.solver.iterations=8;
 world.defaultContactMaterial.friction=.45;world.defaultContactMaterial.restitution=.12;
 const G_STATIC=1,G_DEBRIS=2,G_BODY=4,G_PLAYER=8,G_RAG=16;
 const unitBox=new CANNON.Box(new CANNON.Vec3(.5,.5,.5)),debrisShape=new CANNON.Box(new CANNON.Vec3(.25,.25,.25));
@@ -6315,7 +6320,7 @@ function teleportCmd(arg){
   if(nm){x=+nm[1];y=+nm[2];z=+nm[3]}
   else{
     if(/^[-\d.,\s]+$/.test(arg)){log('Give all three numbers: /teleport X Y Z','err');return}
-    const pl=findPlace(arg,P.pos)||findPlace(arg,{x:W/2,z:D/2});
+    const pl=findPlace(arg,P.pos)||findPlace(arg,P.pos,true); // nearby first, then anywhere on the map: it used to give up on anything over 600 blocks from both you and the middle, and the mountains are out in the corners
     if(!pl){const names=[...new Set(places.map(q=>q.name))].sort();log('No place called "'+arg+'"'+(names.length?'. Try: '+names.slice(0,12).join(', ')+(names.length>12?'...':''):''),'err');return}
     const e=placeEntry(pl);x=e.x;y=e.y;z=e.z;label=pl.name}
   const cx=Math.max(1.5,Math.min(W-1.5,x)),cz=Math.max(1.5,Math.min(D-1.5,z));let cy=Math.max(1,Math.min(H-2,y));
@@ -9310,6 +9315,8 @@ function mkJoint(limb,H,K,w){if(!limb)return null;{let r=limb,k=0;while(r&&k++<6
   const sh=new THREE.Mesh(gl,m.material);sh.castShadow=m.castShadow;sh.scale.copy(m.scale);sh.position.set(m.position.x,-K*sc,m.position.z);const kg=new THREE.Group();kg.position.set(0,m.position.y+K*sc,0);kg.add(sh);kg.visible=false;kg.userData.knee=1;if(m.userData.s0)sh.userData.s0={s:m.userData.s0.s.clone(),x:m.userData.s0.x,y:sh.position.y,z:m.userData.s0.z};limb.add(kg);
   let jg=null;if(n){const D=4,jm=vmesh(w,D,D,(x,y,z)=>(y===0||y===D-1)&&(z===0||z===D-1)?0:1),ca=jm.geometry.attributes.color,js=sc*.96;for(let i=0;i<ca.count;i++)ca.setXYZ(i,cs[0]/n,cs[1]/n,cs[2]/n);jm.scale.setScalar(js);jm.position.set(-w/2*js,-D/2*js,-D/2*js);jg=new THREE.Group();jg.position.copy(kg.position);jg.add(jm);jg.visible=false;jg.userData.jf=1;if(m.userData.s0)jg.scale.set(m.scale.x/m.userData.s0.s.x*.94,1,m.scale.z/m.userData.s0.s.z*.94);limb.add(jg)}
   return{m,limb,full:geo,gu,kg,jg,v:0}}
+// the lower halves of whatever's worn on a limb. Kept out of sight of clone(), which would write every one of them out as text and hand back something that isn't a mesh any more
+const lowsSet=(l,v)=>Object.defineProperty(l.userData,'lows',{value:v,enumerable:false,writable:true,configurable:true}),lowsOf=l=>{if(!l.userData.lows)lowsSet(l,[]);return l.userData.lows};
 const jointLows=(j,v)=>{const L=j.limb.userData.lows;if(L)for(const g of L)g.rotation.x=v};
 function jointSet(j,v){if(!j)return;j.v=v;j.kg.rotation.x=v;jointLows(j,v);if(j.jg){j.jg.rotation.x=v*.5;j.jg.visible=j.on&&Math.abs(v)>.05}}
 function jointsOn(rig,on){if(rig.jOn===on)return;if(!rig.jt){if(!on)return;rig.jt={kL:mkJoint(rig.legL,11,5,4),kR:mkJoint(rig.legR,11,5,4),eL:mkJoint(rig.armL,10,5,3),eR:mkJoint(rig.armR,10,5,3)}}
@@ -10806,8 +10813,11 @@ function vanTick(dt){const L=P.van;if(!L)return;const e=L.e;if(P.dead||P.floored
   // whoever's in there comes out by the collar, held all the way
   if(L.j&&L.s<1&&L.jk>.2){L.s=1;SFX.play('carDoor',.55);const had=new Set(mobs),c=Math.cos(L.hd),n=Math.sin(L.hd),d=e.ai&&e.ai.drv,w=new THREE.Vector3(),b=e.b.position,sx=(L.bike?0:Math.abs(e.veh.seat.x||0)>.04?e.veh.seat.x:L.sd*Math.min(.42,e.veh.half.x*.4)),sz=e.veh.seat.z||0;let ok=false;
     if(d&&d.parent){try{e.m.updateMatrixWorld(true);d.getWorldPosition(w);const q=new THREE.Box3().setFromObject(d);if(isFinite(q.max.y))w.y=Math.min(w.y,q.max.y-1.98);ok=Math.hypot(w.x-b.x,w.z-b.z)<4}catch(_){}}if(!ok)w.set(b.x+c*sx+n*sz,b.y+e.veh.seat.y-.85,b.z-n*sx+c*sz);
-    if(e.ai)lcHijack(e,true,true);const m=HJM&&mobs.includes(HJM)&&!HJM.knock?HJM:mobs.find(m=>!had.has(m)&&m.spec.k==='person'&&m.pos.distanceTo(P.pos)<9&&!m.outA&&!m.knock);
+    if(e.ai){PULL_ONLY=!!(L.no=keys.KeyS||keys.ArrowDown);try{lcHijack(e,true,true)}finally{PULL_ONLY=false}}const m=HJM&&mobs.includes(HJM)&&!HJM.knock?HJM:mobs.find(m=>!had.has(m)&&m.spec.k==='person'&&m.pos.distanceTo(P.pos)<9&&!m.outA&&!m.knock);
     if(m){m.victim=!isCop(m);m.outA={L,t:0,x0:w.x,y0:w.y,z0:w.z,g:A.g,yaw:L.hd};L.v=m;outStep(m,0);SFX.play('hit',.35)}}
+  if(L.j&&L.s&&L.jk<1&&(keys.KeyS||keys.ArrowDown))L.no=1;
+  if(L.no&&L.jk>=1){P.van=null;P.vel.set(0,0,0);P.face=L.f;player.rotation.x=0;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(_){}
+    e.veh.v=0;e.veh.hd=vehHeading(e.b);if(e.b.type===CANNON.Body.KINEMATIC&&!e.veh.info.air&&!e.veh.info.water){e.b.type=CANNON.Body.DYNAMIC;e.b.updateMassProperties();e.b.velocity.set(0,0,0);e.b.wakeUp()}return}
   if(L.t>=L.a+L.j+L.d)vanEnd()}
 function vanPose(){const L=P.van;if(!L||L.x==null)return;P.pos.set(L.x,L.y,L.z);player.position.copy(P.pos);hand.visible=false;const K=1;let lean=0,lg=0,rg=0,aL=0,aR=0;
   if(L.k==='in'){const u=L.u,run=L.ap<1?Math.sin(L.t*22)*.8:0,g=L.j&&L.jk<1&&L.ap>=1?Math.sin(Math.min(1,L.jk*4)*Math.PI*.5)*(1-smst((L.jk-.8)/.12)):0,b=Math.sin(u*Math.PI);lean=.42*b+.26*g*(1-1.9*smst((L.jk-.2)/.2));lg=run-1.45*smst(u*1.35);rg=-run-1.45*smst(u*1.35-.35);const rch=L.bike?0:Math.sin(Math.PI*smst((L.ap-.35)/.65)*.5)*(1-smst(u*3))*(1-g);aL=-run*.7*(1-rch)-1.45*g-.9*smst(u*1.4);aR=run*.7*(1-rch)-1.45*g-.9*smst(u*1.4)-1.15*rch}
@@ -11378,7 +11388,7 @@ function wornCut(md,key,fn,fill){let C=_wornCut.get(md);if(!C)_wornCut.set(md,C=
   for(const[x,y,z,id]of add)if(!own.has(x+','+y+','+z))g.set(x,y,z,id);if(!n)return C[key]=null;let p=g.pack();if(fill)p=wornFill(p);if(md.sharp)p.sharp=md.sharp;return C[key]=p}
 // put a piece on a limb: model (x,y,z) lands at o + (x,y,z)*s, in sixteenths of a block from the limb's own joint. low: it hangs from the knee or elbow and bends with it
 function wornPut(limb,md,slot,o,sc,low){if(!limb||!md)return null;const m=itemMesh(md),mn=md.min,g=new THREE.Group();m.scale.set(sc[0]*V,sc[1]*V,sc[2]*V);const at=(k,n)=>(o[k]+(mn[k]+(n-1)/2)*sc[k])*V;m.position.set(at(0,md.nx),at(1,md.ny),at(2,md.nz));
-  if(low!=null){g.position.y=low*V;m.position.y-=low*V;(limb.userData.lows=limb.userData.lows||[]).push(g)}g.add(m);g.userData.armor=slot;m.traverse(q=>{q.userData.armor=slot});limb.add(g);return g}
+  if(low!=null){g.position.y=low*V;m.position.y-=low*V;lowsOf(limb).push(g)}g.add(m);g.userData.armor=slot;m.traverse(q=>{q.userData.armor=slot});limb.add(g);return g}
 // a sleeve as pictured slants out from the shoulder a step at a time; on an arm it hangs straight, so it's redrawn as a clean tube in the picture's own colors, row by row
 function wornSleeve(md,key,top,lo,sl,keep){let C=_wornCut.get(md);if(!C)_wornCut.set(md,C={});if(C[key]!==undefined)return C[key];const mn=md.min,M=new Map();for(const[a,b,c,id]of md.list)M.set((a+mn[0])+','+(b+mn[1])+','+(c+mn[2]),id);const g=G();let n=0;
   for(const sg of keep[1]?[keep[1]]:[-1,1])for(let y=lo;y<=top;y++){if(!keep[0](y))continue;const d=Math.round((top-y)*sl);if(!M.has(sg*(6+d+1)+','+y+',0')&&!M.has(sg*(6+d+2)+','+y+',0'))continue;for(let r=4;r<=8;r++)for(let z=-3;z<=3;z++){const e=Math.abs(r-6),f=Math.abs(z);if(e===2&&f===3||e<2&&f<3&&y>lo&&y<top)continue;let id=0;for(const[rr,zz]of[[r,z],[12-r,z],[r,Math.sign(z)*2],[12-r,Math.sign(z)*2],[8,z],[7,z],[8,0],[7,Math.sign(z)*2],[7,0]]){const q=M.get(sg*(rr+d)+','+y+','+zz);if(q){id=q;break}}if(id){g.set(sg*r,y,z,id);n++}}}
@@ -17333,8 +17343,8 @@ function placeEntry(pl){if(OPEN_PLACE.test(pl.name)){const o=openSpot(pl);if(o)r
   for(let dx=-pl.r;dx<=pl.r;dx++)for(let dz=-pl.r;dz<=pl.r;dz++){const x=cx+dx,z=cz+dz;if(!inB(x,1,z))continue;for(const yr of[y0,y0+1,y0-1]){const fy=floorAt(x,z,yr);if(fy==null||Math.abs(fy-y0)>2)continue;let roof=false;for(let k=2;k<14;k++)if(NAV_SOLID(getRaw(x,fy+k,z))){roof=true;break}const dd=dx*dx+dz*dz;
       if(roof&&dd<bd){bd=dd;best={x:x+.5,z:z+.5,y:fy}}else if(!roof&&dd<od){od=dd;outside={x:x+.5,z:z+.5,y:fy}}break}}
   return best||outside||{x:pl.x,z:pl.z,y:y0}}
-function findPlace(q,from){q=String(q||'').toLowerCase().replace(/^(the|a|an|my|your|that|this|nearest|closest)\s+/,'').trim();if(!q)return null;const words=q.split(/\s+/).filter(w=>w.length>2&&!/^(the|into|inside|over|near|next|to)$/.test(w));
-  let best=null,bs=-1;for(const p of places){let sc=0;if(p.name===q)sc=10;else if(p.name.includes(q)||q.includes(p.name))sc=6;else{for(const w of words){const ws=w.replace(/s$/,'');if(p.name.includes(ws))sc+=3}}if(!sc)continue;const d=Math.hypot(p.x-from.x,p.z-from.z);sc-=d/400;if(d>600)continue;if(sc>bs){bs=sc;best=p}}return best}
+function findPlace(q,from,far){q=String(q||'').toLowerCase().replace(/^(the|a|an|my|your|that|this|nearest|closest)\s+/,'').trim();if(!q)return null;const words=q.split(/\s+/).filter(w=>w.length>2&&!/^(the|into|inside|over|near|next|to)$/.test(w));
+  let best=null,bs=-1;for(const p of places){let sc=0;if(p.name===q)sc=10;else if(p.name.includes(q)||q.includes(p.name))sc=6;else{for(const w of words){const ws=w.replace(/s$/,'');if(p.name.includes(ws))sc+=3}}if(!sc)continue;const d=Math.hypot(p.x-from.x,p.z-from.z);sc-=far?d/4000:d/400;if(d>600&&!far)continue;if(sc>bs){bs=sc;best=p}}return best}
 function nearbyPlaces(at,n=14){const seen=new Map();for(const p of places){const d=Math.hypot(p.x-at.x,p.z-at.z);if(d>220)continue;const o=seen.get(p.name);if(!o||d<o.d)seen.set(p.name,{name:p.name,d})}
   return[...seen.values()].sort((a,b)=>a.d-b.d).slice(0,n).map(o=>o.name+' ('+Math.round(o.d)+'m)')}
 // ---- pointing (right-click with an empty hand) ----
@@ -18529,7 +18539,7 @@ CONTROLS: WASD move; Space jump or swim up; double-tap Space to fly; Shift run, 
 SPAWNING: press Enter and type the name of something: "a red dragon", "5 cows", "a castle", "chef with a frying pan", "angry knight", "64 marble blocks", "a toaster", "pirate ship". Mixes work: "zombie chef", "vampire nurse". If nothing appears, try a simpler or more common word for it.
 WORDS THAT CHANGE THINGS: sizes (tiny, small, big, giant); colors; materials (glowing, marble, gold, chrome, crystal, ice, lava, galaxy, wooden, camo, rusty, neon and more); elements (flaming, lightning, ice, toxic, holy, shadow); moods for people and animals (friendly, angry). "with wings" makes almost anything fly.
 WEAPONS: swords, katanas, axes, spears, bows, crossbows, 50+ guns ("tommy gun", "sniper rifle", "freeze ray", "a gun that shoots chickens"). Gun words: "homing", "bouncy", "triple", "explosive". A slingshot is pulled back by holding left click; nobody minds it until you kill someone with it. Foam and water guns are harmless. Guns use ammo: R reloads, and spawning "ammo" gives you some for the gun you're holding. Gadgets: "landmine", "claymore", "C4", "bear trap", "flashbang", "smoke grenade", "tear gas", "stun gun", "bolas", "sentry turret", "pepper spray".
-VEHICLES: cars, bikes, buses, trucks, tanks, boats, planes, helicopters, a mech, a camera drone and more. Press E to get in and out. More to try: "police van", "armored personnel carrier", "hearse", "combine harvester", "street sweeper", "airboat", "moon rover". Vehicles can be damaged, rolled over and have their tires shot out; the Build Tool repairs yours with a left click.
+VEHICLES: cars, bikes, buses, trucks, tanks, boats, planes, helicopters, a mech, a camera drone and more. Press E to get in and out. Hold S while you carjack someone to pull them out without getting in. More to try: "police van", "armored personnel carrier", "hearse", "combine harvester", "street sweeper", "airboat", "moon rover". Vehicles can be damaged, rolled over and have their tires shot out; the Build Tool repairs yours with a left click.
 PEOPLE: spawn them by job ("doctor", "firefighter with a hose") and press E to talk. They have their own day: work, breaks, home and bed at night, indoors when it rains. In the city some of them are crooks: thieves snatch bags, mobsters rob people, punks and skaters spray walls, and cars get stolen. The police chase them, cuff them and take them away, though some escape. You can stop one yourself by hitting them; that isn't a crime unless you shoot someone unarmed or keep going after they give up.
 ANIMALS: they run or fly off when hurt. Strays, pigeons, squirrels, foxes and raccoons live in the city. Press E on a person's or animal's body to carry it, E again to put it down. Someone kept with the Spark Tool also takes orders: start a nearby chat message with their name, like "Rosa, follow me".
 MULTI-TOOL (slot 2): one tool that does the job of three. Hold R, move the mouse to Spark, Build or Power and let go. Asking for a Spark Tool, Build Tool or Power Tool gives you the Multi-Tool set to that.
@@ -19939,11 +19949,11 @@ function emoteWheel(){if(EW)return EW;const el=document.createElement('div');el.
 function ewOpen(){if(P.dead||P.drive||chatOpen||menuOpen||invOpen)return;const w=emoteWheel();w.open=true;w.v=[0,0];w.pick=-1;w.el.classList.add('on');ewShow();try{ewPreviewStart()}catch(e){console.error(e)}}
 // live previews: a copy of your own character doing each emote, drawn by a small second renderer
 let EWP=null;
-function ewPreviewStart(){if(!EWP){const r=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(120,144);r.setClearColor(0,0);
+function ewPreviewStart(){if(EWP&&EWP.r.getContext().isContextLost())EWP=null;if(!EWP){const r=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(1);r.setSize(120,144);r.setClearColor(0,0);
     const sc=new THREE.Scene();sc.add(new THREE.HemisphereLight(0xffffff,0x445566,1.05));const dl=new THREE.DirectionalLight(0xffffff,.75);dl.position.set(2,4,3);sc.add(dl);
     const cam=new THREE.PerspectiveCamera(30,120/144,.1,50);cam.position.set(1.25,1.45,4.6);cam.lookAt(0,.92,0);EWP={r,sc,cam,rig:null}}
   if(EWP.rig)EWP.sc.remove(EWP.rig.g);
-  const src=player,c=src.clone(true),A=[],B=[];src.traverse(o=>A.push(o));c.traverse(o=>B.push(o));const m=new Map();A.forEach((o,i)=>{m.set(o,B[i])});A.forEach((o,i)=>{if(o.userData&&o.userData.joint)B[i].userData.joint=m.get(o.userData.joint)||null});
+  const src=player,c=src.clone(true),A=[],B=[];src.traverse(o=>A.push(o));c.traverse(o=>B.push(o));const m=new Map();A.forEach((o,i)=>{m.set(o,B[i])});A.forEach((o,i)=>{if(o.userData&&o.userData.joint)B[i].userData.joint=m.get(o.userData.joint)||null;if(o.userData&&o.userData.lows)lowsSet(B[i],o.userData.lows.map(q=>m.get(q)).filter(Boolean))});
   for(const h of[hand,handL,back]){const ch=m.get(h);if(ch)for(const o of ch.children.slice())if(o!==m.get(eqOff))ch.remove(o)}c.position.set(0,0,0);c.rotation.set(0,0,0);c.scale.setScalar(1);c.visible=true;c.traverse(o=>{o.visible=o.visible!==false;if(o.isSprite)o.visible=false});
   const rag=src.userData.rag||{};const pick=k=>m.get(rag[k]||ME[k]);const rig={g:c,legL:pick('legL'),legR:pick('legR'),armL:pick('armL'),armR:pick('armR')};EWP.sc.add(c);EWP.rig=rig;
   const cv=[...EW.el.querySelectorAll('.ew canvas')];let f=0;const loop=()=>{if(!EW||!EW.open)return;requestAnimationFrame(loop);if(++f%2)return;const t=clock.elapsedTime;
@@ -19951,12 +19961,14 @@ function ewPreviewStart(){if(!EWP){const r=new THREE.WebGLRenderer({alpha:true,a
 function ewShow(){const w=EW,D=[...w.el.querySelectorAll('.ew')];let cur=-1;D.forEach((d,i)=>{d.classList.toggle('on',i===w.pick);if(P.emote&&P.emote.k===d.dataset.k||d.dataset.k==='crouch'&&P.crouchLock)cur=i});const sg=w.pick+'|'+cur;if(w.sg!==sg){w.sg=sg;pixWheel(w.el.querySelector('.wart'),EMOTES.length,36,73,w.pick,cur);const c=w.el.querySelector('.ewc');c.textContent=w.pick>=0?EMOTES[w.pick][1]:cur>=0?EMOTES[cur][1]:'Emotes';c.classList.toggle('on',w.pick>=0||cur>=0)}}
 function ewMove(dx,dy){const w=EW;w.v[0]+=dx;w.v[1]+=dy;const L=Math.hypot(w.v[0],w.v[1]);if(L>140){w.v[0]*=140/L;w.v[1]*=140/L}if(L<28){w.pick=-1}else{let a=Math.atan2(w.v[1],w.v[0])+Math.PI/2;if(a<0)a+=Math.PI*2;w.pick=Math.round(a/(Math.PI*2)*EMOTES.length)%EMOTES.length}ewShow()}
 function ewClose(){const w=EW;if(!w||!w.open)return;w.open=false;w.el.classList.remove('on');if(w.pick>=0){const k=EMOTES[w.pick][0];if(P.emote&&P.emote.k===k)stopEmote();else startEmote(k)}}
-function startEmote(k){if(P.drive||P.mount||P.dead)return;if(P.seat&&P.seat.train&&P.seat.sit!=null)trainStand();if(k==='crouch'){P.crouchLock=!P.crouchLock;SFX.play('uiClick',.4);return} /* crouch isn't a pose you hold still in: the wheel toggles it and you can walk about crouched */if(P.seat&&(P.seat.car||P.seat.pax||P.seat.ride))return;if(P.seat&&!P.seat.train)stopEmote(); /* a train passenger is standing in the carriage: emoting must not throw them off */P.emote={k,t0:clock.elapsedTime};if(fp&&ewFp==null){ewFp=true;fp=false}SFX.play('uiClick',.4)}
-function stopEmote(){if(P.seat&&P.seat.train&&P.seat.sit!=null){trainStand();return}if(P.seat&&!P.seat.train)standUp(!P.dead&&!P.drive&&!P.mount);if(!P.emote)return;P.emote=null;P.emoteDy=0;if(ewFp){fp=true;ewFp=null}}
+// stood in a ferris wheel carriage or a cable car cabin you can do anything you can do on the ground; on the coaster and the horses you're strapped to a seat
+const cabinRide=()=>{const s=P.seat;return!!(s&&s.ride&&(s.ride.v===103||s.ride.v===200))},cabinStand=()=>{const s=P.seat;if(cabinRide()&&s.sit!=null){if(s.ride.v===200)gdUp(s);else cabUp(s)}};
+function startEmote(k){if(P.drive||P.mount||P.dead)return;if(P.seat&&P.seat.train&&P.seat.sit!=null)trainStand();if(k==='crouch'){P.crouchLock=!P.crouchLock;SFX.play('uiClick',.4);return} /* crouch isn't a pose you hold still in: the wheel toggles it and you can walk about crouched */if(P.seat&&(P.seat.car||P.seat.pax||P.seat.ride&&!cabinRide()))return;cabinStand();if(P.seat&&!P.seat.train)stopEmote(); /* a train passenger is standing in the carriage: emoting must not throw them off */P.emote={k,t0:clock.elapsedTime};if(fp&&ewFp==null){ewFp=true;fp=false}SFX.play('uiClick',.4)}
+function stopEmote(){if(cabinRide()&&P.seat.sit!=null){cabinStand();return}if(P.seat&&P.seat.train&&P.seat.sit!=null){trainStand();return}if(P.seat&&!P.seat.train)standUp(!P.dead&&!P.drive&&!P.mount);if(!P.emote)return;P.emote=null;P.emoteDy=0;if(ewFp){fp=true;ewFp=null}}
 addEventListener('keydown',e=>{if(e.code==='KeyH'&&!e.repeat&&!chatOpen&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))){ewOpen()}});
 addEventListener('keyup',e=>{if(e.code==='KeyH')ewClose()});
 addEventListener('keydown',e=>{if(e.code!=='KeyV'||e.repeat||chatOpen||menuOpen||invOpen||P.dead||P.drive||P.mount||e.ctrlKey||e.metaKey||e.altKey)return;if(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;try{if(PLAY.on)return}catch(_){} /* V is a drum pad while you're playing the kit */
-  if(P.seat&&(P.seat.car||P.seat.pax||P.seat.ride))return;if(P.emote&&P.emote.k==='sit'||P.seat&&!P.seat.train)stopEmote();else startEmote('sit')});
+  if(P.seat&&(P.seat.car||P.seat.pax||P.seat.ride&&!cabinRide()))return;if(P.emote&&P.emote.k==='sit'||P.seat&&!P.seat.train)stopEmote();else startEmote('sit')});
 // Ctrl+W (crouch then forward) closes the tab, and a page can't cancel that shortcut. While Ctrl is held, closing or reloading asks "Leave site?" first so a slip doesn't lose the game; in fullscreen the Keyboard Lock API also hands W/T/N to the game so the shortcut never fires
 let CTRL_HELD=false;const ctrlSeen=e=>{CTRL_HELD=!!(e.ctrlKey||e.metaKey)};
 addEventListener('keydown',ctrlSeen,true);addEventListener('keyup',ctrlSeen,true);addEventListener('blur',()=>{CTRL_HELD=false});
@@ -25537,6 +25549,7 @@ let dragSrc=null;
 function slotAt(x,y){const el=document.elementFromPoint(x,y),sl=el&&el.closest&&el.closest('#invUI .slot');if(!sl)return null;const par=sl.parentElement,i=[...par.children].indexOf(sl);
   if(par.id==='bagGrid')return{a:'bag',k:i};if(par.id==='hotGrid')return{a:'hot',k:i};if(par.id==='eqL')return{a:'eq',k:EQ_L[i]};return null}
 addEventListener('mouseup',e=>{
+  if(invOpen&&cursor&&!dragSrc&&e.button===0){const el=document.elementFromPoint(e.clientX,e.clientY),on=q=>el&&el.closest&&el.closest(q);if(on('#binSlot')){binStack(cursor);cursor=null}else if(on('.invwrap')||!dropStack(cursor,cursor.count))return;else cursor=null;afterInv();SFX.play('place',.35);showCursorCount();return} // picked up with the other button: it isn't being dragged, so a click is what puts it in the trash or throws it out
   if(!invOpen||!cursor||!dragSrc||e.button!==0)return;const src=dragSrc;dragSrc=null;const tgt=slotAt(e.clientX,e.clientY);
   if(tgt&&!(tgt.a===src.a&&tgt.k===src.k)){if(tgt.a==='eq'&&slotOf(cursor)!==tgt.k){slotWarn(cursor,tgt.k)}else{const cur=getSlot(tgt.a,tgt.k);
       if(cur&&tgt.a!=='eq'&&cur.name===cursor.name&&cur.type===cursor.type&&itemSig(cur)===itemSig(cursor)){cur.count+=cursor.count;cursor=null}
@@ -26669,6 +26682,11 @@ function blockUse(x,y,z){
 const PICK_BLOCKS=new Set([39,41,42,45,46,48]);
 const item48=(id,k)=>{if(id!==48)return null;let v=(furnVar.get(k)||0)&31;if(v===14)v=13;const c=v&&BLOCK_CAT.find(q=>q[2]==='pot:'+v);return c?blockItem(c[0],1):null};
 function pickBlock(x,y,z){const id=get(x,y,z);if(!PICK_BLOCKS.has(id))return;const it=item48(id,I(x,y,z))||blockItemForId(id,1);if(!it){genDone("That can't be picked up",true);return}if(!canHold(it)){genDone('Your inventory is full',true);return}if(!PLACED.has(I(x,y,z)))it.found=1;setV(x,y,z,0);if(get(x,y,z)){genDone("You can't pick that up here",true);return}addItem(it);try{afterInv()}catch(e){}puff(x+.5,y+.5,z+.5,.8);SFX.play('pickup',.6);genDone('Picked up '+it.name,false)}
+// the whole bed, both halves (and both sides of a double), back into your inventory
+function bedTake(h){if(Math.hypot(h.x+.5-P.pos.x,h.y-P.pos.y,h.z+.5-P.pos.z)>5)return;const q=bedAt(h.x,h.y,h.z);if(!q)return;const o=bedOther(q);if(bedUser(q)||o&&bedUser(o)){log('There\'s someone in that bed');return}
+  const st=bedStyle(q.v),e=BLOCK_CAT.find(c=>c[2]===(st?'bed:'+st:36)),it=blockItem(e?e[0]:'bed',1);if(!it)return;if(!canHold(it)){genDone('Your inventory is full',true);return}const cells=[q.b,q.f,...(o?[o.b,o.f]:[])],k0=I(...q.b);if(!PLACED.has(k0))it.found=1;
+  setV(q.b[0],q.b[1],q.b[2],0);if(get(...q.b)){genDone("You can't pick that up here",true);return}for(const c of cells)if(get(...c))setV(c[0],c[1],c[2],0);
+  addItem(it);try{afterInv()}catch(er){}puff(q.mx,q.y,q.mz,1);SFX.play('pickup',.6);genDone('Picked up '+it.name,false)}
 function propUse(e){const r0=propUse0(e);if(r0)return r0;if(canPickUp(e)){const p=e.b.position;return{kind:'pickup',pt:new THREE.Vector3(p.x,p.y+.3,p.z),run:()=>pickUpProp(e)}}return null}
 function propUse0(e){
   const p=e.b.position,at=()=>new THREE.Vector3(p.x,p.y+.3,p.z);
@@ -27325,7 +27343,13 @@ let fistT=0;
 // a bare-handed swing at somebody on a bike or in an open car takes them off it, as a weapon does
 function fistRider(d,L){if(typeof LC==='undefined')return false;let b=null,bd=3.1;const w=new THREE.Vector3();for(const c of LC.cars){if(!c.drv||!c.drv.visible||!c.drv.parent||!c.drv.children.length)continue;c.drv.getWorldPosition(w);const dx=w.x-P.pos.x,dz=w.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl>bd||Math.abs(w.y-(P.pos.y+1))>2.2||(dx*d.x+dz*d.z)/(dl*L+.001)<.4&&dl>.9)continue;bd=dl;b={c,p:w.clone()}}if(!b)return false;
   if(performance.now()-fistT<330)return true;fistT=performance.now();swingT=.25;const c=b.c;try{lcDriverEject(c,false,{x:d.x/L*2.2,y:1.5,z:d.z/L*2.2},Math.abs(c.v||0))}catch(e){console.error(e)}try{lcCarRemove(c,true)}catch(e){}meleeImpactSnd({how:'blunt',kg:.5});sparkBurst(b.p.x,b.p.y+.6,b.p.z,'#ff6b5b',5,3);hitMarker(true);shake=Math.max(shake,.12);return true}
-function handyMelee(it){const d=raycaster.ray.direction,L=Math.hypot(d.x,d.z)||1;let near=null;for(const m of mobs){if(m.dead||m===P.mount)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl<2.9+(m.r||.4)&&Math.abs(m.pos.y-P.pos.y)<2&&(dx*d.x+dz*d.z)/(dl*L+.001)>.6){near=m;break}}if(!near)return!it&&fistRider(d,L);
+// bare fists on somebody who's already down, or on a body. A person standing in front of you comes first unless you're looking at the one on the floor
+function fistDown(d,near){const ex=P.pos.x,ey=P.pos.y+1.5,ez=P.pos.z,c=(x,y,z)=>{const a=x-ex,b=y-ey,q=z-ez;return(a*d.x+b*d.y+q*d.z)/(Math.hypot(a,b,q)||1)};let b=null,bs=.55;for(const r of RAGS)for(const e of r.bodies||[]){if(!e.b)continue;const p=e.b.position,h=Math.hypot(p.x-ex,p.z-ez);if(h>2.3||p.y-P.pos.y>1.6||p.y-P.pos.y<-1)continue;const k=c(p.x,p.y,p.z)-h*.03+(h<.8?.25:0);if(k>bs){bs=k;b=e}}
+  if(!b||near&&c(near.pos.x,near.pos.y+1.1,near.pos.z)>=bs)return false;if(performance.now()-fistT<330)return true;fistT=performance.now();swingT=.25;const p=b.b.position,kd=KNOCK.find(k=>k.r&&k.r.bodies&&k.r.bodies.includes(b)&&!k.m.dead),l=Math.hypot(d.x,d.z)||1;
+  if(b.b.type===CANNON.Body.DYNAMIC){b.b.wakeUp();b.b.applyImpulse(new CANNON.Vec3(d.x/l*b.b.mass*2.2,b.b.mass*1.1,d.z/l*b.b.mass*2.2),new CANNON.Vec3(0,.2,0))}
+  if(kd){const m=kd.m;kd.dur=Math.max(kd.dur,kd.t+2.4+Math.random()*.8);kd.calm=0;HIT_BY_PLAYER=true;try{try{policeNote(m,P.pos)}catch(e){}knockHurt(kd,Math.max(1,Math.round((4+Math.random()*2)*(P.disDealt||1)*(P.drugDealt||1))),P.pos)}finally{HIT_BY_PLAYER=false}}
+  meleeImpactSnd({how:'blunt',kg:.5},kd&&kd.m);if(bloodOn()&&Math.random()<.4)bloodDrop(p.x,p.y+.15,p.z);hitMarker(!!kd);shake=Math.max(shake,.1);return true}
+function handyMelee(it){const d=raycaster.ray.direction,L=Math.hypot(d.x,d.z)||1;let near=null;for(const m of mobs){if(m.dead||m===P.mount)continue;const dx=m.pos.x-P.pos.x,dz=m.pos.z-P.pos.z,dl=Math.hypot(dx,dz);if(dl<2.9+(m.r||.4)&&Math.abs(m.pos.y-P.pos.y)<2&&(dx*d.x+dz*d.z)/(dl*L+.001)>.6){near=m;break}}if(!it&&fistDown(d,near))return true;if(!near)return!it&&fistRider(d,L);
   if(it){if(it.type==='block'||!MELEE_W.some(q=>q[0].test(String(it.name||'').toLowerCase())))return false;const w=meleeInfo(it);melee(w.kg>=1.9?'heavy':w.how==='stab'?'dagger':w.kg>=1.3?'staff':'sword',it);return true}
   if(performance.now()-fistT<330)return true;fistT=performance.now();swingT=.25;const dx=near.pos.x-P.pos.x,dz=near.pos.z-P.pos.z,dl=Math.hypot(dx,dz)||1,sp=meleeSpot(near,{type:Math.random()<.55?'over':'stab'},dl);HITW={k:'blunt',part:sp.part,side:sp.side,y:sp.y,kg:.5,h:sp.h};try{hurtMob(near,4+Math.round(Math.random()*2),P.pos)}finally{HITW=null}meleeImpactSnd({how:'blunt',kg:.5},near);hitMarker(true);shake=Math.max(shake,.1);return true}
 // guns: AI-defined projectiles
@@ -27790,8 +27814,9 @@ function secondary(){
   if(inv[sel]&&inv[sel].type==='spellbook'){if(inv[sel].spells.length>1)cycleSpell(inv[sel]);return}
 
   if(inv[sel]&&inv[sel].type==='lifewand'){useLifeWand();return}
-  if(aim.e&&aim.e.bed){trySleepProp(aim.e);return}
-  if(aim.hit&&BED.has(get(aim.hit.x,aim.hit.y,aim.hit.z))){trySleep(aim.hit);return}
+  if(aim.e&&aim.e.bed){const p=aim.e.b.position;if(aim.point&&aim.point.distanceTo(P.pos)<5){if(mobs.some(m=>!m.dead&&(m.bed||m.sleepT>0)&&Math.abs(m.pos.y-p.y)<1.6&&Math.hypot(m.pos.x-p.x,m.pos.z-p.z)<1.4))log('There\'s someone in that bed');else pickUpProp(aim.e)}return}
+  if(aim.hit&&BED.has(get(aim.hit.x,aim.hit.y,aim.hit.z))){bedTake(aim.hit);return}
+  if(!inv[sel]&&aim.e&&aim.e.kind==='prop'&&!aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<4&&propUse0(aim.e)&&canPickUp(aim.e)){pickUpProp(aim.e);return} // the same for a chair, a computer or anything else E already does something with
   if(aim.hit&&SHP.size){const tc=shType(shGet(aim.hit.x,aim.hit.y,aim.hit.z));if((tc===SH.GATE||tc===SH.TRAPDOOR)&&!(inv[sel]&&inv[sel].type==='block'&&keys.ShiftLeft)){shToggle(aim.hit.x,aim.hit.y,aim.hit.z);return}}
   if(aim.hit&&SIGN_IDS.has(get(aim.hit.x,aim.hit.y,aim.hit.z))&&!(inv[sel]&&/block|placeable|torch/.test(inv[sel].type)&&keys.ShiftLeft)){signEdit(aim.hit.x,aim.hit.y,aim.hit.z);return}
   if(aim.hit&&DOOR_IDS.includes(get(aim.hit.x,aim.hit.y,aim.hit.z))&&!(inv[sel]&&/block|placeable|torch/.test(inv[sel].type)&&keys.ShiftLeft)){useDoor(aim.hit.x,aim.hit.y,aim.hit.z);return}
@@ -28109,6 +28134,9 @@ function mpUI(){try{mpTabs()}catch(e){}
   if(typeof hostUI==='function')hostUI();
 }
 function genCode(){let s='';for(let i=0;i<6;i++)s+=CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)];return s}
+// Most players connect straight to each other. Someone whose network only lets ordinary web traffic through can't, so after a few seconds of nothing they try again by way of a relay (functions/api/turn.js)
+let RELAY=null;const mkPeer=id=>RELAY?new Peer(id,{config:{iceServers:RELAY,sdpSemantics:'unified-plan'}}):id?new Peer(id):new Peer();
+async function relayGet(){if(RELAY)return true;try{const r=await fetch('/api/turn',{method:'POST'});if(!r.ok)return false;const j=await r.json();if(!Array.isArray(j.iceServers)||!j.iceServers.length)return false;RELAY=j.iceServers;try{sessionStorage.setItem('vv-relay','1')}catch(e){}return true}catch(e){return false}}
 let NETGEN=0; // bumped whenever the player starts or stops a connection, so a stale retry or handler can tell it is out of date
 function noMP(){mpStatus("Multiplayer needs the game's own website. This preview blocks peer-to-peer connections.")}
 function hostGame(tries=0,want,gen){
@@ -28127,7 +28155,8 @@ async function joinGame(raw,pw){
   MP.lastPw=pw;const gen=++NETGEN;if(!MP.rejoin)mpStatus('Getting ready…');const tk=await acctTicket();if(gen!==NETGEN)return;
   if(typeof Peer==='undefined'||!window.RTCPeerConnection){noMP();return}
   leave(true);CV.key=null;CV.ents=null;CV.gone.clear();MP.code=code;mpStatus('Connecting to '+code+'…');
-  let peer;try{peer=new Peer()}catch(e){noMP();return}
+  try{if(!RELAY&&sessionStorage.getItem('vv-relay')){await relayGet();if(gen!==NETGEN)return}}catch(e){}
+  let peer;try{peer=mkPeer()}catch(e){noMP();return}
   MP.peer=peer;
   peer.on('open',()=>{
     if(MP.peer!==peer)return;
@@ -28136,6 +28165,7 @@ async function joinGame(raw,pw){
     MP.quiet=0;MP.heardAt=performance.now();conn.on('data',d=>{if(MP.hostConn===conn)MP.quiet=0;MP.heardAt=performance.now();hostGot(d)});
     conn.on('close',()=>{if(MP.hostConn!==conn)return;if(MP.role&&!MP.kicked)hostLost(conn)});
     const giveUp=()=>{if(MP.peer===peer&&!MP.role){leave(true);mpStatus("Couldn't reach game "+code)}};
+    if(!RELAY)setTimeout(async()=>{if(conn.open||MP.peer!==peer||MP.role||gen!==NETGEN)return;if(!await relayGet()||conn.open||MP.peer!==peer||MP.role||gen!==NETGEN)return;joinGame(code,pw)},7000);
     setTimeout(()=>{if(conn.open)setTimeout(giveUp,45000);else giveUp()},15000); // connected, but a much-built world is still on its way
   });
   peer.on('error',e=>{if(MP.peer!==peer||MP.role==='client')return; /* already in: the directory server is only needed to find the host, losing it is no reason to leave the game */leave(true);mpStatus(e.type==='peer-unavailable'?'No game found with code '+code:e.type==='browser-incompatible'?"This browser can't do peer-to-peer":'Connection error ('+e.type+')')});
@@ -28177,11 +28207,11 @@ function coverStep(){if(!CV.sw||MP.role!=='client'||MP.hostConn)return;
   if(!who){const code=MP.code,pw=MP.lastPw;CV.sw=false;leave(true);MP.rejoin={code,pw,until:Date.now()+90000};sysChat('Trying to reconnect…');rejoinTry();return}
   const again=()=>setTimeout(coverStep,700);if(who===MP.id&&!CV.asked){const g=NETGEN;CV.asked=true;coverFind(L.filter(i=>i!==MP.id),4500).then(id=>{if(g!==NETGEN||!CV.sw)return;if(id)linkTo(cvId(id),false,5000,again);else coverStep()})}else if(who===MP.id)coverStart(again);else linkTo(cvId(who),false,3500,again)}
 // has someone further down the list already taken over, because I was the last to notice?
-function coverFind(ids,ms){if(!ids.length)return Promise.resolve(null);return new Promise(res=>{let p,left=ids.length,done=false;const end=v=>{if(done)return;done=true;clearTimeout(t);res(v);setTimeout(()=>{try{p&&p.destroy()}catch(e){}},200)},t=setTimeout(()=>end(null),ms);try{p=new Peer()}catch(e){end(null);return}
+function coverFind(ids,ms){if(!ids.length)return Promise.resolve(null);return new Promise(res=>{let p,left=ids.length,done=false;const end=v=>{if(done)return;done=true;clearTimeout(t);res(v);setTimeout(()=>{try{p&&p.destroy()}catch(e){}},200)},t=setTimeout(()=>end(null),ms);try{p=mkPeer()}catch(e){end(null);return}
   p.on('error',e=>{if(e&&e.type==='peer-unavailable'){if(--left<=0)end(null)}else end(null)});p.on('open',()=>{for(const i of ids)p.connect(cvId(i),{reliable:true}).on('open',()=>end(i))})})}
 async function linkTo(id,real,ms,fail){const gen=++NETGEN;let tk=null;if(real)tk=await Promise.race([acctTicket(),new Promise(r=>setTimeout(()=>r(null),2500))]);if(gen!==NETGEN||!CV.sw)return;
   let peer,conn=null,got=false,over=false;const end=w=>{if(over||got)return;over=true;clearTimeout(tm);crumb('no link: '+(typeof w==='string'?w:'timed out')+(conn&&conn.open?' (open)':''));if(MP.peer===peer){MP.peer=null;MP.hostConn=null}try{peer.destroy()}catch(e){}if(gen===NETGEN)fail()};
-  try{peer=new Peer()}catch(e){fail();return}MP.peer=peer;let tm=setTimeout(end,ms);peer.on('error',e=>{if(!got)end(String(e&&e.type))});
+  try{peer=mkPeer()}catch(e){fail();return}MP.peer=peer;let tm=setTimeout(end,ms);peer.on('error',e=>{if(!got)end(String(e&&e.type))});
   peer.on('open',()=>{if(gen!==NETGEN||MP.peer!==peer){end();return}conn=peer.connect(id,{reliable:true});
     conn.on('open',()=>{if(over)return;clearTimeout(tm);tm=setTimeout(end,15000);MP.hostConn=conn;netFast(conn);conn.send({t:'hello',soft:1,nv:NETV,z:zipOK?1:undefined,v:gameVer(),tab:MP_TAB,n:MP.name,pw:MP.lastPw?String(MP.lastPw).slice(0,32):undefined,tk:tk||undefined,dev:real?ACCT.dev:undefined,aid:real&&ACCT.tok?ACCT.id:undefined})});
     conn.on('data',d=>{if(MP.hostConn!==conn)return;MP.quiet=0;MP.heardAt=performance.now();if(!got&&d&&(d.t==='w'||d.t==='z')){got=true;clearTimeout(tm)}else if(!got&&d&&d.t==='deny'&&!real){end('denied');return}hostGot(d)});
@@ -28202,7 +28232,7 @@ function softThings(props,ents,cl){if(Array.isArray(props)){const want=new Map(p
   if(Array.isArray(ents)){const V=new Set(ents.filter(q=>q.t==='veh').map(q=>q.vid)),D=new Set(ents.filter(q=>q.t==='drop').map(q=>q.did));for(const e of dyn.slice())if(e.veh&&e.vst&&!e.traffic&&!e.hostCar&&e!==P.drive&&ents.length<290&&!V.has(e.vid)&&!(P.seat&&P.seat.pax===e))removeDyn(e);
     for(const q of ents){if(q.t==='veh'&&dyn.some(e=>e.vid===q.vid)||q.t==='drop'&&BDROPS.some(b=>b.did===q.did)||q.t==='sea'&&fishes.some(f=>f.nsea&&f.nsea.id!=null&&f.nsea.id===q.id))continue;applyEnt(q)}}}
 // ---- the stand-in ----
-function coverStart(fail){const me=MP.id,gen=++NETGEN;let peer,up=false;try{peer=new Peer(cvId(me))}catch(e){fail();return}MP.peer=peer;const tm=setTimeout(()=>{if(!up){try{peer.destroy()}catch(e){}if(gen===NETGEN)fail()}},6000);
+function coverStart(fail){const me=MP.id,gen=++NETGEN;let peer,up=false;try{peer=mkPeer(cvId(me))}catch(e){fail();return}MP.peer=peer;const tm=setTimeout(()=>{if(!up){try{peer.destroy()}catch(e){}if(gen===NETGEN)fail()}},6000);
   peer.on('error',e=>{if(!up){clearTimeout(tm);try{peer.destroy()}catch(_){}if(gen===NETGEN){MP.peer=null;fail()}}});
   peer.on('open',()=>{if(up)return;if(gen!==NETGEN||!CV.sw){peer.destroy();return}up=true;clearTimeout(tm);const n=performance.now();
     stashPlayers();for(const[k,r]of CV.stash)if(k==='h'||CV.gone.has(k))r.g.visible=false;MP.role='host';MP.cover=me;MP.hostPid=null;MP.id='h';MP.conns.clear();MP.idents={};MP.seq=900;MP.log.clear();for(const[k,v]of EDITS)MP.log.set(k,v);for(const[k,v]of MP.out)MP.log.set(k,v);MP.out=[];
@@ -28239,10 +28269,10 @@ function coverHb(conn,d){if(!MP.cover||!CV.h||thash(String(d.ck||''))!==CV.h){tr
 // hand the server over: everyone to the real host, me last
 function coverHand(){if(!MP.cover)return;CV.hand=true;bcast({t:'hbk'});setTimeout(()=>{if(!MP.cover)return;const me=MP.cover,old=MP.peer;stashPlayers();coverRelease();MG=mgSwap(MG,[['h',me],['~h','h']]);MP.cover=null;MP.hostPid=null;MP.role='client';MP.id=me;MP.conns.clear();NOWN.m.clear();MP.peer=null;setTimeout(()=>{try{old.destroy()}catch(e){}},1500);CV.hand=false;coverSwitch(6)},350)}
 setInterval(()=>{if(!MP.cover||CV.hand)return;const n=performance.now();if(n>CV.until){bcast({t:'closed'});CV.hand=true;setTimeout(serverGone,400);return}
-  if(n>CV.poll&&!CV.coming){CV.poll=n+10000;let p;try{p=new Peer()}catch(e){return}const k=setTimeout(()=>{try{p.destroy()}catch(e){}},5000);p.on('error',()=>{});p.on('open',()=>{const c=p.connect(PREFIX+MP.code,{reliable:true});c.on('open',()=>{clearTimeout(k);setTimeout(()=>{try{p.destroy()}catch(e){}},300);if(MP.cover&&!CV.coming&&!CV.hand){MP.out=coverDelta();coverHand()}})})}},1000); // the host never left, it was only out of reach (or came back before it could find me)
+  if(n>CV.poll&&!CV.coming){CV.poll=n+10000;let p;try{p=mkPeer()}catch(e){return}const k=setTimeout(()=>{try{p.destroy()}catch(e){}},5000);p.on('error',()=>{});p.on('open',()=>{const c=p.connect(PREFIX+MP.code,{reliable:true});c.on('open',()=>{clearTimeout(k);setTimeout(()=>{try{p.destroy()}catch(e){}},300);if(MP.cover&&!CV.coming&&!CV.hand){MP.out=coverDelta();coverHand()}})})}},1000); // the host never left, it was only out of reach (or came back before it could find me)
 // ---- the host, coming back ----
 function coverReach(r){if(!r||!r.ck||!r.key||!Array.isArray(r.ps)||!r.ps.length||typeof Peer==='undefined')return;const L=CV.link={conn:null,wait:null,stop:false};
-  const go=()=>{if(L.stop||L.conn)return;let p;try{p=new Peer()}catch(e){return}L.peer=p;const re=setTimeout(()=>{if(!L.conn){try{p.destroy()}catch(e){}go()}},3500);p.on('error',()=>{});
+  const go=()=>{if(L.stop||L.conn)return;let p;try{p=mkPeer()}catch(e){return}L.peer=p;const re=setTimeout(()=>{if(!L.conn){try{p.destroy()}catch(e){}go()}},3500);p.on('error',()=>{});
     p.on('open',()=>{for(const pid of r.ps.slice(0,8)){const c=p.connect(PREFIX+'c-'+r.key+'-'+pid,{reliable:true});c.on('open',()=>{if(!L.conn)c.send({t:'hb',op:'coming',ck:r.ck,z:zipOK?1:undefined})});
       c.on('data',async d=>{if(d&&d.t==='z')try{d=await new Response(new Blob([d.b]).stream().pipeThrough(new DecompressionStream('gzip'))).json()}catch(e){return}if(!d)return;if(d.t==='hb'&&d.ok&&!L.conn){clearTimeout(re);L.conn=c;L.ck=r.ck}else if(L.wait&&(d.t==='hbs'||d.t==='hbf')){const w=L.wait;L.wait=null;w(d)}});c.on('close',()=>{if(L.conn===c){L.conn=null;L.lost=true;if(L.wait){const w=L.wait;L.wait=null;w(null)}}})}})};go()}
 function coverAsk(op,ms){const L=CV.link;if(!L||!L.conn)return Promise.resolve(null);return new Promise(res=>{const t=setTimeout(()=>{L.wait=null;res(null)},ms);L.wait=d=>{clearTimeout(t);res(d)};try{L.conn.send({t:'hb',op,ck:L.ck,z:zipOK?1:undefined})}catch(e){clearTimeout(t);L.wait=null;res(null)}})}
@@ -28998,7 +29028,7 @@ function batTick(ms=menuOpen?12:2){
   BAT_NOW=performance.now();BAT_PEND=false;const ph=BAT.fr%6,ptx=Math.floor(P.pos.x/CS/n),ptz=Math.floor(P.pos.z/CS/n); // the tiles round you every frame, the rest a sixth at a time
   const go=k=>{const kd=k%NK,tk=(k-kd)/NK,b=performance.now()-BAT_NOW<ms?1:0;batTile(k,tk%across,Math.floor(tk/across),kd,n,b)};
   if(all)for(const k of todo)go(k);
-  else{if(!BAT.ph||BAT.px!==ptx||BAT.pz!==ptz){BAT.px=ptx;BAT.pz=ptz;BAT.ph=[[],[],[],[],[],[]];BAT.nr=[];for(const k of todo){const tk=Math.floor(k/NK);(Math.abs(tk%across-ptx)>2||Math.abs(Math.floor(tk/across)-ptz)>2?BAT.ph[tk%6]:BAT.nr).push(k)}}for(const k of BAT.nr)go(k);for(const k of BAT.ph[ph])go(k)}
+  else{if(!BAT.ph||BAT.px!==ptx||BAT.pz!==ptz){BAT.px=ptx;BAT.pz=ptz;BAT.ph=[[],[],[],[],[],[]];BAT.nr=[];for(const k of todo){const tk=Math.floor(k/NK);(Math.abs(tk%across-ptx)>1||Math.abs(Math.floor(tk/across)-ptz)>1?BAT.ph[tk%6]:BAT.nr).push(k)}}for(const k of BAT.nr)go(k);for(const k of BAT.ph[ph])go(k)}
   if(!all){if(BAT_PEND)BAT.pd=6;else if((BAT.pd|0)>0){BAT.pd--;BAT_PEND=true}}
   return BAT_IDLE=!BAT_PEND
 }
@@ -29312,7 +29342,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{drugTick(dt
   // physics
   tick++;
   wakeUnsupported();
-  for(const e of dyn)if(e.b.sleepState!==CANNON.Body.SLEEPING)ensureColliders(e.b);
+  for(const e of dyn)if(e.b.type===CANNON.Body.DYNAMIC&&e.b.sleepState!==CANNON.Body.SLEEPING)ensureColliders(e.b);
   if(P.drive||P.dead||P.mount||P.seat){playerBody.position.set(0,-200,0);playerBody.velocity.set(0,0,0)}else{playerBody.position.set(P.pos.x,P.pos.y+.9,P.pos.z);playerBody.velocity.set(P.vel.x,P.vel.y,P.vel.z)}
   for(const e of dyn){const b=e.b;if(b.position.y<WLS+.3&&e.kind!=='debris'){if(!e.wet&&b.velocity.length()>3)splash(b.position.x,b.position.z,.8);e.wet=true}else e.wet=false}
   driveStep(dt);
@@ -30545,7 +30575,7 @@ function lcFightBack(e,chance){
   return true}
 // someone who's had their car taken: comes after it, drags the thief out if they sit still, and attacks on foot
 function lcRage(m,e,what,lines){if(isCop(m))m.mood='aggressive';m.fbk=true;m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};npcGrudge(m,what);mobSay(m,lines[Math.floor(Math.random()*lines.length)])}
-let HJM=null;function lcHijack(e,byMe,drag){HJM=null;const c=e.ai;if(!c)return;const rw=lcRideWord(e);
+let HJM=null,PULL_ONLY=false;function lcHijack(e,byMe,drag){HJM=null;const c=e.ai;if(!c)return;const rw=lcRideWord(e);
   // taking a patrol car off its officers is a crime in itself: you're wanted straight away (and the grace period after a respawn ends), as for ramming an officer
   if(byMe&&((e.veh&&e.veh.st&&e.veh.st.livery==='police')||(c.look&&c.look.role==='police'))){P.copGrace=0;try{setCrime(P.pos.x,P.pos.z,3)}catch(er){console.error(er)}}
   const b=e.b,q=b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
@@ -30557,7 +30587,7 @@ let HJM=null;function lcHijack(e,byMe,drag){HJM=null;const c=e.ai;if(!c)return;c
     out.crew=[];if(!left)return}
   else lcCarRemove(c,true);
   {const m2=lcMateOut(c);if(m2)lcRage(m2,e,'stole our patrol car with me still in it',['Police! Get out of that car!','You\'re nicked!','Big mistake, pal!'])}
-  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.lkT||c.look.role||'villager',seed:c.lkS!=null?c.lkS:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;m.fbk=true;m.victim=true;HJM=m; /* it's their car: officers are after whoever took it, not them */LC.peds.push(m);if(isCop(m))m.mood='aggressive';m.flee=.8;m.angry=300;m.chase={e,t:0};m.jack={e,t:0,still:0};if(!drag&&Math.random()<.35)knockMob(m,{x:side.x*1.5+Math.sin(e.veh.hd||0)*(e.veh.v||0)*.4,y:1.7,z:side.z*1.5+Math.cos(e.veh.hd||0)*(e.veh.v||0)*.4},5+Math.random()*2); /* sometimes they land on their back in the road */npcGrudge(m,'stole my '+rw+': dragged me out of the driver\'s seat and drove off in it');{const L=(c.look.role||'')==='police'?['Oi! That\'s a police vehicle!','Stop! Police!','You\'re nicked!','Get '+(rideOff(rw)?'off':'out of')+' that '+rw+'!']:["Hey! That's my "+rw+"!",'Thief!','Help! Someone stop them!','My '+rw+'!'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}}catch(er){}finally{curSpawn=cs}}
+  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.lkT||c.look.role||'villager',seed:c.lkS!=null?c.lkS:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;m.fbk=true;m.victim=true;HJM=m; /* it's their car: officers are after whoever took it, not them */LC.peds.push(m);if(isCop(m))m.mood='aggressive';m.flee=.8;m.angry=300;if(!PULL_ONLY){m.chase={e,t:0};m.jack={e,t:0,still:0}}if(!drag&&Math.random()<.35)knockMob(m,{x:side.x*1.5+Math.sin(e.veh.hd||0)*(e.veh.v||0)*.4,y:1.7,z:side.z*1.5+Math.cos(e.veh.hd||0)*(e.veh.v||0)*.4},5+Math.random()*2); /* sometimes they land on their back in the road */npcGrudge(m,PULL_ONLY?'dragged me '+(rideOff(rw)?'off':'out of')+' my '+rw+' for no reason':'stole my '+rw+': dragged me out of the driver\'s seat and drove off in it');{const L=PULL_ONLY?(c.look.role||'')==='police'?['Big mistake.','Hands off! Police!','You\'re nicked!']:['Get off me!','What was that for?!','Are you insane?!','What is your problem?!']:(c.look.role||'')==='police'?['Oi! That\'s a police vehicle!','Stop! Police!','You\'re nicked!','Get '+(rideOff(rw)?'off':'out of')+' that '+rw+'!']:["Hey! That's my "+rw+"!",'Thief!','Help! Someone stop them!','My '+rw+'!'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}}catch(er){}finally{curSpawn=cs}}
 // carjacked driver: if you just sit in the stolen car he walks back, drags you out, and you ragdoll for a moment while he lays into you.
 // Not possible straight after the carjack (grace period) and only once you've been sat still for a bit. If you get out near him he attacks anyway (m.angry).
 // gap between a point and the car's body (oriented box, ignoring height): <=0 means touching/inside

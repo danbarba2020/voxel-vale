@@ -902,7 +902,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.890</div>
+<div class="lver">v1.891</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10165,7 +10165,7 @@ const _ragQ=new THREE.Quaternion();
 const ragMat=new CANNON.Material('rag');world.addContactMaterial(new CANNON.ContactMaterial(ragMat,world.defaultMaterial,{friction:.9,restitution:0}));world.addContactMaterial(new CANNON.ContactMaterial(ragMat,ragMat,{friction:.6,restitution:0}));
 // ---- blood: droplets that fly and leave splats, plus a pool under bodies. A server setting (World), on unless turned off
 const BLOOD={d:[],s:[],di:0,si:0,geo:new THREE.BoxGeometry(.09,.09,.09),flat:new THREE.CircleGeometry(.5,9).rotateX(-Math.PI/2),pool:null};
-const bloodOn=()=>MG.blood!==false,bloodless=m=>!!(m.g&&m.g.userData.skel)||/skelet|bones|robot|ghost|golem|slime|snowman|statue|dummy/i.test(((m.spec&&(m.spec.t||m.spec.a))||'')+' '+(m.role||''));
+const bloodOn=()=>MG.blood!==false,bloodless=m=>!!(m.g&&m.g.userData.skel)||/skelet|bones|robot|ghost|golem|slime|snowman|statue|dummy/i.test(((m.spec&&(m.spec.t||m.spec.a))||'')+' '+(m.role||''))||cpSafe(m);
 // splat outlines: all close to round (just a gentle wobble in the edge) so puddles look natural. Flat, facing up, about 1 unit across.
 BLOOD.pick=a=>a[(Math.random()*a.length)|0];
 BLOOD.shapes=(()=>{
@@ -22557,8 +22557,29 @@ function cpCity(){if(MG.city&&MG.city.k===cpaKey()||!isCityMode()||!cityInfo||!c
 function cpAfterTick(dt){if((CPA.t-=dt)>0)return;CPA.t=1;if(!isCityMode()||!cityInfo||!cityInfo.roads||WBUSY||PREWARM){cpAfterEnd();return}const host=!MP.role||MP.role==='host',c=MG.city,ok=!!c&&c.k===cpaKey()&&isFinite(c.x)&&isFinite(c.y)&&isFinite(c.z);if(!ok&&cpaDone()&&!SJ.S&&!MP.cover&&!CV.sw&&(CPA.ask-=1)<=0){CPA.ask=20;mgSend({op:'city'})}if(!ok){cpAfterEnd();return}const at=[P.pos];if(host&&MP.players)for(const r of MP.players.values())if(r.g)at.push(r.g.position);
   // word gets round
   if(host&&(CPA.say-=1)<0){CPA.say=40+Math.random()*60;const m=mobs.find(m=>m.ambient&&!m.sj&&!m.dead&&!m.knock&&!m.talking&&!m.conv&&m.spec&&m.spec.k==='person'&&!(m.angry>0)&&!(m.fear&&m.fear.t>0)&&!(m.bubbleT>0)&&at.some(p=>Math.hypot(m.pos.x-p.x,m.pos.z-p.z)<9));if(m)mobSay(m,sjPick(['Have you heard about car nineteen?','My street\u2019s still here. I check every morning.','They say somebody jumped off his airship in a tuxedo.','Is it true about the stapler?','Best burgers in the city, down at the market.']))}
-  const post=(id,A,who,look)=>{const key=JSON.stringify(A)+cpaKey()+host,q=CPA.P[id],d=Math.min(...at.map(p=>Math.hypot(p.x-A.x,p.z-A.z)));if(q&&(q.key!==key||d>120)){cpAfterEnd(id);return}if(!q&&d>85)return;let S=q&&q.S;try{if(!S){S=new SJScript({id:'after',cp:true});CPA.P[id]={S,key};S.d={};S.f={};look(S)}if(!host)return;/* there's only one of each of them: whoever's needed in somebody's mission goes off to it, and comes back once they've finished */for(const w of who){const same=everyMob().filter(m=>!m.dead&&m.spec&&m.spec.t==='story '+w),here=same.filter(m=>S.mobs.includes(m));if(same.length>here.length){if(here[0]&&(!q||Math.hypot(here[0].pos.x-A.x,here[0].pos.z-A.z)<30||outOfSight(here[0].pos)))for(const m of here){S.mobs=S.mobs.filter(o=>o!==m);S.c[w]=null;slipOff(m,()=>{mobGone(m);netMobRm(m)})}}else if(!here.length){const p=who.length>1?S.near(A.x,A.z,2,8,A.y):A;if(q&&!outOfSight(p))continue;const m=S.who(w,p);m.cmd={type:'stay'}}}}catch(e){console.error(e)}};
+  const post=(id,A,who,look)=>{const key=JSON.stringify(A)+cpaKey()+host,q=CPA.P[id],d=Math.min(...at.map(p=>Math.hypot(p.x-A.x,p.z-A.z)));if(q&&(q.key!==key||d>120)){cpAfterEnd(id);return}if(!q&&d>85)return;let S=q&&q.S;try{if(!S){S=new SJScript({id:'after',cp:true});CPA.P[id]={S,key};S.d={};S.f={};look(S)}if(!host)return;for(const m of S.mobs)if(!m.dead){m.angry=0;m.flee=0;m.grudge=null;m.wd=null;m.bleed=0;m.hp=m.hpMax||m.hp;if(m.fear)m.fear.t=0;if(m.mood==='aggressive'||m.mood==='defensive')m.mood='neutral'}/* there's only one of each of them: whoever's needed in somebody's mission goes off to it, and comes back once they've finished */for(const w of who){const same=everyMob().filter(m=>!m.dead&&m.spec&&m.spec.t==='story '+w),here=same.filter(m=>S.mobs.includes(m));if(same.length>here.length){if(here[0]&&(!q||Math.hypot(here[0].pos.x-A.x,here[0].pos.z-A.z)<30||outOfSight(here[0].pos)))for(const m of here){S.mobs=S.mobs.filter(o=>o!==m);S.c[w]=null;slipOff(m,()=>{mobGone(m);netMobRm(m)})}}else if(!here.length){const p=who.length>1?S.near(A.x,A.z,2,8,A.y):A;if(q&&!outOfSight(p))continue;const m=S.who(w,p);m.cmd={type:'stay'}}}}catch(e){console.error(e)}};
   const M={x:c.x,y:c.y,z:c.z};post('crew',M,['mags','dez','kit','rosa','sal','viv'],S=>cpBunting(S,M));if(Array.isArray(c.v)&&c.v.every(isFinite)){const V={x:c.v[0],y:c.v[1],z:c.v[2]};post('voss',V,['voss'],()=>{})}}
+// ---- nothing you do can hurt the people in the story ----
+// Same as the guide: blows, bullets, cars, blasts and spray do nothing to them, so they've no reason to be frightened of you or angry with you, and nobody calls the police. Rook, Moose and the Vipers are there to be fought. Somebody else can still hurt them in a mission's own fights
+const cpSafe=m=>!!m&&!m.foe&&!!m.spec&&/^story (?!viper|rook|moose)/.test(m.spec.t||''),cpNear=(a,b)=>!!a&&!!b&&Math.hypot(a.x-b.x,a.z-b.z)<.7;
+function cpShield(m,from){if(!cpSafe(m))return false;for(const id in CPA.P)if(CPA.P[id].S.mobs.includes(m))return true;const a=m.lastAttacker;return!(a&&!a.dead&&!HIT_BY_PLAYER&&(!from||cpNear(from,a.pos)||!cpNear(from,P.pos)))}
+const CP_OW={mags:['I felt a breeze.','Was that supposed to be something?'],dez:['Ha! Again! No, don\u2019t.','That tickles!'],rosa:['You\u2019re hungry. That\u2019s what this is.','Hands to yourself, sweetheart.'],kit:['Dude.','Okay. Weird.'],sal:['I\u2019ve had worse from the fryer.','You want fries with that?'],viv:['Missed.','Cute.'],voss:['Mind the suit.','Do be careful. I always am.'],_:['Easy there.','Very funny.']};
+function cpOw(m){HIT_BY_PLAYER=false;SOFT_HIT=0;const n=clock.elapsedTime;if(n<(m._owT||0)||m.talking)return;m._owT=n+9;mobSay(m,sjPick(CP_OW[cpWhoIs(m)]||CP_OW._))}
+{const h=hurtMob;hurtMob=function(m,n,from){if(cpShield(m,from)){if(n>0)cpOw(m);return}return h.apply(this,arguments)}}
+{const k=killMob;killMob=function(m,from){if(m&&!m.dead&&cpShield(m,from)){cpOw(m);return}return k.apply(this,arguments)}}
+{const k=knockMob;knockMob=function(m){return cpSafe(m)?false:k.apply(this,arguments)}}
+{const f=vehToss;vehToss=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=judoThrow;judoThrow=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=npcScare;npcScare=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=npcGrudge;npcGrudge=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=blindMob;blindMob=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=paintMob;paintMob=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=burnPanic;burnPanic=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=policeNote;policeNote=function(m){if(cpSafe(m)){HIT_BY_PLAYER=false;m.hitByPlayer=false;return}return f.apply(this,arguments)}}
+{const f=vehCrime;vehCrime=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=sprayReact;sprayReact=function(m){if(cpSafe(m)){cpOw(m);return}return f.apply(this,arguments)}}
+{const f=sprayLaw;sprayLaw=function(m){if(!cpSafe(m))return f.apply(this,arguments)}}
+{const f=woundAdd;woundAdd=function(m){if(!cpShield(m))return f.apply(this,arguments)}}
 // ---- what each of them knows about you ----
 // They go by how far into the story you, the person talking, have got: a stranger if you've not met, only what the two of you have been through if you're partway, old friends once it's over. n: finished missions before they've met you.
 // b: who they are to anybody. w: how they talk. s: what they'd say to a stranger. F: [missions finished, what's happened by then]

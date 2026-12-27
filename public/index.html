@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.948</div>
+<div class="lver">v1.949</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11226,6 +11226,7 @@ function updateMobs(dt){
     if(rig.A&&rig.A.hop&&!rig.frog&&m.walk&&m.vy===0&&p.y<=groundAt(Math.floor(p.x),Math.floor(p.z))+.02){m.vy=rig.biped?5:3.5}
     if(rig.frog){m.hop-=dt;if(m.walk&&m.hop<=0&&m.vy===0){m.hop=.9;m.vy=4.5}sp=m.vy!==0?m.speed*1.6:0;if(rig.slime){const w=m.vy!==0?1+Math.max(-.22,Math.min(.3,m.vy*.07)):1-.09*Math.sin(clock.elapsedTime*5+(m.phase||0)),J=rig.jelly;J.scale.y+=(w-J.scale.y)*Math.min(1,dt*12);J.scale.x=J.scale.z=1/Math.sqrt(Math.max(.4,J.scale.y))}}
     if(sp>0&&TL.near.length&&m.spec.k==='person'&&!m.noWarp&&!(m.flee>0)&&!hostile&&!m.chase&&m!==P.mount&&m.vy===0&&tlPedHold(m,p))sp=0; // waiting to cross
+    if(sp>0&&(m.spec.k==='person'||rig.biped)&&(hostile||m.chase||m.cmd&&m.cmd.type==='fight')&&m!==P.mount&&!m.drive&&!m.inCar)try{mobRoundVeh(m,p)}catch(e){console.error(e)}
     // people walk round vehicles instead of pressing into them: if the next step lands inside a car (with a little margin), go round it along its side
     if(sp>0&&m.spec.k==='person'&&!hostile&&!m.chase&&m!==P.mount&&!m.drive&&!m.inCar)try{mobAvoidVeh(m,p,sp*dt)}catch(e){}
     if(sp>0&&m.spec.k==='person'&&!hostile&&!m.chase&&m!==P.mount&&!m.drive&&!m.inCar&&dpl<4)try{mobRoundPlayer(m,p,dt)}catch(e){}
@@ -17317,6 +17318,16 @@ function mobOutOfVeh(m,p){for(const e of dyn){const v=e.veh;if(!v||!e.b)continue
     const sx=lx<0?-1:1,sz=lz<0?-1:1,W4=[[sx*(hv.x+mg),lz,ox],[-sx*(hv.x+mg),lz,2*(hv.x+mg)-ox],[lx,sz*(hv.z+mg),oz],[lx,-sz*(hv.z+mg),2*(hv.z+mg)-oz]].sort((a,b)=>a[2]-b[2]);
     for(const[tx,tz,d]of W4){const wx=b.x+tx*c+tz*n,wz=b.z-tx*n+tz*c,f=floorAt(Math.floor(wx),Math.floor(wz),p.y);if(f==null||Math.abs(f-p.y)>1.1||hit(wx,Math.max(p.y,f)+.1,wz)||hit(wx,Math.max(p.y,f)+1.1,wz))continue;const k=Math.min(1,.34/d);p.x+=(wx-p.x)*k;p.z+=(wz-p.z)*k;if(d>.4)m.path=null;return true}}
   return false}
+// someone after you goes round a vehicle that's in the way: make for whichever of its corners gives the shortest way past
+function mobRoundVeh(m,p){const dx=Math.sin(m.yaw),dz=Math.cos(m.yaw),px=P.pos.x-p.x,pz=P.pos.z-p.z,d=Math.hypot(px,pz)||1,atP=(dx*px+dz*pz)/d>.7,gx=atP?P.pos.x:p.x+dx*8,gz=atP?P.pos.z:p.z+dz*8,L=Math.min(3,atP?d:8),skip=m.chase&&m.chase.e;
+  // does the line from (x,z) to (X,Z) cross a box of half size a by b?
+  const cross=(x,z,X,Z,a,b)=>{let t0=0,t1=1;for(const[s,v,h]of[[x,X-x,a],[z,Z-z,b]]){if(Math.abs(v)<1e-6){if(Math.abs(s)>=h)return null;continue}let u=(-h-s)/v,w=(h-s)/v;if(u>w){const q=u;u=w;w=q}t0=Math.max(t0,u);t1=Math.min(t1,w);if(t0>=t1)return null}return t0};
+  let hit=null,best=2;
+  for(const e of dyn){const v=e.veh;if(!v||!e.b||v.dead||e===skip||e===P.drive)continue;const b=e.b.position;if(Math.hypot(b.x-p.x,b.z-p.z)>9||Math.abs(b.y-(p.y+.8))>2.5)continue;const h=v.half||{x:1,z:2.3},yw=vehHeading(e.b),c=Math.cos(yw),n=Math.sin(yw),loc=(x,z)=>[(x-b.x)*c-(z-b.z)*n,(x-b.x)*n+(z-b.z)*c],A=loc(p.x,p.z),B=loc(p.x+dx*L,p.z+dz*L),t=cross(A[0],A[1],B[0],B[1],h.x+.4,h.z+.4);if(t!=null&&t<best){best=t;hit={b,c,n,h,A,G:loc(gx,gz)}}}
+  if(!hit){m.vc=null;return}
+  const{b,c,n,h,A,G}=hit,a=h.x+.15,l=h.z+.15;let pick=null,cost=1e9;
+  for(const sx of[-1,1])for(const sz of[-1,1]){const X=sx*(h.x+.85),Z=sz*(h.z+.85),near=Math.hypot(X-A[0],Z-A[1]);if(near<.3||cross(A[0],A[1],X,Z,a,l)!=null)continue;const k=sx+','+sz,q=near+Math.hypot(G[0]-X,G[1]-Z)+(cross(X,Z,G[0],G[1],a,l)!=null?2*a:0)-(m.vc===k?1.2:0);if(q<cost){cost=q;pick={X,Z,k}}}
+  if(!pick)return;m.vc=pick.k;m.yaw=Math.atan2(b.x+pick.X*c+pick.Z*n-p.x,b.z-pick.X*n+pick.Z*c-p.z)}
 function mobAvoidVeh(m,p,step){const look=Math.max(.9,step*4);let hit=null,best=1e9;
   for(const e of dyn){if(!e.veh||!e.b||e.veh.dead)continue;const b=e.b.position;const dd=Math.hypot(b.x-p.x,b.z-p.z);if(dd>7||dd>best)continue;const hv=e.veh.half||{x:1,z:2.3},q=e.b.quaternion,yaw=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.y*q.y+q.x*q.x)),c=Math.cos(yaw),sn=Math.sin(yaw);
     const fx=p.x+Math.sin(m.yaw)*look-b.x,fz=p.z+Math.cos(m.yaw)*look-b.z,lx=fx*c-fz*sn,lz=fx*sn+fz*c;if(Math.abs(lx)<hv.x+.55&&Math.abs(lz)<hv.z+.55&&Math.abs(b.y-(p.y+.8))<2.5){hit={b,c,sn,hv};best=dd}}

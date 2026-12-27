@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.932</div>
+<div class="lver">v1.933</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10851,9 +10851,14 @@ function doorSwing(e,sd,secs){if(!e||!e.veh||!e.m||e.veh.dead)return;let d=e._sw
 function doorOff(d){DOORS_ON.delete(d);if(d.e._swd===d)d.e._swd=null;if(d.all.parent)d.all.parent.remove(d.all)}
 function doorTick(dt){const now=performance.now();for(const d of DOORS_ON){const e=d.e,op=now<d.until&&Math.abs(e.veh.v||0)<2;if(!dyn.includes(e)||e.veh.dead){doorOff(d);continue}d.a+=((op?1:-.12)-d.a)*(1-Math.exp(-dt*(op?17:13)));if(!op&&d.a<.05){if(!d.shut){d.shut=true;const q=Math.max(0,1-e.b.position.distanceTo(P.pos)/28);if(q>.05)SFX.play('carDoor',.42*q)}doorOff(d);continue}
     const w=fp&&P.drive===e;d.all.visible=!w;d.hinge.rotation.y=-d.sd*1.15*Math.max(0,d.a)}}
+// changed your mind: climb back out the way you came, from however far in you'd got
+function vanCancel(L){const e=L.e,u=L.u||0;P.exitAir=performance.now();
+  if(u>0){const A=vanAt(e,L.sd);P.van={k:'out',e,t:(1-u)*L.d,sd:L.sd,hd:L.hd,p1:new THREE.Vector3(A.dx,A.g+.02,A.dz),s:0,sx:A.sx,sy:A.sy,sz:A.sz,g:A.g,d:L.d,bike:L.bike,f1:Math.atan2(A.dx-A.sx,A.dz-A.sz)};vanTick(0);return}
+  P.van=null;if(L.f!=null)P.face=L.f;player.rotation.x=0;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(_){}}
 function vanTick(dt){const L=P.van;if(!L)return;const e=L.e;if(P.dead||P.floored||P.drive||!dyn.includes(e)||e.veh.dead||e.toppled||L.k==='in'&&(e.b.position.distanceTo(L.c0)>2.5||remoteDriven(e))){P.van=null;vanThaw(L);player.rotation.x=0;hand.visible=fpItem.visible=true;return}
   L.t+=dt;P.vel.set(0,0,0);if(!L.bike&&(L.k==='out'?L.t<L.d*.75:L.t>L.a*.45))doorSwing(e,L.sd,L.k==='out'?.12:.1);if(e.ai){e.ai.v=0;e.ai.talkT=performance.now()+600}
   if(L.k==='out'){const u=smst(L.t/L.d);L.u=u;const y=smst((L.t/L.d-.2)/.8);L.x=L.sx+(L.p1.x-L.sx)*u;L.z=L.sz+(L.p1.z-L.sz)*u;L.y=L.sy+(L.p1.y-L.sy)*y;L.f=L.hd+Math.atan2(Math.sin(L.f1-L.hd),Math.cos(L.f1-L.hd))*smst(L.t/L.d*1.5);P.pos.set(L.x,L.y,L.z);P.face=L.f;if(L.t>=L.d||L.t>L.d*.72&&(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD))vanEnd();return}
+  if(!L.j){const down=!!(keys.KeyS||keys.ArrowDown);if(L.sh===undefined||!down)L.sh=down;else if(!L.sh){vanCancel(L);return}} // S held from before E (backing up to it) doesn't count
   const A=vanAt(e,L.sd),t=L.t,fc=Math.atan2(A.sx-A.dx,A.sz-A.dz);L.ap=Math.min(1,t/L.a);L.jk=L.j?Math.max(0,Math.min(1,(t-L.a)/L.j)):1;L.u=Math.max(0,Math.min(1,(t-L.a-L.j)/L.d));
   const a=smst(L.ap),u=smst(L.u);L.x=L.p0.x+(A.dx-L.p0.x)*a;L.z=L.p0.z+(A.dz-L.p0.z)*a;L.y=L.p0.y+(A.g+.02-L.p0.y)*a;let tw=0;if(L.j&&L.jk>.28&&L.jk<1){const k=smst((L.jk-.28)/.36)*(1-smst((L.jk-.8)/.2)),l=Math.hypot(A.dx-A.sx,A.dz-A.sz)||1;L.x+=(A.dx-A.sx)/l*k*.72;L.z+=(A.dz-A.sz)/l*k*.72;tw=L.sd*1.15*smst((L.jk-.52)/.26)*(1-smst((L.jk-.82)/.18))}
   L.x+=(A.sx-L.x)*u;L.z+=(A.sz-L.z)*u;L.y+=(A.sy-L.y)*smst(L.u*1.25-.1);L.f=fc+tw+Math.atan2(Math.sin(L.hd-fc),Math.cos(L.hd-fc))*u;P.pos.set(L.x,L.y,L.z);P.face=L.f;
@@ -11303,8 +11308,17 @@ function driverPanic(e,from){const c=e&&e.ai,v=e&&e.veh;if(!c||!v||v.dead||c.pro
   if(c.special)return false;const p=e.b.position,fx=Math.sin(v.hd),fz=Math.cos(v.hd);
   // boxed in behind another car, there's nowhere to drive to
   const boxed=dyn.some(o=>{if(o===e||!o.veh)return false;const x=o.b.position.x-p.x,z=o.b.position.z-p.z,a=x*fx+z*fz;return a>0&&a<v.half.z+(o.veh.half.z||2)+3.5&&Math.abs(x*fz-z*fx)<1.9});
-  if(boxed||Math.abs(c.v||0)<5&&(v.st.type==='bike'||Math.random()<.5)){if(driverBail(e,from))return true}
-  if(boxed)return false;c.flr=performance.now()+7000+Math.random()*4000;c.ghost=0;c.sigWait=false;chatBubble(e.m,carSayH(e),c.say||(c.say={}),dealPick(['No no no no!','Get out of the way!','Not today!','I\'m not stopping!','Go, go, go!']));return true}
+  const open=v.st.type==='bike'||v.st.variant==='convertible',stuck=boxed||Math.abs(c.v||0)<5;
+  if(stuck&&(boxed&&!open||Math.random()<.5)){if(driverBail(e,from))return true}
+  if(boxed&&!open)return false;
+  if(open)bikeGetAway(c,boxed);c.flr=performance.now()+7000+Math.random()*4000;c.ghost=open?4:0;c.sigWait=false;chatBubble(e.m,carSayH(e),c.say||(c.say={}),dealPick(['No no no no!','Get out of the way!','Not today!','I\'m not stopping!','Go, go, go!']));return true}
+// a rider who stays on: sets off at once, ignoring whatever they were waiting for. Boxed in, they swerve out round the thing in front
+function bikeGetAway(c,boxed){const e=c.e||c,v=e.veh,p=e.b.position,fx=Math.sin(v.hd),fz=Math.cos(v.hd);
+  c.shotStop=0;c.arrived=false;c.gr=null;c.stuckT=0;c.v=Math.max(c.v||0,3);
+  if(!boxed||!c.wps)return;
+  const o=(v.half.x||.5)+1.8;
+  for(const k of Math.random()<.5?[1,-1]:[-1,1]){const at=a=>({x:p.x+fz*k*o+fx*a,z:p.z-fx*k*o+fz*a}),A=at(1.8),B=at((v.half.z||1)+8);
+    if(!hit(A.x,p.y+.4,A.z)&&!hit(B.x,p.y+.4,B.z)){c.wps.unshift(A,B);c.wpT=0;return}}}
 function driverBail(e,from){const c=e.ai,v=e.veh,b=e.b.position,q=e.b.quaternion,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize();
   // out of whichever side is away from the gun, if there's room to open the door
   let sg=rv.x*(from.x-b.x)+rv.z*(from.z-b.z)>0?-1:1,x=0,z=0,ok=false;for(const k of[sg,-sg]){x=b.x+rv.x*k*((v.half.x||1)+.9);z=b.z+rv.z*k*((v.half.x||1)+.9);if(!hit(x,P.pos.y>b.y+3?b.y:Math.max(b.y-v.half.y+.4,0),z)&&!hit(x,b.y+.6,z)){ok=true;break}}if(!ok)return false;

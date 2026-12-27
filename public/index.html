@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.943</div>
+<div class="lver">v1.944</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10679,7 +10679,7 @@ function knockMob(m,imp,spd,keepPose){ // keepPose: the ragdoll starts exactly a
     mobUnflinch(m);m.thr=null;m.throwT=0;if(!m.rise&&!keepPose)m.g.rotation.x=0;m.g.updateMatrixWorld(true);
     const r=makeRagdoll(R,{joints:AR&&AR.J,vel:()=>[imp.x,imp.y,imp.z]});ragLaunch(r,imp,spd);if(!ani)riseEnd(m);
     scene.remove(m.g);mobs.splice(mobs.indexOf(m),1);const li=LC.peds.indexOf(m);if(li>=0)LC.peds.splice(li,1);
-    {const T=r.pieces&&r.pieces.torso;if(T){const gq=m.g.quaternion.clone(),iv=gq.clone().invert();r.g0={rel:iv.clone().multiply(T.wq),off:m.g.position.clone().sub(T.cw).applyQuaternion(iv)}}}m.knock=r;m.walk=false;const sev=Math.max(0,Math.min(1,(spd-3)/11));KNOCK.push({m,r,t:0,sev,dur:ani?1.2+2.5*sev:1+4*sev,lc:li>=0,sv:SV});
+    {const T=r.pieces&&r.pieces.torso;if(T){const gq=m.g.quaternion.clone(),iv=gq.clone().invert();r.g0={rel:iv.clone().multiply(T.wq),off:m.g.position.clone().sub(T.cw).applyQuaternion(iv)}}}m.knock=r;m.walk=false;const sev=Math.max(0,Math.min(1,(spd-3)/11));KNOCK.push({m,r,ok:new THREE.Vector3(m.pos.x,m.pos.y+1,m.pos.z),t:0,sev,dur:ani?1.2+2.5*sev:1+4*sev,lc:li>=0,sv:SV});
     r.nid=m.nid;if(MP.role&&m.nid&&!MP.applying){try{sendUp({t:'knk',nid:m.nid,i:[imp.x,imp.y,imp.z].map(v=>+(+v).toFixed(2)),s:+(+spd).toFixed(2)})}catch(e){}ragStream(r,true)}return true}
   catch(er){console.error(er);return false}}
 // getting up is animated: stir, push up (sit up off your back, or onto hands and knees off your front), crouch, stand.
@@ -10731,15 +10731,18 @@ function knockShot(o,p0){
   try{ragShove(k.r,best.b,dx*pw,dy*pw+pw*.25,dz*pw,best.p[0],best.p[1],best.p[2],o.kb)}catch(e){}
   hitMarker();sparkBurst(best.p[0],best.p[1],best.p[2],'#c0302a',6,3);
   return best.p}
+// is there a way from a to b that doesn't pass through solid blocks? A ragdoll can be squeezed through the ground: whoever it is gets up where the body last was for real
+const ragSolid=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);if(Y<0||X<0||Z<0||X>=W||Z>=D)return true;const v=getRaw(X,Y,Z);return!!(v&&NAV_SOLID(v)&&!(SHP.size&&shGet(X,Y,Z)))};
+function ragPath(a,b){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.25));if(ragSolid(a.x,a.y,a.z))return!ragSolid(b.x,b.y,b.z);for(let i=1;i<=n;i++)if(ragSolid(a.x+dx*i/n,a.y+dy*i/n,a.z+dz*i/n))return false;return true}
 function knockTick(dt){
   for(let i=KNOCK.length-1;i>=0;i--){const k=KNOCK[i],m=k.m,r=k.r,T=r.torso;
     if(m.dead||!RAGS.has(r)||!T){if(m.knock===r)m.knock=null;KNOCK.splice(i,1);continue}
-    k.t+=dt;const p=T.position;m.pos.set(p.x,p.y,p.z);
+    k.t+=dt;const p=T.position,held=ragPath(k.ok,p);if(held)k.ok.set(p.x,p.y,p.z);m.pos.copy(k.ok);
     // nobody starts getting up until the fall is really over: whatever has thrown them about since, they lie still for a moment first
     {const v=Math.hypot(T.velocity.x,T.velocity.y,T.velocity.z),w=Math.hypot(T.angularVelocity.x,T.angularVelocity.y,T.angularVelocity.z);k.calm=v<.55&&w<1.4?(k.calm||0)+dt:0}
     if(k.t<k.dur||k.calm<.3&&k.t<k.dur+5)continue;const lay=ragLay(m,r);
     // back on their feet
-    const x=p.x,py=p.y,z=p.z;let y=floorAt(Math.floor(x),Math.floor(z),py);if(y==null)y=py-.3;else y=surfY(x,z,y);
+    const x=k.ok.x,py=k.ok.y,z=k.ok.z;let y=floorAt(Math.floor(x),Math.floor(z),py);if(y==null)y=py-.3;else y=surfY(x,z,y);
     const up=T.quaternion.vmult(new CANNON.Vec3(0,1,0)),back=T.quaternion.vmult(new CANNON.Vec3(0,0,1)).y>=0,hl=Math.hypot(up.x,up.z),hx=hl>.1?up.x/hl:0,hz=hl>.1?up.z/hl:1;
     KNOCK.splice(i,1);m.knock=null;removeRagdoll(r);
     // the feet go at the far end from the head, unless that is inside something
@@ -11144,6 +11147,7 @@ function mobLabelRange(){if(typeof camera==='undefined'||!camera)return;if(P.pil
 function mobFree(m,now){if(m.crew||m.seat||m.ride||m.fair||m.trainRide||m.inCar||m.drive||m.flying||m.dead||m.sleepT>0||m===P.mount||(m.r||.4)>.8)return;const p=m.pos,so=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),v=inB(X,Y,Z)&&getRaw(X,Y,Z);return v&&!NONSOLID.has(v)&&v!==38&&!FURN.has(v)&&!(SHP.size&&shGet(X,Y,Z))},inn=(x,y,z)=>so(x,y+.3,z)&&so(x,y+1.2,z);
   if(!inn(p.x,p.y,p.z)){m._em=0;(m._fr||(m._fr=new THREE.Vector3())).copy(p);return}if((m._em=(m._em||0)+1)<2&&!now)return;let q=m._fr&&m._fr.distanceTo(p)<5&&!inn(m._fr.x,m._fr.y,m._fr.z)?m._fr:null;
   if(!q)for(let r=1;r<=5&&!q;r++)for(let a=0;a<r*8&&!q;a++){const w=a/(r*8)*6.2832,x=Math.floor(p.x+Math.cos(w)*r)+.5,z=Math.floor(p.z+Math.sin(w)*r)+.5;for(const d of[0,1,-1]){const y=floorAt(Math.floor(x),Math.floor(z),p.y+d+.3);if(y!=null&&Math.abs(y-p.y)<2.2&&!inn(x,y,z)&&!so(x,y+.2,z)){q=new THREE.Vector3(x,y+.02,z);break}}}
+  if(!q)for(let y=Math.floor(p.y)+1;y<H-2;y++)if(so(p.x,y-.5,p.z)&&!so(p.x,y+.3,p.z)&&!so(p.x,y+1.2,p.z)){q=new THREE.Vector3(p.x,y,p.z);break}
   if(q){p.copy(q);m.vy=0;m.path=null;m._em=0}}
 function updateMobs(dt){
   threatTick(dt);try{mobLabelRange()}catch(e){}
@@ -19261,7 +19265,7 @@ function snapshotWorld(name){
   const worn={};for(const k in equip)worn[k]=strip(equip[k])||null;
   const veh=[];for(const e of dyn){if(!e.veh||!e.vst||e.veh.dead||e.traffic||e.temp||!e.m||!e.m.parent)continue;try{const p=e.b.position;veh.push({st:JSON.parse(JSON.stringify(e.vst)),vid:e.vid,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:+vehHeading(e.b).toFixed(3),hp:e.veh.hp,tw:tireList(e),wp:wheelPaints(e),keep:e.keep||null,vname:e.vname||null,paint:e.paint||null,parked:!!e.parked,display:!!e.display,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}catch(er){console.error(er)}}
   const vdone=[];((cityInfo&&cityInfo.vspawns)||[]).forEach((s,i)=>{if(s.done)vdone.push(i)});
-  return{v:1,sto:stoSave(),bank:bankLoad(),gar:JSON.parse(JSON.stringify(garLoad().slice(0,20))),deh:JSON.parse(JSON.stringify(dehAll())),sno:[+SNOWU.value.toFixed(3),+SNOWD.v.toFixed(3)],equip:worn,veh,vdone,name,time:Date.now(),seed,mode:worldMode,sz:W,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,bodies:bodiesList(),dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(strip),bag:bag.map(strip),ammo:Object.assign({},AMMO)};
+  return{v:1,sto:stoSave(),bank:bankLoad(),gar:JSON.parse(JSON.stringify(garLoad().slice(0,20))),deh:JSON.parse(JSON.stringify(dehAll())),sno:[+SNOWU.value.toFixed(3),+SNOWD.v.toFixed(3)],equip:worn,veh,vdone,name,time:Date.now(),seed,mode:worldMode,sz:W,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,bodies:bodiesList(),dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(strip),bag:bag.map(strip),ammo:Object.assign({},AMMO),aboard:seatSave()};
 }
 async function saveWorld(name){if(!WREADY){genDone('Start a world first',true);return null}if(MP.role==='client'||MP.cover){genDone('Only the host can save this world',true);return null}try{const id='w'+Date.now().toString(36);const snap=snapshotWorld(name||('World '+new Date().toLocaleString()));await IDB.put(id,snap);try{localStorage.setItem('vv-lastsave',id)}catch(e){}genDone('World saved: '+snap.name+' ('+snap.edits.length+' changed blocks)');return id}catch(e){console.error(e);genDone('Could not save: '+(e.message||e),true)}}
 // what a snapshot holds besides blocks: your items, props and vehicles. loadWorld and rehostApply BOTH use these, so add new things here
@@ -19269,6 +19273,7 @@ function restoreGear(s){const back=(to,from)=>{if(!Array.isArray(from))return;fr
   stoLoad(s.sto);ammoLoad(s.ammo);back(inv,s.inv);back(bag,s.bag);if(s.equip)for(const k in equip){const it=s.equip[k];equip[k]=it||null;if(it&&it.model)try{fixItem(it);it.icon=makeIcon(it.model)}catch(e){}}
   mtMerge();renderBar();updateHand();try{updateEquip()}catch(e){}}
 function restoreEnts(s){const V=(cityInfo&&cityInfo.vspawns)||[];for(const i of s.vdone||[])if(V[i])V[i].done=true; // map vehicles already in the save must not spawn twice
+  seatLoad(s);
   const prog=(e,p)=>{if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}};
   setTimeout(()=>{for(const p of s.props||[]){try{const e=p.net?spawnFromNet(Object.assign({},p.net,{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid:p.pid||p.net.pid,settled:1})):spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;if(!e.net)e.net={t:'pf',text:p.t,fixed:!!p.fixed,pid:e.pid};e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);prog(e,p)}catch(e){console.error(e)}}
     const cs=curSpawn;curSpawn=null;for(const v of s.veh||[]){try{const e=spawnVehicle(v.st,{x:v.x,y:v.y,z:v.z,f:v.f,vid:v.vid,keep:v.keep,vname:v.vname});if(!e)continue;if(v.hp>0)e.veh.hp=v.hp;tireLoad(e,v.tw);if(v.paint&&paintEnt(e,v.paint))e.paint=v.paint;wheelPaintLoad(e,v.wp);e.parked=v.parked;if(v.display){e.display=true;e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}prog(e,v)}catch(e){console.error(e)}}curSpawn=cs},900)}
@@ -20155,6 +20160,28 @@ function ewPreviewStart(){if(EWP&&EWP.r.getContext().isContextLost())EWP=null;if
 function ewShow(){const w=EW,D=[...w.el.querySelectorAll('.ew')];let cur=-1;D.forEach((d,i)=>{d.classList.toggle('on',i===w.pick);if(P.emote&&P.emote.k===d.dataset.k||d.dataset.k==='crouch'&&P.crouchLock)cur=i});const sg=w.pick+'|'+cur;if(w.sg!==sg){w.sg=sg;pixWheel(w.el.querySelector('.wart'),EMOTES.length,36,73,w.pick,cur);const c=w.el.querySelector('.ewc');c.textContent=w.pick>=0?EMOTES[w.pick][1]:cur>=0?EMOTES[cur][1]:'Emotes';c.classList.toggle('on',w.pick>=0||cur>=0)}}
 function ewMove(dx,dy){const w=EW;w.v[0]+=dx;w.v[1]+=dy;const L=Math.hypot(w.v[0],w.v[1]);if(L>140){w.v[0]*=140/L;w.v[1]*=140/L}if(L<28){w.pick=-1}else{let a=Math.atan2(w.v[1],w.v[0])+Math.PI/2;if(a<0)a+=Math.PI*2;w.pick=Math.round(a/(Math.PI*2)*EMOTES.length)%EMOTES.length}ewShow()}
 function ewClose(){const w=EW;if(!w||!w.open)return;w.open=false;w.el.classList.remove('on');if(w.pick>=0){const k=EMOTES[w.pick][0];if(P.emote&&P.emote.k===k)stopEmote();else startEmote(k)}}
+// ---- aboard something when the game was saved: you come back aboard the same one, wherever it has got to by then
+let SEATR=null;
+function seatSave(){const s=P.seat,d=P.drive;if(P.dead)return null;
+  const cab=(e,lx,lz,sit)=>{const p=e.b.position;return{k:'cab',vid:e.vid||null,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),lx,lz,sit}};
+  if(d&&cabOf(d))return cab(d,0,3.5,null); // at an airship's controls: you come back stood in its cabin
+  if(!s)return SEATR?SEATR.d:null;
+  if(s.ride)return{k:s.ride.v===200?'gd':'fair',r:s.ride.v===200?null:s.ride.k,ci:s.ci,i:s.i,sit:s.sit,lx:s.lx,lz:s.lz};
+  if(s.cab)return cab(s.cab,s.lx,s.lz,s.sit);
+  if(s.train)return{k:'train',t:RT.trains.indexOf(s.train),tc:s.tc,lx:s.sit!=null?s.sx:s.lx,lz:s.lz,sit:s.sit};
+  return null}
+function seatLoad(s){if(P.seat){P.seat=null;P.emote=null;P.emoteDy=0}SEATR=s&&s.aboard?{d:s.aboard,t:0}:null}
+// the ride, train or airship may take a moment to appear: until it has, you're held where you are rather than dropped
+function seatRestore(){const Q=SEATR;if(!Q||!WREADY||WBUSY)return;const d=Q.d;if(P.dead||P.seat||P.drive||P.mount){SEATR=null;return}if(!Q.t)Q.t=performance.now();
+  const sit=()=>{P.emote={k:'sit',t0:clock.elapsedTime};P.emoteDy=-.53*(P.sizeK||1)};
+  try{if(d.k==='fair'){const r=FAIR.at===cityInfo&&FAIR.m.get(d.r);if(r){if(r.v===103){cabOn(r,d.ci,d.lx,d.lz);if(d.sit!=null)cabSit(P.seat,d.sit)}else fairOn(r,d.i)}}
+    else if(d.k==='gd'){if(cityInfo&&GD.at===cityInfo){gdOn(d.ci,d.lx,d.lz);if(d.sit!=null)gdSit(P.seat,d.sit)}}
+    else if(d.k==='train'){const T=RT.trains[d.t],R=cityInfo&&cityInfo.rail;if(T&&R&&T.trk===R[T.tk]&&T.cars[d.tc].userData.pose){trainBoard(T,d.tc,d.lx,d.lz);const S=d.sit!=null&&trSeats(d.tc)[d.sit];if(S){const st=P.seat;st.sit=d.sit;st.sx=d.lx;st.lx=S.lx;st.lz=S.lz;st.fy=S.fy;sit()}}}
+    else if(d.k==='cab'){let e=null,bd=8;for(const q of dyn){if(!cabOf(q))continue;if(d.vid&&q.vid===d.vid){e=q;break}const p=q.b.position,l=Math.hypot(p.x-d.x,p.y-d.y,p.z-d.z);if(l<bd){bd=l;e=q}}
+      if(e){cabIn(e,d.lx,d.lz,0);const C=cabOf(e),S=d.sit!=null&&C.seats[d.sit];if(S){P.seat.sit=d.sit;P.seat.lx=S[0];P.seat.lz=S[1];sit()}}}}catch(e){console.error(e);SEATR=null;return}
+  if(P.seat){SEATR=null;return}
+  // it isn't there any more: down to the ground, gently
+  if(performance.now()-Q.t>12000){SEATR=null;const y=floorAt(Math.floor(P.pos.x),Math.floor(P.pos.z),P.pos.y+.5);if(y!=null)P.pos.y=y+.05;P.vel.set(0,0,0)}}
 // stood in a ferris wheel carriage or a cable car cabin you can do anything you can do on the ground; on the coaster and the horses you're strapped to a seat
 const cabinRide=()=>{const s=P.seat;return!!(s&&s.ride&&(s.ride.v===103||s.ride.v===200))},cabinStand=()=>{const s=P.seat;if(cabinRide()&&s.sit!=null){if(s.ride.v===200)gdUp(s);else cabUp(s)}};
 function startEmote(k){if(P.drive||P.mount||P.dead)return;if(P.seat&&P.seat.train&&P.seat.sit!=null)trainStand();if(k==='crouch'){P.crouchLock=!P.crouchLock;SFX.play('uiClick',.4);return} /* crouch isn't a pose you hold still in: the wheel toggles it and you can walk about crouched */if(P.seat&&(P.seat.car||P.seat.pax||P.seat.ride&&!cabinRide()))return;cabinStand();if(P.seat&&!P.seat.train)stopEmote(); /* a train passenger is standing in the carriage: emoting must not throw them off */P.emote={k,t0:clock.elapsedTime};if(fp&&ewFp==null){ewFp=true;fp=false}SFX.play('uiClick',.4)}
@@ -29430,7 +29457,7 @@ addEventListener('pagehide',()=>{if(MP.role==='client'&&MP.hostConn&&MP.hostConn
 // ---------- playing on your own: the world saves itself as you go, and a refresh puts you straight back in it. Joined to a friend's game, a refresh joins it again ----------
 const SOLO='vv-solo',SOLO_G='vv-solo-gear',GUEST='vv-guest';
 let SOLO_OFF=false;const soloOn=()=>!SOLO_OFF&&WREADY&&started&&!MP.role&&!MP.cover&&!MP.rejoin&&!MP.building&&!WBUSY;
-const soloGear=()=>{const st=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,_new:undefined,cols:i.model&&!i.model.rk?colsOf(i.model):undefined,model:i.model&&i.model.rk?{rk:i.model.rk}:i.model&&i.model.grid&&!Array.isArray(i.model.grid)?Object.assign({},i.model,{grid:Array.from(i.model.grid)}):i.model}),w={};for(const k in equip)w[k]=st(equip[k])||null;return{t:Date.now(),seed,mode:worldMode,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.dead?100:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(st),bag:bag.map(st),equip:w,ammo:Object.assign({},AMMO)}};
+const soloGear=()=>{const st=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,_new:undefined,cols:i.model&&!i.model.rk?colsOf(i.model):undefined,model:i.model&&i.model.rk?{rk:i.model.rk}:i.model&&i.model.grid&&!Array.isArray(i.model.grid)?Object.assign({},i.model,{grid:Array.from(i.model.grid)}):i.model}),w={};for(const k in equip)w[k]=st(equip[k])||null;return{t:Date.now(),seed,mode:worldMode,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.dead?100:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(st),bag:bag.map(st),equip:w,ammo:Object.assign({},AMMO),aboard:seatSave()}};
 let soloBusy=false;async function soloSnap(){if(!soloOn()||soloBusy)return;soloBusy=true;try{const sn=snapshotWorld('__solo');if(P.dead)sn.player.hp=100;await IDB.put('__solo',sn)}catch(e){}soloBusy=false}
 // what you're carrying and where you're standing is written the moment the page goes; the world itself is never more than a few seconds behind
 function soloMark(last){if(SOLO_OFF)return;try{const S=rhStore();if(!S)return;if(soloOn()){S.setItem(SOLO,JSON.stringify({t:Date.now(),seed,mode:worldMode}));S.removeItem(GUEST);if(last)try{S.setItem(SOLO_G,JSON.stringify(soloGear()))}catch(e){S.removeItem(SOLO_G)}}
@@ -29438,7 +29465,7 @@ function soloMark(last){if(SOLO_OFF)return;try{const S=rhStore();if(!S)return;if
 function soloForget(){try{const S=rhStore();for(const k of[SOLO,SOLO_G,GUEST])S.removeItem(k)}catch(e){}}
 setInterval(()=>soloMark(false),3000);setInterval(()=>{if(!document.hidden)soloSnap()},12000);
 addEventListener('pagehide',()=>{soloMark(true);soloSnap()});document.addEventListener('visibilitychange',()=>{if(document.hidden){soloMark(true);soloSnap()}});
-async function soloLoad(){try{const S=rhStore(),m=JSON.parse(S.getItem(SOLO)||'null');if(!m)return null;const s=await IDB.get('__solo');if(!s||s.seed!==m.seed)return null;s.mode=modeNow(s.mode);if(!WT_SET.has(s.mode))return null;const g=JSON.parse(S.getItem(SOLO_G)||'null');S.removeItem(SOLO_G);if(g&&g.seed===s.seed&&g.t>=s.time-2000){for(const A of[g.inv,g.bag,Object.values(g.equip||{})])for(const it of A||[])if(it&&it.model&&Array.isArray(it.model.grid))it.model.grid=gridFor(it.model.grid.length,it.model.list||[]).constructor.from(it.model.grid);s.player=g.player;s.inv=g.inv;s.bag=g.bag;s.equip=g.equip;s.ammo=g.ammo;s.dayT=g.dayT}return s}catch(e){return null}}
+async function soloLoad(){try{const S=rhStore(),m=JSON.parse(S.getItem(SOLO)||'null');if(!m)return null;const s=await IDB.get('__solo');if(!s||s.seed!==m.seed)return null;s.mode=modeNow(s.mode);if(!WT_SET.has(s.mode))return null;const g=JSON.parse(S.getItem(SOLO_G)||'null');S.removeItem(SOLO_G);if(g&&g.seed===s.seed&&g.t>=s.time-2000){for(const A of[g.inv,g.bag,Object.values(g.equip||{})])for(const it of A||[])if(it&&it.model&&Array.isArray(it.model.grid))it.model.grid=gridFor(it.model.grid.length,it.model.list||[]).constructor.from(it.model.grid);s.player=g.player;s.inv=g.inv;s.bag=g.bag;s.equip=g.equip;s.ammo=g.ammo;s.dayT=g.dayT;s.aboard=g.aboard}return s}catch(e){return null}}
 function guestRead(){try{const S=rhStore(),g=JSON.parse(S.getItem(GUEST)||'null');S.removeItem(GUEST);return g&&/^[A-Z0-9]{6}$/.test(String(g.code||''))&&Date.now()-(+g.t||0)<600000?g:null}catch(e){return null}}
 async function contShow(){const b=$('contBtn');if(!b)return;let ok=false;if(!started&&!MP.role)try{const s=await IDB.get('__solo');ok=!!(s&&WT_SET.has(modeNow(s.mode)));if(ok)b.querySelector('span').textContent='Continue: '+modeLabel(modeNow(s.mode))}catch(e){}b.hidden=!ok||started;contFirst(!b.hidden)}
 // one saved world waiting: that's the big button, and the other one says what it really does
@@ -30134,7 +30161,7 @@ const FPSM={el:null,n:0,t:0,worst:0,last:0};
 const PERF=/[?&]perf=1\b/.test(location.search)?{step:0,render:0,n:0}:null;
 function fpsTick(){const now=performance.now();if(!FPSM.el){FPSM.el=document.createElement('div');FPSM.el.id='fpsMeter';document.body.appendChild(FPSM.el);FPSM.t=now;FPSM.last=now}
   const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.fps=Math.round(fps);FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms'+pingText()+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
-function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{drugTick(dt)}catch(e){}try{opTick(dt)}catch(e){console.error(e)}try{prodTick(dt)}catch(e){console.error(e)}try{adultTick(dt)}catch(e){console.error(e)}try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);farShadowTick(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4),(WX.dim-.35)*1.7)}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{cpTick(dt)}catch(e){}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{fairTick(dt)}catch(e){console.error(e)}try{gdTick(dt)}catch(e){console.error(e)}try{hornTick(dt)}catch(e){console.error(e)}try{romTick(dt)}catch(e){console.error(e)}try{rangeTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{autoDispatchTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
+function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore()}catch(e){console.error(e)}try{drugTick(dt)}catch(e){}try{opTick(dt)}catch(e){console.error(e)}try{prodTick(dt)}catch(e){console.error(e)}try{adultTick(dt)}catch(e){console.error(e)}try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);farShadowTick(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4),(WX.dim-.35)*1.7)}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{cpTick(dt)}catch(e){}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{fairTick(dt)}catch(e){console.error(e)}try{gdTick(dt)}catch(e){console.error(e)}try{hornTick(dt)}catch(e){console.error(e)}try{romTick(dt)}catch(e){console.error(e)}try{rangeTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{autoDispatchTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick(dt);
   updateLife(dt);
@@ -30179,7 +30206,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{drugTick(dt
     if(dd<2.3&&hook.t>.25)releaseHook(1.25)}
   P.vel.y=Math.max(P.vel.y,-68); // top falling speed: has to reach the deadly speed in fallLand
   if(SHP.size&&!P.fly&&!P.drive&&!P.mount&&!sleep&&onLadder()){P.vel.y=(keys.KeyW||keys.Space)?3.6:keys.ShiftLeft?-3.2:Math.max(P.vel.y,-1.4);if(!P.ground)P.climbT=.2;P.vel.x*=.85;P.vel.z*=.85}
-  if(P.dead||P.seat||P.floored){P.vel.set(0,0,0)}else if(P.rising&&!P.rising.free)P.vel.x=P.vel.z=0; // getting up still falls onto the floor, so you're grounded
+  if(P.dead||P.seat||P.floored||SEATR){P.vel.set(0,0,0)}else if(P.rising&&!P.rising.free)P.vel.x=P.vel.z=0; // getting up still falls onto the floor, so you're grounded
   if(SMASH&&!rag)try{ptGuard(SMASH.k,()=>smashTick(dt))}catch(e){console.error(e);SMASH=null}
   const fallV=P.fly?0:-P.vel.y; // how fast you're coming down, before the floor (or a roof, car or crate) stops you
   // sub-step fast movement (grapple swings, falls, launches) so you can't tunnel through thin walls and floors
@@ -31647,6 +31674,8 @@ function exitSpot(m,e){const b=e.b.position,q=e.b.quaternion,h=e.veh.half||{x:1,
   const at=(u,v)=>[b.x+u*c+v*n,b.z-u*n+v*c];{const f=free(m.pos.x,m.pos.z);if(f!=null&&(Math.abs(lx)>h.x+.3||Math.abs(lz)>h.z+.3))return[m.pos.x,f,m.pos.z]}
   const k=Math.max(-h.z,Math.min(h.z,lz));for(const[u,v]of[[sd*X,k],[sd*X,0],[sd*X,-h.z*.7],[sd*X,h.z*.7],[sd*(X+.8),k],[-sd*X,k],[-sd*X,0],[-sd*X,-h.z*.7],[-sd*X,h.z*.7],[0,-Z],[0,Z],[-sd*(X+.8),k],[0,-Z-.9]]){const[x,z]=at(u,v),f=free(x,z);if(f!=null)return[x,f,z]}
   return null}
+// beside the car on the road: a clear spot if there is one, otherwise level with its wheels (spawning by column height put people on roofs and canopies)
+function carPlace(m,e){let S=null;try{S=exitSpot(m,e)}catch(x){console.error(x)}if(S)m.pos.set(S[0],S[1],S[2]);else m.pos.y=e.b.position.y-(e.veh.bottom||(e.veh.half||{y:.8}).y)+.05;m.home.copy(m.pos);m.g.position.copy(m.pos)}
 function carExit(m,e){if(!m||!e||!e.b||!m.g)return m;setTimeout(()=>{try{if(m.dead||!dyn.includes(e))return;const h=vehHeading(e.b),q=(m.pos.x-e.b.position.x)*Math.cos(h)-(m.pos.z-e.b.position.z)*Math.sin(h);if(Math.abs(q)<e.veh.half.x+3)doorSwing(e,q<0?-1:1,.7)}catch(er){}},0);{let S=null;try{S=exitSpot(m,e)}catch(x){}if(S)m.pos.set(S[0],S[1],S[2]);else{const h=e.veh.half||{y:.8};m.pos.y=e.b.position.y-(e.veh.bottom||h.y)+.05}}const b=e.b.position,q=e.b.quaternion,v=new THREE.Vector3(m.pos.x-b.x,0,m.pos.z-b.z).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w).conjugate()),sd=Math.sign(v.x)||1,h=e.veh.half||{x:1,z:2},st=e.veh.seat||{x:0,y:.4,z:0},w=new THREE.Vector3(sd*Math.min(h.x*.45,Math.abs(st.x)||h.x*.45),0,st.z||0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));
   m.outA={t:0,x0:b.x+w.x,z0:b.z+w.z,y0:b.y-(e.veh.bottom||h.y)+.25,x1:m.pos.x,y1:m.pos.y,z1:m.pos.z,yaw:Math.atan2(m.pos.x-b.x-w.x,m.pos.z-b.z-w.z)};m.pos.set(m.outA.x0,m.outA.y0,m.outA.z0);m.g.position.copy(m.pos);try{if(m.pos.distanceTo(P.pos)<30)SFX.play('draw',.45)}catch(x){}return m}
 // you have them by the collar: the back of their neck is in your hands from the seat to the road, their heels trail out over the sill, and then you swing them round and let them drop
@@ -31698,7 +31727,7 @@ let HJM=null,PULL_ONLY=false;function lcHijack(e,byMe,drag){HJM=null;const c=e.a
     out.crew=[];if(!left)return}
   else lcCarRemove(c,true);
   {const m2=lcMateOut(c);if(m2)lcRage(m2,e,'stole our patrol car with me still in it',['Police! Get out of that car!','You\'re nicked!','Big mistake, pal!'])}
-  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.lkT||c.look.role||'villager',seed:c.lkS!=null?c.lkS:Math.floor(Math.random()*999)},{x,z,f:Math.atan2(side.x,side.z)});if(m){m.ambient=true;m.fbk=true;m.victim=true;HJM=m; /* it's their car: officers are after whoever took it, not them */LC.peds.push(m);if(isCop(m))m.mood='aggressive';m.flee=.8;m.angry=300;if(!PULL_ONLY){m.chase={e,t:0};m.jack={e,t:0,still:0}}if(!drag&&Math.random()<.35)knockMob(m,{x:side.x*1.5+Math.sin(e.veh.hd||0)*(e.veh.v||0)*.4,y:1.7,z:side.z*1.5+Math.cos(e.veh.hd||0)*(e.veh.v||0)*.4},5+Math.random()*2); /* sometimes they land on their back in the road */npcGrudge(m,PULL_ONLY?'dragged me '+(rideOff(rw)?'off':'out of')+' my '+rw+' for no reason':'stole my '+rw+': dragged me out of the driver\'s seat and drove off in it');{const L=PULL_ONLY?(c.look.role||'')==='police'?['Big mistake.','Hands off! Police!','You\'re nicked!']:['Get off me!','What was that for?!','Are you insane?!','What is your problem?!']:(c.look.role||'')==='police'?['Oi! That\'s a police vehicle!','Stop! Police!','You\'re nicked!','Get '+(rideOff(rw)?'off':'out of')+' that '+rw+'!']:["Hey! That's my "+rw+"!",'Thief!','Help! Someone stop them!','My '+rw+'!'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}}catch(er){}finally{curSpawn=cs}}
+  const cs=curSpawn;try{curSpawn=null;const m=spawnMob({k:'person',t:c.lkT||c.look.role||'villager',seed:c.lkS!=null?c.lkS:Math.floor(Math.random()*999)},{x,z,y:b.position.y,f:Math.atan2(side.x,side.z)});if(m){carPlace(m,e);m.ambient=true;m.fbk=true;m.victim=true;HJM=m; /* it's their car: officers are after whoever took it, not them */LC.peds.push(m);if(isCop(m))m.mood='aggressive';m.flee=.8;m.angry=300;if(!PULL_ONLY){m.chase={e,t:0};m.jack={e,t:0,still:0}}if(!drag&&Math.random()<.35)knockMob(m,{x:side.x*1.5+Math.sin(e.veh.hd||0)*(e.veh.v||0)*.4,y:1.7,z:side.z*1.5+Math.cos(e.veh.hd||0)*(e.veh.v||0)*.4},5+Math.random()*2); /* sometimes they land on their back in the road */npcGrudge(m,PULL_ONLY?'dragged me '+(rideOff(rw)?'off':'out of')+' my '+rw+' for no reason':'stole my '+rw+': dragged me out of the driver\'s seat and drove off in it');{const L=PULL_ONLY?(c.look.role||'')==='police'?['Big mistake.','Hands off! Police!','You\'re nicked!']:['Get off me!','What was that for?!','Are you insane?!','What is your problem?!']:(c.look.role||'')==='police'?['Oi! That\'s a police vehicle!','Stop! Police!','You\'re nicked!','Get '+(rideOff(rw)?'off':'out of')+' that '+rw+'!']:["Hey! That's my "+rw+"!",'Thief!','Help! Someone stop them!','My '+rw+'!'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}}catch(er){}finally{curSpawn=cs}}
 // carjacked driver: if you just sit in the stolen car he walks back, drags you out, and you ragdoll for a moment while he lays into you.
 // Not possible straight after the carjack (grace period) and only once you've been sat still for a bit. If you get out near him he attacks anyway (m.angry).
 // gap between a point and the car's body (oriented box, ignoring height): <=0 means touching/inside

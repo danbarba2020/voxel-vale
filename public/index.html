@@ -903,7 +903,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.899</div>
+<div class="lver">v1.900</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -22220,7 +22220,7 @@ const CMISS=[
     try{if(knockMob(m,{x:0,y:.3,z:0},5)){const k=KNOCK[KNOCK.length-1];if(k)k.dur=900}}catch(e){}
     await S.use({m,x:m.pos.x,y:m.pos.y+.6,z:m.pos.z},'Find Mr. Alder by the '+al.name,{r:2.8});await S.say(Y,'Mr. Alder? You\u2019re on the floor. What happened?');await S.say('Mr. Alder','Two men in snake jackets. They knocked me down and I split my head on the step.','You brought it here? Here? ...No. No, take it away.','They\u2019ve been already. They asked where it was. I said I didn\u2019t know. I\u2019m a dreadful liar.');
     const tag=nameTag('Hurt: press E to help','#ffd27a');tag.position.set(m.pos.x,m.pos.y+1.4,m.pos.z);scene.add(tag);S.undo.push(()=>scene.remove(tag));
-    let v;for(;;){v=await S.act(null,{go:[16,'left']},'Mr. Alder is bleeding. Help him, or walk away','Press E beside him to patch his head',{things:[{id:'help',x:m.pos.x,y:m.pos.y,z:m.pos.z,r:2.6}]});if(v!=='help'||await S.hands(()=>SJG.tend(),floorAtHands(m.pos.x,m.pos.y,m.pos.z,.2,{eye:[.6,6.6,5.6]})))break}
+    let v;for(;;){v=await S.act(null,{go:[16,'left']},'Mr. Alder is bleeding. Help him, or walk away','Press E beside him to patch his head',{things:[{id:'help',x:m.pos.x,y:m.pos.y,z:m.pos.z,r:2.6}]});if(v!=='help'||await S.hands(()=>SJG.tend(m),((q)=>floorAtHands(q.x,m.pos.y,q.z,.2,{eye:[.6,11,9]}))(headOf(m)?headOf(m).holder.position:m.pos)))break}
     scene.remove(tag);S.f.alder=v==='help';
     if(v==='help'){for(const k of KNOCK)if(k.m===m)k.t=k.dur=0;await S.until(()=>m.knock||m.rise?undefined:true,6);await S.say(m,'Thank you. You didn\u2019t have to do that.','I measured this city for forty years. Every street, every wall. Then I found out what they wanted it for.')}
     else await S.say('Mr. Alder','Sensible. That\u2019s what I should have done.');
@@ -25290,7 +25290,26 @@ async function sjTap(B,q,x,z,y,hint,snd){const r=new THREE.Mesh(new THREE.TorusG
 SJG.swap=(give,take,title)=>BENCH(title||'',async B=>{const hand=x=>B.add((()=>{return HM.hand()})(),x,-1.6,{k:.09,fixed:true,y:-.35}),h0=give&&hand(-1.5),h1=take&&hand(1.5),fit=(md,x,z,y)=>{const q=B.add(md,x,z,{k:.1,y}),w=Math.max(q.w,q.h);if(w>1.5)q.mesh.parent.scale.setScalar(1.5/w);return q};const n=take?fit(take,1.5,-1.7,-.02):null;if(n)n.fixed=true;
   if(give){const b=fit(give,0,1.9,0);b.fixed=true;await sjTap(B,b,-1.5,-1.6,-.05,'Click the ringed item to hand it over','place')}
   if(n)await sjTap(B,n,0,2,0,'Click the ringed item to take it','coin');await B.wait(.1)});
-SJG.tend=()=>BENCH('Patch up his head',async B=>{const pad=B.add(HM.pad(),-1.7,1.2,{k:.08,fixed:true}),roll=B.add(HM.roll(),1.7,1.2,{k:.08,fixed:true});await sjTap(B,pad,0,0,.9,'Click the gauze to press it on the cut','place');await sjTap(B,roll,0,0,1.15,'Now click the bandage to wrap it','foam');SFX.play('magic',.4);await B.wait(.3)});
+// where somebody on the floor has their head
+const headOf=m=>{const k=KNOCK.find(q=>q.m===m);return k&&k.r.pieces.head||null};
+// gauze on the cut, then hold the bandage while it goes round their head. It stays on when they get up
+SJG.tend=m=>BENCH('Patch up his head',async B=>{const H=headOf(m),h=H?H.holder:new THREE.Group(),E=H?H.b.shapes[0].halfExtents:null,hx=(E?E.x/.84:.22)+.012,hy=E?E.y/.84:.22,hz=(E?E.z/.84:.22)+.012;if(!H){h.position.set(m.pos.x,m.pos.y+1.5,m.pos.z);scene.add(h)}h.updateMatrixWorld(true);
+  const at=(x,y,z)=>B.sc.worldToLocal(h.localToWorld(new THREE.Vector3(x,y,z))),band=Object.assign(new THREE.Group(),{name:'bandage'}),white=new THREE.MeshLambertMaterial({color:'#f4f1e8'}),shade=new THREE.MeshLambertMaterial({color:'#ddd8ca'}),bit=(w,t,d,x,y,z,mat)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(w,t,d),mat||white);q.position.set(x,y,z);band.add(q);return q};h.add(band);
+  // the side of the head that's facing up is the one with the cut
+  const up=new THREE.Vector3(0,1,0).applyQuaternion(h.quaternion.clone().invert()),onX=Math.abs(up.x)>Math.abs(up.z),sg=Math.sign(onX?up.x:up.z)||1,y0=hy*.45,cut=at(onX?sg*hx:0,y0,onX?0:sg*hz);
+  const pad=B.add(HM.pad(),-3.2,.6,{k:.07,fixed:true}),roll=B.add(HM.roll(),3.2,.6,{k:.06,fixed:true});
+  await sjTap(B,pad,cut.x,cut.z,cut.y,'Click the gauze to press it on the cut','place');B.del(pad);bit(onX?.02:.17,.13,onX?.17:.02,onX?sg*hx:0,y0,onX?0:sg*hz,shade);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.75,.07,6,28),new THREE.MeshBasicMaterial({color:'#ffd27a',depthTest:false,transparent:true}));ring.rotation.x=-Math.PI/2;ring.position.set(roll.x,.05,roll.z);ring.renderOrder=9;B.sc.add(ring);
+  B.hint('Hold the mouse on the bandage to wrap it round');B.free();roll.pullOn={dx:0,dz:0};BN.cur=['wrap',roll];
+  // one point round the outside of the head, t counted in turns
+  const round=t=>{const a=t*6.2832,c=Math.cos(a),q=Math.sin(a),k=1/Math.max(Math.abs(c),Math.abs(q));return[c*k*(hx+.015),q*k*(hz+.015)]},N=64;let p=0,n=0,snd=0,last=performance.now();
+  await B.until(()=>{const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;if(B.hold===roll){ring.visible=false;p=Math.min(1,p+dt/2.2);if(now>snd){snd=now+260;SFX.play('foam',.3)}
+      for(;n<p*N;n++){const[x0,z0]=round(n/32),[x1,z1]=round((n+1)/32),q=bit(Math.hypot(x1-x0,z1-z0)+.012,.09,.022,(x0+x1)/2,y0+(n<32?-.015:.02)+n*.0004,(z0+z1)/2,n%8<4?white:shade);q.rotation.y=-Math.atan2(z1-z0,x1-x0)}
+      const[x,z]=round(p*2),v=at(x*1.3,y0,z*1.3);roll.x=v.x;roll.y=Math.max(0,v.y-.2);roll.z=v.z}return p>=1?true:undefined});
+  roll.pullOn=null;B.del(roll);B.sc.remove(ring);SFX.play('magic',.4);await B.wait(.7)}).then(ok=>{const H=headOf(m),band=H&&H.holder.getObjectByName('bandage'),part=m.g.userData.rag&&m.g.userData.rag.head;
+  // move a finished bandage onto the body itself, so it's still there when the ragdoll is put away
+  if(ok&&band&&part){const c=H.holder.children[0],b2=band.clone(true);b2.position.copy(band.position).sub(c.position).divide(c.scale);b2.scale.set(1/c.scale.x,1/c.scale.y,1/c.scale.z);part.add(b2);if(SJ.S)SJ.S.undo.push(()=>part.remove(b2))}
+  if(band)H.holder.remove(band);return ok});
 SJG.deal=c=>SJG.swap(HM.baggie(c),HM.notes());
 // the medical bag, open on the ground: you pick what they need out of it
 const MEDKIT=['Dressing','Cold pack','Sugary drink','Blanket','Splint','Aspirin'];

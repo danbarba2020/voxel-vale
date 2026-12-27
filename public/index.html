@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.906</div>
+<div class="lver">v1.907</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -26026,7 +26026,12 @@ function trackLoop(sr){const N=Math.floor(sr*3.3),o=new Float32Array(N),L=62,R=(
   const X=Math.floor(sr*.25),A=lp(620),B=lp(170),E=lp(5),g=new Float32Array(N+X);for(let i=-sr;i<N+X;i++){const x=R(),y=(A(x)-B(x)*.5)*(.55+Math.min(2.2,Math.abs(E(R()))*55));if(i>=0)g[i]=y}
   for(let i=0;i<N;i++){const w=i<X?i/X:1;o[i]+=2.1*(g[i]*Math.sqrt(w)+(i<X?g[N+i]*Math.sqrt(1-w):0))}
   let m=0;for(let i=0;i<N;i++)m=Math.max(m,Math.abs(o[i]));for(let i=0;i<N;i++)o[i]=Math.tanh(o[i]/m*2.4)*.8;return o}
-const ENG=(()=>{let tbuf=null;const V=new Map(),loops=new Map();let bus=null,ac=null,last=0,nbuf=null,rbuf=null,shp=null;
+// the starter turning the engine over: "chuh-chuh-chuh". Each compression thumps and drags the motor down, then it spins up again. Mostly noise: a steady note here sounds like a fly
+function starterLoop(sr,hz,tone){const per=Math.round(sr/hz),N=per*Math.ceil(hz*2),o=new Float32Array(N),co=f=>1-Math.exp(-6.2832*f/sr),kl=co(260),kh=co(2200),km=co(800);let a=0,b=0,c=0,d=0,ph=0,mx=0;
+  for(let i=0;i<N;i++){const f=(i%per)/per,e=Math.sin(Math.PI*f)**2,z=Math.random()*2-1;a+=(z-a)*kl;b+=(a-b)*kl;c+=(z-c)*kh;d+=(z-d)*km;ph+=6.2832*tone*(1-.3*e)/sr;
+    o[i]=b*Math.exp(-f*4.5)*(1-Math.exp(-f*30))*7+(c-d)*(.08+.92*e)*.7+(Math.sin(ph)+.3*Math.sin(ph*2.76))*(1-.8*e)*.09;mx=Math.max(mx,Math.abs(o[i]))}
+  for(let i=0;i<N;i++)o[i]*=.9/mx;return o}
+const ENG=(()=>{let tbuf=null;const sbufs={};const V=new Map(),loops=new Map();let bus=null,ac=null,last=0,nbuf=null,rbuf=null,shp=null;
   function boot(){const a=SFX.ac();if(!a||a.ctx.state!=='running'&&a.ctx.state!=='suspended')return null;if(ac===a.ctx)return ac;ac=a.ctx;const cp=ac.createDynamicsCompressor();cp.threshold.value=-14;cp.ratio.value=4;cp.attack.value=.01;cp.release.value=.2;bus=ac.createGain();bus.gain.value=0;{const lv=ac.createGain();lv.gain.value=.45;bus.connect(cp).connect(lv).connect(a.master)} // overall engine level, after the compressor so it really is quieter
     nbuf=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate);{const d=nbuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
     shp=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;shp[i]=Math.tanh(x*2.2+.12*x*x)/Math.tanh(2.2)}
@@ -26041,7 +26046,7 @@ const ENG=(()=>{let tbuf=null;const V=new Map(),loops=new Map();let bus=null,ac=
     v.pan=ac.createStereoPanner();v.pan.connect(bus);v.out=G(0,v.pan);v.air=F('lowpass',16000,.4,v.out);
     const add=x=>{v.s.push(x);return x};
     if(T.ph){const L=loopOf(kind,1);v.L=L;v.bri=F('lowpass',1500,.6,v.air);let n=v.bri;for(const[f,db,q]of T.res)n=F('peaking',f,q,n,db);const post=G(.34,n),ws=ac.createWaveShaper();ws.curve=shp;ws.connect(post);v.drv=G(.4,ws);v.post=post;v.lg=[G(1,v.drv),G(0,v.drv)];v.ls=[add(src(L.b[0],v.lg[0])),add(src(L.b[1],v.lg[1]))];
-      v.ing=G(0,v.air);v.inf=F('bandpass',500,1.1,v.ing);add(src(nbuf,v.inf));if(T.turbo){v.tg=G(0,v.air);v.to=add(O('sine',2000,v.tg))}v.stg=G(0,F('bandpass',900,.9,v.air));v.sto=add(O('sawtooth',190,v.stg));
+      v.ing=G(0,v.air);v.inf=F('bandpass',500,1.1,v.ing);add(src(nbuf,v.inf));if(T.turbo){v.tg=G(0,v.air);v.to=add(O('sine',2000,v.tg))}v.stg=G(0,v.air);
       if(T.blade){v.blg=G(0,v.air);v.po=add(O('triangle',50,v.blg))}}
     if(T.turbine||T.fan){v.rg=G(0,v.air);v.rf=F('lowpass',700,.5,v.rg);add(src(nbuf,v.rf));v.hg=G(0,v.air);v.hf=F('bandpass',2600,1.2,v.hg);add(src(nbuf,v.hf,.9));v.w1=G(0,v.air);v.wo=add(O('sine',2400,v.w1));v.w2=G(0,v.air);v.wp=add(O('triangle',3600,v.w2))}
     if(T.rotor){if(!rbuf)rbuf=abuf(rotorLoop(ac.sampleRate));v.og=G(0,v.air);v.os=add(src(rbuf,v.og))}
@@ -26085,8 +26090,8 @@ const ENG=(()=>{let tbuf=null;const V=new Map(),loops=new Map();let bus=null,ac=
     const acc=Math.max(thr,0)*(1-.8*v.crz);v.thr+=(acc-v.thr)*Math.min(1,dt*9);
     let g=1;
     if(T.ph){let tgt=0;const cr=T.crank*(q.thr?.7:1);
-      if(v.st==='crank'){if(v.t<cr){tgt=230+40*Math.sin(v.t*38);g=.42;set(v.stg.gain,.055*(1+.35*Math.sin(v.t*38)),.01);set(v.sto.frequency,(T.k?120:175)*(1+.06*Math.sin(v.t*38)),.01)}else{v.st='run';v.t=0;v.fl=1}}
-      if(v.st!=='crank')set(v.stg.gain,0,.03);
+      if(v.st==='crank'){if(v.t<cr){tgt=230+40*Math.sin(v.t*38);g=.42;set(v.stg.gain,.17,.01);if(!v.sts){const k=T.k?'big':T.mo?'bike':'car';v.sts=src(sbufs[k]||(sbufs[k]=abuf(starterLoop(ac.sampleRate,...(T.k?[5.5,520]:T.mo?[10,900]:[7.5,700])))),v.stg);v.s.push(v.sts);burst(v,.035,2600,900,1.2,.14)}}else{v.st='run';v.t=0;v.fl=1}}
+      if(v.st!=='crank'){set(v.stg.gain,0,.03);if(v.sts){try{v.sts.stop(ac.currentTime+.12)}catch(e){}v.s.splice(v.s.indexOf(v.sts),1);v.sts=null}}
       if(v.st==='run'){v.fl=Math.max(0,(v.fl||0)-dt*1.9);const idle=T.idle*(1+.012*Math.sin(v.t*5.3)+.01*Math.sin(v.t*12.7));let r;
         if(T.gears){const n=T.gears,top=i=>mx*1.02*(n===1?1:.2+.8*Math.pow(i/(n-1),1.05));v.sh=Math.max(0,v.sh-dt);v.shT=(v.shT||0)-dt;
           const back=q.sp<-.3,sr=back?asp/(mx*.35)*.7:asp/top(v.gear);

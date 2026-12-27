@@ -11,7 +11,7 @@ const name=process.argv[2]||'genBazaar',prefix=process.argv[3]||'/tmp/struct_'+n
 const cut=(a,b,keepEnd)=>{const i=html.indexOf(a);if(i<0)throw new Error('missing start: '+a);const j=html.indexOf(b,i+a.length);if(j<0)throw new Error('missing end: '+b);return html.slice(i,keepEnd?html.indexOf('\n',j):j)};
 const fn=n=>{const s=html.indexOf('function '+n+'(');if(s<0)throw new Error('no function '+n);let i=html.indexOf('(',s),pd=0;for(;i<html.length;i++){if(html[i]==='(')pd++;else if(html[i]===')'&&!--pd)break}i=html.indexOf('{',i);let d=0;for(;i<html.length;i++){if(html[i]==='{')d++;else if(html[i]==='}'){d--;if(!d)break}}return html.slice(s,i+1)}; // (skips a parameter list that itself has braces)
 const gk=html.match(/^const GK=.*(?:\n(?!function|const|let|var|\/\/).*)*/m);
-const head=[gk?gk[0]:'',cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),(html.match(/^const DEC=\{.*$/m)||[''])[0],(html.match(/^const DECT=\{.*$/m)||[''])[0],cut('const SH={SLAB:1','// work out the shape code for a placement')];
+const head=[gk?gk[0]:'',cut('const COL=[null','function colorId(',true),fn('colorIdGlow'),(html.match(/^const DEC=\{.*$/m)||[''])[0],(html.match(/const RD_C=\{[^;]*?\};/)||[''])[0],(html.match(/^const DECT=\{.*$/m)||[''])[0],(html.match(/^const rideBooth=.*$/m)||[''])[0],(html.match(/^const cOf=.*$/m)||[''])[0].replace(/cOf=[^,]*,/,''),cut('const SH={SLAB:1','// work out the shape code for a placement')];
 // pull in the top-level helpers the generator calls (e.g. lux(), venueFence()), a few levels deep and only at real call sites, so any generator previews
 const allFns=new Set([...html.matchAll(/^function (\w+)\(/gm)].map(m=>m[1])),have=new Set(['G','packMapC','GB','rotateMd','boxer']),order=['G','packMapC','GB','rotateMd','boxer'].map(fn),todo=[[name,0]];
 const stubbed=new Set(['tone','partColors','bodyColorWords','inB','get','getRaw','shGet','boxesOf','render','gcol','gglow','I']); // defined by the harness below
@@ -33,7 +33,9 @@ const FBOX={39:[[1,13,1,15,16,15],[2,0,2,4,13,4],[12,0,12,14,13,14],[2,0,12,4,13
 function boxesOf(md){const out=[];MODEL=new Map();MSH=new Map();for(const v of md.list){if(v[3]===CARVE)continue;MODEL.set(v[0]+','+v[1]+','+v[2],v[3]);if(v[5])MSH.set(v[0]+','+v[1]+','+v[2],v[5])}
   for(const v of md.list){const[x,y,z,id]=v;if(id===CARVE)continue;const col=COL[id]||[.8,.8,.8],glow=GLOW.has(id);let bx;
     if(v[5])bx=shBoxes(v[5],x,y,z,false);else if(FURN.has(id))bx=(FBOX[id]||[[2,0,2,14,14,14]]).map(b=>rotB(b,(v[4]||0)&3));else if(id===38)bx=[[0,0,0,16,14,16]];else bx=[[0,0,0,16,16,16]];
-    for(const b of bx)out.push({b:[x+b[0]/16,y+b[1]/16,z+b[2]/16,x+b[3]/16,y+b[4]/16,z+b[5]/16],col,glow,water:id===38})}return out}
+    for(const b of bx)out.push({b:[x+b[0]/16,y+b[1]/16,z+b[2]/16,x+b[3]/16,y+b[4]/16,z+b[5]/16],col,glow,water:id===38})}for(let i=0;i<TRACK.length;i+=4){const[p,q,r]=TRACK[i];out.push({track:1,b:[p-.2,q-.15,r-.2,p+.2,q,r+.2],col:[.9,.15,.1]})}return out}
+// blocks standing where the cars and riders go: within .9 of the line and up to 1.8 above it
+function inWay(md){const hits=new Set();if(TRACK.length)for(const o of boxesOf(md)){if(o.track)continue;const[a0,b0,c0,a1,b1,c1]=o.b;if(b1<=1)continue;if(TRACK.some(([x,y,z])=>Math.hypot(Math.max(a0-x,0,x-a1),Math.max(c0-z,0,z-c1))<.9&&b1>y+.05&&b0<y+1.8))hits.add(Math.floor(a0)+','+Math.floor(b0)+','+Math.floor(c0))}return[...hits]}
 function render(md,ang){const c=document.createElement('canvas');c.width=1400;c.height=1100;const x=c.getContext('2d');x.fillStyle='#1b2232';x.fillRect(0,0,c.width,c.height);
   let L=boxesOf(rotateMd(md,ang));const P=(a,b,cc)=>[(a-cc)*.866,(a+cc)*.5-b];
   let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;for(const o of L){const[a0,b0,c0,a1,b1,c1]=o.b;for(const[a,b,cc]of[[a0,b0,c0],[a1,b1,c1],[a1,b0,c0],[a0,b0,c1],[a0,b1,c0],[a1,b1,c0]]){const p=P(a,b,cc);mnx=Math.min(mnx,p[0]);mxx=Math.max(mxx,p[0]);mny=Math.min(mny,p[1]);mxy=Math.max(mxy,p[1])}}
@@ -46,9 +48,11 @@ function render(md,ang){const c=document.createElement('canvas');c.width=1400;c.
   const rm=rotateMd(md,ang);for(const v of rm.vend||[]){const p=P(v.x,1,v.z);x.fillStyle={food:'#ff5a5a',trade:'#5ab8ff',buy:'#ffd23f'}[v.kind]||'#fff';x.beginPath();x.arc(ox+p[0]*k,oy+p[1]*k,7,0,7);x.fill();
     const q=P(v.x+v.dx*1.2,1,v.z+v.dz*1.2);x.strokeStyle=x.fillStyle;x.lineWidth=3;x.beginPath();x.moveTo(ox+p[0]*k,oy+p[1]*k);x.lineTo(ox+q[0]*k,oy+q[1]*k);x.stroke()}
   return c.toDataURL()}
-const MD=${name}(${JSON.stringify(text)});{const Q=${JSON.stringify(cutaway)};MD.list=MD.list.filter(v=>(!Q.ymax||v[1]<=Q.ymax[0])&&(!Q.z||v[2]>=Q.z[0]&&v[2]<=Q.z[1])&&(!Q.x||v[0]>=Q.x[0]&&v[0]<=Q.x[1]))}window.__info={nx:MD.nx,ny:MD.ny,nz:MD.nz,n:MD.list.length,vend:MD.vend||null};window.__shots={};for(const a of ${JSON.stringify(angles)})window.__shots[a]=render(MD,a);window.__ok=true;
+const MD=${name}(${JSON.stringify(text)});{const Q=${JSON.stringify(cutaway)};MD.list=MD.list.filter(v=>(!Q.ymax||v[1]<=Q.ymax[0])&&(!Q.z||v[2]>=Q.z[0]&&v[2]<=Q.z[1])&&(!Q.x||v[0]>=Q.x[0]&&v[0]<=Q.x[1]))}window.__info={nx:MD.nx,ny:MD.ny,nz:MD.nz,n:MD.list.length,vend:MD.vend||null,inWay:inWay(MD)};window.__shots={};for(const a of ${JSON.stringify(angles)})window.__shots[a]=render(MD,a);window.__ok=true;
 `;
-const page=`<!doctype html><meta charset="utf-8"><body style="margin:0;background:#1b2232"><script>${stubs}\n${game}\n${tail}</script>`;
+// the roller coaster's line is laid at run time, so it's lifted too: drawn over the model, and anything in the train's way is listed (needs npm i three@0.128)
+let TRACK=[];if(name==='genCoaster'){const THREE=require('three');TRACK=eval('(()=>{let RCT=null;'+fn('rcTrack')+';return rcTrack()})()').P.map(p=>[p.x,p.y,p.z])}
+const page=`<!doctype html><meta charset="utf-8"><body style="margin:0;background:#1b2232"><script>const TRACK=${JSON.stringify(TRACK)};\n${stubs}\n${game}\n${tail}</script>`;
 fs.writeFileSync(prefix+'.html',page);
 const py=`
 import json,base64

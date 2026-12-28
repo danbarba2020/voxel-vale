@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.972</div>
+<div class="lver">v1.973</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -26028,23 +26028,32 @@ function animPuppet0(r,dt){
 // ---- host simulation ----
 function botMake(id,g){const b={id,gid:g.id,ti:g.pl[id],key:'',pos:P.pos.clone(),vy:0,yaw:Math.random()*6.283,hp:100,max:100,dead:false,rt:0,cd:0,react:0,think:0,plan:null,st:'',stuck:0,detour:0,dyaw:0,round:-1,atkT:0,aimT:0,hitT:9,aggro:null,lastSeen:null,hide:null,way:null,countT:0,fleeT:0,strafe:1,strafeT:0,shots:[],ground:true};BOTS.set(id,b);return b}
 function botDrop(b){if(b.r){scene.remove(b.r.g);b.r=null}}
-function botRespawn(b,g){const t=g.teams[b.ti]||g.teams[0];b.max=Math.max(20,+t.hp||100);b.hp=b.max;b.dead=false;b.w=botWeapon(g,t);if(b.r)botHeld(b.r,b.w);b.pos.copy(botSpawnAt(b,g,t));b.vy=0;b.plan=null;b.hide=null;b.way=null;b.aggro=null;b.lastSeen=null;b.react=.6;b.fleeT=0;b.prot=1.5;b.size=t.size||1;if(b.r)b.r.fresh=true;
+function botRespawn(b,g){const t=g.teams[b.ti]||g.teams[0];b.max=Math.max(20,+t.hp||100);b.hp=b.max;b.dead=false;b.w=botWeapon(g,t);if(b.r)botHeld(b.r,b.w);b.pos.copy(botSpawnAt(b,g,t));b.vy=0;b.plan=null;b.hide=null;b.way=null;b.aggro=null;b.lastSeen=null;b.react=.6;b.fleeT=0;b.path=null;b.away=null;b.ran=false;b.brave=Math.random()<.4;b.prot=1.5;b.size=t.size||1;if(b.r)b.r.fresh=true;
   for(let i=0;i<6;i++)puff(b.pos.x,b.pos.y+1,b.pos.z,.6,mgCol(t.c)||'#fff')}
-function botDamage(b,n,by){if(!b||b.dead||n<=0||b.prot>0)return;const g=MG.games[b.gid];if(!g)return;if(by!==b.id)n*=mgDmgMul(g,g.pl[by],b.ti);if(n<=0)return;b.hp-=n;b.hitT=0;b.aggro=by;b.react=Math.min(b.react,.12);sparkBurst(b.pos.x,b.pos.y+1.1,b.pos.z,'#c0302a',6,4);
+function botDamage(b,n,by){if(!b||b.dead||n<=0||b.prot>0)return;const g=MG.games[b.gid];if(!g)return;if(by!==b.id)n*=mgDmgMul(g,g.pl[by],b.ti);if(n<=0)return;b.hp-=n;b.hitT=0;b.aggro=by;b.react=Math.min(b.react,.12);
+  if(g.teams.length>1&&g.pl[by]!==b.ti)for(const o of BOTS.values())if(o!==b&&!o.dead&&o.gid===b.gid&&o.ti===b.ti&&o.pos.distanceTo(b.pos)<20){o.aggro=by;o.think=Math.min(o.think,.15)}
+  sparkBurst(b.pos.x,b.pos.y+1.1,b.pos.z,'#c0302a',6,4);
   if(b.hp<=0){b.dead=true;b.rt=g.rd>0?g.rd:3.2;b.hide=null;b.st='';for(let i=0;i<5;i++)puff(b.pos.x+(Math.random()-.5),b.pos.y+Math.random()*1.5,b.pos.z+(Math.random()-.5),1,'#cfc6b8');mgApply({op:'kill',by},b.id);mgApply({op:'died'},b.id)}}
 function botCanBeHit(g,by,b){const gb=gameOf(by);return gb===g&&g.pvp&&(g.teams.length===1||g.ff||g.pl[by]!==b.ti)}
 function botWalk(b,x,z){if(x<2||z<2||x>W-2||z>D-2)return null;const fx=Math.floor(x),fz=Math.floor(z),y=botGround(x,z,b.pos.y);if(y-b.pos.y>1.3||b.pos.y-y>7)return null;if(getRaw(fx,y,fz)===38&&getRaw(fx,Math.floor(b.pos.y),Math.floor(b.pos.z))!==38)return null;return y}
+// bots get about the way NPCs do: straight when the way is open, otherwise round by navPath and through closed doors
+function botDoor(b,x,z){const fx=Math.floor(x),fz=Math.floor(z),y=Math.floor(b.pos.y);for(const dy of[y,y+1])if(DOOR_CLOSED.has(getRaw(fx,dy,fz))){try{if(!doorProg(fx,dy,fz)&&!liftOfDoor(fx,dy,fz))toggleDoor(fx,dy,fz)}catch(e){}return}}
+function botRoute(b,to,spd,dt){const p=b.pos,now=clock.elapsedTime,H=b.path||(b.path={pts:null,i:0,t:0,at:-9,x:0,z:0});
+  if(now>H.t){H.t=now+.3+Math.random()*.3;if(Math.abs(to.y-p.y)<2.2&&walkClear(p,to))H.pts=null;else if((!H.pts||H.i>=H.pts.length||Math.hypot(to.x-H.x,to.z-H.z)>3||now-H.at>5)&&!navBusy()){const r=navPath(p.x,p.y,p.z,to.x,to.z,6000,to.y);H.pts=r&&r.pts.length?r.pts:null;H.i=0;H.x=to.x;H.z=to.z;H.at=now}}
+  let w=to;if(H.pts){while(H.i<H.pts.length&&Math.hypot(H.pts[H.i].x-p.x,H.pts[H.i].z-p.z)<.45)H.i++;w=H.pts[H.i]||to}
+  botMove(b,Math.atan2(w.x-p.x,w.z-p.z),spd,dt)}
 function botMove(b,goalYaw,spd,dt){
   let yw=goalYaw;if(b.detour>0){b.detour-=dt;yw=b.dyaw}
   let ok=false;for(const off of[0,.45,-.45,.9,-.9,1.4,-1.4,2,-2,2.7,-2.7]){const y=yw+off;if(botWalk(b,b.pos.x+Math.sin(y)*1.1,b.pos.z+Math.cos(y)*1.1)!=null){yw=y;ok=true;break}}
+  botDoor(b,b.pos.x+Math.sin(yw)*.8,b.pos.z+Math.cos(yw)*.8);
   if(b.my==null)b.my=b.yaw;let d=yw-b.my;d=Math.atan2(Math.sin(d),Math.cos(d));b.my+=d*Math.min(1,dt*10);if(!b.lock)b.yaw=b.my;
   if(!ok){b.stuck+=dt}else if(spd>0){const nx=b.pos.x+Math.sin(b.my)*spd*dt,nz=b.pos.z+Math.cos(b.my)*spd*dt,gy=botWalk(b,nx,nz);
     if(gy==null)b.stuck+=dt;else if(gy-b.pos.y>.55&&b.pos.y<gy-.08){if(b.ground)b.vy=7.6;b.stuck+=dt*.3}else{b.pos.x=nx;b.pos.z=nz;b.stuck=Math.max(0,b.stuck-dt)}}
-  if(b.stuck>.8){b.stuck=0;b.detour=1+Math.random();b.dyaw=b.my+(Math.random()<.5?1:-1)*(1.3+Math.random()*1.2);if(b.ground)b.vy=7.6}}
+  if(b.stuck>.8){b.stuck=0;b.path=null;b.detour=1+Math.random();b.dyaw=b.my+(Math.random()<.5?1:-1)*(1.3+Math.random()*1.2);if(b.ground)b.vy=7.6}}
 function botPhys(b,dt){const gy=botGround(b.pos.x,b.pos.z,b.pos.y+.3);if(b.pos.y>gy+.02||b.vy>0){b.vy-=22*dt;b.pos.y+=b.vy*dt;if(b.pos.y<=gy){b.pos.y=gy;b.vy=0}b.ground=false}else{b.pos.y+=(gy-b.pos.y)*Math.min(1,dt*14);b.vy=0;b.ground=true}
   if(b.pos.y<1)b.hp=0}
 function botFaceTo(b,pos,dt,k=12){const want=Math.atan2(pos.x-b.pos.x,pos.z-b.pos.z);let d=want-b.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));b.yaw+=d*Math.min(1,dt*k);return Math.abs(d)}
-function botGo(b,to,spd,dt){const dx=to.x-b.pos.x,dz=to.z-b.pos.z;if(dx*dx+dz*dz<1)return true;botMove(b,Math.atan2(dx,dz),spd,dt);return false}
+function botGo(b,to,spd,dt){const dx=to.x-b.pos.x,dz=to.z-b.pos.z;if(dx*dx+dz*dz<1&&Math.abs(to.y-b.pos.y)<2)return true;botRoute(b,to,spd,dt);return false}
 function botFx3(a,c,col,boom){const geo=new THREE.BufferGeometry().setFromPoints([a,c]);const ln=new THREE.Line(geo,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.85}));scene.add(ln);botFx.push({o:ln,t:.08});
   if(boom){for(let i=0;i<7;i++)puff(c.x+(Math.random()-.5)*1.4,c.y+Math.random(),c.z+(Math.random()-.5)*1.4,1.3,i%2?'#ff9a3a':'#5a4a3a')}}
 function botSnd(name,at,v=.7){const d=Math.hypot(at.x-P.pos.x,at.y-P.pos.y,at.z-P.pos.z),k=Math.max(0,1-d/48);if(k>.02)try{SFX.play(name,v*k)}catch(e){}}
@@ -26061,6 +26070,7 @@ function botThink(b,g,sk){
   const ppl=botPeople(b,g),foes=botFoes(b,g,ppl),me=b.ti,tpl=g.tpl,nm=q=>pname(q.id).replace(' [BOT]','');
   let seen=g.pvp?botNearest(b,foes,sk.view,true):null;
   {const cur=b.plan&&b.plan.T&&foes.find(q=>q.id===b.plan.T.id);if(cur&&seen&&cur!==seen.q){const d=Math.hypot(cur.pos.x-b.pos.x,cur.pos.z-b.pos.z);if(d<sk.view&&d<seen.d*1.4+2&&botSees(b,cur.pos,cur.h))seen={q:cur,d}}}
+  if(g.pvp&&b.aggro&&b.hitT<2){const q=foes.find(x=>x.id===b.aggro);if(q){const d=b.pos.distanceTo(q.pos);if(d<sk.view&&botSees(b,q.pos,q.h))seen={q,d}}}
   if(seen)b.lastSeen=seen.q.pos.clone();
   const roam=(st,r0=6,r1=34)=>{if(!b.way||b.pos.distanceTo(b.way)<2||b.wayT<=0){b.way=botRing(mgCenter(g),r0,r1);b.wayT=12}return{k:'go',to:b.way,run:false,st}};
   if(tpl==='infect'){
@@ -26069,7 +26079,7 @@ function botThink(b,g,sk){
     const s=botNearest(b,foes,90,false);if(s)return{k:'fight',T:s.q,st:'Hunting '+nm(s.q)};return roam('Sniffing for survivors')}
   // deathmatch, free for all, arena, custom
   if(!g.pvp)return roam('Exploring');
-  if(seen&&b.hp<b.max*.28&&seen.d<12&&ppl.filter(q=>q.ti===me&&g.teams.length>1).length){b.fleeT=2.5;b.threat=seen.q.pos.clone()}
+  if(seen&&!b.brave&&!b.ran&&b.hp<b.max*.28&&seen.d<12){b.ran=true;b.fleeT=2.5;b.threat=seen.q.pos.clone()}
   if(b.fleeT>0&&b.threat)return{k:'flee',from:b.threat,st:'Falling back'};
   if(seen)return{k:'fight',T:seen.q,st:'Fighting '+nm(seen.q)};
   if(b.aggro){const q=ppl.find(x=>x.id===b.aggro);if(q&&foes.includes(q)&&b.pos.distanceTo(q.pos)<60)return{k:'go',to:q.pos,run:true,st:'Hunting '+nm(q)};b.aggro=null}
@@ -26086,16 +26096,17 @@ function botStep(b,g,dt){const sk=BOT_SKILL[g.skill]||BOT_SKILL.normal;
   if(b.dead){b.rt-=dt;if(b.rt<=0&&!(g.lives>0&&mgLivesLeft(g,b.id)<=0))botRespawn(b,g)}
   else{b.hitT+=dt;if(b.hitT>5)b.hp=Math.min(b.max,b.hp+6*dt);if(b.countT>0)b.countT-=dt;if(b.fleeT>0)b.fleeT-=dt;b.wayT=(b.wayT||0)-dt;b.since=(b.since||0)+dt;b.cd-=dt;if(b.prot>0)b.prot-=dt;b.atkT-=dt;b.aimT-=dt;b.strafeT-=dt;
     b.think-=dt;if(b.think<=0||!b.plan){b.think=.22+Math.random()*.12;const prevT=b.plan&&b.plan.T&&b.plan.T.id;b.plan=botThink(b,g,sk);if(b.plan.T&&b.plan.T.id!==prevT)b.react=Math.max(b.react,sk.react*(.7+Math.random()*.6));b.st=b.plan.st||''}
-    const pl=b.plan,walk=4.6*sk.spd*(t.spd||1),run=7.3*sk.spd*(t.spd||1);if(b.react>0)b.react-=dt;
+    const now=clock.elapsedTime,pl=b.plan,walk=4.6*sk.spd*(t.spd||1),run=7.3*sk.spd*(t.spd||1);if(b.react>0)b.react-=dt;
     b.lock=pl.k==='fight';
     if(pl.k==='fight'){const T=pl.T,d=Math.hypot(T.pos.x-b.pos.x,T.pos.z-b.pos.z),w=b.w;b.aimT=.4;
-      if(w.ranged){const see=botSees(b,T.pos);if(pl.kite&&d<w.rng*.6){botMove(b,Math.atan2(b.pos.x-T.pos.x,b.pos.z-T.pos.z),run*.85,dt)}else if(d>w.rng*.85||!see)botMove(b,Math.atan2(T.pos.x-b.pos.x,T.pos.z-b.pos.z),run,dt);
+      if(w.ranged){const see=botSees(b,T.pos);if(pl.kite&&d<w.rng*.6){botMove(b,Math.atan2(b.pos.x-T.pos.x,b.pos.z-T.pos.z),run*.85,dt)}else if(d>w.rng*.85||!see)botRoute(b,T.pos,run,dt);
         else{if(b.strafeT<=0){b.strafeT=.8+Math.random()*1.4;b.strafe=-b.strafe}const fw=Math.atan2(T.pos.x-b.pos.x,T.pos.z-b.pos.z);botMove(b,fw+b.strafe*(d<w.rng*.3&&!/Shotgun/.test(w.snd)?2.2:1.45),walk*.75,dt)}
-        const off=botFaceTo(b,T.pos,dt,16);if(see&&d<=w.rng&&b.react<=0&&b.cd<=0&&off<.5&&!(b.prot>0)&&!T.prot){b.cd=(1/w.rate)*(.9+Math.random()*.35)*(g.skill==='easy'?1.35:1);b.atkT=.15;botShoot(b,g,T,d,sk)}}
-      else{if(d>w.reach-.2)botMove(b,Math.atan2(T.pos.x-b.pos.x,T.pos.z-b.pos.z),run,dt);botFaceTo(b,T.pos,dt,16);
+        const off=see?botFaceTo(b,T.pos,dt,16):(b.yaw=b.my,9);if(see&&d<=w.rng&&b.react<=0&&b.cd<=0&&off<.5&&!(b.prot>0)&&!T.prot){b.cd=(1/w.rate)*(.9+Math.random()*.35)*(g.skill==='easy'?1.35:1);b.atkT=.15;botShoot(b,g,T,d,sk)}}
+      else{if(d>w.reach-.2||Math.abs(T.pos.y-b.pos.y)>=2)botRoute(b,T.pos,run,dt);if(d<w.reach+1)botFaceTo(b,T.pos,dt,16);else b.yaw=b.my;
         if(d<w.reach+.35&&Math.abs(T.pos.y-b.pos.y)<2&&b.cd<=0&&b.react<=0&&!(b.prot>0)&&!T.prot){b.cd=(1/w.rate)*(.9+Math.random()*.3);b.atkT=.25;botSnd(w.claws?'crunch':w.reach>2.2?'heavySlash':'slash',b.pos,.6);botStrike(b,g,T,w.dmg)}}}
     else if(pl.k==='go'){const there=botGo(b,pl.to,pl.run?run:walk,dt);{b.yaw=b.my+Math.sin(clock.elapsedTime*1.6+b.pos.x)*.45}if(there){b.plan=null;b.way=null}}
-    else if(pl.k==='flee'){botMove(b,Math.atan2(b.pos.x-pl.from.x,b.pos.z-pl.from.z),run,dt)}
+    else if(pl.k==='flee'){if(!b.away||b.awayT<now||b.pos.distanceTo(b.away)<1.5){let best=null,bd=0;for(let i=0;i<6;i++){const q=botRing(b.pos,8,18),d=q?q.distanceTo(pl.from):0;if(d>bd){bd=d;best=q}}b.away=best;b.awayT=now+3}
+      if(b.away)botRoute(b,b.away,run,dt);else botMove(b,Math.atan2(b.pos.x-pl.from.x,b.pos.z-pl.from.z),run,dt);b.yaw=b.my}
     else{if(pl.away){b.yaw+=dt*.15}else if(Math.random()<dt*.6)b.yaw+=(Math.random()-.5)*1.8}
     for(const o of BOTS.values()){if(o===b||o.dead||o.gid!==b.gid)continue;const dx=b.pos.x-o.pos.x,dz=b.pos.z-o.pos.z,d=Math.hypot(dx,dz);if(d>.01&&d<.85&&Math.abs(o.pos.y-b.pos.y)<1.5){const k=(.85-d)*.5,nx=b.pos.x+dx/d*k,nz=b.pos.z+dz/d*k;if(botWalk(b,nx,nz)!=null){b.pos.x=nx;b.pos.z=nz}}}
     botPhys(b,dt);if(b.hp<=0&&!b.dead){b.hp=1;botDamage(b,99,b.aggro||b.id)}}

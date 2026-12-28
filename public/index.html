@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1001</div>
+<div class="lver">v1.1002</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -17259,13 +17259,43 @@ const NPC_SCHEMA={type:'object',properties:{say:{type:'string'},action:{type:'st
 function chatRecall(m){const c=(m.mem.chats||[]).slice(-2);return c.length?c.map(q=>({you_were_talking_with:q.w,minutes_ago:Math.round((Date.now()-q.t)/60000),what_was_said:q.said})):undefined}
 // how each person takes an insult, and what other people have just said to you, so a crowd never answers in chorus
 const RUDE=/\b(dumb|stupid|idiot|moron|ugly|fat|loser|smelly|stink|stinks|suck|sucks|lame|clown|freak|creep|weirdo|trash|garbage|pathetic|boring|useless|coward|jerk|dork|muppet|shut up|hate you|you look (bad|awful|terrible|weird|old|tired|silly|ridiculous)|bald|short|nobody likes you|go away|get lost|screw you|f+u+c*k\w*|b[i1]tch|a+s+hole|d[i1]ck(head)?|sh[i1]t\w*|bastard|wank\w*|tw[a4]t)\b/i;
-const TAKES=['laugh it off and tease them back','be genuinely hurt and say so','say something sharper about them','act completely unbothered','be baffled and ask what their problem is','agree, cheerfully','warn them once, quietly','pretend you did not hear and change the subject','ask them to say that again to your face','sound disappointed, like a parent','point out something about how they look right now','walk off mid-sentence'];
+const TAKES=['laugh it off and tease them back','be genuinely hurt and say so','say something sharper about them','act completely unbothered','be baffled and ask what their problem is','agree, cheerfully','tell them quietly that you do not appreciate it','pretend you did not hear and change the subject','ask them to say that again to your face','sound disappointed, like a parent','point out something about how they look right now'];
 const COMEBACK=['Wow. Who raised you?','And yet you\'re the one talking to strangers.','Did you practice that one?','My mother says I\'m handsome, so.','Say that again. Slower.','That\'s rich, coming from you.','Okay? And?','I\'ve had worse from my own kids.','You kiss your mother with that mouth?','Noted. I\'ll cry about it later.','Bold words for that outfit.','Do you feel better now?','I was having a good day. Was.','You don\'t even know me.','Ha! Fair enough, actually.','Get some sleep, pal.','I\'ve been called that by better people.','Is this how you make friends?','Mm-hm. Moving on.','Ouch. Right in the feelings.','Look in a mirror lately?','I\'d answer that, but I\'d have to care.'];
 const SAIDTO=[],saidKey=t=>String(t).toLowerCase().replace(/[^a-z ]/g,'').trim();
 function saidFresh(m,msg,say){const n=performance.now(),k=saidKey(say);while(SAIDTO.length&&(n-SAIDTO[0].t>6e5||SAIDTO.length>24))SAIDTO.shift();const twin=k.length>6&&SAIDTO.some(q=>q.k===k),stock=/^(that s|thats|that is|thats not|hey thats) not (a )?(very )?nice/.test(k)||/not a very nice thing/.test(k);if((twin||stock)&&RUDE.test(msg)&&m.spec.k==='person'&&!m.guide){const L=COMEBACK.filter(c=>!SAIDTO.some(q=>q.k===saidKey(c)));say=dealPick(L.length?L:COMEBACK)}SAIDTO.push({k:saidKey(say),s:say,w:m.name,t:n});return say}
 const npcTurns=(sheet,msg)=>{const{recent_conversation:h,...s}=sheet||{};return[{role:'system',content:NPC_SYS+'\n\nCHARACTER: '+JSON.stringify(s).slice(0,9000)},...(Array.isArray(h)?h.slice(-8):[]).filter(q=>q&&q.me).flatMap(q=>[{role:'user',content:String(q.player||'(walks up to you)').slice(0,140)},{role:'assistant',content:String(q.me).slice(0,140)}]),{role:'user',content:String(msg||'').slice(0,300)}]};
+// ---- losing their temper. What an insult leads to is settled here, not by the AI, so what they say and what they then do always match.
+// Each person has a temper that never changes: 40 men in 100 will come at you if you keep on, and half as many women (20). Everyone else walks away.
+// They put up with 2 to 4 insults first. Someone who will fight warns you on the one before.
+const TEMPER={man:40,woman:20},MILD=/^(short|bald|fat|lame|boring|useless|trash|garbage|clown|suck|sucks)$/i,
+  RUDE2=/\b(piss off|f off|you(?:'re| are| r)? (?:a |an |so |such a )?(?:horrible|awful|disgusting|worthless|pig|scum|joke|disgrace))\b/i,DARE=/\b(fight|attack|punch|hit|slap) me\b/i,SORRY=/\b(sorry|apologi[sz]e|my bad|forgive)\b/i,
+  SAYS_GOING=/\b(i(?:'m| am)? (?:going to |gonna )?(?:walk(?:ing)? (?:away|off)|leav(?:e|ing)|out of here|outta here|off|going|done (?:here|talking|with (?:you|this)))|walking away|i'll be going)(?: (?:now|then|home))?(?=\s*(?:[.!,;…]|$))/i,
+  SAYS_HIT=/\b(you(?:'re| are) (?:going down|gonna get it|dead)|i(?:'ll| will| am going to|'m gonna| might) (?:hit|punch|kill|deck|knock|smack|flatten|slap)|fight me|come here|put (?:them|your fists|your hands) up|you asked for it|square up)\b/i,
+  T_LINES={fight:['That\'s it. Put your hands up!','Right, you asked for it!','One too many. Come here!','Okay. Now you get hit.'],warn:['Say one more thing like that and I\'ll hit you.','Careful. One more and I swing.','One more of those and we have a problem.'],
+    leave:['I\'m not listening to this. I\'m going.','That\'s enough. I\'m walking away.','No. I\'m done here. Bye.','Talk to yourself. I\'m off.'],refuse:['That\'s it. I\'m not talking to you anymore.','We\'re done talking.','Not another word from me.'],
+    done:['I\'ve got nothing else to say to you.','Leave it. We\'re done.','I\'m not talking to you.'],decline:['I\'m not fighting you.','No. I don\'t do that.','Find someone else to fight.']};
+const plainQ=t=>String(t).replace(/’/g,"'");
+function isInsult(msg){const t=plainQ(msg),q=t.match(RUDE);return REL_THREAT.test(t)||RUDE2.test(t)||!!q&&(!MILD.test(q[0])||/\b(you|u|ur|your|you're|youre)\b/i.test(t))}
+// guides, dates, story characters and people you're only texting play by their own rules
+const temperOK=m=>!!m&&m.spec.k==='person'&&!m.guide&&!m.date&&!m.sj&&!cpWhoIs(m)&&m.pos.distanceTo(P.pos)<20;
+const isFighter=m=>!m.alive&&!(m.noFight>clock.elapsedTime)&&psHash(m.name+'|'+(m.look&&m.look.role||''),77)%100<(m.look&&m.look.fem?TEMPER.woman:TEMPER.man);
+const canWalkOff=m=>!m.vend&&!m.staffOf&&!m.res&&!m.wheel;
+const walkingOff=m=>!!(m.cmd&&m.cmd.label==='huff');
+// one more insult (or a dare): 'fight', 'leave', 'refuse', 'warn', 'decline', or 'words' (they answer back and that's all)
+function temperStep(m,dare){const n=performance.now(),k=(m._ins&&n-m._ins.t<300000?m._ins.n:0)+1,need=2+psHash(m.name,78)%3,f=isFighter(m);m._ins={n:k,t:n};
+  if(npcAngry(m))return'fight';if(dare)return f?'fight':'decline';
+  if(k>=need)return f?'fight':canWalkOff(m)?'leave':'refuse';return f&&k===need-1?'warn':'words'}
+function npcWalkOff(m){const p=m.pos,a=Math.atan2(p.x-P.pos.x,p.z-P.pos.z);m.talking=false;m.lookAt=null;m.path=null;m.angry=0;if(m.mood==='aggressive')m.mood='defensive';
+  if(m.rt&&m.rt.st==='round')m.rt={st:'idle',t:4};
+  for(const d of[24,16,9])for(const o of[0,.6,-.6,1.2,-1.2,2,-2]){const x=p.x+Math.sin(a+o)*d,z=p.z+Math.cos(a+o)*d,y=floorAt(Math.floor(x),Math.floor(z),p.y);if(y!=null&&Math.abs(y-p.y)<=4){m.cmd={type:'goto',x,z,y,label:'huff'};return}}
+  m.cmd={type:'wander'};m.yaw=a;m.walk=true;m.t=4}
+// what they actually do once the line is out
+function temperAct(m,what){if(what==='fight'){m.cmd={type:'wander'};m.path=null;m.talking=false;m.angry=25}
+  else if(what==='leave'||what==='refuse'){m._done=performance.now()+90000;if(what==='leave')npcWalkOff(m)}
+  if(what==='fight'||what==='leave')setTimeout(()=>{if(DLG.on(m))DLG.close()},2200)}
 async function askNPC(m,msg){
-  const ctx=npcContext(m),ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),16000),os=SAIDTO.filter(q=>q.w!==m.name).slice(-5).map(q=>q.s);if(os.length)ctx.other_people_just_said=os;if(RUDE.test(msg)&&!m.guide)ctx.how_you_take_an_insult=dealPick(TAKES);if(m._hi&&!(ctx.recent_conversation||[]).length)ctx.recent_conversation=[{player:'',me:m._hi}]; // their hello counts as said
+  let ctx=npcContext(m);const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),16000),os=SAIDTO.filter(q=>q.w!==m.name).slice(-5).map(q=>q.s);if(os.length)ctx.other_people_just_said=os;if(RUDE.test(msg)&&!m.guide)ctx.how_you_take_an_insult=dealPick(TAKES);
+  if(m._words)ctx={you_must:(ctx.you_must?ctx.you_must+'. Also: ':'')+'answer back in words only. You are staying where you are and nobody is getting hit, so do not say you are leaving or walking away, and do not threaten them',...ctx};if(m._hi&&!(ctx.recent_conversation||[]).length)ctx.recent_conversation=[{player:'',me:m._hi}]; // their hello counts as said
   try{
     if(AI.mode==='cloud'){if(aiSpent())return null;const r=await aiFetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:msg.slice(0,300),mode:'npc',npc:ctx}),signal:ctl.signal});const j=await r.json().catch(()=>({}));return j.npc||null}
     const messages=npcTurns(ctx,msg);
@@ -17313,16 +17343,30 @@ async function talkToNPC(m,msg,opts={}){
     if(/\b(follow|come with|come along|walk with|tag along|come here|lead the way)\b/.test(lt)&&!/\bhow\b/.test(lt)){if(!MP.role||mgAdmin(myId())){m.cmd={type:'follow'};m.path=null;r={say:"Of course! Lead the way and I'll stay close. Say \"stay here\" when you want me to wait.",action:'none'}}else r={say:"I'd love to, but I need to stay put. Other players might come looking for help, and this is where they'll find me. Ask me anything from here though!",action:'none'}}
     else if(/\b(stay|wait|stop following|stay here|go back)\b/.test(lt)&&m.cmd&&m.cmd.type==='follow'){m.cmd={type:'stay'};r={say:"Right you are, I'll wait here. Come and find me whenever you need a hand.",action:'none'}}
     else if((/^\s*(please )?((spawn|summon|create|build) |(make|give|get) me (a|an|some|the|\d+) |(can|could) (i|you) (have|get|make|spawn|give) (me )?(a|an|some|\d+) |i want (a|an|some|\d+) |i'?d like (a|an|some|\d+) )/.test(lt)||/^\s*(a|an|some|\d+)\s+[a-z]/.test(lt)&&lt.trim().split(/\s+/).length<6&&spnFind(lt.trim().replace(/^(a|an|some|\d+)\s+/,'').replace(/[?.!]+$/,'')))&&!/\b(how|what|why|where|when|who|friends?|hug|hand|minute|moment|second|break|chat|talk|question|advice|tips?|bit|little|joke|story|favou?r|kiss|date)\b/.test(lt)){const req=msg.trim().replace(/^(please\s+)?(spawn|summon|make|create|build|give me|get me|can (i|you) (have|get|make|spawn)|i want|i'?d like|could (i|you) (have|get|make|spawn|give))\s+(me\s+)?/i,'').replace(/[?.!]+$/,'');r={say:"I can't make things myself, I'm afraid, and nothing has been spawned. Close this chat, press Enter and type \""+(req||msg).slice(0,60)+"\" into the spawn box, and it'll appear right in front of you.",action:'none'}}}
+  // T is what this message leads to ('' = nothing to do with temper). Anything but 'words' has a set line, and the AI isn't asked
+  const temper=temperOK(m);let T='';
+  if(temper&&!r){if(SORRY.test(msg)){m._ins=null;m._done=0}
+    else if(DARE.test(msg)||isInsult(msg))T=temperStep(m,DARE.test(msg));
+    else if(m._done>performance.now())T='done';
+    if(T&&T!=='words')r={say:T==='fight'&&npcAngry(m)?angryLine(m):dealPick(T_LINES[T]),action:'none'}}
   let ROMR=null;if(!r)try{ROMR=romTalk(m,msg,opts)}catch(e){console.error(e)}
   if(ROMR&&ROMR.ai){m._romA=ROMR.ai;try{r=AI.ok?await askNPC(m,msg):null}finally{m._romA=null}if(!r||!r.say)r=ROMR.fb;else{if(ROMR.must&&!/\?/.test(r.say))r.say=r.say.replace(/\s+$/,'')+' '+ROMR.must;r.action='none'}}else if(ROMR)r=ROMR;
   if(!r&&!m.guide&&m.spec.k==='person'&&/^\W*(hi+|hey+|hiya|hello+|howdy|yo|greetings|good (morning|afternoon|evening))( there| mate)?\W*$/i.test(msg)&&!npcGrudgeOn(m)&&!cpWhoIs(m)&&!/aggressive|defensive/.test(m.mood||'')&&!/Hates|Dislikes/.test(relTier(relOf(m))[1]))r={say:dealPick(['Hey.','Hi there.','Hello.','Oh, hi.','Hey, how are you?']),action:'none'};
-  if(!r)r=m.guide?(aiSpent()?null:await askGuide(m,msg)):AI.ok?await askNPC(m,msg):null;if(!r||!r.say){const k=cpWhoIs(m);r=k?{say:cpLine(k),action:'none'}:offlineNPC(m,msg,opts.casual)}if(m.date&&r.action&&r.action!=='none')r={...r,action:'none',place:''};
+  if(!r){m._words=T==='words';try{r=m.guide?(aiSpent()?null:await askGuide(m,msg)):AI.ok?await askNPC(m,msg):null}finally{m._words=false}}if(!r||!r.say){const k=cpWhoIs(m);r=k?{say:cpLine(k),action:'none'}:offlineNPC(m,msg,opts.casual)}if(m.date&&r.action&&r.action!=='none')r={...r,action:'none',place:''};
   if(opts.casual&&!m.alive&&!m.guide&&r.action&&r.action!=='none'&&!/\b(follow|come|go|stay|wait|fight|attack|hit|punch|dance|wander|walk|run|meet|bring|take me|move|stop|leave)\b/i.test(msg))r={say:r.say,action:'none'}; // a plain chat message never becomes an order, keep the AI's own reply
   if(!m.alive&&!m.guide&&opts.casual&&r.action&&r.action!=='none')r={...r,action:'none',place:''}; // ordinary people answer in their own words, but only a Spark-lit one takes orders
   if(r.action==='stay'&&!/\b(stay|wait|stop|here|still|halt)\b/i.test(msg))r={...r,action:'none'};
   if(cpWhoIs(m))r={say:r.say,action:'none'};
-  if(npcGrudgeOn(m)&&!m.guide&&(!AI.ok||!r.say||/^(okay|hmm|nice|interesting)/i.test(r.say))){const sorry=/\b(sorry|apolog|my bad|forgive)/i.test(msg);const gw=(m.grudge.what.match(/\bmy (scooter|bike)\b/)||m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[])[1]||'car';r={say:sorry?['Sorry? You took my '+gw+'! ...Fine. But I\'m watching you.','Hmph. An apology doesn\'t bring my '+gw+' back.'][Math.floor(Math.random()*2)]:['You\'ve got some nerve talking to me after that!','Thief! Give me back my '+gw+'!','I\'m not helping you. You stole my '+gw+'!','Get away from me, you '+gw+' thief!','Oh, NOW you want to chat?'][Math.floor(Math.random()*5)],action:'none'}}if(m.guide&&r.action!=='follow')r.action='none';
-  m._ask=null;const say=saidFresh(m,msg,clipText(wholeWords(r.say),420));m._lcLast=performance.now();m.replyT=0;const tk=mobSay(m,say)||0;m.replyT=performance.now()+tk*1000+500;m._lcLast+=Math.max(0,tk-15)*1000;if(m.sayOnly)m.bubbleT=Math.max(m.bubbleT,6);if(m.wantHome){m.wantHome=0;setTimeout(()=>{if(!m.talking||!opts.dialog){m.talking=false;sendHome(m)}else m.homeward=performance.now()+240000},3500)}if(!opts.dialog)log(m.name.replace(/^✦ /,'')+': '+say,'chat');
+  if(npcGrudgeOn(m)&&!m.guide&&(!T||T==='words')&&(!AI.ok||!r.say||/^(okay|hmm|nice|interesting)/i.test(r.say))){const sorry=/\b(sorry|apolog|my bad|forgive)/i.test(msg);const gw=(m.grudge.what.match(/\bmy (scooter|bike)\b/)||m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[])[1]||'car';r={say:sorry?['Sorry? You took my '+gw+'! ...Fine. But I\'m watching you.','Hmph. An apology doesn\'t bring my '+gw+' back.'][Math.floor(Math.random()*2)]:['You\'ve got some nerve talking to me after that!','Thief! Give me back my '+gw+'!','I\'m not helping you. You stole my '+gw+'!','Get away from me, you '+gw+' thief!','Oh, NOW you want to chat?'][Math.floor(Math.random()*5)],action:'none'}}if(m.guide&&r.action!=='follow')r.action='none';
+  // whatever wrote the reply, it can't promise one thing while they do another, and it can't start a fight by itself
+  if(temper){const atMe=r.action==='attack_player'||r.action==='fight'&&/\b(me|myself|you and me|player)\b/i.test(r.place||msg);
+    if(!T&&!SORRY.test(msg)&&(atMe||r.mood==='aggressive')){T=temperStep(m,false);if(T!=='words')r={say:dealPick(T_LINES[T]),action:'none'}}
+    if(atMe)r={...r,action:'none',place:''};if(r.mood==='aggressive')r={...r,mood:'defensive'};
+    const q=plainQ(r.say);
+    if(T==='words'){const go=SAYS_GOING.test(q);if(go&&!DARE.test(msg)&&!isInsult(msg))T=''; // only the AI took it badly: let them go, as they said
+      else if(go||SAYS_HIT.test(q)){r={...r,say:dealPick(COMEBACK),action:'none'};m.wantHome=0}}
+    if(!T&&!m.wantHome&&SAYS_GOING.test(q)){if(npcAngry(m))r={say:angryLine(m),action:r.action==='calm_down'?'calm_down':'none'};else{T=canWalkOff(m)?'leave':'refuse';if(T==='refuse')r={...r,say:dealPick(T_LINES.refuse)};r={...r,action:'none',place:''}}}}
+  m._ask=null;const fixed=T&&T!=='words',say=fixed?r.say:saidFresh(m,msg,clipText(wholeWords(r.say),420));m._lcLast=performance.now();m.replyT=0;const tk=mobSay(m,say)||0;m.replyT=performance.now()+tk*1000+500;m._lcLast+=Math.max(0,tk-15)*1000;if(m.sayOnly)m.bubbleT=Math.max(m.bubbleT,6);if(m.wantHome){m.wantHome=0;setTimeout(()=>{if(!m.talking||!opts.dialog){m.talking=false;sendHome(m)}else m.homeward=performance.now()+240000},3500)}if(!opts.dialog)log(m.name.replace(/^✦ /,'')+': '+say,'chat');
   relTalk(m,msg,r.mood);m.mem.log=(m.mem.log||[]).concat([{player:msg.slice(0,140),me:say.slice(0,140)}]).slice(-12);
   if(r.remember&&String(r.remember).trim().length>2){m.mem.facts=(m.mem.facts||[]).concat([String(r.remember).slice(0,140)]).slice(-30)}
   if(r.opinion_about&&r.opinion){m.mem.opinions=m.mem.opinions||{};m.mem.opinions[String(r.opinion_about).slice(0,40)]=String(r.opinion).slice(0,100);const ks=Object.keys(m.mem.opinions);if(ks.length>20)delete m.mem.opinions[ks[0]]}
@@ -17334,6 +17378,7 @@ async function talkToNPC(m,msg,opts={}){
   else if(a==='fight'){const q=r.place||msg;if(/\b(me|myself|you and me|player)\b/.test(String(q).toLowerCase()))m.angry=25;else{const tg=findMobByName(q,m)||findMobByName(String(msg).toLowerCase().replace(/^.*\b(fight|attack|punch|hit|beat up|kill|shoot)\s+/,''),m);if(tg){m.cmd={type:'fight',target:tg};m.path=null}else setTimeout(()=>{m.replyT=0;mobSay(m,'Fight who?')},1400)}}
   else if(a==='resume_routine'||a==='take_break'||a==='go_to_work'){m.cmd={type:'wander'};m.routine=true;m.rt={st:'idle',t:.5,next:a==='take_break'?'break':a==='go_to_work'?'work':null}}
   else if(a==='goto_here')m.cmd={type:'goto',x:P.pos.x,z:P.pos.z,y:P.pos.y,label:'you'};else if(a==='go_home'){m.cmd={type:'goto',x:m.home.x,z:m.home.z,y:m.home.y,label:'home'}}else if(a==='wander')m.cmd={type:'wander'};else if(a==='dance')m.cmd={type:'dance',t:8};else if(a==='attack_player'){m.angry=20}else if(a==='calm_down'){m.angry=0;m.mood='neutral'}
+  if(fixed)temperAct(m,T);
   saveLife();return say;
 }
 // nobody on foot can be standing inside a car: whoever ends up there (climbing out, chasing you, or it drove up to them) is slid out of the nearest side with room
@@ -17391,7 +17436,7 @@ function lifeTick(m,dt,dpl){
   else if(c.type==='stay'){m.walk=false;m.t=1;m.hurry=false;return true}
   else if(c.type==='dance'){m.walk=false;m.t=1;m.yaw+=dt*5;if(m.vy===0&&Math.random()<dt*2.5)m.vy=4;c.t-=dt;if(c.t<=0)m.cmd={type:'stay'};return true}
   if(tx==null)return false;const d=Math.hypot(tx-p.x,tz-p.z);m.flee=0;m.t=1;m.hurry=m.esc?false:c.type==='fight'||c.type==='jog'&&!c.slow||c.type==='heel'&&d>1.8||c.fast&&d>3||c.type!=='routine'&&d>8&&(c.label!=='date'||c.brisk)&&!(m.sj&&c.type==='goto'&&!/^(away|noise|taxi)$/.test(c.label||''))&&!(m.rt&&m.rt.st==='round');
-  if(d<=stop){m.walk=false;m.path=null;if(c.type==='routine'){routineArrived(m);return true}if(c.type==='fight')return true;if(c.type==='goto'){m.home.set(p.x,p.y,p.z);m.cmd={type:'stay'};if(c.label!=='scene'&&c.label!=='date'&&!m.sj&&!m.pax&&Math.random()<.7)mobSay(m,c.label&&c.label!=='there'&&c.label!=='you'?['Here we are: the '+c.label+'.','Made it to the '+c.label+'!'][Math.floor(Math.random()*2)]:['Here!','Made it.','This spot?'][Math.floor(Math.random()*3)]);saveLife()}return true}
+  if(d<=stop){m.walk=false;m.path=null;if(c.type==='routine'){routineArrived(m);return true}if(c.type==='fight')return true;if(c.label==='huff'){m.home.set(p.x,p.y,p.z);m.cmd={type:'wander'};return true}if(c.type==='goto'){m.home.set(p.x,p.y,p.z);m.cmd={type:'stay'};if(c.label!=='scene'&&c.label!=='date'&&!m.sj&&!m.pax&&Math.random()<.7)mobSay(m,c.label&&c.label!=='there'&&c.label!=='you'?['Here we are: the '+c.label+'.','Made it to the '+c.label+'!'][Math.floor(Math.random()*2)]:['Here!','Made it.','This spot?'][Math.floor(Math.random()*3)]);saveLife()}return true}
   // plan a route (and re-plan if stuck or the target moved)
   m.navT=(m.navT||0)-dt;const moved=m.path&&Math.hypot(m.path.tx-tx,m.path.tz-tz)>4;
   const plan=!m.path||moved||m.navT<=0&&(m.stuck||0)>.5,wait=plan&&navBusy();if(wait&&!m.path){m.walk=false;return true}
@@ -17401,10 +17446,10 @@ function lifeTick(m,dt,dpl){
   // no route (or it has run out): heading straight for the place is fine across open ground, but the moment there's a wall in the way they give up on it instead of marching into it
   if(P2.i>=P2.pts.length&&m.vy===0){const a=Math.atan2(wp.x-p.x,wp.z-p.z),wall=[.6,1.15].some(k=>{const f=floorAt(Math.floor(p.x+Math.sin(a)*k),Math.floor(p.z+Math.cos(a)*k),p.y,inBulk(p.x,p.y,p.z));return f==null||f-p.y>1.1});
     if(wall){m.walk=false;m.stuck=0;if(c.type==='routine'){const R=m.rt;m.path=null;m.cmd={type:'wander'};if(R){R.st='idle';R.t=3+Math.random()*7;R.q=null}const w=mobClearWay(m);if(w!=null){m.turnTo=w;m.turnT=.5}return false}
-      if(c.type==='goto'&&c.label!=='scene'&&m.navT<=0){m.cmd={type:'stay'};m.path=null;m.navFail={t:performance.now(),x:c.x,z:c.z};return true}
+      if(c.type==='goto'&&c.label!=='scene'&&m.navT<=0){m.cmd={type:c.label==='huff'?'wander':'stay'};m.path=null;m.navFail={t:performance.now(),x:c.x,z:c.z};return true}
       if(m.navT<=0&&c.label!=='scene')m.path=null;if(c.label!=='scene')return true;m.walk=true}}
   if(P2.i>=P2.pts.length&&!P2.reached&&P2.pts.length&&c.type==='routine'){routineArrived(m);return true}
-  if(P2.i>=P2.pts.length&&!P2.reached&&(P2.pts.length||c.label==='scene')&&c.type==='goto'){m.walk=false;m.cmd={type:'stay'};m.path=null;m.navFail={t:performance.now(),x:c.x,z:c.z};if(c.label!=='scene'&&c.label!=='date'&&!m.sj&&!m.pax)mobSay(m,"I can't find a way there.");return true}
+  if(P2.i>=P2.pts.length&&!P2.reached&&(P2.pts.length||c.label==='scene')&&c.type==='goto'){m.walk=false;m.cmd={type:c.label==='huff'?'wander':'stay'};m.path=null;m.navFail={t:performance.now(),x:c.x,z:c.z};if(c.label!=='huff'&&c.label!=='scene'&&c.label!=='date'&&!m.sj&&!m.pax)mobSay(m,"I can't find a way there.");return true}
   return true}
 // ---- Build Tool: click a block, then hold and drag to slide it along an axis ----
 let bw=null;const BW_HITS=[];const bwGizmo=(()=>{const g=new THREE.Group();const mk=(col,rot)=>{const a=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95});
@@ -17508,7 +17553,7 @@ const DLG=(()=>{
   let lastT=null,lastAt=0;function said(text){const x=wholeWords(noEmoji(text));if(!x||x===lastT&&performance.now()-lastAt<4000)return;lastT=x;lastAt=performance.now();const d=add('them',x),w=logEl.querySelector('.typing');if(w){logEl.appendChild(w);logEl.scrollTop=logEl.scrollHeight}return d}
   const heard=(m,text)=>{if(cur===m)said(text)};
   let cur=null,busy=false;const typed=()=>q('.ft').classList.toggle('has',!!inp.value.trim());inp.addEventListener('input',typed);
-  function open(m){if(!m||m.dead||m.spec.k!=='person'||cpSnub(m)||cpNoChat(m))return;m.smart=true;m.mem=m.mem||{facts:[],opinions:{},log:[]};cur=m;cancelCharge();for(const k in keys)keys[k]=false;if(locked)document.exitPointerLock();chatOpen=true;dlgOpen=true;
+  function open(m){if(!m||m.dead||m.spec.k!=='person'||cpSnub(m)||cpNoChat(m))return;if(walkingOff(m)){mobSay(m,dealPick(T_LINES.done));return}m.smart=true;m.mem=m.mem||{facts:[],opinions:{},log:[]};cur=m;cancelCharge();for(const k in keys)keys[k]=false;if(locked)document.exitPointerLock();chatOpen=true;dlgOpen=true;
     logEl.innerHTML='';const lg=(m.mem&&m.mem.log)||[];if(lg.length)add('sys','Earlier');for(const e of lg.slice(-10)){if(e.player)add('me',e.player);if(e.me)add('them',e.me)}
     lastT=null;const last=lg.length&&wholeWords(noEmoji(lg[lg.length-1].me||'')).replace(/(\.\.\.|…)$/,'');if(m._ask&&performance.now()-m._ask.t<30000)add('me',m._ask.msg);if(m.bubble&&m.said&&!(last&&m.said.startsWith(last)))said(m.said);
     rv=-1;header(m);portrait(m);el.classList.add('on');inp.value='';typed();inp.placeholder='Message '+m.name.replace(/^✦ /,'');setTimeout(()=>inp.focus(),30);if(!lg.length&&!m.conv&&!m.bubble&&!(performance.now()-(m._lcLast||-1e9)<18e4)){const cpk=cpWhoIs(m),rl=relOf(m),HI=cpk&&!(m.angry>0)&&!romOn(m)?CP_KNOW[cpk][['s','m','d'][cpDepth(cpk)]]:m.fear&&m.fear.t>0||m.angry>0?['Stay away from me!','Leave me alone!','Don\'t come any closer!','Please, just go!','Get back!']:rl<8?['You\'ve got a nerve.','I\'ve got nothing to say to you.','Oh, it\'s you. Go away.','What do you want?','Not you again.','Keep walking.','You\'re the last person I want to see.']:rl<22?['What is it now?','Make it quick.','Yeah? What?','I\'m busy.','What?','Can this wait?','Go on, then.']:romOn(m)?['Hey, you.','There\'s my favorite person.','I was just about to text you.','Hi. I missed you.','Hello, trouble.','You look nice. Did you do something?']:rl>=58?['Hey, you! Good to see you.','There you are! How\'s things?','Oh, hi! I was just thinking about you.','Look who it is!','You made it! What\'s new?','Hey, stranger. Where have you been?','I was hoping I\'d run into you.']:rl>=42?['Oh, hi again.','Hey. How\'s it going?','Back again? Good.','Hey, I know you.','You all right?','Hi. Keeping busy?','Good to see you again.']:hiNew(m),hi=hiPick(HI);m._hi=hi;said(hi);mobSay(m,hi)}
@@ -17521,7 +17566,7 @@ const DLG=(()=>{
   el.addEventListener('mousedown',e=>e.stopPropagation());
   setInterval(()=>{if(cur){if(npcScared(cur)&&!cur.dead){const m=cur;close();fearSay(m,scaredLine(m),true);return}if(cur.dead||!mobs.includes(cur)){add('sys',cur.name+' is gone.');setTimeout(close,900);cur=null;return}header(cur)}},1000);
   addEventListener('keydown',e=>{if(dlgOpen&&e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}},true);
-  return{open,close,heard,isOpen:()=>!!cur}})();
+  return{open,close,heard,isOpen:()=>!!cur,on:m=>cur===m}})();
 let dlgOpen=false;
 
 // ================= PLACES, NPC NAVIGATION (A*) & POINTING =================
@@ -17999,7 +18044,7 @@ function localTalk(m,msg){const t=' '+msg.toLowerCase().replace(/[^\w' ?!.]/g,' 
   if(is(/\b(thanks|thank you|cheers|appreciate)\b/))return out(say(['No problem.','Any time.','Don\'t mention it.','Sure.']));
   if(is(/\b(sorry|apologi[sz]e|my bad|forgive)\b/))return out(say(grumpy?['Hm. Fine.','Just watch it.']:['No harm done.','It\'s fine, honestly.','Forget it.']));
   if(is(/\b(bye|goodbye|see you|see ya|later|good night|goodnight|take care)\b/))return out(say(night?['Night.','Good night. Get some sleep.']:['See you around.','Take care'+(kn?', '+kn:'')+'.','Bye then.']));
-  if(is(/\b(stupid|idiot|ugly|shut up|hate you|loser|moron|dumb|fat|smell|stink|screw you|f+u+c+k|bitch|asshole|dick)\b/))return out(say(grumpy?['Say that again.','Wow. Did you practice that?','Walk away.']:shy?['There\'s no need for that.','Okay. I\'m going to stand over here.']:['Charming.','And a lovely day to you too.','Who raised you?']));
+  if(is(/\b(stupid|idiot|ugly|shut up|hate you|loser|moron|dumb|fat|smell|stink|screw you|f+u+c+k|bitch|asshole|dick)\b/))return out(say(grumpy?['Say that again.','Wow. Did you practice that?','Real nice.']:shy?['There\'s no need for that.','Okay. That hurt a bit.']:['Charming.','And a lovely day to you too.','Who raised you?']));
   if(is(/\b(beautiful|pretty|handsome|cute|love you|gorgeous|nice (hair|hat|shirt|jacket|coat|shoes|outfit)|like your|cool|awesome|amazing)\b/))return out(say(grumpy?['What do you want?','Flattery. Bold.']:['Oh! Thanks.','That\'s kind of you.','Ha. You need glasses.','Well, now I feel overdressed.']));
   if(is(/\b(police|cops?|crime|robbed|steal|stole|gun|murder|killed?|shot|dead|body|blood)\b/))return out(say(['I didn\'t see anything.','I\'d keep my voice down if I were you.','You hear sirens all night round here.','That\'s one for the police, not me.','I\'m staying well out of it.']));
   if(is(/\b(hungry|food|eat|lunch|dinner|breakfast|coffee|drink|beer|pizza)\b/)){const c=findPlace('coffee shop',m.pos);return out(say(['I had a sandwich at noon and I\'ve regretted it since.','I could eat.',c?'There\'s a coffee shop '+dirTo(m.pos,c)+' of here. It\'s decent.':'I\'d kill for a decent sandwich.','Don\'t. I skipped breakfast.']))}

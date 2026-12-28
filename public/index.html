@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.961</div>
+<div class="lver">v1.962</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -21603,7 +21603,7 @@ addEventListener('storage',e=>{if(e.key==='vv-sp-cb'&&e.newValue){try{spCode(JSO
 async function spToken(){const t=SPOT.tok;if(!t)return null;if(Date.now()<t.e)return t.a;try{const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:t.r,client_id:SPOT.cid})});const j=await r.json();
   if(!j.access_token)throw 0;SPOT.tok={a:j.access_token,r:j.refresh_token||t.r,e:Date.now()+(j.expires_in-60)*1000};spSave();return SPOT.tok.a}catch(e){SPOT.err='Spotify sign-in expired: connect again';SPOT.tok=null;spSave();spUI();return null}}
 async function spApi(path,method='GET',body){const a=await spToken();if(!a)return null;const r=await fetch('https://api.spotify.com/v1'+path,{method,headers:Object.assign({Authorization:'Bearer '+a},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});if(r.status===204)return{};let j=null;try{j=await r.json()}catch(e){}if(!r.ok){SPOT.err=(j&&j.error&&j.error.message)||('Spotify error '+r.status);return null}return j||{}}
-function spSDK(){if(!SPOT.tok||SPOT.player)return;const make=()=>{if(SPOT.player)return;const p=new window.Spotify.Player({name:'Blockwise Car Radio',getOAuthToken:cb=>{spToken().then(a=>a&&cb(a))},volume:.75});SPOT.player=p;
+function spSDK(){if(!SPOT.tok||SPOT.player)return;const make=()=>{if(SPOT.player)return;const p=new window.Spotify.Player({name:'Blockwise Car Radio',getOAuthToken:cb=>{spToken().then(a=>a&&cb(a))},volume:spBase()*spLevel()});SPOT.player=p;SPOT.out=null;
     p.addListener('ready',({device_id})=>{SPOT.dev=device_id;spUI()});p.addListener('not_ready',()=>{SPOT.dev=null});p.addListener('player_state_changed',s=>{const tid=SPOT.state&&SPOT.state.track_window&&SPOT.state.track_window.current_track&&SPOT.state.track_window.current_track.id,ps=SPOT.state&&SPOT.state.paused;SPOT.state=s;SPOT.stateAt=performance.now();if(s&&!s.paused&&(ps!==false||SFX.radioSt()))spOnly();crDuck();crHud();pcSpRefresh();const nid=s&&s.track_window&&s.track_window.current_track&&s.track_window.current_track.id;if(PHONE.open&&PHONE.app==='music'&&(nid!==tid||(s&&s.paused)!==ps))phoneGo('music')});
     for(const ev of['initialization_error','authentication_error','playback_error'])p.addListener(ev,({message})=>{SPOT.err=message;spUI()});p.addListener('account_error',()=>{SPOT.err='Spotify playback in games needs a Premium account';spUI()});p.connect()};
   if(window.Spotify&&window.Spotify.Player){make();return}window.onSpotifyWebPlaybackSDKReady=make;if(!SPOT.sdk){SPOT.sdk=true;const s=document.createElement('script');s.src='https://sdk.scdn.co/spotify-player.js';s.async=true;document.head.appendChild(s)}}
@@ -21620,6 +21620,18 @@ async function spAlbum(a){const out=[];for(let o=0;o<200;o+=50){const j=await sp
 // one thing plays at a time: Spotify starting stops the built-in stations, and the other way round
 function spOnly(){if(SFX.radioSt())SFX.radio(null);if(CR.st&&CR.st!=='spotify'){CR.st='spotify';if(CR.last)CR.last={st:'spotify'}}}
 const spPlaying=()=>!!(SPOT.player&&SPOT.state&&!SPOT.state.paused);
+// what the music is coming out of. Started on a computer, it stays there and fades as you walk away (like its videos); started on the phone or car radio, it goes with you
+const pcFall=d=>d>=22?0:Math.pow(1-d/22,1.3);
+function spLevel(){if(!SPOT.pc||PCOS.open)return 1;const s=PCOS.src;return s&&pcSrcOk(s)?pcFall((s.e?s.e.m.position:s.at).distanceTo(P.pos)):0}
+const spBase=()=>SPOT.vol!=null?SPOT.vol:.75;
+function spApplyVol(){if(!SPOT.player)return;const v=Math.round(spBase()*spLevel()*100)/100;if(v!==SPOT.out){SPOT.out=v;try{SPOT.player.setVolume(v)}catch(e){}}}
+function spFrom(pc){SPOT.pc=!!pc;spApplyVol()}
+const spHeard=()=>spPlaying()&&spLevel()>.03;
+setInterval(()=>{if(!SPOT.pc||!SPOT.player)return;
+  // the computer was broken, picked up or shut down, or Spotify was closed on it: the music stops, and is yours again
+  if(spPlaying()&&!(PCOS.src&&pcSrcOk(PCOS.src)&&[...SPOT.views].some(v=>v.el.isConnected))){if(SPOT.stopping)return;SPOT.stopping=true;SPOT.out=0;try{SPOT.player.setVolume(0)}catch(e){}
+    Promise.resolve(SPOT.player.pause()).catch(()=>{}).then(()=>{SPOT.stopping=false;spFrom(false);crDuck()});return}
+  spApplyVol();const h=spHeard();if(h!==SPOT.heard){SPOT.heard=h;crDuck()}},150);
 function spPause(){try{if(SPOT.player)SPOT.player.pause()}catch(e){}}
 if(SPOT.tok)setTimeout(spSDK,4000);window.spSetupOpen=spSetup;
 
@@ -21639,7 +21651,7 @@ function spSetup(){let el=document.getElementById('spSetup');if(!el){el=document
 #spSetup .sps{margin-top:12px;font-size:13px;color:#9fb0c4}#spSetup .sps.bad{color:#ff8a7a}`;document.head.appendChild(st);
     el.querySelector('.spr').textContent=spRedirect();const inp=el.querySelector('#spCid');inp.value=SPOT.cid;
     el.querySelector('.spGo').onclick=()=>{SPOT.cid=inp.value.trim();try{localStorage.setItem('vv-sp-cid',SPOT.cid)}catch(e){}if(!SPOT.cid){SPOT.err='Paste your Client ID first';spUI();return}SPOT.err='';spConnect()};
-    el.querySelector('.spd').onclick=()=>{spPause();try{SPOT.player&&SPOT.player.disconnect()}catch(e){}SPOT.player=null;SPOT.dev=null;SPOT.tok=null;SPOT.lists=null;SPOT.full=null;SPOT.state=null;spSave();crSet(null);spUI()};
+    el.querySelector('.spd').onclick=()=>{spPause();try{SPOT.player&&SPOT.player.disconnect()}catch(e){}SPOT.player=null;SPOT.dev=null;SPOT.pc=false;SPOT.out=null;SPOT.tok=null;SPOT.lists=null;SPOT.full=null;SPOT.state=null;spSave();crSet(null);spUI()};
     el.querySelector('.spX').onclick=spShut;el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();spShut()}})}
   try{document.exitPointerLock&&document.exitPointerLock()}catch(e){}el.classList.add('on');spUI();setTimeout(()=>{const i=el.querySelector('#spCid');i&&i.focus()},0)}
 
@@ -21647,10 +21659,10 @@ function spSetup(){let el=document.getElementById('spSetup');if(!el){el=document
 const CR={st:null,last:null,inCar:false,el:null,open:false,v:[0,0],pick:-1,items:[]};
 const CR_BUILTIN=[['chill','Chill FM'],['upbeat','Pulse 122'],['classical','Classic Air']];
 function crIn(){return !!(P.drive||(P.seat&&P.seat.car))}
-function crDuck(){const on=!!(CR.st&&CR.st!=='spotify')||spPlaying();try{MUSIC.duck(on?0:STREET.duck)}catch(e){}}
+function crDuck(){const on=!!(CR.st&&CR.st!=='spotify')||spHeard();try{MUSIC.duck(on?0:STREET.duck)}catch(e){}}
 function crSet(st,uri){const prev=CR.st;CR.st=st;
   if(st&&st!=='spotify'){if(prev==='spotify'||spPlaying())spPause();SFX.radio(st);genDone('Radio: '+CR_BUILTIN.find(b=>b[0]===st)[1],true,'tip')}
-  else if(st==='spotify'){SFX.radio(null);spPlay(uri)}
+  else if(st==='spotify'){SFX.radio(null);spFrom(false);spPlay(uri)}
   else{SFX.radio(null);if(prev==='spotify')spPause()}
   if(st)CR.last={st,uri};crDuck();crHud()}
 async function crItems(){const it=[{k:'off',n:'Off'}];for(const[k,n]of CR_BUILTIN)it.push({k,n});
@@ -21668,11 +21680,11 @@ function crDraw(){const el=CR.el;el.querySelectorAll('.rw').forEach(d=>d.remove(
 function crMove(dx,dy){CR.v[0]+=dx;CR.v[1]+=dy;const L=Math.hypot(CR.v[0],CR.v[1]);if(L>140){CR.v[0]*=140/L;CR.v[1]*=140/L}const n=CR.items.length;let p=-1;if(L>=28){let a=Math.atan2(CR.v[1],CR.v[0])+Math.PI/2;if(a<0)a+=Math.PI*2;p=Math.round(a/(Math.PI*2)*n)%n}if(p!==CR.pick){CR.pick=p;crDraw()}}
 function crClose(){if(!CR.open)return;CR.open=false;CR.el.classList.remove('on');const o=CR.items[CR.pick];if(!o)return;SFX.play('uiClick',.4);
   if(o.k==='off')crSet(null);else if(o.k==='sp-setup')spSetup();else if(o.k==='sp-toggle'){if(spPlaying()){spPause();CR.st='spotify';setTimeout(crDuck,300)}else crSet('spotify')}
-  else if(o.k==='sp-next'){try{SPOT.player.nextTrack()}catch(e){}if(CR.st!=='spotify')crSet('spotify')}else if(o.k==='sp-prev'){try{SPOT.player.previousTrack()}catch(e){}}
+  else if(o.k==='sp-next'){spFrom(false);try{SPOT.player.nextTrack()}catch(e){}if(CR.st!=='spotify')crSet('spotify')}else if(o.k==='sp-prev'){spFrom(false);try{SPOT.player.previousTrack()}catch(e){}}
   else if(o.k==='sp-list')crSet('spotify',o.uri);else crSet(o.k)}
 // volume: the meter shows whatever is playing (Spotify has its own level, the built-in stations another); scroll while the wheel is open to change it
 function crVol(){return CR.st==='spotify'&&SPOT.player?(SPOT.vol!=null?SPOT.vol:.75):SFX.radioVol()}
-function crVolSet(v){v=Math.max(0,Math.min(1,Math.round(v*20)/20));if(CR.st==='spotify'&&SPOT.player){SPOT.vol=v;try{SPOT.player.setVolume(v)}catch(e){}}else SFX.radio(SFX.radioSt(),v);crVolDraw()}
+function crVolSet(v){v=Math.max(0,Math.min(1,Math.round(v*20)/20));if(CR.st==='spotify'&&SPOT.player){SPOT.vol=v;spApplyVol()}else SFX.radio(SFX.radioSt(),v);crVolDraw()}
 function crVolDraw(){const el=CR.el;if(!el)return;const v=crVol(),bars=el.querySelectorAll('.rwm i'),n=Math.round(v*bars.length);bars.forEach((b,i)=>{b.className=i<n?(i>=10?'on max':i>=8?'on hi':'on'):''});const m=el.querySelector('.rwv');m.style.opacity=CR.st?1:.45;m.querySelector('span').textContent=v<=0?'MUTED':Math.round(v*100)+'%'}
 function crHud(){if(CR.open)crDraw()}
 addEventListener('mousemove',e=>{if(CR.open){e.stopImmediatePropagation();crMove(e.movementX||0,e.movementY||0)}},true);
@@ -21701,10 +21713,10 @@ function phoneMusicApp(b,mk){
   mk('b','mustitle',tr?tr.name:(SPOT.dev?'Nothing playing':'Starting the player…'),card);mk('span','musartist',tr?(tr.artists||[]).map(a=>a.name).join(', '):(SPOT.err||'Pick a playlist below'),card);
   const seek=mk('div','musseek',null,card),bar=mk('div','musbar',null,seek),fill=mk('i',null,null,bar);fill.id='musFill';seek.title='Click or drag to skip';const tm=mk('div','mustime',null,card),tp=mk('span',null,'0:00',tm),td=mk('span',null,'0:00',tm);tp.id='musPos';td.id='musDur';spSeekBind(seek,bar,fill,tp);spSeekTick();
   const row=mk('div','musctl',null,card),btn=(lab,svg,fn)=>{const x=mk('button',null,null,row);x.type='button';x.setAttribute('aria-label',lab);x.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">'+svg+'</svg>';x.onclick=fn;return x};
-  btn('Previous track','<path d="M6 5h2v14H6zM20 5v14L9 12z"/>',()=>{try{SPOT.player.previousTrack()}catch(e){}});
-  const playing=spPlaying();btn(playing?'Pause':'Play',playing?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M7 4v16l13-8z"/>',async()=>{if(spPlaying())spPause();else if(SPOT.state)try{SPOT.player.activateElement&&SPOT.player.activateElement();await SPOT.player.resume()}catch(e){}else await spPlay();setTimeout(crDuck,400);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},500)}).classList.add('big');
-  btn('Next track','<path d="M16 5h2v14h-2zM4 5v14l11-7z"/>',()=>{try{SPOT.player.nextTrack()}catch(e){}});
-  const vl=mk('div','muslab','Volume');const v=mk('input');v.type='range';v.min=0;v.max=1;v.step=.05;v.value=SPOT.vol!=null?SPOT.vol:.75;v.setAttribute('aria-label','Spotify volume');v.className='spvol';const vp=()=>v.style.setProperty('--p',v.value*100+'%');vp();v.oninput=()=>{SPOT.vol=+v.value;vp();try{SPOT.player&&SPOT.player.setVolume(SPOT.vol)}catch(e){}};
+  btn('Previous track','<path d="M6 5h2v14H6zM20 5v14L9 12z"/>',()=>{spFrom(false);try{SPOT.player.previousTrack()}catch(e){}});
+  const playing=spPlaying();btn(playing?'Pause':'Play',playing?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M7 4v16l13-8z"/>',async()=>{if(spPlaying())spPause();else{spFrom(false);if(SPOT.state)try{SPOT.player.activateElement&&SPOT.player.activateElement();await SPOT.player.resume()}catch(e){}else await spPlay()}setTimeout(crDuck,400);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},500)}).classList.add('big');
+  btn('Next track','<path d="M16 5h2v14h-2zM4 5v14l11-7z"/>',()=>{spFrom(false);try{SPOT.player.nextTrack()}catch(e){}});
+  const vl=mk('div','muslab','Volume');const v=mk('input');v.type='range';v.min=0;v.max=1;v.step=.05;v.value=SPOT.vol!=null?SPOT.vol:.75;v.setAttribute('aria-label','Spotify volume');v.className='spvol';const vp=()=>v.style.setProperty('--p',v.value*100+'%');vp();v.oninput=()=>{SPOT.vol=+v.value;vp();spApplyVol()};
   mk('div','muslab','Search songs and albums');
   const sw=mk('div');sw.style.cssText='display:flex;gap:6px';const si=mk('input',null,null,sw);si.type='text';si.placeholder='Song, album or artist';si.maxLength=100;si.autocomplete='off';si.value=SPOT.q||'';si.setAttribute('aria-label','Search Spotify');si.oninput=()=>{SPOT.q=si.value};
   const sg=mk('button',null,'Search',sw);sg.type='button';sg.style.cssText='flex:none;padding:0 14px;border:0;cursor:pointer;background:#3a4658;color:var(--chalk);font:inherit;box-shadow:inset 0 2px 0 #52627a,inset 0 -4px 0 #1a2029';
@@ -21713,12 +21725,12 @@ function phoneMusicApp(b,mk){
     if(r.err){mk('div','musempty',r.err,sres);return}if(!r.tracks.length&&!r.albums.length){mk('div','musempty','No results for "'+r.q+'"',sres);return}
     const sec=(lab,arr)=>{if(!arr.length)return;mk('div','muslab',lab,sres);for(const t of arr){const row=mk('button','musrow',null,sres);row.type='button';const a=mk('span',null,t.name,row),c=mk('small',null,t.sub,row);a.style.cssText='display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';c.style.cssText='display:block;margin-top:2px;color:#9fb0c4;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';if(t.id&&r.alb&&r.alb.id===t.id)row.style.boxShadow='inset 3px 0 0 #1ed760';row.onclick=async()=>{
         if(t.id){a.textContent=t.name;c.textContent='Loading songs\u2026';let L=null;try{L=await spAlbum(t)}catch(e){}if(SPOT.sr!==r)return;if(!L){c.textContent=SPOT.err||'Couldn\u2019t load that album';return}r.tracks=L;r.alb={id:t.id,name:t.name};if(sres.isConnected){showRes(r);sres.scrollIntoView({block:'start'})}return}
-        await(t.ctx?spPlay(t.ctx,t.uri):spPlay(t.uri));setTimeout(crDuck,600);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},900)}}};
+        spFrom(false);await(t.ctx?spPlay(t.ctx,t.uri):spPlay(t.uri));setTimeout(crDuck,600);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},900)}}};
     sec(r.alb?'Songs on '+r.alb.name:'Songs',r.tracks);sec('Albums',r.albums)};
   let sTok=0;const doSearch=async()=>{const q=si.value.trim(),t=++sTok;if(!q){SPOT.q='';SPOT.sr=null;showRes(null);return}SPOT.q=q;SPOT.err='';showRes('busy');let r=null;try{r=await spSearch(q)}catch(e){}
     if(t!==sTok)return;SPOT.sr=r||{q,err:SPOT.err||'Search failed, try again',tracks:[],albums:[]};if(sres.isConnected)showRes(SPOT.sr);else if(PHONE.open&&PHONE.app==='music')phoneGo('music')};
   sg.onclick=doSearch;si.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();doSearch()}};if(SPOT.sr)showRes(SPOT.sr);
-  mk('div','muslab','Your playlists');const list=mk('div','muslist');spLists().then(L=>{if(!L.length){mk('div','musempty','No playlists found',list);return}for(const p of L){const r=mk('button','musrow',null,list);r.type='button';mk('span',null,p.name,r);r.onclick=async()=>{await spPlay(p.uri);setTimeout(crDuck,600);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},900)}}});
+  mk('div','muslab','Your playlists');const list=mk('div','muslist');spLists().then(L=>{if(!L.length){mk('div','musempty','No playlists found',list);return}for(const p of L){const r=mk('button','musrow',null,list);r.type='button';mk('span',null,p.name,r);r.onclick=async()=>{spFrom(false);await spPlay(p.uri);setTimeout(crDuck,600);setTimeout(()=>{if(PHONE.app==='music')phoneGo('music')},900)}}});
   const out=mk('button','btn2','Spotify settings');out.type='button';out.style.cssText='width:100%;height:32px;margin-top:12px;background:#3a4658;color:var(--chalk);box-shadow:inset 0 2px 0 #52627a,inset 0 -4px 0 #1a2029';out.onclick=()=>spSetup()} // secondary look spelled out: as the first button in its panel it was picking up the green primary text and edge colours
 // keep the progress bar moving while the app is open
 setInterval(spSeekTick,500);
@@ -23488,9 +23500,9 @@ function pcSpotify(root){
   const song=(t,img)=>({uri:t.uri,name:t.name,by:who(t.artists),img:pic(t.album)||img||'',ms:t.duration_ms||0});
   const cur=()=>SPOT.state&&SPOT.state.track_window&&SPOT.state.track_window.current_track;
   const after=()=>{crDuck();pcSpRefresh()};
-  const playList=async(uris,at)=>{if(!SPOT.dev){SPOT.err='Spotify is still starting up, try again in a moment';pcSpRefresh();return}try{SPOT.player.activateElement&&SPOT.player.activateElement()}catch(e){}SPOT.err='';
+  const playList=async(uris,at)=>{if(!SPOT.dev){SPOT.err='Spotify is still starting up, try again in a moment';pcSpRefresh();return}try{SPOT.player.activateElement&&SPOT.player.activateElement()}catch(e){}SPOT.err='';spFrom(true);
     await spApi('/me/player','PUT',{device_ids:[SPOT.dev],play:false});SPOT.err='';const r=await spApi('/me/player/play?device_id='+encodeURIComponent(SPOT.dev),'PUT',{uris:uris.slice(0,100),offset:{uri:at}});if(r)spOnly();after()};
-  const play=async(uri,at)=>{await spPlay(uri,at);after()};
+  const play=async(uri,at)=>{spFrom(true);await spPlay(uri,at);after()};
   const rows=(L,ctx)=>{for(const t of L){const b=pcE('button','sx-row',null,main);b.dataset.u=t.uri;art(t.img,b);const m=pcE('span',null,null,b);pcE('b',null,t.name,m);pcE('small',null,t.by,m);pcE('small',null,spFmt(t.ms),b);
     b.onclick=()=>{if(ctx)play(ctx,t.uri);else{const i=L.indexOf(t);playList(L.slice(i).concat(L.slice(0,i)).map(q=>q.uri),t.uri)}}}};
   const cards=(L,par,open)=>{const g=pcE('div','sx-grid',null,par);for(const p of L){const b=pcE('button','sx-card',null,g);art(p.img,b);pcE('b',null,p.name,b);pcE('small',null,p.sub||'',b);b.onclick=()=>open(p)}};
@@ -23521,11 +23533,11 @@ function pcSpotify(root){
     if(!V.in){const m=pcE('div','sx-main sx-off',null,el);pcE('h2',null,'Spotify',m);pcE('p',null,'Play your own Spotify on this computer. You need Spotify Premium and a free Spotify developer app.',m);pcE('button','sx-go','Connect Spotify',m).onclick=()=>spSetup();return}
     side=pcE('nav','sx-side',null,el);main=pcE('div','sx-main',null,el);const bar=pcE('div','sx-bar',null,el),now=pcE('div','sx-now',null,bar);nowArt=art('',now);const nm=pcE('span',null,null,now);nowT=pcE('b',null,'',nm);nowA=pcE('small',null,'',nm);
     const mid=pcE('div',null,null,bar),ctl=pcE('div','sx-ctl',null,mid),B=(lab,fn,c)=>{const b=pcE('button',c||'',null,ctl);b.setAttribute('aria-label',lab);b.onclick=fn;return b},ic=d=>'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="'+d+'"/></svg>';
-    B('Previous track',()=>{try{SPOT.player.previousTrack()}catch(e){}}).innerHTML=ic('M6 5h2v14H6zM20 5v14L9 12z');
-    pp=B('Play',async()=>{if(spPlaying())spPause();else if(SPOT.state)try{SPOT.player.activateElement&&SPOT.player.activateElement();await SPOT.player.resume()}catch(e){}else await spPlay();setTimeout(after,400)},'pp');pp.ic=ic;
-    B('Next track',()=>{try{SPOT.player.nextTrack()}catch(e){}}).innerHTML=ic('M16 5h2v14h-2zM4 5v14l11-7z');
+    B('Previous track',()=>{spFrom(true);try{SPOT.player.previousTrack()}catch(e){}}).innerHTML=ic('M6 5h2v14H6zM20 5v14L9 12z');
+    pp=B('Play',async()=>{if(spPlaying())spPause();else{spFrom(true);if(SPOT.state)try{SPOT.player.activateElement&&SPOT.player.activateElement();await SPOT.player.resume()}catch(e){}else await spPlay()}setTimeout(after,400)},'pp');pp.ic=ic;
+    B('Next track',()=>{spFrom(true);try{SPOT.player.nextTrack()}catch(e){}}).innerHTML=ic('M16 5h2v14h-2zM4 5v14l11-7z');
     const sk=pcE('div','sx-seek',null,mid);tp=pcE('span',null,'0:00',sk);const hit=pcE('div','sx-hit',null,sk),tr=pcE('div','sx-track',null,hit);fill=pcE('i',null,null,tr);td=pcE('span',null,'0:00',sk);spSeekBind(hit,tr,fill,tp);
-    const vw=pcE('label','sx-vol','Volume',bar);vol=pcE('input',null,null,vw);vol.type='range';vol.min=0;vol.max=1;vol.step=.05;vol.value=SPOT.vol!=null?SPOT.vol:.75;vol.oninput=()=>{SPOT.vol=+vol.value;try{SPOT.player&&SPOT.player.setVolume(SPOT.vol)}catch(e){}};
+    const vw=pcE('label','sx-vol','Volume',bar);vol=pcE('input',null,null,vw);vol.type='range';vol.min=0;vol.max=1;vol.step=.05;vol.value=SPOT.vol!=null?SPOT.vol:.75;vol.oninput=()=>{SPOT.vol=+vol.value;spApplyVol()};
     V.iv=setInterval(()=>{if(!el.isConnected){clearInterval(V.iv);SPOT.views.delete(V);return}tick()},500);open(V.view)};
   const tick=()=>{const s=SPOT.state;if(!s||SPOT.seeking)return;const p=spPos();fill.style.width=Math.min(100,100*p/Math.max(1,s.duration))+'%';tp.textContent=spFmt(p);td.textContent=spFmt(s.duration)};
   V.sync=()=>{const inn=!!SPOT.tok;if(inn!==V.in){V.in=inn;build();if(inn){if(!SPOT.player)spSDK()}}if(!inn)return;const t=cur();
@@ -23622,7 +23634,7 @@ function pcScreenAt(src){const kind=pcKind(src),S=PC_SCR[kind];if(!S)return fals
   return{w:src.e?S.w:S.w*S.fs,h:src.e?S.h:S.h*S.fs}}
 function pcWorldTick(){if(PCDEAD.length)pcDeadTick();const el=PCOS.el;if(!el||PCOS.open)return;let on=false;const src=PCOS.src;
   if(src&&PCOS.wins.length&&!menuOpen){if(!pcSrcOk(src)){PCOS.src=null;pcHush()}else{const S=pcScreenAt(src);if(S){camera.updateMatrixWorld(); /* this frame's camera, not the last one drawn: a frame behind and the picture slides about on the screen as you move */_pcV.setFromMatrixPosition(_pcM);const d=_pcV.distanceTo(camera.position);_pcN.setFromMatrixColumn(_pcM,2).normalize();const face=_pcN.dot(_pcA_v.copy(camera.position).sub(_pcV));
-      pcVol(d>22?0:Math.round(100*Math.pow(1-d/22,1.3)));if(d<18&&face>.02&&pcHoleFit(S)){const A=_pcA.multiplyMatrices(camera.matrixWorldInverse,_pcM).elements,r=PCOS.rect||(PCOS.rect=pcRect()),VW=innerWidth/2,VH=innerHeight/2,f=camera.projectionMatrix.elements[5]*VH,sx=S.w/r.w,sy=S.h/r.h,X0=-(r.x+r.w/2)*sx,Y0=(r.y+r.h/2)*sy,x0=A[0]*X0+A[4]*Y0+A[12],y0=A[1]*X0+A[5]*Y0+A[13],w0=-(A[2]*X0+A[6]*Y0+A[14]);
+      pcVol(Math.round(100*pcFall(d)));if(d<18&&face>.02&&pcHoleFit(S)){const A=_pcA.multiplyMatrices(camera.matrixWorldInverse,_pcM).elements,r=PCOS.rect||(PCOS.rect=pcRect()),VW=innerWidth/2,VH=innerHeight/2,f=camera.projectionMatrix.elements[5]*VH,sx=S.w/r.w,sy=S.h/r.h,X0=-(r.x+r.w/2)*sx,Y0=(r.y+r.h/2)*sy,x0=A[0]*X0+A[4]*Y0+A[12],y0=A[1]*X0+A[5]*Y0+A[13],w0=-(A[2]*X0+A[6]*Y0+A[14]);
         if(-A[14]>.12){const m=[-VW*A[2]*sx+f*A[0]*sx,-VH*A[2]*sx-f*A[1]*sx,0,-A[2]*sx,VW*A[6]*sy-f*A[4]*sy,VH*A[6]*sy+f*A[5]*sy,0,A[6]*sy,0,0,1,0,VW*w0+f*x0,VH*w0-f*y0,0,w0];el.style.transform='matrix3d('+m.map(v=>v.toFixed(8)).join()+')';on=true}}}}}
   if(on!==PCOS.world){PCOS.world=on;el.classList.toggle('world',on);el.classList.toggle('hid',!on);if(!on)el.style.transform=''}if(pcHole)pcHole.visible=on}
 const _pcA_v=new THREE.Vector3();
@@ -33408,7 +33420,7 @@ vec3 nrmAt(vec2 uv,vec3 p){vec2 e=1./uRes;vec3 a=posUV(uv+vec2(e.x,0.))-p,b=p-po
 const RT_OUT=RT_GRID+`uniform float uTime,uWet,uSea;uniform vec2 uFog;in vec2 vUv;out vec4 o;
 vec3 smoothC(vec2 uv){vec2 e=1./uRes;vec3 m=texture(tCol,uv).rgb,a=texture(tCol,uv+e*vec2(-1.,-1.)).rgb,b=texture(tCol,uv+e*vec2(1.,-1.)).rgb,c=texture(tCol,uv+e*vec2(-1.,1.)).rgb,d=texture(tCol,uv+e).rgb;const vec3 w=vec3(.299,.587,.114);float lm=dot(m,w),la=dot(a,w),lb=dot(b,w),lc=dot(c,w),ld=dot(d,w),lo=min(lm,min(min(la,lb),min(lc,ld))),hi=max(lm,max(max(la,lb),max(lc,ld)));if(hi-lo<max(.05,hi*.12))return m;
   vec2 g=vec2(-((la+lb)-(lc+ld)),(la+lc)-(lb+ld));g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+ld)*.03,.008)),-8.,8.)*e;vec3 x=.5*(texture(tCol,uv+g*-.1667).rgb+texture(tCol,uv+g*.1667).rgb),y=x*.5+.25*(texture(tCol,uv-g*.5).rgb+texture(tCol,uv+g*.5).rgb);float ly=dot(y,w);return ly<lo||ly>hi?x:y;}
-void main(){float z=texture(tDep,vUv).r;gl_FragDepth=z;vec3 col=smoothC(vUv),p=posAt(vUv,z),v=normalize(p-uCam);float D=z>=.99999?1e5:length(p-uCam);
+void main(){float z=texture(tDep,vUv).r;gl_FragDepth=z;if(texture(tCol,vUv).a<.004){o=vec4(0.);return;} /* a computer or TV screen: left see-through, for the page behind to show */vec3 col=smoothC(vUv),p=posAt(vUv,z),v=normalize(p-uCam);float D=z>=.99999?1e5:length(p-uCam);
   // what the pixel is seen through or on: water and glass in front of it, the sea, or ground wet with rain
   float T=-1.,F=0.;vec3 N=vec3(0.,1.,0.),hn;vec4 h;vec3 s0=uCam-uOrg;vec4 inside=cell(ivec3(floor(s0)));if(inside.a<.1){float t=march(uCam,v,150,min(D,110.)+.02,0,hn,h);if(t>0.&&h.a<.7){T=t;N=hn;F=h.a>.4?.10:.16;}}
   if(uSea>0.&&v.y<-.001&&uCam.y>uSea){float t=(uSea-uCam.y)/v.y;if(t<D*1.004+.08+D*D*4e-6&&(T<0.||t<T)){T=t;N=vec3(0.,1.,0.);F=.16;}}

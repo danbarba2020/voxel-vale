@@ -1,4 +1,4 @@
-# Voxel Vale
+# Blockwise
 
 public/index.html          the game
 functions/api/spawn.js     AI spawner (Cloudflare Pages Function, needs a Workers AI binding named AI)

@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.986</div>
+<div class="lver">v1.987</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11393,7 +11393,7 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
       else if(m.punchT>0){m.punchT-=dt;rig.armR.rotation.set(-1.7,0,0);rig.armL.rotation.set(-1.2,0,0)}else if(hostile&&dpl<4&&!(m.held&&m.held.type==='gun')){rig.armL.rotation.x=-.9;rig.armR.rotation.x=-.9}
       // someone shooting a gun keeps it raised and steady between shots (each shot just kicks it a little), and lowers it a few seconds after the last one
       // a firefighter with a hose, spraying or just dragging it to the next spot, has their axe put away until they let go of it
-      {const hol=!hostile&&copAtRest(m),hs=!!(m.hose||m._hose&&m._hose.visible)||handsFull(m)||hol;if(hs!==!!m._hoseHid||hol||m.hose){m._hoseHid=hs;const hh=npcHand(m);if(hh)for(const c of hh.children)c.visible=!hs}}
+      {const hol=!hostile&&copAtRest(m),hs=!!(m.hose||m._hose&&m._hose.visible)||handsFull(m)||(MP.role&&!hldMine(m)?!!m._netHid:hol);if(hs!==!!m._hoseHid||hs||m.hose){m._hoseHid=hs;const hh=npcHand(m);if(hh)for(const c of hh.children)c.visible=!hs}}
       if(m.hose){const q=m.hose.p||0;rig.armR.rotation.set(-1.5-q,-.18,0);rig.armL.rotation.set(-1.45-q,.62,.05);m._aimPose=1}else{const bw=m.held&&m.held.type==='bow',aiming=m.held&&(m.held.type==='gun'||bw)&&!m.swim&&!(m.fear&&m.fear.cower)&&!(m.disSafe&&m.disSafe.climb)&&(m.gunAimTo>performance.now()||(hostile&&dpl<40)||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!(m.cmd.target.crim&&m.cmd.target.crim.st!=='fight')));
         if(aiming){const k=m.kickT>0?(m.kickT-=dt,Math.max(0,m.kickT)/.12):0,two=twoGun(m.held);// arms, gun and head all tip up or down to whoever they're aiming at, on a roof or down in the street
           const tg=m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&m.cmd.target.pos&&!m.cmd.target.dead?m.cmd.target.pos:m.crim&&m.crim.v?m.crim.v.pos:P.pos,el=Math.max(-1.15,Math.min(1.25,Math.atan2(tg.y-p.y,Math.max(.6,Math.hypot(tg.x-p.x,tg.z-p.z)))));m._el=(m._el||0)+(el-(m._el||0))*Math.min(1,dt*9);const u=m._el;
@@ -21305,15 +21305,40 @@ function sosFxOff(o){if(o._jet)o._jet.visible=false;if(o._hose)o._hose.visible=f
 function ffHoseRun(S,o,cp){const N=sosNoz(o),side=S.c.e.veh.hd;const h=o._hs=Math.abs(o.pos.y-(cp.y-.6))<2.4?[cp.x-Math.cos(side)*1.2,cp.y-.1,cp.z+Math.sin(side)*1.2,cp.y-.7]:o.sp&&Math.abs(o.pos.y-o.sp.y)<2.2?[o.sp.x,o.sp.y+.9,o.sp.z,o.sp.y]:null;if(h)hoseSet(o,h[0],h[1],h[2],h[3],N.x,N.y-.05,N.z,o.pos.y);else if(o._hose)o._hose.visible=false}
 // friends don't run the crews, so the host tells them where each hose starts, what it's spraying and where the deck gun is aimed.
 // Their game draws it all from the firefighter as they see them, so the nozzle stays in those hands
-const FFX={send:0,had:false,in:null,at:0,crew:new Map(),guns:[],pt:0};
+const FFX={send:0,had:false,in:null,at:0,crew:new Map(),guns:[],pt:0,pup:new Map(),ropes:[]};
 function ffxNet(dt){if(MP.role!=='host'||(FFX.send-=dt)>0)return;FFX.send=.15;const c=[],g=[],r=v=>+v.toFixed(2);
   for(const S of SOS.calls){if(S.k!=='fire')continue;
     if(S._mj&&S._mj.visible&&S.mtg&&S.c.e){const p=S.c.e.b.position,T=S.mtg.T;g.push([p.x,p.y+2.3,p.z,T.x,T.y,T.z].map(r))}
     for(const o of S.crew){if(!o.nid||o.dead||o.lr)continue;const h=o._hose&&o._hose.visible&&o._hs,j=o._jet&&o._jet.visible&&o._jt;
       if(h||j||o.hose)c.push([o.nid,h?h.map(r):0,o.hose?r(o.hose.p||0):null,j?[r(j.x),r(j.y),r(j.z)]:0])}}
-  const any=c.length>0||g.length>0;if(any||FFX.had)bcast({t:'ffx',c,g});FFX.had=any}
+  const a=[],rp=[];for(const S of SOS.calls){if(!S.air)continue;if(S.rope){const q=S.rope.position;rp.push([q.x,q.y,q.z,S.rope.scale.y].map(r))}
+    for(const m of[...(S.climb||[]).map(q=>q.m),S.w&&S.w.m,S.w&&S.w.p]){if(!m||!m.g||m.g.parent!==scene||mobs.includes(m))continue;const L=m.g.userData.rag||{},R=m.g.rotation,q=m.g.position;
+      a.push([m.nid||(m.nid=Math.random().toString(36).slice(2,10)),String(m.spec.t||''),m.spec.seed|0,...[q.x,q.y,q.z,R.y,R.x,L.legL?L.legL.rotation.x:0,L.armL?L.armL.rotation.x:0].map(r)])}}
+  const any=c.length>0||g.length>0||a.length>0||rp.length>0;if(any||FFX.had)bcast({t:'ffx',c,g,a,rp});FFX.had=any}
 function ffxRecv(d){if(MP.role!=='client'||!Array.isArray(d.c)||!Array.isArray(d.g))return;FFX.in=d;FFX.at=performance.now()}
-function ffxTick(dt){ffxNet(dt);
+// the winch and the climb aboard take people off the `mobs` list, so friends get them as stand-ins posed from the host's numbers
+function ffxAir(d,dt){const seen=new Set(),k=Math.min(1,dt*14);
+  for(const q of d&&Array.isArray(d.a)?d.a.slice(0,8):[]){if(!Array.isArray(q)||q.length!==10||!q.slice(3).every(Number.isFinite))continue;const[id,t,seed,x,y,z,ry,rx,leg,arm]=q;seen.add(id);
+    let o=FFX.pup.get(id);if(!o){const m=mobById(id);if(m)mobGone(m);const g=new THREE.Group();g.rotation.order='YXZ';g.position.set(x,y,z);g.rotation.y=ry;const rig=buildPerson(g,personLook(String(t),seed|0));scene.add(g);FFX.pup.set(id,o={g,rig})}
+    const p=o.g.position,R=o.g.rotation,J=o.rig;p.x+=(x-p.x)*k;p.y+=(y-p.y)*k;p.z+=(z-p.z)*k;R.y+=Math.atan2(Math.sin(ry-R.y),Math.cos(ry-R.y))*k;R.x=rx;
+    if(J.legL){J.legL.rotation.x=leg;J.legR.rotation.x=leg}if(J.armL){J.armL.rotation.x=arm;J.armR.rotation.x=arm}}
+  for(const[id,o]of FFX.pup)if(!seen.has(id)){scene.remove(o.g);o.g.traverse(c=>c.geometry&&c.geometry.dispose());FFX.pup.delete(id)}
+  const rp=d&&Array.isArray(d.rp)?d.rp.filter(q=>Array.isArray(q)&&q.length===4&&q.every(Number.isFinite)).slice(0,2):[];
+  rp.forEach((q,i)=>{let m=FFX.ropes[i];if(!m){m=FFX.ropes[i]=new THREE.Mesh(new THREE.BoxGeometry(.05,1,.05),new THREE.MeshLambertMaterial({color:0x2b2f36}));scene.add(m)}m.position.set(q[0],q[1],q[2]);m.scale.y=q[3]});
+  while(FFX.ropes.length>rp.length){const m=FFX.ropes.pop();scene.remove(m);m.geometry.dispose();m.material.dispose()}}
+// what people are holding: whoever runs someone says when they draw, swap, put away or lose it
+const HLD={t:0,k:'',n:0,items:new Map()};
+const hldMine=m=>m.netOwner===MP.myNet||MP.role==='host'&&!m.netOwner;
+const hldKey=it=>!it?'':it.police&&it.type==='gun'?'p:'+(/shotgun/i.test(it.name)?'shotgun':/rifle/i.test(it.name)?'rifle':'pistol'):String(it.name||'').toLowerCase().slice(0,60);
+function hldNet(dt){if(!MP.role||(HLD.t-=dt)>0)return;HLD.t=.25;const l=[];
+  for(const m of mobs){if(!netMob(m)||m.spec.k!=='person'||!m.rig||!hldMine(m)||!(m.held||m._hld))continue;m._hld=true;l.push([m.nid,hldKey(m.held),m._hoseHid?1:0]);if(l.length>=80)break}
+  const k=JSON.stringify(l);if(!l.length||k===HLD.k&&++HLD.n<12)return;HLD.k=k;HLD.n=0;sendUp({t:'mhd',l})}
+function hldRecv(d){if(!Array.isArray(d.l))return;for(const q of d.l.slice(0,80)){if(!Array.isArray(q))continue;const[nid,key,hid]=q,m=mobById(nid);if(!m||m.dead||!m.rig||!m.spec||m.spec.k!=='person'||hldMine(m)||typeof key!=='string')continue;
+  m._netHid=!!hid;if(m._nk===key&&!!m.held===!!key)continue;m._nk=key;
+  try{const h=npcHand(m);if(!key){if(h)while(h.children.length)h.remove(h.children[0]);m.held=null}
+    else{const cs=curSpawn;curSpawn=null;try{let it=HLD.items.get(key);if(!it){it=key.startsWith('p:')?policeGun(key.slice(2)):captureItem(key.slice(0,60));if(it)HLD.items.set(key,it)}if(it)npcEquip(m,key,it)}finally{curSpawn=cs}}
+    m._hoseHid=false;if(m._netHid&&h){m._hoseHid=true;for(const c of h.children)c.visible=false}}catch(e){console.error(e)}}}
+function ffxTick(dt){ffxNet(dt);hldNet(dt);
   // nothing heard for a while (they've gone, or the line has): take it all down rather than leave it hanging there
   const d=MP.role==='client'&&performance.now()-FFX.at<2000?FFX.in:null,live=new Set(),nums=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
   let splash=false;if(d&&(FFX.pt+=dt)>.3){FFX.pt=0;splash=true}
@@ -21326,7 +21351,8 @@ function ffxTick(dt){ffxNet(dt);
   for(const[nid,m]of FFX.crew)if(!live.has(nid)){sosFxDrop(m);FFX.crew.delete(nid)}
   const G=d?d.g.filter(q=>nums(q,6)).slice(0,4):[];
   G.forEach((q,i)=>{const j=FFX.guns[i]||(FFX.guns[i]=jetMake());jetSet(j,q[0],q[1],q[2],q[3],q[4],q[5],dt);if(splash)wet(q.slice(3))});
-  while(FFX.guns.length>G.length){const j=FFX.guns.pop();scene.remove(j);j.geometry.dispose()}}
+  while(FFX.guns.length>G.length){const j=FFX.guns.pop();scene.remove(j);j.geometry.dispose()}
+  ffxAir(d,dt)}
 function sosFxDrop(o){for(const k of['_jet','_hose']){const q=o[k];if(q){scene.remove(q);q.geometry.dispose();o[k]=null}}o.hose=null;o.ffNz=false}
 function sosAddCrew(S,p){const cs=curSpawn;let m=null;try{curSpawn=null;const a=Math.random()*6.28;m=spawnMob({k:'person',t:S.crewT||S.role,seed:Math.floor(Math.random()*999)},{x:p.x+Math.cos(a)*2.5,z:p.z+Math.sin(a)*2.5,f:0})}catch(e){m=null}finally{curSpawn=cs}if(m){m.ambient=true;m.noWarp=true;m.cmd={type:'stay'};S.crew.push(m)}return m}
 function sosSay(S,m,key,t){S.said=S.said||{};if(!m||S.said[key])return;S.said[key]=1;mobSay(m,t)}
@@ -29973,6 +29999,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='wanted'){try{wantedRemote(id,d)}catch(e){}}
   else if(d.t==='gunpt'){try{const e=dyn.find(q=>q.vid===d.v&&q.veh),r=MP.players.get(id);if(e&&r&&r.target&&Math.hypot(e.b.position.x-r.target.x,e.b.position.z-r.target.z)<32)driverPanic(e,{x:r.target.x,y:r.target.y,z:r.target.z})}catch(e){}}
   else if(d.t==='msay'){try{sayRecv(d)}catch(e){}bcast(d,conn)}
+  else if(d.t==='mhd'){hldRecv(d);bcast(d,conn)}
   else if(d.t==='pst'){d.o=id;try{prodNet(d)}catch(e){}bcast(d,conn)}
   else if(d.t==='gop'||d.t==='gget'||d.t==='gtake'){try{const r=MP.players.get(id);gstHost(gangKey(id),d,id)}catch(e){console.error(e)}}
   else if(d.t==='bp'){if(ownStale('b'+d.k,id))return;try{ballRecv(d)}catch(e){}bcast(d,conn)}
@@ -30040,7 +30067,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
-    case'gad':gadRecv(d);break;case'spr':mistRecv(d);break;case'mbrn':burnRecv(d);break;case'ffx':ffxRecv(d);break;case'mop':mopRecv(d);break;case'horn':hornRecv(d);break;case'romtk':romTkGot(d);break;case'rise':riseRecv(d);break;case'mfl':floorRecv(d);break;case'adz':adRecv(d);break;case'spl':splatRecv(d);break;case'mpnt':{const m=mobById(d.nid);if(m)paintMob(m,d.c);break}case'rng':rgDo(d);break;case'nick':nickTake();break;case'tire':tireRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
+    case'gad':gadRecv(d);break;case'spr':mistRecv(d);break;case'mbrn':burnRecv(d);break;case'ffx':ffxRecv(d);break;case'mhd':hldRecv(d);break;case'mop':mopRecv(d);break;case'horn':hornRecv(d);break;case'romtk':romTkGot(d);break;case'rise':riseRecv(d);break;case'mfl':floorRecv(d);break;case'adz':adRecv(d);break;case'spl':splatRecv(d);break;case'mpnt':{const m=mobById(d.nid);if(m)paintMob(m,d.c);break}case'rng':rgDo(d);break;case'nick':nickTake();break;case'tire':tireRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'msay':try{sayRecv(d)}catch(e){}break;case'pst':try{prodNet(d)}catch(e){}break;case'gops':try{gsRecv(d)}catch(e){}break;case'gtaker':try{gtakeRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;

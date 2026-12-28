@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.969</div>
+<div class="lver">v1.970</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -24221,7 +24221,7 @@ function mgBroadcast(){try{if(!MP.role||MP.role==='host')bansSync()}catch(e){}if
 function mgSend(op){if(!MP.role||MP.role==='host')mgApply(op,myId());else sendUp({t:'mgq',op})}
 function mgRecvState(s){if(!s||typeof s!=='object'||!s.games)return;MG=s;mgApplySelf();mgRefreshUI()}
 function mgOnJoin(pid){if(MG.def&&MG.games[MG.def]&&!gameOf(pid)&&mgHumans(MG.games[MG.def]).length<mgMax(MG.games[MG.def])){const g=MG.games[MG.def];g.pl[pid]=mgBalance(g);MG.rev++;}if(MP.role==='host')setTimeout(()=>bcast({t:'mg',s:MG}),300)}
-function mgOnLeave(pid){let ch=false;for(const g of Object.values(MG.games))if(g.pl[pid]!=null){delete g.pl[pid];ch=true}if(ch){mgPrune();try{ecTrack()}catch(e){}MG.rev++;mgBroadcast()}}
+function mgOnLeave(pid){let ch=false;for(const g of Object.values(MG.games))if(g.pl[pid]!=null){const who=MP.role==='host'&&roleWho(pid);if(who)MGP.set(who,{who,gid:g.id,team:g.pl[pid],kills:g.kills[pid],lv:g.lv&&g.lv[pid],until:Date.now()+180000});delete g.pl[pid];ch=true}if(ch){mgPrune();try{ecTrack()}catch(e){}MG.rev++;mgBroadcast()}}
 const MG_KEY=()=>'vv-mg-'+seed+'-'+(worldMode||'');
 function mgSave(){if(MP.role&&MP.role!=='host'||MP.cover||CV.sw)return;try{const s=JSON.parse(JSON.stringify(MG));for(const g of Object.values(s.games))if(!g.ded)delete s.games[g.id];if(s.def&&!s.games[s.def])s.def=null;for(const g of Object.values(s.games)){g.pl={};g.score=g.teams.map(()=>0);g.kills={}}localStorage.setItem(MG_KEY(),JSON.stringify(s))}catch(e){}}
 function mgLoad(){try{const s=JSON.parse(localStorage.getItem(MG_KEY())||'null');MG=s&&s.games?s:{games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}catch(e){MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0}}MG.roles={};for(const g of Object.values(MG.games))if(g.ownerKey){g.ownTag=walletOwnTag(g);delete g.ownerKey}ownersReset();for(const q of(MP.role==='host'?MP.conns.keys():[])){roleRestore(q);ownerRestore(q)}try{bansSync()}catch(e){}MGX.key='';mgApplySelf();try{ownLoad()}catch(e){}}
@@ -29708,12 +29708,14 @@ function mgKeep(){if(MGR||!WREADY||WBUSY||MP.role==='client'||MP.cover||MP.build
   if(!Object.keys(games).length){sessionStorage.removeItem(MGRUN);return}const S=MGX.stash,eq=o=>{const w={};for(const k in o)w[k]=soloItem(o[k])||null;return w};
   sessionStorage.setItem(MGRUN,JSON.stringify({t:Date.now(),seed,mode:worldMode,def:MG.def,games,pend,me:S&&{inv:S.inv.map(soloItem),bag:S.bag.map(soloItem),equip:eq(S.equip),species:S.species,abil:S.abil,pos:{x:S.pos.x,y:S.pos.y,z:S.pos.z},av:S.av,wTpl:MGX.wTpl||null}}))}catch(e){console.error(e)}}
 function mgResume(){const R=MGR;MGR=null;if(!R||R.seed!==seed||R.mode!==worldMode)return;try{const away=Date.now()-R.t;
-  for(const g of Object.values(R.games)){g.rs=(g.rs||0)+away;MG.games[g.id]=g}MG.def=R.def;MGP.clear();for(const q of R.pend||[])MGP.set(q.who,Object.assign(q,{until:Date.now()+180000}));
+  for(const g of Object.values(R.games)){if(g.owner!=='h')g.owner='gone';g.rs=(g.rs||0)+away;MG.games[g.id]=g}MG.def=R.def;MGP.clear();for(const q of R.pend||[])MGP.set(q.who,Object.assign(q,{until:Date.now()+180000}));
   const S=R.me;if(S){MGX.stash={inv:S.inv.map(mgUnpack),bag:S.bag.map(mgUnpack),equip:Object.fromEntries(Object.entries(S.equip).map(([k,i])=>[k,mgUnpack(i)])),species:S.species,abil:S.abil,pos:new THREE.Vector3(S.pos.x,S.pos.y,S.pos.z),av:S.av};MGX.wTpl=S.wTpl}
   // you're already wearing the loadout: mark it as applied so it isn't handed out again, and put the team's powers back
   const me=mgMe();if(me&&S){const t=me.t;MGX.gk=me.g.id+':'+me.ti+':'+JSON.stringify(t);MGX.key=MGX.gk+':'+(me.g.round||0);MGX.rk=me.g.id+':'+(me.g.round||0);P.mgSpd=t.spd;setPlayerSize(t.size);P.mgArmor=100/t.hp;P.mgFly=t.fly;if(t.av)applyAvatar(t.av,true);if(t.sp)setSpecies({a:(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0],t:t.sp},true)}
+  for(const q of MP.conns.keys()){mgSeatBack(q);ownerRestore(q)}
   MG.rev++;mgBroadcast()}catch(e){console.error(e)}}
 function mgSeatBack(pid){const who=roleWho(pid),q=who&&MGP.get(who);if(!q)return;MGP.delete(who);const g=MG.games[q.gid];if(!g||q.until<Date.now()||gameOf(pid))return;g.pl[pid]=q.team<g.teams.length?q.team:mgBalance(g);if(q.kills)g.kills[pid]=q.kills;if(q.lv!=null)(g.lv||(g.lv={}))[pid]=q.lv;MG.rev++}
+setInterval(()=>{let gone=false;for(const[w,q]of MGP)if(q.until<Date.now()){MGP.delete(w);gone=true}if(gone&&MP.role!=='client'){mgPrune();MG.rev++;mgBroadcast()}},3000); // nobody came back for a held seat
 setInterval(mgKeep,3000);addEventListener('pagehide',mgKeep); // registered before the host's own pagehide, which drops everyone
 // ---------- auto re-host: a refresh brings the server back with the same code; a closed tab lets it lapse ----------
 const REHOST_KEY='vv-rehost',REHOST_WINDOW=90000;

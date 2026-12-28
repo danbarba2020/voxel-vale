@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.985</div>
+<div class="lver">v1.986</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -21302,14 +21302,38 @@ function hoseSet(o,ax,ay,az,ay0,bx,by,bz,by0){const now=clock.elapsedTime;if(o._
   if(!o._hose){o._hose=new THREE.Mesh(geo,SOSFX.hm);o._hose.frustumCulled=false;scene.add(o._hose)}else{o._hose.geometry.dispose();o._hose.geometry=geo}o._hose.k=key;o._hose.t=now;o._hose.visible=true}
 function sosFxOff(o){if(o._jet)o._jet.visible=false;if(o._hose)o._hose.visible=false;o.hose=null;o.ffNz=false}
 // the hose run: from the engine when they're on its level, else from the riser by the lift they came up in
-function ffHoseRun(S,o,cp){const N=sosNoz(o),side=S.c.e.veh.hd;if(Math.abs(o.pos.y-(cp.y-.6))<2.4)hoseSet(o,cp.x-Math.cos(side)*1.2,cp.y-.1,cp.z+Math.sin(side)*1.2,cp.y-.7,N.x,N.y-.05,N.z,o.pos.y);else if(o.sp&&Math.abs(o.pos.y-o.sp.y)<2.2)hoseSet(o,o.sp.x,o.sp.y+.9,o.sp.z,o.sp.y,N.x,N.y-.05,N.z,o.pos.y);else if(o._hose)o._hose.visible=false}
+function ffHoseRun(S,o,cp){const N=sosNoz(o),side=S.c.e.veh.hd;const h=o._hs=Math.abs(o.pos.y-(cp.y-.6))<2.4?[cp.x-Math.cos(side)*1.2,cp.y-.1,cp.z+Math.sin(side)*1.2,cp.y-.7]:o.sp&&Math.abs(o.pos.y-o.sp.y)<2.2?[o.sp.x,o.sp.y+.9,o.sp.z,o.sp.y]:null;if(h)hoseSet(o,h[0],h[1],h[2],h[3],N.x,N.y-.05,N.z,o.pos.y);else if(o._hose)o._hose.visible=false}
+// friends don't run the crews, so the host tells them where each hose starts, what it's spraying and where the deck gun is aimed.
+// Their game draws it all from the firefighter as they see them, so the nozzle stays in those hands
+const FFX={send:0,had:false,in:null,at:0,crew:new Map(),guns:[],pt:0};
+function ffxNet(dt){if(MP.role!=='host'||(FFX.send-=dt)>0)return;FFX.send=.15;const c=[],g=[],r=v=>+v.toFixed(2);
+  for(const S of SOS.calls){if(S.k!=='fire')continue;
+    if(S._mj&&S._mj.visible&&S.mtg&&S.c.e){const p=S.c.e.b.position,T=S.mtg.T;g.push([p.x,p.y+2.3,p.z,T.x,T.y,T.z].map(r))}
+    for(const o of S.crew){if(!o.nid||o.dead||o.lr)continue;const h=o._hose&&o._hose.visible&&o._hs,j=o._jet&&o._jet.visible&&o._jt;
+      if(h||j||o.hose)c.push([o.nid,h?h.map(r):0,o.hose?r(o.hose.p||0):null,j?[r(j.x),r(j.y),r(j.z)]:0])}}
+  const any=c.length>0||g.length>0;if(any||FFX.had)bcast({t:'ffx',c,g});FFX.had=any}
+function ffxRecv(d){if(MP.role!=='client'||!Array.isArray(d.c)||!Array.isArray(d.g))return;FFX.in=d;FFX.at=performance.now()}
+function ffxTick(dt){ffxNet(dt);
+  // nothing heard for a while (they've gone, or the line has): take it all down rather than leave it hanging there
+  const d=MP.role==='client'&&performance.now()-FFX.at<2000?FFX.in:null,live=new Set(),nums=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
+  let splash=false;if(d&&(FFX.pt+=dt)>.3){FFX.pt=0;splash=true}
+  const wet=T=>{if(Math.hypot(T[0]-P.pos.x,T[2]-P.pos.z)>40)return;if(Math.random()<.6)puff(T[0]+(Math.random()-.5)*.6,T[1]+.2,T[2]+(Math.random()-.5)*.6,.5,'#e6f1fb');try{SFX.play('squirt',.2)}catch(e){}};
+  if(d)for(const q of d.c.slice(0,24)){if(!Array.isArray(q))continue;const[nid,h,p,T]=q,m=mobById(nid);if(!m||m.dead||!m.g||!m.g.parent)continue;
+    const old=FFX.crew.get(nid);if(old&&old!==m)sosFxDrop(old);FFX.crew.set(nid,m);live.add(nid);
+    m.hose=Number.isFinite(p)?{p}:null;const N=sosNoz(m);
+    if(nums(h,4))hoseSet(m,h[0],h[1],h[2],h[3],N.x,N.y-.05,N.z,m.pos.y);else if(m._hose)m._hose.visible=false;
+    if(nums(T,3)){if(!m._jet)m._jet=jetMake();jetSet(m._jet,N.x,N.y,N.z,T[0],T[1],T[2],dt);if(splash)wet(T)}else if(m._jet)m._jet.visible=false}
+  for(const[nid,m]of FFX.crew)if(!live.has(nid)){sosFxDrop(m);FFX.crew.delete(nid)}
+  const G=d?d.g.filter(q=>nums(q,6)).slice(0,4):[];
+  G.forEach((q,i)=>{const j=FFX.guns[i]||(FFX.guns[i]=jetMake());jetSet(j,q[0],q[1],q[2],q[3],q[4],q[5],dt);if(splash)wet(q.slice(3))});
+  while(FFX.guns.length>G.length){const j=FFX.guns.pop();scene.remove(j);j.geometry.dispose()}}
 function sosFxDrop(o){for(const k of['_jet','_hose']){const q=o[k];if(q){scene.remove(q);q.geometry.dispose();o[k]=null}}o.hose=null;o.ffNz=false}
 function sosAddCrew(S,p){const cs=curSpawn;let m=null;try{curSpawn=null;const a=Math.random()*6.28;m=spawnMob({k:'person',t:S.crewT||S.role,seed:Math.floor(Math.random()*999)},{x:p.x+Math.cos(a)*2.5,z:p.z+Math.sin(a)*2.5,f:0})}catch(e){m=null}finally{curSpawn=cs}if(m){m.ambient=true;m.noWarp=true;m.cmd={type:'stay'};S.crew.push(m)}return m}
 function sosSay(S,m,key,t){S.said=S.said||{};if(!m||S.said[key])return;S.said[key]=1;mobSay(m,t)}
 // spray what the nozzle's aimed at; breaking a window in the way first
 function ffSpray(S,o,T,dt,onHit){o.cmd={type:'stay'};o.path=null;const a=Math.atan2(T.x-o.pos.x,T.z-o.pos.z);o.yaw+=Math.atan2(Math.sin(a-o.yaw),Math.cos(a-o.yaw))*Math.min(1,dt*8);
   const N=sosNoz(o),hd=Math.hypot(T.x-N.x,T.z-N.z);o.hose={p:Math.max(-.5,Math.min(1.1,Math.atan2(T.y-N.y,hd)))};
-  if(!o._jet)o._jet=jetMake();jetSet(o._jet,N.x,N.y,N.z,T.x,T.y,T.z,dt);
+  if(!o._jet)o._jet=jetMake();o._jt=T;jetSet(o._jet,N.x,N.y,N.z,T.x,T.y,T.z,dt);
   o.sprT=(o.sprT||0)+dt;if(o.sprT>.3){o.sprT=0;const ok=sosLos(N.x,N.y,N.z,T.x,T.y,T.z);if(Array.isArray(ok)&&MP.role!=='client'){sosSay(S,o,'glass','Taking the window out!');try{breakAt(ok[0],ok[1],ok[2],.3,false)}catch(e){}}
     if(Math.random()<.6)puff(T.x+(Math.random()-.5)*.6,T.y+.2,T.z+(Math.random()-.5)*.6,.5,'#e6f1fb');onHit();try{SFX.play('squirt',.2)}catch(e){}}}
 // a firefighter picks the next burning cell: people in danger first, then whatever's closest, spread out from the rest of the crew
@@ -29431,7 +29455,7 @@ function sendUp(msg){if(MP.role==='host')bcast(msg);else if(MP.hostConn&&MP.host
 function netFast(conn){try{const pc=conn.peerConnection;if(!pc||conn.fast)return;const ch=pc.createDataChannel('vvpos',{negotiated:true,id:77,ordered:false,maxRetransmits:0});conn.fast=ch;
   ch.binaryType='arraybuffer';ch.onmessage=e=>{let d;if(typeof e.data!=='string'){conn.fastAt=performance.now();if(MP.hostConn===conn)MP.quiet=0;MP.heardAt=performance.now();try{binGot(conn,e.data)}catch(x){console.error(x)}if(document.hidden&&MP.role==='host')netFlush();return}try{d=JSON.parse(e.data)}catch(_){return}if(!d||typeof d!=='object')return;conn.fastAt=performance.now();if(MP.hostConn===conn)MP.quiet=0;MP.heardAt=performance.now();if(!LANE.has(d.t))return;if(MP.role==='host')hostRecv(conn,d);else if(MP.hostConn===conn&&!MP.building)clientRecv(d)}}catch(e){}}
 // what may travel on that lane: things that are sent again a moment later anyway. nv: which of these messages the other end understands
-const NETV=7,LANE=new Set(['s','mobs','mobown','rgp','bkp']),STREAMY=new Set(['mobs','bots','fires','trn']),MP_TAB=Math.random().toString(36).slice(2,12);
+const NETV=7,LANE=new Set(['s','mobs','mobown','rgp','bkp']),STREAMY=new Set(['mobs','bots','fires','trn','ffx']),MP_TAB=Math.random().toString(36).slice(2,12);
 const gameVer=()=>{const e=document.querySelector('.lver');return e?e.textContent.trim():''},verNum=v=>+(String(v||'').match(/\.(\d+)/)||[])[1]||0;
 const congested=c=>{const ch=c.dataChannel;return!!ch&&ch.bufferedAmount>262144}; // this player's line is full: more only makes everything later
 const fastLive=c=>fastOK(c)&&performance.now()-(c.fastAt||-1e9)<3000&&c.fast.bufferedAmount<64000;
@@ -29976,7 +30000,7 @@ function dropConn(conn){
 setInterval(()=>{if(MP.role!=='host')return;for(const[id,c]of[...MP.conns]){let dead=c.open===false;if(!dead){try{const st=c.peerConnection&&c.peerConnection.iceConnectionState;if(st==='closed'||st==='failed'||(st==='disconnected'&&performance.now()-((MP.players.get(id)||{}).seen||0)>15000))dead=true}catch(e){}}if(dead){dropConn(c);try{c.close()}catch(e){}}}
   for(const id of[...MP.players.keys()])if(!MP.conns.has(id)){removeRemote(id);bcast({t:'l',i:id});try{mgOnLeave(id)}catch(e){}mpUI()}},2000);
 // held back while the world is being built. Of anything that's sent over and over only the newest is kept, or the end of a long load would replay minutes of old movement in one go
-const BQ_LAST={s:d=>d.i,g:d=>d.i,time:()=>'',bots:()=>'',fires:()=>'',trn:()=>'',rgp:d=>d.k,bkp:d=>d.v&&d.v[0],bp:d=>d.k,wx:()=>''};
+const BQ_LAST={s:d=>d.i,g:d=>d.i,time:()=>'',bots:()=>'',fires:()=>'',trn:()=>'',ffx:()=>'',rgp:d=>d.k,bkp:d=>d.v&&d.v[0],bp:d=>d.k,wx:()=>''};
 function bqPush(d){if(d.t==='mobs')return;const Q=MP.bq||(MP.bq=[]),f=BQ_LAST[d.t];if(f){const k=f(d),i=Q.findIndex(q=>q.t===d.t&&f(q)===k);if(i>=0){const o=Q[i];Q.splice(i,1);Q.push(d.t==='s'?Object.assign({},o,d):d);return}}Q.push(d)}
 function clientRecv(d){
   if(!d||typeof d!=='object')return;if(d.t==='pg'){try{sendUp({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){pingGot(d.k);return}if(d.t==='ins'){try{instrRemote(d)}catch(e){}return}
@@ -30016,7 +30040,7 @@ function clientRecv(d){
     case'mgmsg':genDone(String(d.x||'').slice(0,120),false);break;
     case'pvp':mgPvpRecv(d);break;
     case'shot':applyShot(d);break;
-    case'gad':gadRecv(d);break;case'spr':mistRecv(d);break;case'mbrn':burnRecv(d);break;case'mop':mopRecv(d);break;case'horn':hornRecv(d);break;case'romtk':romTkGot(d);break;case'rise':riseRecv(d);break;case'mfl':floorRecv(d);break;case'adz':adRecv(d);break;case'spl':splatRecv(d);break;case'mpnt':{const m=mobById(d.nid);if(m)paintMob(m,d.c);break}case'rng':rgDo(d);break;case'nick':nickTake();break;case'tire':tireRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
+    case'gad':gadRecv(d);break;case'spr':mistRecv(d);break;case'mbrn':burnRecv(d);break;case'ffx':ffxRecv(d);break;case'mop':mopRecv(d);break;case'horn':hornRecv(d);break;case'romtk':romTkGot(d);break;case'rise':riseRecv(d);break;case'mfl':floorRecv(d);break;case'adz':adRecv(d);break;case'spl':splatRecv(d);break;case'mpnt':{const m=mobById(d.nid);if(m)paintMob(m,d.c);break}case'rng':rgDo(d);break;case'nick':nickTake();break;case'tire':tireRecv(d);break;case'shv':sprayShoved(d);break;case'bout':boutRecv(d);break;
     case'bkt':case'bkp':try{bikeNet(d)}catch(e){}break;
     case'msay':try{sayRecv(d)}catch(e){}break;case'pst':try{prodNet(d)}catch(e){}break;case'gops':try{gsRecv(d)}catch(e){}break;case'gtaker':try{gtakeRecv(d)}catch(e){}break;
     case'bp':try{ballRecv(d)}catch(e){}break;
@@ -30449,7 +30473,7 @@ const FPSM={el:null,n:0,t:0,worst:0,last:0};
 const PERF=/[?&]perf=1\b/.test(location.search)?{step:0,render:0,n:0}:null;
 function fpsTick(){const now=performance.now();if(!FPSM.el){FPSM.el=document.createElement('div');FPSM.el.id='fpsMeter';document.body.appendChild(FPSM.el);FPSM.t=now;FPSM.last=now}
   const ft=now-FPSM.last;FPSM.last=now;FPSM.n++;if(ft>FPSM.worst)FPSM.worst=ft;if(now-FPSM.t>=500){const fps=FPSM.n*1000/(now-FPSM.t);let ex='';if(PERF&&PERF.n){let dl='-';try{dl=DYN.lvl}catch(er){}ex='\nupdate '+(PERF.step/PERF.n).toFixed(1)+' ms   render(CPU) '+(PERF.render/PERF.n).toFixed(1)+' ms   dyn '+dl+'   draws '+(PERF.draws||0);PERF.step=PERF.render=PERF.n=0}FPSM.fps=Math.round(fps);FPSM.el.textContent=Math.round(fps)+' FPS  '+(1000/fps).toFixed(1)+' ms'+pingText()+ex;FPSM.el.style.color=fps>=58?'#7affb0':fps>=40?'#ffd36a':'#ff7a6a';FPSM.n=0;FPSM.t=now;FPSM.worst=0}}
-function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore()}catch(e){console.error(e)}try{drugTick(dt)}catch(e){}try{opTick(dt)}catch(e){console.error(e)}try{prodTick(dt)}catch(e){console.error(e)}try{adultTick(dt)}catch(e){console.error(e)}try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);farShadowTick(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4),(WX.dim-.35)*1.7)}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{cpTick(dt)}catch(e){}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{fairTick(dt)}catch(e){console.error(e)}try{gdTick(dt)}catch(e){console.error(e)}try{hornTick(dt)}catch(e){console.error(e)}try{romTick(dt)}catch(e){console.error(e)}try{rangeTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{autoDispatchTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
+function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore()}catch(e){console.error(e)}try{drugTick(dt)}catch(e){}try{opTick(dt)}catch(e){console.error(e)}try{prodTick(dt)}catch(e){console.error(e)}try{adultTick(dt)}catch(e){console.error(e)}try{debTick(dt)}catch(e){}try{vehShoveTick()}catch(e){}try{cullTick(dt);vehChunkTick(dt);shadowPace(dt);farShadowTick(dt);cityFadeTick(dt);LOD_NIGHT.value=Math.max(0,Math.min(1,(.12-SUNDIR.y)*4),(WX.dim-.35)*1.7)}catch(e){}try{liftRideTick(dt)}catch(e){console.error(e)}try{cpTick(dt)}catch(e){}try{intTick()}catch(e){}try{tlTick(dt)}catch(e){console.error(e)}try{trainTick(dt)}catch(e){console.error(e)}try{fairTick(dt)}catch(e){console.error(e)}try{gdTick(dt)}catch(e){console.error(e)}try{hornTick(dt)}catch(e){console.error(e)}try{romTick(dt)}catch(e){console.error(e)}try{rangeTick(dt)}catch(e){console.error(e)}try{policeTick(dt)}catch(e){console.error(e)}try{wantedTick(dt)}catch(e){console.error(e)}try{patrolTick(dt)}catch(e){console.error(e)}try{autoDispatchTick(dt)}catch(e){console.error(e)}try{waypointTick();rideTick();sosTick(dt);jobTick(dt)}catch(e){console.error(e)}try{ffxTick(dt)}catch(e){console.error(e)}try{sprTick(dt)}catch(e){console.error(e)}
   if(sleep)updateSleep(dt);
   seatTick(dt);
   updateLife(dt);

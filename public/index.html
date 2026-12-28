@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.966</div>
+<div class="lver">v1.967</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -24115,6 +24115,7 @@ const MG_TPL={
   custom:{n:'Custom',d:'Start from scratch.',goal:10,teams:()=>[MGT('Team 1',PAINT_COLS[0]),MGT('Team 2',PAINT_COLS[7])]},
   disaster:{admin:true,n:'Natural Disasters',d:'Admins only · any map. Earthquakes, floods, tornadoes, zombies and worse strike every few days. Survive them together.',pvp:false,goal:0,teams:()=>[MGT('Survivors','blue',{load:['a torch','bread']})]},
   infect:{n:'Zombie Infection',d:'Survivors who die join the zombies. Last survivors standing win.',goal:0,teams:()=>[MGT('Survivors','blue',{w:4,load:['a shotgun','a sword']}),MGT('Zombies','green',{w:1,spd:1.25,hp:200})]}};
+const mgNoBots=g=>g.tpl==='cartel'||g.tpl==='disaster';
 const mgFresh=(tp,n)=>{const T=MG_TPL[tp],t=T.teams();return{n:String(n||T.n).slice(0,28),tpl:tp,pvp:T.pvp!==false,ff:false,chat:T.chat!==false,ded:false,max:8,bots:false,skill:'normal',tlim:180,rs:Date.now(),goal:T.goal,teams:t,pl:{},score:t.map(()=>0),kills:{},cash:T.cash||0}};
 let MG={games:{},def:null,roles:{},rights:'all',limit:null,rev:0};
 const MGX={mine:null,stash:null,giving:false,key:'',edit:null,ui:null};
@@ -25894,7 +25895,7 @@ function mgClock(){for(const g of Object.values(MG.games)){if(g.tpl!=='infect')c
     if(!soloH&&(!g.rs||!v.includes(1)||!v.includes(0))){if(!g.rs||Date.now()-g.rs>2000){g.rs=Date.now();MG.rev++;mgBroadcast()}continue}
     if(mgTimeLeft(g)<=0){mgRoundEnd(g,'Time is up, the survivors held out!');MG.rev++;mgBroadcast()}}}
 function mgBotsSync(){let ch=false;
-  for(const g of Object.values(MG.games)){const hum=mgHumans(g),bots=Object.keys(g.pl).filter(isBot);const want=g.bots&&hum.length?Math.max(0,mgMax(g)-hum.length):0;g.bn=g.bn||{};
+  for(const g of Object.values(MG.games)){const hum=mgHumans(g),bots=Object.keys(g.pl).filter(isBot);const want=g.bots&&!mgNoBots(g)&&hum.length?Math.max(0,mgMax(g)-hum.length):0;g.bn=g.bn||{};
     while(bots.length>want){const id=bots.pop();delete g.pl[id];delete g.bn[id];ch=true}
     while(bots.length<want){const used=new Set(Object.values(g.bn));const free=BOT_NAMES.filter(n=>!used.has(n));const id='b:'+g.id+':'+(g.bseq=(g.bseq||0)+1);g.bn[id]=free.length?free[Math.floor(Math.random()*free.length)]:'Bot '+g.bseq;g.pl[id]=mgBalance(g);bots.push(id);ch=true}
     for(const id of Object.keys(g.bn))if(g.pl[id]==null){delete g.bn[id];ch=true}}
@@ -25937,8 +25938,9 @@ function botStatusSprite(r,text){if(r.stTxt===text)return;r.stTxt=text;if(r.stSp
 function botHeld(r,w){if(r.held){r.armR.remove(r.held);r.held=null}if(!w||w.fists||w.claws)return;const V0=1/16,grp=new THREE.Group();const box=(sx,sy,sz,col,y,z=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(sx*V0,sy*V0,sz*V0),new THREE.MeshLambertMaterial({color:col}));m.position.set(0,y*V0,z*V0);grp.add(m)};
   if(w.ranged){box(2.2,7,2.6,w.boom?'#4a5a3a':'#2b2f38',-13);box(1.2,2,1.2,'#14161b',-17.2);box(1.6,1,3.4,w.col||'#ffd23f',-11,.6)}else{box(1.4,3,1.4,'#5a3a22',-11);box(3.2,.8,1.6,'#c9a24a',-12.8);box(1,w.reach>2.2?13:10,2.2,w.foam?'#ff6aa8':'#dfe6ef',-19)}
   r.armR.add(grp);r.held=grp}
-function botLookKey(g,ti,id){const t=g.teams[ti]||g.teams[0];return[t.c,t.sp,t.size,(g.bn||{})[id],JSON.stringify(t.load),t.rand].join('|')}
+function botLookKey(g,ti,id){const t=g.teams[ti]||g.teams[0];return[t.c,t.sp,t.av,t.size,(g.bn||{})[id],JSON.stringify(t.load),t.rand].join('|')}
 function botPuppet(id,g,ti,w){const t=g.teams[ti]||g.teams[0],col=mgCol(t.c)||'#888';const r=makeRemote(id,((g.bn||{})[id]||'Bot')+' [BOT]',col);r.bot=true;
+  if(t.av)try{remoteAvatar(r,{av:t.av})}catch(e){console.error(e)}
   if(t.sp){const a=(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0];if(a)remoteSpecies(r,{sp:a+'|'+t.sp+'|1'})}r.g.scale.setScalar(t.size||1);botHeld(r,w);return r}
 // ---- puppet animation (shared with remote players) ----
 // Remote players: positions arrive as timestamped snapshots (~20/s). Instead of chasing the latest one (which stutters and
@@ -26243,8 +26245,9 @@ function mgEditor(par,g,start){const box=mgEl('div','mged',null,par);const dr=MG
   seg('PvP damage','pvp',onOff);seg('Friendly fire','ff',onOff);
   seg('Wanted level','wanted',onOff,'Whether crimes earn stars and police chases in this minigame'+(MG.wanted===false?'. The server has them turned off everywhere':''));
   seg('Fall damage','falldmg',onOff,'Whether landing hard hurts in this minigame'+(MG.falldmg===false?'. The server has it turned off everywhere':''));
-  seg('Fill with bots','bots',onOff,'Bots take every empty slot up to the max players, and step aside when real players join. They play the mode: they fight in deathmatches and run from zombies.');
-  seg('Bot skill','skill',[['easy','Easy'],['normal','Normal'],['hard','Hard']],'How fast bots react, how well they aim and how far they see');
+  if(!mgNoBots(g)){
+    seg('Fill with bots','bots',onOff,'Bots take every empty slot up to the max players, and step aside when real players join. They play the mode: they fight in deathmatches and run from zombies.');
+    seg('Bot skill','skill',[['easy','Easy'],['normal','Normal'],['hard','Hard']],'How fast bots react, how well they aim and how far they see');}
   seg('Hunger','hunger',[['','Off'],['slow','Slow'],['normal','Normal'],['fast','Fast']],'Players get hungry over time and have to eat. Running drains it faster, healing slows when hungry, and an empty stomach hurts.',1);
   sec('Money');
   if(mgRole(myId())==='super'){
@@ -33038,12 +33041,12 @@ function buskSong(k){const m=BUSK[k].m;if(m==='air'||m==='waltz')return Object.a
 function buskTick(m,dt){let B=m.busk;const rag=m.g.userData.rag,calm=!m.dead&&!m.walk&&!m.knock&&!(m.angry>0)&&!(m.flee>0)&&!(m.fear&&m.fear.t>0)&&!m.wd&&!m.talking&&!m.conv&&m.vy===0&&!m.seat;
   if(!B){if(!rag||!rag.torso)return;const kind=buskKind(m),D=BUSK[kind];B=m.busk={still:0,on:false,k:0,at:0,song:null,kind};const md=insModel(kind).g.pack(),gm=itemMesh(md),s=D.s/Math.max(md.nx,md.ny,md.nz);gm.scale.setScalar(s);const g=new THREE.Group();g.position.set(...D.p);g.rotation.set(D.r[0],D.r[1],D.r[2],'YXZ');g.add(gm);rag.torso.add(g);B.g=g;
     if(D.bow){const b=G();for(let y=0;y<30;y++){b.set(0,y,0,pc_('#5a3418'));b.set(1,y,0,pc_('#f1e9d6'))}b.box(-1,0,0,2,2,1,pc_('#22252b'));const bm=itemMesh(b.pack());bm.scale.setScalar(.66/30);B.bow=new THREE.Group();B.bow.add(bm);rag.torso.add(B.bow)}}
-  const D=BUSK[B.kind];if(B.bow)B.bow.visible=B.on;B.still=calm?B.still+dt:0;const on=B.still>1.2;
+  const D=BUSK[B.kind];if(B.bow)B.bow.visible=B.on;B.still=calm?B.still+dt:0;const on=B.still>1.2&&!underRoof(m); // no playing indoors
   if(on!==B.on){B.on=on;if(on){B.spot=[m.pos.x,m.pos.z];B.song=buskSong(B.kind);B.k=0;B.at=0;B.end=0;if(!B.cs){B.cs=(D.cs?BUSK_CASE||(BUSK_CASE=buskCase()):BUSK_HAT||(BUSK_HAT=buskHat())).clone()}B.cs.position.set(D.cs?-.08:0,.005,D.cs?1.08:.95);B.cs.visible=true;if(B.cs.parent!==m.g)m.g.add(B.cs)}else if(B.cs)B.cs.visible=false}
   if(!on)return;const d=m.pos.distanceTo(P.pos);B.hit=Math.max(0,(B.hit||0)-dt*(D.m==='air'||D.m==='waltz'?1.6:5));
   B.at-=dt;if(B.at<=0){let w=.25;try{const v=d<30&&!SFXmute()?Math.pow(1-d/30,1.5)*.62:0;if(v)IA.init();w=buskPlay(B,v)}catch(e){}if(B.end){B.end=0;B.k=0;B.song=buskSong(B.kind);w=2.6}B.at+=w;if(B.at<0)B.at=.2}}
 // set up on a pitch and still on it, including while they break off to talk to you: what they're playing, or ''
-function buskingOn(m){const B=m.busk;return B&&B.spot&&!m.buskOff&&!m.dead&&Math.hypot(m.pos.x-B.spot[0],m.pos.z-B.spot[1])<1.5?B.kind:''}
+function buskingOn(m){const B=m.busk;return B&&B.spot&&!m.buskOff&&!m.dead&&!underRoof(m)&&Math.hypot(m.pos.x-B.spot[0],m.pos.z-B.spot[1])<1.5?B.kind:''}
 // a flat cap turned up on the pavement, for those without a guitar case
 let BUSK_HAT=null;function buskHat(){const g=G(),a=gcol('#6b5a48'),b=gcol('#5f4f3f'),lin=gcol('#3d2c26'),l2=gcol('#4a362e'),co=[gcol('#d2ab55'),gcol('#c4c6c8'),gcol('#b5744a')],nt=gcol('#7f9a74'),n2=gcol('#a9bb98');
   for(let x=-9;x<=9;x++)for(let z=-9;z<=12;z++){const r=Math.hypot(x,z),pk=z>6&&Math.abs(x)<=7-(z-8)*.7&&z<=11;if(pk&&r>8.4)g.set(x,3+(z>9?1:0),z,b);if(r>8.8)continue;const e=r>7.4;for(let y=0;y<5;y++){const R0=6.4+y*.6;if(r>R0+.4)continue;if(y===0)g.set(x,0,z,b);else if(r>R0-.9)g.set(x,y,z,(x+z)&1?a:b);else if(y===1)g.set(x,1,z,(x*3+z)%4?lin:l2)}}

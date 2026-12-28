@@ -908,7 +908,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.968</div>
+<div class="lver">v1.969</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -24207,7 +24207,7 @@ function mgApply(op,pid){if(!op||typeof op!=='object')return;const g=op.id&&MG.g
       else{const si=v.teams.length===1?0:kt;v.score[si]=(v.score[si]||0)+1;if(v.goal>0){if(v.teams.length===1){if(v.kills[op.by]>=v.goal)mgRoundEnd(v,pname(op.by)+' wins!')}else if(v.score[kt]>=v.goal)mgRoundEnd(v,v.teams[kt].n+' win!')}}break}
     default:ch=false}
   if(ch){mgPrune();try{ecTrack()}catch(e){}MG.rev++;mgBroadcast()}}
-function mgPrune(){for(const g of Object.values(MG.games))if(!g.ded&&!mgHumans(g).length){delete MG.games[g.id];if(MG.def===g.id)MG.def=null;if(MGX.edit===g.id)MGX.edit=null}}
+function mgPrune(){for(const g of Object.values(MG.games))if(!g.ded&&!mgHumans(g).length&&!mgHeld(g.id)){delete MG.games[g.id];if(MG.def===g.id)MG.def=null;if(MGX.edit===g.id)MGX.edit=null}}
 // LIVES: 0 means unlimited. g.lv holds each player's lives left (anyone not listed still has them all) and is cleared every round
 function mgLivesLeft(g,pid){return g.lives>0?(g.lv&&g.lv[pid]!=null?g.lv[pid]:g.lives):Infinity}
 function mgLivesCheck(v){if(!(v.lives>0)||v.tpl==='infect')return;const ids=Object.keys(v.pl);if(!ids.length)return;const alive=ids.filter(id=>mgLivesLeft(v,id)>0),have=new Set(ids.map(id=>v.pl[id])),ts=new Set(alive.map(id=>v.pl[id]));
@@ -29663,7 +29663,7 @@ async function coverTake(){const L=CV.link;if(!L)return;L.stop=true;const b=awai
     {const live=new Set((b.ents||[]).filter(q=>q.t==='mob').map(q=>q.nid));if(live.size<280)for(const m of mobs.slice())if(m.alive&&!m.guide&&!live.has(m.nid))mobGone(m)}
     for(const c of LC.cars.slice())lcCarRemove(c);for(const m of LC.peds.slice())lcPedRemove(m);for(const m of VEND.mobs.values())mobGone(m);VEND.mobs.clear();const keep=new Set((b.ents||[]).filter(q=>q.t==='mob').map(q=>q.nid));
     for(const q of b.st||[]){applyEnt(q);if(q.t==='veh'){const e=dyn.find(e=>e.vid===q.vid);if(e){coverCar(e);if(e.ai)e.ai.v=+q.v||0}}else{const m=mobById(q.nid);if(m)m.hosted={}}}coverAdopt(keep);
-    if(b.d!=null)dayT=b.d;ownTake(b.own);ownSave();if(b.mg&&b.mg.games){MG=b.mg;MG.roles={};mgApplySelf();mgRefreshUI()}if(b.vars){Object.assign(SVARS,b.vars.sv||{});Object.assign(BVARS,b.vars.bv||{});BLABELS=b.vars.bl||BLABELS}
+    if(b.d!=null)dayT=b.d;ownTake(b.own);ownSave();if(b.mg&&b.mg.games){mgResume();MG=b.mg;MG.roles={};mgApplySelf();mgRefreshUI()}if(b.vars){Object.assign(SVARS,b.vars.sv||{});Object.assign(BVARS,b.vars.bv||{});BLABELS=b.vars.bl||BLABELS}
     CV.ret=b.ro||null;for(const h in b.ro||{})MP.seq=Math.max(MP.seq,pidNum(b.ro[h].i));CV.stash.clear();sysChat(cleanName(b.by)+' kept your server going while you were away.');rehostSnap()}catch(e){console.error(e)}
   setTimeout(()=>{try{L.peer&&L.peer.destroy()}catch(e){}CV.link=null},b?2500:0)}
 
@@ -29697,6 +29697,24 @@ function srvUnpublish(){if(!SRV.id)return;const b=JSON.stringify({op:'down',id:S
 setInterval(()=>{if(MP.role==='host'&&SRV.cfg.vis==='public')srvPublish(false)},5000);
 setInterval(()=>{if(menuOpen&&menuPage==='srv'&&!document.querySelector('#srvList input:focus')&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#srvList input')))srvRefresh(true)},15000);
 addEventListener('pagehide',srvUnpublish);
+// ---------- a refresh in the middle of a minigame: the running game, its scores and the things you had before joining ride along in this tab ----------
+const MGRUN='vv-mgrun',MGP=new Map(); // MGP: seats held for friends who haven't got back in yet
+let MGR=(()=>{try{return JSON.parse(sessionStorage.getItem(MGRUN)||'null')}catch(e){return null}})();
+const soloItem=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,_new:undefined,cols:i.model&&!i.model.rk?colsOf(i.model):undefined,model:i.model&&i.model.rk?{rk:i.model.rk}:i.model&&i.model.grid&&!Array.isArray(i.model.grid)?Object.assign({},i.model,{grid:Array.from(i.model.grid)}):i.model});
+const mgUnpack=it=>{if(!it||!it.model)return it||null;try{const g=it.model.grid;if(Array.isArray(g))it.model.grid=gridFor(g.length,it.model.list||[]).constructor.from(g);fixItem(it);it.icon=makeIcon(it.model,standsUp(it))}catch(e){console.error(e)}return it};
+const mgHeld=id=>[...MGP.values()].some(q=>q.gid===id&&q.until>Date.now());
+function mgKeep(){if(MGR||!WREADY||WBUSY||MP.role==='client'||MP.cover||MP.building||MP.rejoin||CV.sw)return;try{const games=JSON.parse(JSON.stringify(MG.games)),pend=[...MGP.values()].filter(q=>q.until>Date.now()&&games[q.gid]);
+  for(const g of Object.values(games))for(const id of Object.keys(g.pl)){if(id==='h'||isBot(id))continue;const who=roleWho(id);if(who)pend.push({who,gid:g.id,team:g.pl[id],kills:g.kills[id],lv:g.lv&&g.lv[id],until:Date.now()+180000});delete g.pl[id];delete g.kills[id];if(g.lv)delete g.lv[id]}
+  if(!Object.keys(games).length){sessionStorage.removeItem(MGRUN);return}const S=MGX.stash,eq=o=>{const w={};for(const k in o)w[k]=soloItem(o[k])||null;return w};
+  sessionStorage.setItem(MGRUN,JSON.stringify({t:Date.now(),seed,mode:worldMode,def:MG.def,games,pend,me:S&&{inv:S.inv.map(soloItem),bag:S.bag.map(soloItem),equip:eq(S.equip),species:S.species,abil:S.abil,pos:{x:S.pos.x,y:S.pos.y,z:S.pos.z},av:S.av,wTpl:MGX.wTpl||null}}))}catch(e){console.error(e)}}
+function mgResume(){const R=MGR;MGR=null;if(!R||R.seed!==seed||R.mode!==worldMode)return;try{const away=Date.now()-R.t;
+  for(const g of Object.values(R.games)){g.rs=(g.rs||0)+away;MG.games[g.id]=g}MG.def=R.def;MGP.clear();for(const q of R.pend||[])MGP.set(q.who,Object.assign(q,{until:Date.now()+180000}));
+  const S=R.me;if(S){MGX.stash={inv:S.inv.map(mgUnpack),bag:S.bag.map(mgUnpack),equip:Object.fromEntries(Object.entries(S.equip).map(([k,i])=>[k,mgUnpack(i)])),species:S.species,abil:S.abil,pos:new THREE.Vector3(S.pos.x,S.pos.y,S.pos.z),av:S.av};MGX.wTpl=S.wTpl}
+  // you're already wearing the loadout: mark it as applied so it isn't handed out again, and put the team's powers back
+  const me=mgMe();if(me&&S){const t=me.t;MGX.gk=me.g.id+':'+me.ti+':'+JSON.stringify(t);MGX.key=MGX.gk+':'+(me.g.round||0);MGX.rk=me.g.id+':'+(me.g.round||0);P.mgSpd=t.spd;setPlayerSize(t.size);P.mgArmor=100/t.hp;P.mgFly=t.fly;if(t.av)applyAvatar(t.av,true);if(t.sp)setSpecies({a:(AN_RE.find(([k,re])=>re.test(' '+t.sp+' '))||[])[0],t:t.sp},true)}
+  MG.rev++;mgBroadcast()}catch(e){console.error(e)}}
+function mgSeatBack(pid){const who=roleWho(pid),q=who&&MGP.get(who);if(!q)return;MGP.delete(who);const g=MG.games[q.gid];if(!g||q.until<Date.now()||gameOf(pid))return;g.pl[pid]=q.team<g.teams.length?q.team:mgBalance(g);if(q.kills)g.kills[pid]=q.kills;if(q.lv!=null)(g.lv||(g.lv={}))[pid]=q.lv;MG.rev++}
+setInterval(mgKeep,3000);addEventListener('pagehide',mgKeep); // registered before the host's own pagehide, which drops everyone
 // ---------- auto re-host: a refresh brings the server back with the same code; a closed tab lets it lapse ----------
 const REHOST_KEY='vv-rehost',REHOST_WINDOW=90000;
 // the marker lives in sessionStorage: it survives a refresh of THIS tab, but a second tab or a guest window never picks it up and tries to take the server over
@@ -29713,7 +29731,7 @@ addEventListener('pagehide',()=>{if(MP.role==='client'&&MP.hostConn&&MP.hostConn
 // ---------- playing on your own: the world saves itself as you go, and a refresh puts you straight back in it. Joined to a friend's game, a refresh joins it again ----------
 const SOLO='vv-solo',SOLO_G='vv-solo-gear',GUEST='vv-guest';
 let SOLO_OFF=false;const soloOn=()=>!SOLO_OFF&&WREADY&&started&&!MP.role&&!MP.cover&&!MP.rejoin&&!MP.building&&!WBUSY;
-const soloGear=()=>{const st=i=>i&&Object.assign({},i,{icon:undefined,_proto:undefined,_q:undefined,_new:undefined,cols:i.model&&!i.model.rk?colsOf(i.model):undefined,model:i.model&&i.model.rk?{rk:i.model.rk}:i.model&&i.model.grid&&!Array.isArray(i.model.grid)?Object.assign({},i.model,{grid:Array.from(i.model.grid)}):i.model}),w={};for(const k in equip)w[k]=st(equip[k])||null;return{t:Date.now(),seed,mode:worldMode,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.dead?100:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(st),bag:bag.map(st),equip:w,ammo:Object.assign({},AMMO),aboard:seatSave()}};
+const soloGear=()=>{const st=soloItem,w={};for(const k in equip)w[k]=st(equip[k])||null;return{t:Date.now(),seed,mode:worldMode,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.dead?100:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(st),bag:bag.map(st),equip:w,ammo:Object.assign({},AMMO),aboard:seatSave()}};
 let soloBusy=false;async function soloSnap(){if(!soloOn()||soloBusy)return;soloBusy=true;try{const sn=snapshotWorld('__solo');if(P.dead)sn.player.hp=100;await IDB.put('__solo',sn)}catch(e){}soloBusy=false}
 // what you're carrying and where you're standing is written the moment the page goes; the world itself is never more than a few seconds behind
 function soloMark(last){if(SOLO_OFF)return;try{const S=rhStore();if(!S)return;if(soloOn()){S.setItem(SOLO,JSON.stringify({t:Date.now(),seed,mode:worldMode}));S.removeItem(GUEST);if(last)try{S.setItem(SOLO_G,JSON.stringify(soloGear()))}catch(e){S.removeItem(SOLO_G)}}
@@ -29731,7 +29749,8 @@ function rehostRead(){let r=null;try{const s=rhStore();r=JSON.parse((s&&s.getIte
 async function rehostLoad(r){let snap=null;try{snap=await IDB.get(rhSnapKey(r.code));if(snap&&!snap.code)snap.code=r.code}catch(e){}
   if(snap)snap.mode=modeNow(snap.mode);return snap&&WT_SET.has(snap.mode)&&Number.isFinite(+snap.seed)&&(!snap.code||snap.code===r.code)?snap:null}
 // puts a refreshed host back into the world it was hosting (same seed, type and size are rebuilt first), then its edits and where the player stood
-function rehostApply(snap){try{if(snap.bank&&localStorage.getItem('vv-bank-w')!==String(snap.seed))bankPut(snap)}catch(e){}try{if(!localStorage.getItem('vv-gar-'+snap.seed))garPut(snap)}catch(e){}try{snowSet(snap.sno)}catch(e){}try{applyEdits(snap.edits||[]);for(const[k,v]of snap.edits||[])EDITS.set(k,v);MINE.clear();for(const k of snap.mine||[])MINE.add(k);for(const k in snap.progs||{})PROGS[k]=snap.progs[k];if(snap.player){P.pos.set(snap.player.x,snap.player.y+.05,snap.player.z);yaw=snap.player.yaw||0;if(snap.player.hp>0)setHP(snap.player.hp);P.fly=!!snap.player.fly;P.vel.set(0,0,0)}if(snap.dayT!=null)dayT=snap.dayT;restoreGear(snap);restoreEnts(snap)}catch(e){console.error(e)}
+function rehostApply(snap){setTimeout(mgResume,1200);try{ // mgResume must run after the world build's delayed mgLoad, which would overwrite it
+  if(snap.bank&&localStorage.getItem('vv-bank-w')!==String(snap.seed))bankPut(snap)}catch(e){}try{if(!localStorage.getItem('vv-gar-'+snap.seed))garPut(snap)}catch(e){}try{snowSet(snap.sno)}catch(e){}try{applyEdits(snap.edits||[]);for(const[k,v]of snap.edits||[])EDITS.set(k,v);MINE.clear();for(const k of snap.mine||[])MINE.add(k);for(const k in snap.progs||{})PROGS[k]=snap.progs[k];if(snap.player){P.pos.set(snap.player.x,snap.player.y+.05,snap.player.z);yaw=snap.player.yaw||0;if(snap.player.hp>0)setHP(snap.player.hp);P.fly=!!snap.player.fly;P.vel.set(0,0,0)}if(snap.dayT!=null)dayT=snap.dayT;restoreGear(snap);restoreEnts(snap)}catch(e){console.error(e)}
   const progs=snap.progs||{};setTimeout(()=>{try{for(const k in progs)if(!PROGS[k]){PROGS[k]=progs[k];ptRuntime(k).started=false}saveProgs()}catch(e){}},1500)}
 // build the nearest chunks while the loading screen is still up, so the first frames are not a pile of pop-in and hitches
 function prewarmChunks(ms){streamKey=-1;const t0=performance.now();streamChunks(1);while(streamQueue.length&&performance.now()-t0<ms){const ci=streamQueue.pop()[1];if(!loaded.has(ci))buildChunk(ci)}}
@@ -29848,7 +29867,7 @@ function acceptJoin(conn,d,ident,pid){{
     const q0=!pid&&!MP.cover&&CV.ret&&conn.tab&&CV.ret[thash(conn.tab)],id=pid||(q0&&!MP.conns.has(q0.i)?q0.i:'p'+(++MP.seq)),soft=!!d.soft&&(!!pid||!!q0),c=PCOL[pidNum(id)%PCOL.length],name=ident.name||cleanName(d.n)||'Guest';conn.pid=id;MP.conns.set(id,conn);netFast(conn);(MP.idents||(MP.idents={}))[id]=ident;
     const others=[{i:'h',n:MP.name,c:MP.color}];for(const r of MP.players.values())others.push({i:r.id,n:r.name,c:r.c});
     sendZip(conn,{t:'w',hp:MP.cover||undefined,nv:NETV,v:gameVer(),sid:ABSID,seed,sz:W,mode:worldMode,wx:WX.k,sno:[+SNOWU.value.toFixed(3),+SNOWD.v.toFixed(3)],d:dayT,i:id,c,code:MP.code,edits:[...MP.log],progs:allProgs(),props:netPropsList(),ents:netEnts(),players:others});
-    MP.players.set(id,claimRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null,soft:soft?1:undefined},conn);try{roleRestore(id);ownerRestore(id)}catch(e){}try{mgOnJoin(id)}catch(e){}if(!soft){sysChat(cleanName(name)+' joined the server',true);log(name+' joined')}mpUI();hostUI();{const mv=verNum(gameVer()),tv=verNum(d.v);if(tv<mv)conn.send({t:'sys',x:'Your game is older than the host\u2019s ('+(d.v||'unknown')+', host '+gameVer()+'). Refresh to match.'});else if(tv>mv)sysChat(cleanName(name)+' has a newer version ('+String(d.v).slice(0,10)+'). Refresh to match; everyone reconnects by themselves.')}try{conn.send({t:'you',n:name,aid:ident.id||null,k:gangKey(id)})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=2;try{trustSync()}catch(e){}return;
+    MP.players.set(id,claimRemote(id,name,c));MP.players.get(id).aid=ident.id||null;bcast({t:'j',i:id,n:name,c,aid:ident.id||null,soft:soft?1:undefined},conn);try{roleRestore(id);ownerRestore(id)}catch(e){}try{mgSeatBack(id);mgOnJoin(id)}catch(e){}if(!soft){sysChat(cleanName(name)+' joined the server',true);log(name+' joined')}mpUI();hostUI();{const mv=verNum(gameVer()),tv=verNum(d.v);if(tv<mv)conn.send({t:'sys',x:'Your game is older than the host\u2019s ('+(d.v||'unknown')+', host '+gameVer()+'). Refresh to match.'});else if(tv>mv)sysChat(cleanName(name)+' has a newer version ('+String(d.v).slice(0,10)+'). Refresh to match; everyone reconnects by themselves.')}try{conn.send({t:'you',n:name,aid:ident.id||null,k:gangKey(id)})}catch(e){}try{conn.send({t:'vars',sv:SVARS,bv:BVARS,bl:BLABELS})}catch(e){}try{for(const r of MP.players.values())if(r.id!==id&&r.gearMsg)conn.send(r.gearMsg)}catch(e){}MP.gearDirty=2;try{trustSync()}catch(e){}return;
   }}
 function hostRecv2(conn,d,id){if(streamOld(d))return;
   if(d.t==='pg'){try{conn.send({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){const r=performance.now()-(+d.k||0);if(r>=0&&r<60000){conn.rtt=conn.rtt==null?r:conn.rtt*.7+r*.3}return}
@@ -33571,6 +33590,7 @@ loadingOn();
   // a refreshed host is put back in the exact world it was hosting BEFORE the first frame: no spawn-then-teleport, no hitch while the camera catches up
   let rh=null,snap=null;try{rh=rehostRead();if(rh)useSid(rh.sid);if(rh)coverReach(rh);if(rh)snap=await rehostLoad(rh)}catch(e){snap=null}
   let solo=null,guest=null;if(!rh){solo=await soloLoad();if(solo)snap=solo;else guest=guestRead()}
+  if(!snap)MGR=null;
   setTimeout(async()=>{
     warmShaders();BOOTING=false;if(rh||solo||guest)loadingOn();else{document.body.classList.add('noload');if(document.body.classList.contains('mfade'))requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('mfgo')))}
     if(snap){seed=+snap.seed;forcedModeOnce=snap.mode;forcedSize=NAT_SIZES.includes(snap.sz)?snap.sz:null;try{localStorage.setItem('vv-seed',seed)}catch(e){}

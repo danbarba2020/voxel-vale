@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1059</div>
+<div class="lver">v1.1060</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11513,6 +11513,7 @@ function updateMobs(dt){
     if(sp>0&&(m.spec.k==='person'||rig.biped)&&(hostile||m.chase||m.cmd&&m.cmd.type==='fight')&&m!==P.mount&&!m.drive&&!m.inCar)try{mobRoundVeh(m,p)}catch(e){console.error(e)}
     // people walk round vehicles instead of pressing into them: if the next step lands inside a car (with a little margin), go round it along its side
     if(sp>0&&m.spec.k==='person'&&!hostile&&!m.chase&&m!==P.mount&&!m.drive&&!m.inCar)try{mobAvoidVeh(m,p,sp*dt)}catch(e){}
+    if(sp>0&&m.spec.k==='person'&&!hostile&&!m.chase&&m!==P.mount&&!m.drive&&!m.inCar&&!m.path&&!m.disNav&&(m.flee>0||!m.cmd||m.cmd.type==='wander'))try{mobRoundFurn(m,p,dt)}catch(e){console.error(e)}
     if(sp>0&&m.spec.k==='person'&&!hostile&&!m.chase&&m!==P.mount&&!m.drive&&!m.inCar&&dpl<4)try{mobRoundPlayer(m,p,dt)}catch(e){}
     // someone out for a stroll looks where they're going and turns before the wall, not after it
     if(sp>0&&m.spec.k==='person'&&!hostile&&!m.chase&&m!==P.mount&&!(m.flee>0)&&!m.path&&!m.disNav&&(m.lookT=(m.lookT||0)-dt)<=0){m.lookT=.35+Math.random()*.2;const f=floorAt(Math.floor(p.x+Math.sin(m.yaw)*1.5),Math.floor(p.z+Math.cos(m.yaw)*1.5),p.y);if(f==null||f-p.y>1.1){const w=mobClearWay(m);if(w==null){m.walk=false;m.t=1.5+Math.random()*2.5;sp=0}else m.yaw=w}}
@@ -17668,6 +17669,14 @@ function mobRoundVeh(m,p){const dx=Math.sin(m.yaw),dz=Math.cos(m.yaw),px=P.pos.x
   const{b,c,n,h,A,G}=hit,a=h.x+.15,l=h.z+.15;let pick=null,cost=1e9;
   for(const sx of[-1,1])for(const sz of[-1,1]){const X=sx*(h.x+.85),Z=sz*(h.z+.85),near=Math.hypot(X-A[0],Z-A[1]);if(near<.3||cross(A[0],A[1],X,Z,a,l)!=null)continue;const k=sx+','+sz,q=near+Math.hypot(G[0]-X,G[1]-Z)+(cross(X,Z,G[0],G[1],a,l)!=null?2*a:0)-(m.vc===k?1.2:0);if(q<cost){cost=q;pick={X,Z,k}}}
   if(!pick)return;m.vc=pick.k;m.yaw=Math.atan2(b.x+pick.X*c+pick.Z*n-p.x,b.z-pick.X*n+pick.Z*c-p.z)}
+// solid furniture in the way. Doors don't count, nor do rugs, lamps and other things you can walk through
+const furnAt=(x,y,z)=>{const v=getRaw(Math.floor(x),Math.floor(y+.1),Math.floor(z));return FURN.has(v)&&!NONSOLID.has(v)&&(v<58||v>61)};
+// people strolling or running pick a way round furniture, keeping to the same side. With no way round they squeeze through rather than get stuck
+function mobRoundFurn(m,p,dt){const X0=Math.floor(p.x),Z0=Math.floor(p.z),probe=(yw,far,test)=>{for(let d=.35;d<=far;d+=.35){const x=p.x+Math.sin(yw)*d,z=p.z+Math.cos(yw)*d;if((Math.floor(x)!==X0||Math.floor(z)!==Z0)&&test(x,z))return true}return false},
+  blocked=(x,z)=>{const f=floorAt(Math.floor(x),Math.floor(z),p.y);return f==null||Math.abs(f-p.y)>1.1||furnAt(x,f,z)};
+  if(m.dodgeT>0){m.dodgeT-=dt;if(!probe(m.dodgeY,.7,blocked)){m.yaw=m.dodgeY;return}m.dodgeT=0}
+  if(!probe(m.yaw,1.05,(x,z)=>furnAt(x,p.y,z)))return;
+  const side=m.dodgeS||(Math.random()<.5?1:-1);for(let k=1;k<=4;k++)for(const s of[side,-side]){const yw=m.yaw+s*k*.52;if(!probe(yw,1.4,blocked)){m.dodgeS=s;m.dodgeY=m.yaw=yw;m.dodgeT=.45;return}}}
 function mobAvoidVeh(m,p,step){const look=Math.max(.9,step*4);let hit=null,best=1e9;
   for(const e of dyn){if(!e.veh||!e.b||e.veh.dead)continue;const b=e.b.position;const dd=Math.hypot(b.x-p.x,b.z-p.z);if(dd>7||dd>best)continue;const hv=e.veh.half||{x:1,z:2.3},q=e.b.quaternion,yaw=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.y*q.y+q.x*q.x)),c=Math.cos(yaw),sn=Math.sin(yaw);
     const fx=p.x+Math.sin(m.yaw)*look-b.x,fz=p.z+Math.cos(m.yaw)*look-b.z,lx=fx*c-fz*sn,lz=fx*sn+fz*c;if(Math.abs(lx)<hv.x+.55&&Math.abs(lz)<hv.z+.55&&Math.abs(b.y-(p.y+.8))<2.5){hit={b,c,sn,hv};best=dd}}

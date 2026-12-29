@@ -13,7 +13,7 @@ const ctx={CANNON,THREE,world,scene,dyn,RAGS,worldGroup:{},RAG_GREV:0,W:20,D:20,
   G_RAG:16,G_STATIC:1,G_BODY:4,ragMat:new CANNON.Material(),RAG_JOINTS:[['torso','head',.5,.5]],
   getRaw:(x,y,z)=>vox.get(key(x,y,z))||0,shGet:()=>0,shBoxes:()=>[],console,
   P:{mount:null},freeObj:()=>{},mobs:[],KNOCK:[],CORPSES:[],performance:{now:()=>1},setTimeout:()=>{},
-  animalRag:()=>null,buskDrop:()=>{},dropPockets:()=>{},fallInit:()=>{},lifeSnap:()=>null,noteFallen:()=>null,npcDropHeld:()=>{},bodyQuiet:false,saveLife:()=>{},saveBodies:()=>{}};
+  animalRag:()=>null,buskDrop:()=>{},dropPockets:()=>{},fallInit:()=>{},lifeSnap:()=>null,noteFallen:()=>null,npcDropHeld:()=>{},npcHasItem:()=>false,dropPocketItem:()=>{},bodyQuiet:false,saveLife:()=>{},saveBodies:()=>{}};
 vm.createContext(ctx);
 vm.runInContext(section('function bodyInWater(', 'function makeRagdoll(')+section('function makeRagdoll(', '// legs are stiff')+
   section('function ragExtentY(', '// ================= MELEE WEIGHT')+

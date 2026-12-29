@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1047</div>
+<div class="lver">v1.1048</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10205,6 +10205,7 @@ function spawnMob(spec,at){srvGate('mob');
   if(spec.k==='person'&&mob.look&&mob.look.role==='police'){const cs=curSpawn;curSpawn=null;try{policeKit(mob);if(spec.prifle)npcEquip(mob,'rifle',policeGun('rifle'))}catch(e){console.error(e)}curSpawn=cs}
   if(spec.vend&&typeof spec.vend==='object'&&[spec.vend.x,spec.vend.z,spec.vend.y].every(Number.isFinite))try{vendAttach(mob,spec.vend)}catch(e){console.error(e)}
   if(spec.k==='person'&&mob.look&&DEAL_ROLES[mob.look.role]&&!spec.staff)try{dealAttach(mob)}catch(e){console.error(e)}
+  if(spec.k==='person'&&spec.pk===undefined)spec.pk=Math.random()<PKT_CHANCE&&!npcHasItem(mob)?pktPick():0;
   mob.mine=!MP.applying;mob.spawnYaw=mob.yaw;
   g.position.copy(mob.pos);mobs.push(mob);if(!at||curSpawn){phaseIn(g,.7);spawnBeam(mob.pos.x,mob.pos.y,mob.pos.z,Math.max(.7,mob.r*1.6),(rig.height||2)*msc+2.5)}registerSpawn('mob',mob);return mob;
 }
@@ -10807,12 +10808,28 @@ function corpseKick(dt){if(P.dead||P.drive)return;const hs=Math.hypot(P.vel.x,P.
 const POCKET=[[/police|swat|sheriff|\bcop\b|constable|trooper/,0,0,0],[/^(business|politician|mayor|judge|surgeon|doctor|pilot|rockstar|celebrity|banker|lawyer)$/,.7,25,120],[/gangster|dealer|robber|thief|mobster|pirate/,.6,30,160],[/^(tourist|merchant|gamer)$/,.6,15,70],[/^(detective|security|firefighter|paramedic|nurse|teacher|scientist|pharmacist|electrician|plumber|mechanic|builder|bricklayer|reporter|footballer|athlete|chef|blacksmith)$/,.45,8,45],[/^(waiter|barista|barber|cashier|shopworker|salesassistant|stockclerk|grocer|baker|butcher|delivery|postman|conductor|housekeeper|janitor|librarian|gardener|farmer|fisherman|musician|bard|painter|lifeguard)$/,.4,4,26],[/^(student|skater|surfer|shepherd)$/,.35,2,14],[/homeless|beggar/,.25,.2,3],[/monk|skelet|zombie|robot|knight|guard|child|kid|baby|ghost/,0,0,0]];
 function dropPockets(m){if(bodyQuiet||m._paid||m.spec&&m.spec.made||MP.role==='client'||!m.spec||m.spec.k!=='person'||m.guide||m.vend||worldMode==='space')return;m._paid=true;const r=String(m.look&&m.look.role||'').toLowerCase(),q=POCKET.find(p=>p[0].test(r)||p[0].test((m.spec.t||'').toLowerCase()))||[0,.3,2,18];if(Math.random()>q[1]*.5)return;
   const v=Math.max(20,Math.round((q[2]+(q[3]-q[2])*Math.pow(Math.random(),1.7))*(q[3]>10?1:10))*(q[3]>10?100:10));{const c=cashBreak(v)[0];c.count=Math.max(1,Math.round(v/c.v));dropItemAt( /* one kind of note or coin per person, never a mixture */Object.assign({name:moneyName(c.cur,c.v,c.note),type:'currency',count:c.count,power:0,model:moneyModel(c.cur,c.v,c.note).pack(),sc:c.note?1/16:1/28,cur:c.cur,value:c.v}),m.pos.x,m.pos.y+.7,m.pos.z)}}
+// ---- pocket items: one person in ten carries a single small thing you can't see, and it's on their body when they die ----
+// spec.pk: the thing's name, or 0 for nothing. It lives on the spec, so it survives saves, revivals and other players' screens
+const PKT_CHANCE=.1,PKT_RARE_CHANCE=.12,
+  PKT_COMMON=['phone','key','compass','flashlight','camera','walkie talkie','headphones','harmonica','lighter','book','lantern','megaphone','umbrella','beanie','cap',
+    'yoyo','rubber duck','teddy bear','balloon','frisbee','eight ball','tennis ball','golf ball','baseball','horseshoe',
+    'apple','banana','orange','pear','sandwich','burger','donut','cookie','muffin','croissant','pretzel','popcorn','crisps','chocolate bar','lollipop','gummy bears','marshmallow',
+    'water bottle','soda','juice','coffee','energy drink','screwdriver','wrench','hammer','trowel','paintbrush'],
+  PKT_RARE=['ring','necklace','gem','trophy','potion','crystal ball','binoculars','drill','saw','dagger','pepper spray','grapple','parachute'];
+const pktPick=()=>{const L=Math.random()<PKT_RARE_CHANCE?PKT_RARE:PKT_COMMON;return L[Math.floor(Math.random()*L.length)]};
+// anything in hand, put away, on sale or about to be played counts: those people get no pocket item
+function npcHasItem(m){const h=npcHand(m),r=m.look&&m.look.role;return!!(h&&h.children.length||m.held||m.look&&m.look.held||m._bat||m.busk||m.vend||m.vendS||r==='busker')}
+function dropPocketItem(m,had){const s=m.spec;if(bodyQuiet||!s||!s.pk)return;const k=s.pk;s.pk=0;if(had)return;
+  m._paid=true; // this is their one thing: no cash on top
+  if(MP.applying)return; // whoever made the kill drops it, and it reaches everyone from there
+  let it=captureItem(k);if(!it||!it.model)return;it=Object.assign({},it,s.made?{}:{found:1});it.count=it.count||1;
+  dropItemAt(it,m.pos.x+(Math.random()-.5)*.5,m.pos.y+.8,m.pos.z+(Math.random()-.5)*.5)}
 function killMob(m,from,imp){
   if(!m||m.dead)return;from=from||m.pos;
   if(m&&m.guide){m.dead=false;m.hp=m.hpMax=Math.max(m.hpMax||0,100);if(!m.knock)guideHurt(m,60,from);return}
   if(m.softMine&&m.wd&&m.wd.out&&performance.now()-m.softMine<60000)softKill(m); // bled out from it
   const src={spec:m.spec,x:m.pos.x,y:m.pos.y,z:m.pos.z,f:m.g.rotation.y,name:m.name,mem:m.mem,life:lifeSnap(m),fall:noteFallen(m)};m.dead=true;
-  try{npcDropHeld(m)}catch(e){console.error(e)}try{buskDrop(m)}catch(e){console.error(e)}try{dropPockets(m)}catch(e){console.error(e)}
+  const hadItem=npcHasItem(m);try{npcDropHeld(m)}catch(e){console.error(e)}try{buskDrop(m)}catch(e){console.error(e)}try{dropPocketItem(m,hadItem)}catch(e){console.error(e)}try{dropPockets(m)}catch(e){console.error(e)}
   let AR=null;if(!m.g.userData.rag&&!m.knock)try{AR=animalRag(m)}catch(e){console.error(e);AR=null}const R=m.g.userData.rag||AR&&AR.R;
   if(m.knock){const r=m.knock;m.knock=null;const ki=KNOCK.findIndex(q=>q.r===r);if(ki>=0)KNOCK.splice(ki,1);r.born=performance.now();r.src=src;r.nid=m.nid;
     if(m.g.userData.skel)setTimeout(()=>{if(RAGS.has(r))ragShatter(r,0,0)},140);scene.remove(m.g)}
@@ -10838,7 +10855,7 @@ function npcDropHeld(m){
   if(!it&&hm&&lh!=='mic')it={type:'prop',name:String(lh||'item').replace(/^./,c=>c.toUpperCase()),model:hm,count:1};
   while(hand.children.length)hand.remove(hand.children[0]);
   m.held=null;if(m.look)m.look.held=null;
-  if(!it||!it.model)return null;it=Object.assign({},it,m.spec&&m.spec.made?{}:{found:1});it.count=it.count||1; // taken off someone: a pawn shop will buy it
+  if(!it||!it.model)return null;if(m.spec)m.spec.pk=0;it=Object.assign({},it,m.spec&&m.spec.made?{}:{found:1});it.count=it.count||1; // taken off someone: a pawn shop will buy it
   dropItemAt(it,m.pos.x+(Math.random()-.5)*.5,m.pos.y+1.2,m.pos.z+(Math.random()-.5)*.5);
   return it}
 // throw every part of a fresh ragdoll: it starts inside the vehicle's own collision box, and the contact solver would shove it out and eat its speed,
@@ -21546,7 +21563,7 @@ const mobMaxHp=m=>m.hpMax||(m.spec&&m.spec.k==='person'?60:Math.max(m.hp||0,50))
 function paraBodies(){const out=[];for(const r of corpseRags()){const src=r.src;if(!src||!src.spec||src.spec.k!=='person')continue;const q=r.torso&&r.torso.position;if(q)out.push({r,src,pos:{x:q.x,y:q.y,z:q.z}})}
   for(const c of CORPSES){const src=c.src;if(!src||!src.spec||src.spec.k!=='person')continue;out.push({c,src,pos:{x:c.x,y:c.y,z:c.z}})}return out}
 // whatever they had on them went when they went down: they come round with empty hands and empty pockets
-function reviveBare(m){m.noBusk=true;if(m.look&&m.look.role==='busker'&&m.spec)m.spec=Object.assign({},m.spec,{noBusk:1}); /* kept with them, so they still know after a reload or on another screen */m.revived=true;m._paid=true;const q=bodyQuiet;bodyQuiet=true;try{npcDropHeld(m)}catch(e){}finally{bodyQuiet=q}}
+function reviveBare(m){m.noBusk=true;if(m.look&&m.look.role==='busker'&&m.spec)m.spec=Object.assign({},m.spec,{noBusk:1}); /* kept with them, so they still know after a reload or on another screen */m.revived=true;m._paid=true;if(m.spec)m.spec.pk=0;const q=bodyQuiet;bodyQuiet=true;try{npcDropHeld(m)}catch(e){}finally{bodyQuiet=q}}
 function paraRevive(h){const src=h.src;if(!src)return false;const cs=curSpawn;let m=null;try{curSpawn=null;m=spawnMob(src.spec,{x:h.pos.x,z:h.pos.z,y:h.pos.y+.3,f:src.f||0})}catch(e){m=null}finally{curSpawn=cs}if(!m)return false;
   const LIE=lieOf(h.r)||{x:h.pos.x,y:h.pos.y+.3,z:h.pos.z,f:src.f||0,b:1};
   if(h.r)removeRagdoll(h.r);else{if(h.c.g)scene.remove(h.c.g);const i=CORPSES.indexOf(h.c);if(i>=0)CORPSES.splice(i,1)}

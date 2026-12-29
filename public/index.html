@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1052</div>
+<div class="lver">v1.1053</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10493,7 +10493,7 @@ world.addEventListener('postStep',()=>{if(!RAGS.size)return;for(const r of RAGS)
     const v=j.B.velocity,w=j.A.velocity,nx=dx/d,ny=dy/d,nz=dz/d,rv=(v.x-w.x)*nx+(v.y-w.y)*ny+(v.z-w.z)*nz;if(rv<0){const mb=j.B.mass/(j.A.mass+j.B.mass||1),ka=rv*mb,kb=rv*(1-mb);v.x-=nx*kb;v.y-=ny*kb;v.z-=nz*kb;w.x+=nx*ka;w.y+=ny*ka;w.z+=nz*ka}} // and it stops pulling away, each side giving way by its weight. Moving only the limb handed the body free lift, and it could drift up and off
   const h=world.dt||1/60;
   for(const j of r.joints){
-  if(j.arm&&r.carried)j.lim=j.c.coneEquation.angle=2.2;else if(j.lim>j.min){j.lim=Math.max(j.min,j.lim-h*1.2);j.c.coneEquation.angle=j.lim} /* a held arm can swing right down; the shoulder closes up again once let go */
+  if(j.lim>j.min&&!(j.arm&&r.carried)){j.lim=Math.max(j.min,j.lim-h*1.2);j.c.coneEquation.angle=j.lim}
   j.A.quaternion.vmult(j.axA,_pjA);j.B.quaternion.vmult(j.axB,_pjB);const dt2=Math.max(-1,Math.min(1,_pjA.dot(_pjB))),ang=Math.acos(dt2),over=ang-j.lim;if(over<=.002)continue;
   _pjB.cross(_pjA,_pjX);const xl=_pjX.length();if(xl<1e-6)continue;_pjX.scale(1/xl,_pjX);
   _pjQ.setFromAxisAngle(_pjX,over);j.A.pointToWorldFrame(j.pa,_pjP);
@@ -10766,9 +10766,9 @@ function corpseTarget(aimed){if(CARRY.r||P.floored||P.rising)return null;let bes
     let off=9;for(const e of r.bodies){const p=e.b.position,t=Math.max(0,(p.x-o.x)*d.x+(p.y-o.y)*d.y+(p.z-o.z)*d.z);off=Math.min(off,Math.hypot(o.x+d.x*t-p.x,o.y+d.y*t-p.y,o.z+d.z*t-p.z))}
     if(aimed?off>.5:h>1.7&&off>1.1)continue;if(h+off<bd){bd=h+off;best=r}}
   return best?{pt:new THREE.Vector3(best.torso.position.x,best.torso.position.y+.35,best.torso.position.z),run:()=>carryStart(best)}:null}
-function carryStart(r){if(!RAGS.has(r)||!r.torso)return;if(hook)releaseHook();cancelCharge();ads=false;stopEmote();ragWake(r);CARRY.r=r;CARRY.pp=null;CARRY.v.set(0,0,0);CARRY.t=0;CARRY.own=0;CARRY.t0=performance.now();r.carried=true;r.age=99;for(const e of r.bodies){e.b.collisionFilterMask=0;e.b.wakeUp()}
+function carryStart(r){if(!RAGS.has(r)||!r.torso)return;if(hook)releaseHook();cancelCharge();ads=false;stopEmote();ragWake(r);for(const j of r.joints)if(j.arm){j.c.coneEquation.enabled=false;j.lim=Math.PI} /* a held arm just hangs, whatever pose they died in */CARRY.r=r;CARRY.pp=null;CARRY.v.set(0,0,0);CARRY.t=0;CARRY.own=0;CARRY.t0=performance.now();r.carried=true;r.age=99;for(const e of r.bodies){e.b.collisionFilterMask=0;e.b.wakeUp()}
   SFX.play('place',.5);updateHand()}
-function carryEnd(toss){const r=CARRY.r;if(!r)return;CARRY.r=null;r.carried=false;r.offV=null;for(const j of r.joints)if(j.arm&&j.back)j.back=Math.PI/2; /* let go: the arms ease back inside their limit instead of snapping */if(RAGS.has(r)){r.born+=performance.now()-CARRY.t0;const p=r.torso.position,f=fp?yaw+Math.PI:P.face,dx=Math.sin(f),dz=Math.cos(f);
+function carryEnd(toss){const r=CARRY.r;if(!r)return;CARRY.r=null;r.carried=false;r.offV=null;for(const j of r.joints)if(j.arm){if(j.back)j.back=Math.PI/2;const d=j.A.quaternion.vmult(j.axA).dot(j.B.quaternion.vmult(j.axB));j.lim=Math.max(j.min,Math.acos(Math.max(-1,Math.min(1,d))));j.c.coneEquation.angle=j.lim;j.c.coneEquation.enabled=true} /* let go: the arms ease back inside their limit instead of snapping */if(RAGS.has(r)){r.born+=performance.now()-CARRY.t0;const p=r.torso.position,f=fp?yaw+Math.PI:P.face,dx=Math.sin(f),dz=Math.cos(f);
     // never let go of it inside a wall: bring the whole body back to where you're standing
     let bad=false;for(const e of r.bodies)if(bSolid(e.b.position.x,e.b.position.y,e.b.position.z))bad=true;if(bad){const mx=P.pos.x-p.x,mz=P.pos.z-p.z;for(const e of r.bodies){e.b.position.x+=mx;e.b.position.z+=mz}}
     const up=toss?2.6:.2,go=toss?5.2:.5;for(const e of r.bodies){const b=e.b;b.collisionFilterMask=G_STATIC|G_BODY|G_RAG;b.velocity.set(CARRY.v.x+dx*go,up+Math.max(-20,Math.min(12,CARRY.v.y)),CARRY.v.z+dz*go);b.angularVelocity.set(0,0,0);e.t=0;b.linearDamping=.05;b.angularDamping=.6;b.wakeUp();b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position)}

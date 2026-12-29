@@ -9,7 +9,7 @@ function section(a,b){const i=html.indexOf(a),j=html.indexOf(b,i+a.length);asser
 const vox=new Map(),key=(x,y,z)=>[x,y,z].join(',');
 for(let x=0;x<20;x++)for(let z=0;z<20;z++)vox.set(key(x,2,z),1);
 const world=new CANNON.World({gravity:new CANNON.Vec3(0,-24,0)}),scene=new THREE.Scene(),dyn=[],RAGS=new Set();
-const ctx={CANNON,THREE,world,scene,dyn,RAGS,worldGroup:{},RAG_GREV:0,W:20,D:20,H:96,WLS:9.82,SHP:{size:0},NONSOLID:new Set(),
+const ctx={CANNON,THREE,world,scene,dyn,RAGS,worldGroup:{},RAG_GREV:0,W:20,D:20,H:96,WLS:9.82,SHP:{size:0},NONSOLID:new Set(),FURN:new Set([40]),
   G_RAG:16,G_STATIC:1,G_BODY:4,ragMat:new CANNON.Material(),RAG_JOINTS:[['torso','head',.5,.5]],
   getRaw:(x,y,z)=>vox.get(key(x,y,z))||0,shGet:()=>0,shBoxes:()=>[],console,
   P:{mount:null},freeObj:()=>{},mobs:[],KNOCK:[],CORPSES:[],performance:{now:()=>1},setTimeout:()=>{},
@@ -66,4 +66,9 @@ const npc={pos:new THREE.Vector3(4.5,-8,4.5),home:new THREE.Vector3(4.5,3,4.5),g
 call('npcGroundGuard',npc);assert.equal(npc.pos.y,3);
 call('npcGroundGuard',npc);npc.pos.y=1.5;call('npcGroundGuard',npc);
 assert.equal(npc.pos.y,3,'a live NPC that crosses the floor is restored');
+// Walking through furniture, or stepping down into it, must not lift anyone on top of it.
+vox.set(key(6,3,6),40);
+for(const was of[3,4]){const walker={pos:new THREE.Vector3(6.5,3,6.5),home:new THREE.Vector3(6.5,3,6.5),g:new THREE.Group(),_groundSafe:{x:6.5,y:was,z:6.5}};
+  call('npcGroundGuard',walker);assert.equal(walker.pos.y,3,'furniture does not lift a live NPC');}
+vox.delete(key(6,3,6));
 console.log('NPC recovery and bullet damage regression checks passed');

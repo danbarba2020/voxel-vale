@@ -909,7 +909,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1033</div>
+<div class="lver">v1.1034</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -997,6 +997,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
         <div class="prow"><label for="gfxSel">Graphics</label><select id="gfxSel"><option value="0">Very Low</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></div>
         <div class="prow"><label for="resPick">Resolution</label><select id="resPick"><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></div>
         <div class="prow"><label for="rtSel">Ray Tracing</label><select id="rtSel"><option value="0">Off</option><option value="1">On</option></select></div>
+        <div class="prow"><label for="rtQuality">Ray Quality</label><select id="rtQuality"><option value="auto">Adaptive</option><option value="half">Half resolution</option><option value="full">Full resolution</option></select></div>
         <div class="prow"><label for="dbgSel">Debug</label><select id="dbgSel"><option value="0">Off</option><option value="1">On</option></select></div>
         <div class="prow"><label for="rdSel">Render Distance</label><select id="rdSel"><option value="1">Short</option><option value="2">Normal</option><option value="3">Far</option><option value="4.4">Extreme</option></select></div>
         <div class="prow"><label for="chatSlider">Chat Size</label><input type="range" id="chatSlider" min="1" max="5" step="1" value="3"></div>
@@ -5031,7 +5032,8 @@ function unloadChunk(ci){LATEF.delete(ci);LATES.delete(ci);
 let _sgT=0;
 // a station's name shows once the ground around it is drawn and close enough not to be lost in the haze
 function signTick(){if(!stationSigns.length||performance.now()-_sgT<250)return;_sgT=performance.now();const far=scene.fog&&scene.fog.far?Math.min(scene.fog.far*.8,320):320;for(const s of stationSigns){const p=s.position,d=Math.hypot(p.x-camera.position.x,p.z-camera.position.z);let ok=d<far;for(const a of[-1,0,1])for(const c of[-1,0,1]){if(!ok)break;const cx=Math.floor(p.x/CS)+a,cz=Math.floor(p.z/CS)+c;if(cx>=0&&cz>=0&&cx<NCX&&cz<NCZ){const i=cx+NCX*cz;if(!loaded.has(i)||dirty.has(i)&&!s.visible)ok=false}}s.visible=ok}}
-function markDirty(x,z){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx>=0&&cz>=0&&cx<NCX&&cz<NCZ&&loaded.has(cx+NCX*cz)){const ci=cx+NCX*cz;FSH.dirty.add(ci);if(RG_SOFT){RGSOFT.add(ci);continue}dirty.add(ci);DIRTY_Y.set(ci,'all')}}}
+let RAG_GREV=0;
+function markDirty(x,z){RAG_GREV++;for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx>=0&&cz>=0&&cx<NCX&&cz<NCZ&&loaded.has(cx+NCX*cz)){const ci=cx+NCX*cz;FSH.dirty.add(ci);if(RG_SOFT){RGSOFT.add(ci);continue}dirty.add(ci);DIRTY_Y.set(ci,'all')}}}
 // Blocks growing back redraw their chunks through this queue, a few ms a frame, instead of as urgent edits: a big blast healing used to rebuild
 // every chunk it touched two at a time, a run of 25-35ms frames. The faded-in copies stay up until the real chunks are ready, so nothing shows
 let RG_SOFT=false;const RGSOFT=new Set(),RGWATCH=new Set();
@@ -5039,7 +5041,7 @@ const rgPending=ci=>dirty.has(ci)||RGSOFT.has(ci)||!!(streamJob&&streamJob.ci===
 // A single block edit (shooting a wall, digging, building) only remeshes the 16-block slice of the chunk it's in.
 // The first edit splits that chunk's ground mesh into slices; later edits redo one or two slices instead of the whole tower.
 const SECT=16,DIRTY_Y=new Map(),FDIRTY=new Set();
-function markDirtyY(x,y,z,other){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(!loaded.has(ci))continue;if(ci!==Math.floor(x/CS)+NCX*Math.floor(z/CS)&&Math.floor((x)/CS)===cx&&Math.floor(z/CS)===cz)continue;
+function markDirtyY(x,y,z,other){RAG_GREV++;for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(!loaded.has(ci))continue;if(ci!==Math.floor(x/CS)+NCX*Math.floor(z/CS)&&Math.floor((x)/CS)===cx&&Math.floor(z/CS)===cz)continue;
   FSH.dirty.add(ci);if(RG_SOFT){RGSOFT.add(ci);continue}dirty.add(ci);const r=DIRTY_Y.get(ci);if(r==='all')continue;const ni=!other||other===3;if(!r)DIRTY_Y.set(ci,{y0:y,y1:y,other:!!other,ni});else{r.ni=r.ni&&ni;r.y0=Math.min(r.y0,y);r.y1=Math.max(r.y1,y);r.other=r.other||!!other}}}
 function sectMesh(cx,cz,y0,y1){const g=(()=>{MESH_WORLD=true;try{return packGeo(mesh(getVis,terrainColour,cx*CS,cx*CS+CS,y0,y1,cz*CS,cz*CS+CS))}finally{MESH_WORLD=false}})();const m=new THREE.Mesh(g,chunkMat);m.castShadow=m.receiveShadow=true;m.userData.y0=y0;return m}
 function sectRebuild(ci,r){const cx=ci%NCX,cz=Math.floor(ci/NCX),yTop=Math.min(H,chunkTop[ci]+2);let grp=chunkMeshes[ci];
@@ -5076,13 +5078,18 @@ function streamChunks(budget){
 }
 // background redraws: whatever is nearest you goes first, so you never catch something that's already been taken away still standing there
 function softNext(max=1e9){let b=null,bd=max;const px=P.pos.x/CS-.5,pz=P.pos.z/CS-.5;for(const c of SOFTQ){if(dirty.has(c))continue;const dx=c%NCX-px,dz=Math.floor(c/NCX)-pz,d=dx*dx+dz*dz;if(d<bd){bd=d;b=c}}return b}
+let streamFrame=-1,streamSpent=0;
 function streamPump(){
-  while(streamTok>0){
+  if(streamFrame!==FRAME_T0){streamFrame=FRAME_T0;streamSpent=0}
+  const allowance=menuOpen?Math.max(2,FRAME_BUDGET):Math.max(.75,FRAME_BUDGET-(performance.now()-FRAME_T0));
+  const begin=performance.now();
+  while(streamTok>0&&streamSpent+performance.now()-begin<allowance){
     if(!streamJob)for(const c of RGSOFT){if(dirty.has(c))continue;RGSOFT.delete(c);SOFTQ.delete(c);if(loaded.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}
     if(!streamJob&&SOFTQ.size){const c=softNext(7);if(c!=null){SOFTQ.delete(c);if(loaded.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job}}} // right beside you: before anything new in the distance
     if(!streamJob){let ci=-1;while(streamQueue.length){const c=streamQueue.pop()[1];if(!loaded.has(c)){ci=c;break}}if(ci<0){for(let c;(c=softNext())!=null;){SOFTQ.delete(c);if(loaded.has(c)){const job={ci:c,wg:worldGroup,soft:true};job.gen=softRebuildGen(c,job);streamJob=job;break}}if(!streamJob)break}else{loaded.add(ci);streamJob={ci,wg:worldGroup,gen:buildChunkStagedGen(ci)}}}
     const t0=performance.now();let r;try{r=streamJob.gen.next()}catch(er){console.error(er);streamJob=null;continue}
     streamTok-=performance.now()-t0;if(r.done)streamJob=null}
+  streamSpent+=performance.now()-begin
 }
 let streamTok=0;
 const SOFTQ=new Set();function softDirty(x,z){for(const a of[-1,0,1])for(const c of[-1,0,1]){const cx=Math.floor((x+a)/CS),cz=Math.floor((z+c)/CS);if(cx<0||cz<0||cx>=NCX||cz>=NCZ)continue;const ci=cx+NCX*cz;if(loaded.has(ci))SOFTQ.add(ci)}}
@@ -5109,9 +5116,11 @@ function keepBuild(){const C=cityInfo;KEEPS.at=C;KEEPS.m=null;KEEPS.free.clear()
 function keepAt(x,z){if(KEEPS.at!==cityInfo)keepBuild();return!!KEEPS.m&&x>=0&&z>=0&&x<W&&z<D&&KEEPS.m[(x|0)+W*(z|0)]===1}
 function safeKeeps(x,y,z,id){if(NPCB&&editsOn&&!RG_ON&&!WBUSY){const v=vox[I(x,y,z)];if(v&&v!==id)return true}if(!SAFE.r||!editsOn||RG_ON||WBUSY||!inSafe(x,z))return false;const k=I(x,y,z),v=vox[k];return!!v&&v!==id&&!PLACED.has(k)&&!KEEPS.free.has(k)&&!DOOR_FLIP[v]&&!isDoorId(v)&&!GARAGE.has(v)}
 let safeT=0;function safeNote(x,z){const n=performance.now();if(n>safeT){safeT=n+4000;genDone(x==null||inSpawn(x,z)?'The spawn area is protected':'This place is protected',false)}}
-let RT_EDIT=false;
+let RT_EDIT=false;const RT_EDITS=new Set();
+// Coalesce edits until the ray renderer consumes them. Large changes use a full rebuild.
+function rayMark(k){if(RT_EDIT)return;RT_EDITS.add(k);if(RT_EDITS.size>4096){RT_EDITS.clear();RT_EDIT=true}}
 function setV(x,y,z,id){if(id>255){const c=cOf(id);id=c?colorId('#'+new THREE.Color(c[0],c[1],c[2]).getHexString()):3}
-  if(!inB(x,y,z)||safeKeeps(x,y,z,id))return;RT_EDIT=true;const k=I(x,y,z);if(RP.reg.size&&vox[k]!==id)colDirty(x,y,z);EDITK.add(k);if(id&&!RG_ON)PLACED.add(k);else if(!id)PLACED.delete(k);if(vox[k]===id)return;if(STO.size&&vox[k]===DECOR&&STO.has(k))stoBroken(k);if(editsOn||MP.applying)origNote(k);if(MP.role==='host'&&!MP.applying)ownLocal(k,vox[k],id);if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|((SHP.get(k)||0)<<8));if(SLIDE_IDS.has(id)&&DOOR_FLIP[vox[k]]===id)slideStart(x,y,z,id);const oldV=vox[k];vox[k]=id;own[k]=0;markDirtyY(x,y,z,(GLASS_IDS.has(oldV)||GLASS_IDS.has(id)||oldV===38||id===38||FURN.has(oldV)||FURN.has(id))&&(oldV===DECOR||oldV===DECOR_T||id===DECOR||id===DECOR_T?1:3));if(SHP.size&&SHP.has(k)){SHP.delete(k);const sc=shCi(x,z);shpChunk[sc]=Math.max(0,shpChunk[sc]-1)}if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56||id&&(OWS.lamps.has(k)||OWS.white.has(k)))torches.add(k);else torches.delete(k);
+  if(!inB(x,y,z)||safeKeeps(x,y,z,id))return;const k=I(x,y,z);if(RP.reg.size&&vox[k]!==id)colDirty(x,y,z);EDITK.add(k);if(id&&!RG_ON)PLACED.add(k);else if(!id)PLACED.delete(k);if(vox[k]===id)return;if(STO.size&&vox[k]===DECOR&&STO.has(k))stoBroken(k);if(editsOn||MP.applying)origNote(k);if(MP.role==='host'&&!MP.applying)ownLocal(k,vox[k],id);if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|((SHP.get(k)||0)<<8));if(SLIDE_IDS.has(id)&&DOOR_FLIP[vox[k]]===id)slideStart(x,y,z,id);const oldV=vox[k];vox[k]=id;rayMark(k);own[k]=0;markDirtyY(x,y,z,(GLASS_IDS.has(oldV)||GLASS_IDS.has(id)||oldV===38||id===38||FURN.has(oldV)||FURN.has(id))&&(oldV===DECOR||oldV===DECOR_T||id===DECOR||id===DECOR_T?1:3));if(SHP.size&&SHP.has(k)){SHP.delete(k);const sc=shCi(x,z);shpChunk[sc]=Math.max(0,shpChunk[sc]-1)}if(id&&!NATURAL.has(id))occ[x+W*z]=1;if(id===55||id===56||id&&(OWS.lamps.has(k)||OWS.white.has(k)))torches.add(k);else torches.delete(k);
   if(id===38)waterChunks.add(Math.floor(x/CS)+NCX*Math.floor(z/CS));
   if(id){const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);if(y+1>chunkTop[ci])chunkTop[ci]=Math.min(H-1,y+1)}
   if(MP.role&&!MP.applying){const v=encEdit(k,id);MP.out.push(PT_GUARD?[k,v,PT_GUARD]:[k,v]);if(MP.role==='host')MP.log.set(k,v)}
@@ -5134,7 +5143,7 @@ let SH_QUIET=false; // set while a floor is furnished in the background: the who
 function setShape(x,y,z,code,fromNet){if(!inB(x,y,z)||SHP.get(I(x,y,z))&&safeKeeps(x,y,z,-1))return;const k=I(x,y,z),old=SHP.get(k)||0;if(old===code)return;if(editsOn||MP.applying)origNote(k);const ci=shCi(x,z);
   if(undoRec&&!MP.applying&&!undoRec.m.has(k))undoRec.m.set(k,vox[k]|(old<<8));
   if(code){if(!old)shpChunk[ci]++;SHP.set(k,code)}else if(old){SHP.delete(k);shpChunk[ci]=Math.max(0,shpChunk[ci]-1)}
-  if(!SH_QUIET)markDirty(x,z);const id=vox[k];if(!id)return;const v={i:encV(id),s:code};
+  rayMark(k);if(!SH_QUIET)markDirty(x,z);const id=vox[k];if(!id)return;const v={i:encV(id),s:code};
   if(MP.role&&!MP.applying){MP.out.push(PT_GUARD?[k,v,PT_GUARD]:[k,v]);if(MP.role==='host')MP.log.set(k,v)}
   if(editsOn)EDITS.set(k,code?v:encEdit(k,id))}
 // neighbour "connects" test for walls, fences, panes and bars
@@ -10458,6 +10467,12 @@ function ragMoved(b){b.aabbNeedsUpdate=true;world.broadphase.dirty=true;
   b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position);
   b.previousQuaternion.copy(b.quaternion);b.interpolatedQuaternion.copy(b.quaternion)}
 function ragGroundGuard(r){if(!r.bodies.length)return;
+  // Frozen bodies cannot fall while their poses are unchanged. Recheck after
+  // terrain edits, any pose change, a world swap, or a short safety interval.
+  const now=performance.now();
+  if(r.frozen&&r._guardWorld===worldGroup&&r._guardRev===RAG_GREV&&now-r._guardAt<250&&
+    r.bodies.every(e=>{const p=e.b.position,q=e.b.quaternion,s=e.safePose;
+      return s&&p.x===s.x&&p.y===s.y&&p.z===s.z&&q.x===s.qx&&q.y===s.qy&&q.z===s.qz&&q.w===s.qw}))return;
   const invalid=r.bodies.some(e=>!ragPoseValid(ragPose(e.b)));
   if(invalid){const allSafe=r.bodies.every(e=>ragPoseValid(e.safePose));
     for(const e of r.bodies){const b=e.b,p=e.safePose;
@@ -10477,6 +10492,7 @@ function ragGroundGuard(r){if(!r.bodies.length)return;
   if(lift>0){for(const e of r.bodies){const b=e.b;b.position.y+=lift;if(b.velocity.y<0)b.velocity.y=0;ragMoved(b)}}
   for(const [b,d] of loose){b.position.y+=d;if(b.velocity.y<0)b.velocity.y=0;ragMoved(b)}
   for(const e of r.bodies){const p=ragPose(e.b);if(ragPoseValid(p))e.safePose=p}
+  r._guardWorld=worldGroup;r._guardRev=RAG_GREV;r._guardAt=now;
 }
 function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConstraint(c);for(const e of r.bodies){const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);world.removeBody(e.b);scene.remove(e.m)}}
 // ================= MELEE WEIGHT AND WOUNDS =================
@@ -11152,8 +11168,20 @@ function reviveAim(){
 // ---- people keep their distance: no more walking into each other and getting stuck together ----
 function mobSeparate(dt){
   const n=mobs.length;if(n<2)return;
+  // Eight-block cells cover the three-block interaction radius and its neighbours.
+  // Keep indices ordered to preserve the original steering and separation order.
+  const grid=n>=16?new Map():null,keys=[];
+  const cell=m=>Math.floor(m.pos.x/8)+','+Math.floor(m.pos.z/8);
+  const insert=(i,k)=>{let b=grid.get(k);if(!b)grid.set(k,b=new Set());b.add(i)};
+  const moved=i=>{if(!grid)return false;const k=cell(mobs[i]);if(k===keys[i])return false;
+    const b=grid.get(keys[i]);if(b){b.delete(i);if(!b.size)grid.delete(keys[i])}keys[i]=k;insert(i,k);return true};
+  const nearby=(i,after)=>{const a=[];if(!grid){for(let j=after+1;j<n;j++)a.push(j);return a}
+    const x=Math.floor(mobs[i].pos.x/8),z=Math.floor(mobs[i].pos.z/8);
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){const b=grid.get((x+dx)+','+(z+dz));if(b)for(const j of b)if(j>after)a.push(j)}
+    return a.sort((a,b)=>a-b)};
+  if(grid)for(let i=0;i<n;i++){keys[i]=cell(mobs[i]);insert(i,keys[i])}
   for(let i=0;i<n;i++){const a=mobs[i];if(a.dead||a.ride||a.throwT>0||a===P.mount)continue;
-    for(let j=i+1;j<n;j++){const b=mobs[j];if(b.dead||b.ride||b.throwT>0||b===P.mount)continue;
+    let near=nearby(i,i);for(let q=0;q<near.length;q++){const j=near[q],b=mobs[j];if(b.dead||b.ride||b.throwT>0||b===P.mount)continue;
       if(a.sleepT>0||b.sleepT>0||a.sit||b.sit)continue;
       let dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z;if(dx>3||dx<-3||dz>3||dz<-3)continue;if(Math.abs(b.pos.y-a.pos.y)>1.7)continue;
       const need=((a.r||.4)+(b.r||.4))*.95+.12,d=Math.hypot(dx,dz);
@@ -11169,7 +11197,12 @@ function mobSeparate(dt){
         if(gy-u.pos.y>1.0||(gy<=WL&&!u.smart&&!(u.rig&&u.rig.frog))||nx<2||nz<2||nx>W-2||nz>D-2)continue;
         u.pos.x=nx;u.pos.z=nz;u.g.position.x=nx;u.g.position.z=nz;
         // still stuck together after a moment: each picks a fresh heading away from the other
-        u.coT=(u.coT||0)+dt;if(u.coT>1.1){u.coT=0;u.yaw=Math.atan2(sx,sz)+(Math.random()-.5)*1.4;u.walk=true;u.t=1.5+Math.random()*1.5;u.turnT=0}}}}}
+        u.coT=(u.coT||0)+dt;if(u.coT>1.1){u.coT=0;u.yaw=Math.atan2(sx,sz)+(Math.random()-.5)*1.4;u.walk=true;u.t=1.5+Math.random()*1.5;u.turnT=0}}
+      moved(j);if(moved(i)){near=nearby(i,j);q=-1}
+    }
+  }
+}
+
 const CORPSES=[];
 function corpseGroundGuard(c,oldY){const valid=(x,y,z)=>[x,y,z].every(Number.isFinite)&&x>=0&&x<W&&z>=0&&z<D&&y>=-2&&y<H+150;
   if(valid(c.x,c.y,c.z)){
@@ -30594,10 +30627,10 @@ function shCasterCull(){const off=SHC.off;off.length=0;if(!SHC.on||!worldGroup||
     if(sep){o.castShadow=false;off.push(o);cut++}};
   for(const o of worldGroup.children){if(o.isMesh)test(o);else if(o.isGroup&&o.visible)for(const q of o.children)if(q.isMesh)test(q)}
   SHC.n++;SHC.cut=cut;return off}
-const _shP=new THREE.Vector3();
+const _shP=new THREE.Vector3();let shPaceLast=-1e9;
 // the shadow map is redrawn every other frame to save GPU time, but when the player is moving it has to be every frame or shadows step along in jolts
 const _shDir=new THREE.Vector3();
-function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.001,dt||.016);{const veh=!!(P.drive||P.fly||P.mount),go=!fp&&(veh?sp>2:sp>5.8&&sp<60);if(go)SHMV.t=.5;else SHMV.t=Math.max(0,SHMV.t-dt);SHMV.on=!fp&&SHMV.t>0} /* running counts too: your own shadow is the big one on screen */_shP.copy(P.pos);_shcV.set(0,0,-1).applyQuaternion(camera.quaternion);const turned=SHC.on&&_shcV.dot(_shDir)<.9995;const every=!(typeof DYN!=='undefined'&&DYN&&(DYN.lvl>=5||DYN.lvl>=2&&!P.drive));if((++shFrame&1)===0||shFrame<4||SHMV.on||every&&(sp>1.5||turned)){renderer.shadowMap.needsUpdate=true;_shDir.copy(_shcV)}}
+function shadowPace(dt){const sp=P.pos.distanceTo(_shP)/Math.max(.001,dt||.016);{const veh=!!(P.drive||P.fly||P.mount),go=!fp&&(veh?sp>2:sp>5.8&&sp<60);if(go)SHMV.t=.5;else SHMV.t=Math.max(0,SHMV.t-dt);SHMV.on=!fp&&SHMV.t>0} /* running counts too: your own shadow is the big one on screen */_shP.copy(P.pos);_shcV.set(0,0,-1).applyQuaternion(camera.quaternion);const turned=SHC.on&&_shcV.dot(_shDir)<.9995;const every=!(typeof DYN!=='undefined'&&DYN&&(DYN.lvl>=5||DYN.lvl>=2&&!P.drive));const want=(++shFrame&1)===0||shFrame<4||SHMV.on||every&&(sp>1.5||turned),now=performance.now(),jump=sp*Math.max(.001,dt||.016)>2.5;if(want&&(!(DYN.lvl>=5)||now-shPaceLast>=28||jump||shFrame<4)){renderer.shadowMap.needsUpdate=true;shPaceLast=now;_shDir.copy(_shcV)}}
 // ================= HIDDEN CHUNKS: in a city most chunks are completely behind other buildings, so they aren't drawn =================
 // After the solid world is drawn, the graphics chip is asked whether any pixel of a chunk's bounding box (padded, so it is noticed
 // just before it comes into view) would show. A chunk is skipped only after several "no" answers in a row and comes back on the
@@ -30704,7 +30737,7 @@ function batTick(ms=menuOpen?12:2){
   if(!BAT.on)return true;const n=BAT.size,across=Math.ceil(NCX/n),NK=BAT_KINDS.length;
   if(BAT.wg!==worldGroup){for(const t of BAT.tiles)if(t)batDrop(t);BAT.tiles=[];BAT_LIVE.clear();BAT.wg=worldGroup}
   // only tiles round loaded chunks (and ones still holding something) are looked at: a 1,328-block city is ~800 tiles, most of them empty
-  const all=BAT_FORCE||ms>=12||!BAT.list||BAT.ln!==loaded.size;BAT.fr=(BAT.fr|0)+1;const todo=_batTodo;if(all||BAT.fr%12===0){BAT.ph=null;BAT.list=true;BAT.ln=loaded.size;todo.clear();for(const ci of loaded){const k=(Math.floor(Math.floor(ci/NCX)/n)*across+Math.floor(ci%NCX/n))*NK;for(let kd=0;kd<NK;kd++)todo.add(k+kd)}for(const k of BAT_LIVE)todo.add(k)}
+  const all=BAT_FORCE||ms>=12||!BAT.list,relist=all||BAT.ln!==loaded.size;BAT.fr=(BAT.fr|0)+1;const todo=_batTodo;if(relist||BAT.fr%12===0){BAT.ph=null;BAT.list=true;BAT.ln=loaded.size;todo.clear();for(const ci of loaded){const k=(Math.floor(Math.floor(ci/NCX)/n)*across+Math.floor(ci%NCX/n))*NK;for(let kd=0;kd<NK;kd++)todo.add(k+kd)}for(const k of BAT_LIVE)todo.add(k)}
   BAT_NOW=performance.now();BAT_PEND=false;const ph=BAT.fr%6,ptx=Math.floor(P.pos.x/CS/n),ptz=Math.floor(P.pos.z/CS/n); // the tiles round you every frame, the rest a sixth at a time
   const go=k=>{const kd=k%NK,tk=(k-kd)/NK,b=performance.now()-BAT_NOW<ms?1:0;batTile(k,tk%across,Math.floor(tk/across),kd,n,b)};
   if(all)for(const k of todo)go(k);
@@ -33778,7 +33811,9 @@ let FRAME_T0=0,PROJ_DONE=false,FRAME_BUDGET=10.5,DISP_MS=1000/60;const _dispF=[]
 function dispTick(raw){const ms=raw*1000;if(ms>2&&ms<40)_dispF.push(ms);if(_dispF.length<90)return;_dispF.sort((a,b)=>a-b);DISP_MS=_dispF[Math.floor(_dispF.length*.15)];_dispF.length=0;FRAME_BUDGET=Math.max(4,Math.min(10.5,DISP_MS*.63))}
 // ================= RAY TRACING: the blocks round you are handed to the graphics card as a 3D grid, and after the picture is drawn, rays are followed through that grid for every pixel:
 // reflections in water, glass and wet ground, light bouncing off walls and glowing blocks, and shade where little light can get in. 1: reflections only. 2: everything
-const RAYT={on:0,S:160,data:null,back:null,tex:null,org:new THREE.Vector3(1e9,0,0),bo:null,bi:0,dirty:false,t:0,A:null,ok:renderer.capabilities.isWebGL2};
+const RAYT={on:0,S:160,data:null,back:null,tex:null,org:new THREE.Vector3(1e9,0,0),bo:null,bi:0,ready:false,wg:null,A:null,F:null,quality:'auto',half:true,ok:renderer.capabilities.isWebGL2};
+try{const q=localStorage.getItem('vv-rt-quality');if(q==='full'||q==='half')RAYT.quality=q;
+    RAYT.half=RAYT.quality!=='full'}catch(e){}
 try{RAYT.on=RAYT.ok?+localStorage.getItem('vv-rt')?1:0:0}catch(e){}
 const RT_GRID=`precision highp float;precision highp int;precision highp sampler3D;uniform sampler3D tGrid;uniform vec3 uOrg;uniform float uS;uniform vec3 uSun,uSunC,uAmb,uTop,uMid,uHor;uniform mat4 uIP,uCW,uVP;uniform vec3 uCam;uniform sampler2D tCol,tDep;uniform vec2 uRes;
 vec4 cell(ivec3 c){if(any(lessThan(c,ivec3(0)))||c.x>=int(uS)||c.y>=96||c.z>=int(uS))return vec4(0.);return texelFetch(tGrid,c,0);}
@@ -33786,7 +33821,7 @@ vec3 skyC(vec3 d){float y=max(d.y,0.);return mix(mix(uHor,uMid,smoothstep(0.,.25
 // follows a ray cell by cell. stop: 1 solid blocks only, 0 also water and glass. gives back how far, the face it hit and the block
 float march(vec3 o,vec3 d,int n,float far,int stop,out vec3 nrm,out vec4 hit){vec3 p=o-uOrg;ivec3 c=ivec3(floor(p)),st=ivec3(sign(d));vec3 inv=1./max(abs(d),vec3(1e-5)),t=mix(p-floor(p),1.-(p-floor(p)),step(0.,d))*inv;float T=0.;nrm=vec3(0.);hit=vec4(0.);
   for(int i=0;i<n;i++){if(t.x<t.y&&t.x<t.z){T=t.x;t.x+=inv.x;c.x+=st.x;nrm=vec3(-float(st.x),0.,0.);}else if(t.y<t.z){T=t.y;t.y+=inv.y;c.y+=st.y;nrm=vec3(0.,-float(st.y),0.);}else{T=t.z;t.z+=inv.z;c.z+=st.z;nrm=vec3(0.,0.,-float(st.z));}
-    if(T>far)return -1.;if(c.y>=96&&st.y>=0||c.y<0)return -1.;vec4 v=cell(c);if(v.a>(stop==1?.7:.1)){hit=v;return T;}}return -1.;}
+    if(T>far)return -1.;if((c.x<0&&st.x<=0)||(c.x>=int(uS)&&st.x>=0)||(c.z<0&&st.z<=0)||(c.z>=int(uS)&&st.z>=0)||(c.y<0&&st.y<=0)||(c.y>=96&&st.y>=0))return -1.;vec4 v=cell(c);if(v.a>(stop==1?.7:.1)){hit=v;return T;}}return -1.;}
 vec3 lit(vec4 h,vec3 p,vec3 n,int steps){if(h.a>.72&&h.a<.85)return h.rgb*2.2;float l=max(dot(n,uSun),0.);vec3 a;vec4 b;if(l>0.&&march(p+n*.02,uSun,steps,64.,1,a,b)>0.)l=0.;return h.rgb*(uAmb*(.75+.25*n.y)+uSunC*l);}
 vec3 posAt(vec2 uv,float z){vec4 q=uIP*vec4(vec3(uv,z)*2.-1.,1.);return(uCW*vec4(q.xyz/q.w,1.)).xyz;}
 vec3 posUV(vec2 uv){return posAt(uv,texture(tDep,uv).r);}
@@ -33809,24 +33844,117 @@ void main(){float z=texture(tDep,vUv).r;gl_FragDepth=z;if(texture(tCol,vUv).a<.0
     col=mix(col,rc,clamp(k,0.,1.)*(1.-smoothstep(85.,110.,T)*(uSea>0.&&wat?0.:1.))*(1.-clamp((T*dot(v,-uCW[2].xyz)-uFog.x)/max(1.,uFog.y-uFog.x),0.,1.))); /* the haze covers a reflection as it covers everything else */}
   o=vec4(col,1.);}`;
 // the grid is refilled a few rows a frame whenever you've moved a fair way or blocks have changed, and swapped in when it's whole
-function rayGrid(){if(RT_EDIT){RT_EDIT=false;RAYT.dirty=true}const S=RAYT.S,px=Math.floor(P.pos.x),pz=Math.floor(P.pos.z);if(!RAYT.data){RAYT.data=new Uint8Array(S*96*S*4);RAYT.back=new Uint8Array(S*96*S*4);const t=RAYT.tex=new THREE.DataTexture3D(RAYT.data,S,96,S);t.format=THREE.RGBAFormat;t.type=THREE.UnsignedByteType;t.minFilter=t.magFilter=THREE.NearestFilter;t.unpackAlignment=4;RAYT.dirty=true}
-  if(!RAYT.bo){const far=RAYT.wg!==worldGroup||Math.abs(px-RAYT.org.x-S/2)>20||Math.abs(pz-RAYT.org.z-S/2)>20;if(!far&&!(RAYT.dirty&&performance.now()-RAYT.t>900))return;RAYT.dirty=false;RAYT.bo=[px-(S>>1),pz-(S>>1)];RAYT.bi=0;if(RAYT.org.x>1e8||RAYT.wg!==worldGroup)RAYT.all=true;RAYT.wg=worldGroup}
-  const[ox,oz]=RAYT.bo,B=RAYT.back,rows=RAYT.all?S:8;for(let n=0;n<rows&&RAYT.bi<S;n++,RAYT.bi++){const z=RAYT.bi,Z=oz+z;for(let x=0;x<S;x++){const X=ox+x,ins=X>=0&&Z>=0&&X<W&&Z<D;for(let y=0;y<96;y++){const o=(x+S*(y+96*z))*4,k=ins?I(X,y,Z):0,id=ins?vox[k]:0;let a=0;if(id&&SHP.size&&SHP.has(k))a=12;else if(id){if(id===38)a=70;else if(id===11)a=140;else if(GLOW.has(id))a=200;else if(!FURN.has(id)&&!NONSOLID.has(id))a=255}B[o+3]=a;if(a){const c=COL[id]||COL[3];B[o]=c[0]*255;B[o+1]=c[1]*255;B[o+2]=c[2]*255}}}}
-  if(RAYT.bi>=S){const d=RAYT.data;RAYT.data=RAYT.back;RAYT.back=d;RAYT.tex.image.data=RAYT.data;RAYT.tex.needsUpdate=true;RAYT.org.set(ox,0,oz);RAYT.bo=null;RAYT.all=false;RAYT.t=performance.now()}}
+// Encode one voxel exactly as the ray shader expects.
+function rayCell(B,i,x,y,z){let a=0,k=0,id=0;if(x>=0&&z>=0&&x<W&&z<D){k=I(x,y,z);id=vox[k]}
+  if(id&&SHP.size&&SHP.has(k))a=12;else if(id){if(id===38)a=70;else if(id===11)a=140;else if(GLOW.has(id))a=200;else if(!FURN.has(id)&&!NONSOLID.has(id))a=255}
+  B[i+3]=a;if(a){const c=COL[id]||COL[3];B[i]=c[0]*255;B[i+1]=c[1]*255;B[i+2]=c[2]*255}else B[i]=B[i+1]=B[i+2]=0}
+function rayIndex(x,y,z,ox,oz){const X=x-ox,Z=z-oz,S=RAYT.S;return X>=0&&X<S&&Z>=0&&Z<S?(X+S*(y+96*Z))*4:-1}
+function rayGrid(){const R=RAYT,S=R.S;
+  if(!R.data){R.data=new Uint8Array(S*96*S*4);R.back=new Uint8Array(S*96*S*4);const t=R.tex=new THREE.DataTexture3D(R.data,S,96,S);
+    t.format=THREE.RGBAFormat;t.type=THREE.UnsignedByteType;t.minFilter=t.magFilter=THREE.NearestFilter;t.unpackAlignment=1;t.generateMipmaps=false;R.ready=false}
+  const px=Math.floor(P.pos.x),pz=Math.floor(P.pos.z),changedWorld=R.wg!==worldGroup;
+  if(changedWorld||RT_EDIT){R.bo=null;R.ready=false;R.wg=worldGroup;RT_EDIT=false;RT_EDITS.clear()}
+  const patches=[];
+  for(const k of RT_EDITS){const y=Math.floor(k/(W*D)),rem=k-y*W*D,z=Math.floor(rem/W),x=rem-z*W;
+    if(R.ready){const i=rayIndex(x,y,z,R.org.x,R.org.z);if(i>=0){rayCell(R.data,i,x,y,z);patches.push([i,x-R.org.x,y,z-R.org.z])}}
+    if(R.bo&&z-R.bo[1]>=0&&z-R.bo[1]<R.bi){const i=rayIndex(x,y,z,R.bo[0],R.bo[1]);if(i>=0)rayCell(R.back,i,x,y,z)}}
+  RT_EDITS.clear();
+  if(patches.length&&R.ready){const handle=renderer.properties.get(R.tex).__webglTexture;
+    if(handle&&patches.length<=32){try{for(const [i,x,y,z] of patches){
+      const box=new THREE.Box3(new THREE.Vector3(x,y,z),new THREE.Vector3(x,y,z));
+      renderer.copyTextureToTexture3D(box,box.min,R.tex,R.tex)}}catch(e){R.tex.needsUpdate=true}}
+    else R.tex.needsUpdate=true}
+  if(!R.bo){const far=!R.ready||Math.abs(px-R.org.x-S/2)>20||Math.abs(pz-R.org.z-S/2)>20;
+    if(!far)return;R.bo=[px-(S>>1),pz-(S>>1)];R.bi=0}
+  const [ox,oz]=R.bo,dx=ox-R.org.x,dz=oz-R.org.z,canCopy=R.ready&&Math.abs(dx)<S&&Math.abs(dz)<S;
+  // Copy the overlap in native typed-array operations and only encode newly exposed cells.
+  for(let rows=0;rows<8&&R.bi<S;rows++,R.bi++){const z=R.bi,sz=z+dz,lo=canCopy&&sz>=0&&sz<S?Math.max(0,-dx):0,hi=canCopy&&sz>=0&&sz<S?Math.min(S,S-dx):0;
+    if(hi>lo&&lo===0&&hi===S&&dx===0){const d=z*S*96*4,src=sz*S*96*4;R.back.set(R.data.subarray(src,src+S*96*4),d);continue}
+    for(let y=0;y<96;y++){const dst=S*(y+96*z)*4;
+      if(hi>lo){const src=(dx+lo+S*(y+96*sz))*4;R.back.set(R.data.subarray(src,src+(hi-lo)*4),dst+lo*4)}
+      for(let x=0;x<lo;x++)rayCell(R.back,dst+x*4,ox+x,y,oz+z);
+      for(let x=hi;x<S;x++)rayCell(R.back,dst+x*4,ox+x,y,oz+z)}}
+  if(R.bi>=S){const d=R.data;R.data=R.back;R.back=d;R.tex.image.data=R.data;R.tex.needsUpdate=true;R.org.set(ox,0,oz);R.bo=null;R.ready=true}
+}
+const RT_LOW=RT_OUT
+  .replace('vec3 col=smoothC(vUv),p=','vec3 col=vec3(0.),p=')
+  .replace(/col=mix\(col,rc,(.*?)\); \/\* the haze/,(_,weight)=>'col=rc;F='+weight+'; /* the haze')
+  .replace('o=vec4(col,1.);','float w=T>.2?F:0.;o=vec4(col*w,w);');
+const RT_COMPOSITE=RT_OUT.slice(0,RT_OUT.indexOf('void main()'))+
+  `uniform sampler2D tFx;uniform vec2 uFxSize;
+float viewDepth(vec2 uv){float z=texture(tDep,uv).r;vec4 q=uIP*vec4(uv*2.-1.,z*2.-1.,1.);return abs(q.z/q.w);}
+void main(){float z=texture(tDep,vUv).r;gl_FragDepth=z;
+  if(texture(tCol,vUv).a<.004){o=vec4(0.);return;}
+  vec3 col=smoothC(vUv);float d=viewDepth(vUv);
+  vec2 p=vUv*uFxSize-.5,base=floor(p),f=fract(p);vec4 sum=vec4(0.);float total=0.;
+  for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+    ivec2 ij=clamp(ivec2(base)+ivec2(x,y),ivec2(0),ivec2(uFxSize)-1);
+    vec2 uv=(vec2(ij)+.5)/uFxSize;
+    float spatial=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y);
+    float delta=abs(viewDepth(uv)-d);
+    float w=spatial*(1.-smoothstep(max(.08,d*.005),max(.16,d*.02),delta));
+    sum+=texelFetch(tFx,ij,0)*w;total+=w;
+  }
+  if(total>.001)sum/=total;else sum=vec4(0.);
+  o=vec4(col*(1.-clamp(sum.a,0.,1.))+sum.rgb,1.);
+}`;
 function raySetup(){const U={};for(const k of['tGrid','tCol','tDep'])U[k]={value:null};Object.assign(U,{uOrg:{value:RAYT.org},uS:{value:RAYT.S},uSun:{value:LIGHTDIR},uSunC:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uTop:sky.material.uniforms.uTop,uMid:sky.material.uniforms.uMid,uHor:sky.material.uniforms.uHor,uIP:{value:camera.projectionMatrixInverse},uCW:{value:camera.matrixWorld},uVP:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uRes:{value:new THREE.Vector2()},uTime:{value:0},uWet:{value:0},uSea:{value:0},uFog:{value:new THREE.Vector2()}});
-  RAYT.U=U;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));const mk=(f,dw)=>{const m=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:U,vertexShader:RT_VS,fragmentShader:f,glslVersion:THREE.GLSL3,depthTest:dw,depthWrite:dw,depthFunc:THREE.AlwaysDepth}));m.frustumCulled=false;const sc=new THREE.Scene();sc.add(m);return sc};RAYT.out=mk(RT_OUT,true);RAYT.cam=new THREE.Camera()}
-function rayFree(){if(RAYT.A){RAYT.A.depthTexture.dispose();RAYT.A.dispose();RAYT.A=null}if(RAYT.tex){RAYT.tex.dispose();RAYT.tex=null}RAYT.data=RAYT.back=RAYT.bo=null;RAYT.org.set(1e9,0,0)}
+  RAYT.U=U;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));const mk=(f,dw)=>{const m=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:U,vertexShader:RT_VS,fragmentShader:f,glslVersion:THREE.GLSL3,depthTest:dw,depthWrite:dw,depthFunc:THREE.AlwaysDepth}));m.frustumCulled=false;const sc=new THREE.Scene();sc.add(m);return sc};U.tFx={value:null};U.uFxSize={value:new THREE.Vector2(1,1)};RAYT.out=mk(RT_OUT,true);RAYT.low=mk(RT_LOW,false);RAYT.comp=mk(RT_COMPOSITE,true);RAYT.cam=new THREE.Camera()}
+function rayFree(){RAYT.ready=false;RAYT.wg=null;RAYT.bo=null;if(RAYT.F){RAYT.F.dispose();RAYT.F=null}if(RAYT.A){RAYT.A.depthTexture.dispose();RAYT.A.dispose();RAYT.A=null}if(RAYT.tex){RAYT.tex.dispose();RAYT.tex=null}RAYT.data=RAYT.back=RAYT.bo=null;RAYT.org.set(1e9,0,0)}
 const _rs=new THREE.Vector2(),RT_SPR=new THREE.Scene();RT_SPR.autoUpdate=false; // its children are borrowed, not added: they stay where they are in the world
-function drawFrame(){if(PCOS.cover)return; // the computer's screen fills the view: nothing behind it needs drawing
+function rayTimed(name,fn){if(!DBG.on)return fn();const t=performance.now();
+  const gl=DBG.gl,X=DBG.ext,q=DBG.detail&&name!=='rayGrid'&&X&&DBG.q.length<12?gl.createQuery():null;
+  if(q)gl.beginQuery(X.TIME_ELAPSED_EXT,q);
+  try{return fn()}finally{if(q){gl.endQuery(X.TIME_ELAPSED_EXT);DBG.q.push({q,k:name})}
+    DBG.t[name]=(DBG.t[name]||0)+performance.now()-t}}
+function drawFrame(){if(PCOS.cover)return;
   if(!RAYT.on||menuOpen||BN.on){renderer.render(scene,camera);return}
-  if(!RAYT.U)raySetup();rayGrid();renderer.getDrawingBufferSize(_rs);const w=_rs.x,h=_rs.y,U=RAYT.U;if(!RAYT.A||RAYT.A.width!==w||RAYT.A.height!==h){if(RAYT.A){RAYT.A.depthTexture.dispose();RAYT.A.dispose()}
-    const o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,generateMipmaps:false};RAYT.A=new THREE.WebGLRenderTarget(w,h,o);RAYT.A.depthTexture=new THREE.DepthTexture(w,h,THREE.UnsignedIntType)}
-  // name tags and speech bubbles are left out here and drawn on top at the end, so their text stays sharp
-  RT_SPR.children.length=0;RAYT.pass=1;try{renderer.setRenderTarget(RAYT.A);renderer.render(scene,camera)}finally{RAYT.pass=0}const inf=renderer.info,au=inf.autoReset;inf.autoReset=false;const sm=renderer.shadowMap.needsUpdate;
-  U.tGrid.value=RAYT.tex;U.tCol.value=RAYT.A.texture;U.tDep.value=RAYT.A.depthTexture;U.uCam.value.setFromMatrixPosition(camera.matrixWorld);U.uVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);U.uRes.value.set(w,h);U.uTime.value=clock.elapsedTime%1000;U.uFog.value.set(scene.fog?scene.fog.near:1e5,scene.fog?scene.fog.far:2e5);U.uWet.value=WX.pk==='rain'?Math.min(1,WX.pre||0):0;U.uSea.value=worldMode==='space'?0:water.position.y;U.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);U.uAmb.value.copy(hemi.color).multiplyScalar(hemi.intensity);
-  try{renderer.setRenderTarget(null);renderer.render(RAYT.out,RAYT.cam);const ac=renderer.autoClear;renderer.autoClear=false;/* only the sprites the first pass met: going through the whole world a second time just for these cost the processor nearly a frame's work again */if(RT_SPR.children.length){RT_SPR.fog=scene.fog;try{renderer.render(RT_SPR,camera)}finally{renderer.autoClear=ac}}else renderer.autoClear=ac}finally{renderer.setRenderTarget(null);inf.autoReset=au;renderer.shadowMap.needsUpdate=sm}}
-function raySet(n){RAYT.on=RAYT.ok&&n?1:0;try{localStorage.setItem('vv-rt',RAYT.on)}catch(e){}const q=$('rtSel');if(q)q.value=String(RAYT.on);if(!RAYT.on)rayFree();DYN.f=[];DYN.t=DYN.bad=DYN.good=0}
-{const q=$('rtSel');if(q){q.value=String(RAYT.on);if(!RAYT.ok)q.closest('.prow').hidden=true;q.addEventListener('change',()=>raySet(+q.value))}}
+  if(!RAYT.U)raySetup();rayTimed('rayGrid',rayGrid);
+  if(!RAYT.ready){renderer.render(scene,camera);return}
+  renderer.getDrawingBufferSize(_rs);const w=_rs.x,h=_rs.y,U=RAYT.U;
+  if(!RAYT.A||RAYT.A.width!==w||RAYT.A.height!==h){if(RAYT.A){RAYT.A.depthTexture.dispose();RAYT.A.dispose()}
+    const o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,generateMipmaps:false};
+    RAYT.A=new THREE.WebGLRenderTarget(w,h,o);RAYT.A.depthTexture=new THREE.DepthTexture(w,h,THREE.UnsignedIntType)}
+  RT_SPR.children.length=0;RAYT.pass=1;try{renderer.setRenderTarget(RAYT.A);rayTimed('sceneDraw',()=>renderer.render(scene,camera))}finally{RAYT.pass=0}
+  const inf=renderer.info,au=inf.autoReset;inf.autoReset=false;const sm=renderer.shadowMap.needsUpdate;
+  U.tGrid.value=RAYT.tex;U.tCol.value=RAYT.A.texture;U.tDep.value=RAYT.A.depthTexture;
+  U.uCam.value.setFromMatrixPosition(camera.matrixWorld);U.uVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  U.uRes.value.set(w,h);U.uTime.value=clock.elapsedTime%1000;U.uWet.value=WX.pk==='rain'?Math.min(1,WX.pre||0):0;
+  U.uSea.value=worldMode==='space'?0:water.position.y;U.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
+  U.uAmb.value.copy(hemi.color).multiplyScalar(hemi.intensity);
+  try{
+    if(RAYT.quality==='half'||RAYT.quality==='auto'&&RAYT.half){
+      const fw=Math.max(1,Math.ceil(w/2)),fh=Math.max(1,Math.ceil(h/2));
+      if(!RAYT.F||RAYT.F.width!==fw||RAYT.F.height!==fh){if(RAYT.F)RAYT.F.dispose();
+        RAYT.F=new THREE.WebGLRenderTarget(fw,fh,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:false,generateMipmaps:false})}
+      renderer.setRenderTarget(RAYT.F);rayTimed('rayPass',()=>renderer.render(RAYT.low,RAYT.cam));
+      U.tFx.value=RAYT.F.texture;U.uFxSize.value.set(fw,fh);
+      renderer.setRenderTarget(null);rayTimed('rayComposite',()=>renderer.render(RAYT.comp,RAYT.cam));
+    }else{renderer.setRenderTarget(null);rayTimed('rayPass',()=>renderer.render(RAYT.out,RAYT.cam))}
+    const ac=renderer.autoClear;renderer.autoClear=false;
+    try{if(RT_SPR.children.length){RT_SPR.fog=scene.fog;renderer.render(RT_SPR,camera)}}finally{renderer.autoClear=ac}
+  }finally{renderer.setRenderTarget(null);inf.autoReset=au;renderer.shadowMap.needsUpdate=sm}
+}
+// Use a sustained frame-time window and a cooldown before trying full resolution.
+// The explicit Full and Half settings never change automatically.
+const RAY_ADAPT={samples:[],good:0,until:0};
+function rayAdaptReset(){RAY_ADAPT.samples.length=0;RAY_ADAPT.good=0;RAY_ADAPT.until=performance.now()+15000}
+function rayAdapt(raw){const A=RAY_ADAPT;
+  if(!RAYT.on||RAYT.quality!=='auto'||document.hidden||menuOpen||!WREADY){A.samples.length=0;A.good=0;return}
+  if(raw<=0||raw>.1){A.samples.length=0;A.good=0;return}
+  A.samples.push(raw);if(A.samples.length<90)return;
+  const a=A.samples.sort((x,y)=>x-y),p90=a[Math.floor(a.length*.9)];A.samples=[];
+  const now=performance.now();
+  if(!RAYT.half&&p90>1/52){RAYT.half=true;A.good=0;A.until=now+60000}
+  else if(RAYT.half){A.good=p90<1/78?A.good+1:0;
+    if(A.good>=8&&now>=A.until){RAYT.half=false;A.good=0;A.until=now+60000}}
+}
+function raySet(n){rayAdaptReset();RAYT.on=RAYT.ok&&n?1:0;try{localStorage.setItem('vv-rt',RAYT.on)}catch(e){}const q=$('rtSel');if(q)q.value=String(RAYT.on);if(!RAYT.on)rayFree();DYN.f=[];DYN.t=DYN.bad=DYN.good=0}
+{const q=$('rtSel');if(q){q.value=String(RAYT.on);if(!RAYT.ok)q.closest('.prow').hidden=true;q.addEventListener('change',()=>raySet(+q.value))}
+  const quality=$('rtQuality');if(quality){quality.value=RAYT.quality;if(!RAYT.ok)quality.closest('.prow').hidden=true;
+    quality.addEventListener('change',()=>{RAYT.quality=['auto','half','full'].includes(quality.value)?quality.value:'auto';RAYT.half=RAYT.quality!=='full';rayAdaptReset();
+      try{localStorage.setItem('vv-rt-quality',RAYT.quality)}catch(e){}
+      if(RAYT.quality==='full'&&RAYT.F){RAYT.F.dispose();RAYT.F=null}})}}
 // ================= MEMORY: three.js keeps a model's data (in the tab and on the graphics card) until it's told to let go, even after the model has left the world. Dead bodies, cars that drove off,
 // chat bubbles and so on piled up until the browser ran out. Everything drawn is noted here, and whatever has been out of the world for a while is let go of. Harmless if it comes back: it's just sent again
 const GM={set:new Map(),tex:new Map(),t:0,now:0,freed:0};{const rb=renderer.renderBufferDirect;renderer.renderBufferDirect=function(cam,sc,g,mat,o,gr){if(RAYT.pass===1&&o&&o.isSprite){RT_SPR.children.push(o);return} /* tags and bubbles: noted here, drawn last */if(g)GM.set.set(g,GM.now);if(o&&o.isSprite&&mat&&mat.map)GM.tex.set(mat.map,GM.now);return rb.call(this,cam,sc,g,mat,o,gr)}}
@@ -33853,14 +33981,28 @@ function crashSend(o){return fetch('/api/crash',{method:'POST',headers:{'content
   setInterval(()=>{if(CRASH.gone&&!document.hidden&&performance.now()-(CRASH.goneT=CRASH.goneT||performance.now())>15000){CRASH.gone=false;CRASH.goneT=0}if(CRASH.gone)return;try{const o=crashNote();if(CRASH.n++%6===0){CRASH.hist.push([Math.round(o.min),o.heap?o.heap[0]:0,o.models,o.geo,o.mobs,o.fps]);if(CRASH.hist.length>40)CRASH.hist=CRASH.hist.filter((q,i)=>i>19||i%2===0)}localStorage.setItem(K+CRASH.id,JSON.stringify(o))}catch(e){}},5000)}
 // ================= DEBUG: switched on in the settings, this keeps a running record of what each second of play cost and what was in the world, and whenever the frame rate drops it sends the seconds before and after.
 // Counts and timings only: no names, chat or invite codes. Off, it does nothing at all
-const DBG={on:false,wrapped:false,t:{},n:{},sec:[],good:[],ev:[],frames:0,worst:0,wt:null,last:0,dipT:-99,hitT:-99,beat:0,sent:0,up:0,upN:0,shots:0,gpu:[],q:[],gq:null,pend:0,id:Math.random().toString(36).slice(2,10)};
+const DBG={on:false,wrapped:false,t:{},n:{},sec:[],good:[],ev:[],frames:0,worst:0,wt:null,last:0,dipT:-99,hitT:-99,beat:0,sent:0,up:0,upN:0,shots:0,gpu:[],parts:{},q:[],gq:null,ext:null,gl:null,detail:false,drawN:0,pend:0,id:Math.random().toString(36).slice(2,10)};
 function dbgWrap(){if(DBG.wrapped)return;DBG.wrapped=true;const T=DBG.t,w=(k,f)=>function(...a){if(!DBG.on)return f.apply(this,a);const t=performance.now();try{return f.apply(this,a)}finally{T[k]=(T[k]||0)+performance.now()-t}};
   updateMobs=w('people',updateMobs);updateOrbs=w('bullets',updateOrbs);updateArrows=w('arrows',updateArrows);bloodTick=w('blood',bloodTick);streamChunks=w('chunks',streamChunks);trainTick=w('trains',trainTick);rangeTick=w('range',rangeTick);livingTick=w('traffic',livingTick);policeTick=w('police',policeTick);wantedTick=w('wanted',wantedTick);sosTick=w('emergency',sosTick);autoDispatchTick=w('dispatch',autoDispatchTick);vehTick=w('vehsound',vehTick);
   wxTick=w('weather',wxTick);updateSky=w('sky',updateSky);cullTick=w('cull',cullTick);occTick=w('hidden',occTick);batTick=w('batch',batTick);memTick=w('memory',memTick);drawFrame=w('draw',drawFrame);step=w('step',step);prodTick=w('prod',prodTick);opTick=w('empire',opTick);jobTick=w('jobs',jobTick);
   world.step=w('physics',world.step.bind(world));{const p=orbs.push;orbs.push=function(...a){DBG.shots+=a.length;return p.apply(this,a)}}
-  const gl=renderer.getContext();for(const k of['bufferData','bufferSubData','texImage2D','texSubImage2D']){const f=gl[k].bind(gl);gl[k]=function(...a){if(DBG.on){DBG.upN++;for(const x of a)if(x&&x.byteLength){DBG.up+=x.byteLength;break}}return f(...a)}}
+  const gl=renderer.getContext();for(const k of['bufferData','bufferSubData','texImage2D','texSubImage2D','texImage3D','texSubImage3D']){if(typeof gl[k]!=='function')continue;const f=gl[k].bind(gl);gl[k]=function(...a){if(DBG.on){DBG.upN++;for(const x of a)if(x&&x.byteLength){DBG.up+=x.byteLength;break}}return f(...a)}}
   // how long the graphics card itself takes, where the browser lets us ask
-  try{const X=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(X){const d=drawFrame;drawFrame=function(){if(!DBG.on||DBG.gq||DBG.q.length>3)return d.apply(this,arguments);const q=gl.createQuery();DBG.gq=q;gl.beginQuery(X.TIME_ELAPSED_EXT,q);try{return d.apply(this,arguments)}finally{gl.endQuery(X.TIME_ELAPSED_EXT);DBG.gq=null;DBG.q.push(q)}};DBG.poll=()=>{for(const q of DBG.q.slice()){if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;DBG.q.shift();if(!gl.getParameter(X.GPU_DISJOINT_EXT))DBG.gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);gl.deleteQuery(q)}}}}catch(e){}}
+  try{const X=gl.getExtension('EXT_disjoint_timer_query_webgl2');if(X){
+    DBG.ext=X;DBG.gl=gl;const d=drawFrame;
+    drawFrame=function(){if(!DBG.on)return d.apply(this,arguments);
+      // Sample individual passes periodically. Time-elapsed queries cannot be nested.
+      if(RAYT.on&&++DBG.drawN%60===0&&!DBG.gq&&DBG.q.length<4){
+        DBG.detail=true;try{return d.apply(this,arguments)}finally{DBG.detail=false}}
+      if(DBG.gq||DBG.q.length>3)return d.apply(this,arguments);
+      const q=gl.createQuery();DBG.gq=q;gl.beginQuery(X.TIME_ELAPSED_EXT,q);
+      try{return d.apply(this,arguments)}finally{gl.endQuery(X.TIME_ELAPSED_EXT);DBG.gq=null;DBG.q.push({q,k:'total'})}};
+    DBG.poll=()=>{const disjoint=gl.getParameter(X.GPU_DISJOINT_EXT);
+      for(const entry of DBG.q.slice()){const {q,k}=entry;
+        if(!disjoint&&!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;
+        DBG.q.shift();if(!disjoint){const ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;
+          if(k==='total')DBG.gpu.push(ms);else (DBG.parts[k]||(DBG.parts[k]=[])).push(ms)}
+        gl.deleteQuery(q)}}}}catch(e){}}
 function dbgCounts(){let li=0,fear=0,fight=0,path=0,stuck=0;for(const m of mobs){if(m.fear&&m.fear.t>0)fear++;if(m.angry>0||m.cmd&&m.cmd.type==='fight')fight++;if(m.path)path++;if(m._em)stuck++}let near=null,nd=60;for(const p of places||[]){const d=Math.hypot(p.x-P.pos.x,p.z-P.pos.z);if(d<nd){nd=d;near=p.name}}const by={};for(const e of dyn){const k=e.veh?'car':e.kind||'?';by[k]=(by[k]||0)+1}
   return{mobs:mobs.length,cops:mobs.filter(isCop).length,fear,fight,path,stuck,dyn:by,traffic:LC.cars.length,bodies:world.bodies.length,awake:world.bodies.filter(b=>b.type===1&&b.sleepState!==2).length,up4:dyn.filter(e=>e.b&&e.b.type===1&&e.b.sleepState!==2).slice(0,4).map(e=>{const p=e.b.position,v=e.b.velocity,S=e.veh&&e.veh.st;return[S?(S.custom||S.variant||S.type):e.kind||'?',p.x|0,+p.y.toFixed(1),p.z|0,+Math.hypot(v.x,v.y,v.z).toFixed(2),e.toppled?'tip':'',e.b.shapes.length].join('/')}),rapier:RP.reg&&RP.reg.size,rags:RAGS.size,orbs:orbs.length,blood:[BLOOD.s.filter(o=>o.on).length,BLOOD.d.filter(o=>o.on).length],fires:FIRE.m.size,sos:SOS.calls.map(S=>S.k[0]+':'+(S.ph||S.state)).join(' '),stars:WANT.stars|0,corpses:CORPSES.length,regen:REGEN.length,edits:EDITS.size,scene:scene.children.length,geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures,prog:renderer.info.programs?renderer.info.programs.length:0,chunks:loaded.size,at:[P.pos.x|0,P.pos.y|0,P.pos.z|0],near,in:P.drive?'drive '+(P.drive.veh.st.custom||P.drive.veh.st.variant||P.drive.veh.st.type):P.seat?'seat':P.fly?'fly':P.dead?'dead':'foot',held:inv[sel]?inv[sel].type:null,menu:!!(menuOpen||invOpen||chatOpen),wx:WX.k,day:+dayT.toFixed(2),fp,role:MP.role||'solo',players:MP.players.size}}
 function dbgFrame(raw){const T=DBG.t,ms=raw*1000;DBG.frames++;if(ms>DBG.worst){DBG.worst=ms}
@@ -33868,8 +34010,9 @@ function dbgFrame(raw){const T=DBG.t,ms=raw*1000;DBG.frames++;if(ms>DBG.worst){D
   const now=performance.now();if(ms>110&&!document.hidden&&now-DBG.hitT>9000&&now-DBG.on0>8000){DBG.hitT=now;dbgPush({k:'hitch',ms:Math.round(ms),cut,up:Math.round(DBG.up/1024),c:dbgCounts(),crumb:CRASH.crumb.slice(-6)})}
   if(DBG.poll)try{DBG.poll()}catch(e){}
   if(now-DBG.last<1000)return;const dt=(now-DBG.last)/1000,f=DBG.frames,A=DBG.acc||{},per={};for(const k in A){const v=A[k]/f;if(v>=.04)per[k]=+v.toFixed(2)}
-  const g=DBG.gpu,S={fps:Math.round(f/dt),worst:Math.round(DBG.worst),per,gpu:g.length?+(g.reduce((a,b)=>a+b,0)/g.length).toFixed(1):null,calls:renderer.info.render.calls,tri:Math.round(renderer.info.render.triangles/1000),up:Math.round(DBG.up/1024/f),upn:Math.round(DBG.upN/f),res:RESK,dl:DYN.lvl,shots:DBG.shots,mobs:mobs.length,orbs:orbs.length};
-  DBG.frames=DBG.worst=DBG.up=DBG.upN=DBG.shots=0;DBG.acc={};DBG.gpu=[];DBG.last=now;if(document.hidden||dt>3){DBG.sec=[];return}DBG.sec.push(S);if(DBG.sec.length>24)DBG.sec.shift();
+  const parts={};for(const k in DBG.parts){const a=DBG.parts[k];if(a.length)parts[k]=+(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1)}
+  const g=DBG.gpu,S={gpuParts:parts,rayQ:RAYT.on?(RAYT.quality==='auto'?(RAYT.half?'auto-half':'auto-full'):RAYT.quality):'off',fps:Math.round(f/dt),worst:Math.round(DBG.worst),per,gpu:g.length?+(g.reduce((a,b)=>a+b,0)/g.length).toFixed(1):null,calls:renderer.info.render.calls,tri:Math.round(renderer.info.render.triangles/1000),up:Math.round(DBG.up/1024/f),upn:Math.round(DBG.upN/f),res:RESK,dl:DYN.lvl,shots:DBG.shots,mobs:mobs.length,orbs:orbs.length};
+  DBG.frames=DBG.worst=DBG.up=DBG.upN=DBG.shots=0;DBG.acc={};DBG.gpu=[];DBG.parts={};DBG.last=now;if(document.hidden||dt>3){DBG.sec=[];return}DBG.sec.push(S);if(DBG.sec.length>24)DBG.sec.shift();
   if(DBG.wait){if(--DBG.wait.n<=0){const W2=DBG.wait;DBG.wait=null;W2.e.after=DBG.sec.slice(-5);W2.e.c2=dbgCounts();dbgPush(W2.e)}}
   const G=DBG.good,med=G.length>8?G.slice().sort((a,b)=>a-b)[G.length>>1]:0,L=DBG.sec.slice(-2),cur=L.length>1?(L[0].fps+L[1].fps)/2:999;
   if(now-DBG.on0>12000&&!DBG.wait&&now-DBG.dipT>20000&&L.length>1&&(med&&cur<med*.75||cur<45)){DBG.dipT=now;DBG.wait={n:6,e:{k:'dip',usual:med,now:Math.round(cur),before:DBG.sec.slice(-12),c:dbgCounts(),crumb:CRASH.crumb.slice(-10)}}}
@@ -33882,7 +34025,7 @@ function dbgSet(on){DBG.on=!!on;try{localStorage.setItem('vv-debug',on?1:0)}catc
 {let v=0;try{v=+localStorage.getItem('vv-debug')||0}catch(e){}if(v)dbgSet(1);const q=$('dbgSel');if(q){q.value=v?'1':'0';q.addEventListener('change',()=>dbgSet(+q.value))}addEventListener('pagehide',()=>{if(DBG.on)dbgSend()})}
 let SLOW_RAW=0,NET_BACK=0;
 function simStep(dt){PROJ_DONE=false;try{step(dt);driveCamSync();if(P.fly&&!P.drive&&flyBlocked())P.fly=false}catch(e){frameErr(e)}if(!PROJ_DONE){try{updateArrows(dt)}catch(e){}try{updateOrbs(dt)}catch(e){}try{ammoTick(dt)}catch(e){}}}
-function frame(ts){requestAnimationFrame(frame);if(!WREADY||WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;try{dispTick(raw)}catch(e){}try{dynRes(Math.min(raw,.25))}catch(e){frameErr(e)}
+function frame(ts){requestAnimationFrame(frame);if(!WREADY||WBUSY||PREWARM)return;FRAME_T0=performance.now();const _p0=FRAME_T0;try{fpsTick()}catch(e){}const cd=clock.getDelta(),raw=ts&&FRAME_TS?(ts-FRAME_TS)/1000:cd;if(ts)FRAME_TS=ts;const r0=Math.min(Math.max(raw,0),.05);FRAME_DT=Math.abs(r0-FRAME_DT)<FRAME_DT*.15?FRAME_DT+(r0-FRAME_DT)*.35:r0;try{dispTick(raw)}catch(e){}try{dynRes(Math.min(raw,.25));rayAdapt(raw)}catch(e){frameErr(e)}
   // under 20 frames a second one step can't cover the whole frame, and the game (and you, on everyone else's screen) would run in slow motion: catch up with more steps, as long as they're cheap next to the frame itself
   let left=0;if(raw>.055&&SLOW_RAW>.055)left=Math.min(raw,MP.role==='host'&&MP.players.size?.5:.25)-FRAME_DT;SLOW_RAW=raw;const lim=raw*(MP.role==='host'&&MP.players.size?750:500);
   let d=FRAME_DT;for(;;){const t0=performance.now();NET_BACK=Math.max(0,left)*1000;simStep(d);const now=performance.now();if(left<=.004||now-FRAME_T0+(now-t0)>lim)break;d=Math.min(.05,left);left-=d}

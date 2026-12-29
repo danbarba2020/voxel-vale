@@ -23,17 +23,29 @@ async function statics(){
 async function run(){
   const lib=f=>fs.readFileSync(path.join(DIR,'node_modules',f)),MAP={'three.min.js':'three/build/three.min.js','cannon-es.js':'cannon-es/dist/cannon-es.js','peerjs.min.js':'peerjs/dist/peerjs.min.js','CSS3DRenderer.js':'three/examples/js/renderers/CSS3DRenderer.js'};
   const a="\nloadingOn();\n(async()=>{",b='let seed=Math.floor(Math.random()*1e9),forcedMode=null';
-  if(!html.includes(a)||!html.includes(b)){errs.push('boot test: start-up code has moved, update tools/check.js');return}
-  const page=html.replace(b,'let seed=4242,forcedMode="plains"').replace(a,'\nwindow.__dbg=s=>eval(s);'+a);
+  const pageHtml=html.replace(/\r\n/g,'\n');
+  if(!pageHtml.includes(a)||!pageHtml.includes(b)){errs.push('boot test: start-up code has moved, update tools/check.js');return}
+  const page=pageHtml.replace(b,'let seed=4242,forcedMode="plains"').replace(a,'\nwindow.__dbg=s=>eval(s);'+a);
   const srv=http.createServer((q,r)=>{r.writeHead(200,{'content-type':'text/html'});r.end(page)}).listen(0,'127.0.0.1');await new Promise(r=>srv.once('listening',r));
   const pw='/opt/pw-browsers/chromium',exe=process.env.CHROME||(fs.existsSync(pw)&&fs.statSync(pw).isFile()?pw:undefined),br=await req('playwright-core').chromium.launch({executablePath:exe,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
   try{const pg=await br.newPage({viewport:{width:480,height:270}}),url='http://127.0.0.1:'+srv.address().port+'/';
     pg.on('pageerror',e=>errs.push('boot: '+String(e.message).slice(0,200)));
-    pg.on('console',m=>{const t=m.text();if(m.type()==='error'&&/(Reference|Type|Range|Syntax)Error/.test(t))errs.push('boot: '+t.slice(0,240))});
+    pg.on('console',m=>{const t=m.text();if(m.type()==='error'&&/(Reference|Type|Range|Syntax)Error|THREE.WebGLProgram|Shader Error|GL_INVALID/.test(t))errs.push('boot: '+t.slice(0,240))});
     await pg.route('**/*',r=>{const u=r.request().url().split('?')[0];if(u===url)return r.continue();for(const k in MAP)if(u.endsWith(k))return r.fulfill({contentType:'application/javascript',body:lib(MAP[k])});return r.abort()});
     const D=s=>pg.evaluate(s=>window.__dbg(s),s);
     await pg.goto(url);await pg.waitForFunction('typeof window.__dbg==="function"',null,{timeout:60000});
     await pg.waitForFunction('window.__dbg("typeof menuOpen!==\'undefined\'&&!WBUSY&&!PREWARM")',null,{timeout:240000});if(await D('WREADY'))errs.push('boot: the title menu built a world before Play was pressed');await D('closeMenu();1');await pg.waitForFunction('window.__dbg("WREADY&&!menuOpen&&!WBUSY&&!PREWARM")',null,{timeout:240000});await pg.waitForTimeout(4000);
+    // Compile both ray quality paths on WebGL2, including a small grid patch.
+    if(await D('RAYT.ok')){
+      await D("RAYT.quality='half';raySet(1);dbgSet(1);DBG.drawN=59;1");
+      await pg.waitForFunction('window.__dbg("RAYT.ready")',null,{timeout:120000});
+      await pg.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await D("rayMark(I(Math.floor(P.pos.x),Math.max(0,Math.min(95,Math.floor(P.pos.y))),Math.floor(P.pos.z)));1");
+      await pg.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await D("RAYT.quality='full';1");
+      await pg.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await D('raySet(0);dbgSet(0);1');
+    }
     const r=await D(`(()=>{addItem({name:'Trophy',type:'misc',count:1,model:IT.trophy('').g.pack()});spawnPropFromText('a chair',P.pos.x+3,P.pos.y,P.pos.z,true);spawnVehicle(detectVehicle('tank'));
       const cnt=()=>[inv.filter(Boolean).length,dyn.filter(e=>!e.veh&&e.saveT).length,dyn.filter(e=>e.veh).length].join(),s=structuredClone(snapshotWorld('check')),was=cnt();
       inv.fill(null);for(const e of[...dyn]){if(e.m)scene.remove(e.m);try{world.removeBody(e.b)}catch(x){}}dyn.length=0;restoreGear(s);restoreEnts(s);window.__cnt=cnt;return was})()`);

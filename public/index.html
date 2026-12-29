@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1043</div>
+<div class="lver">v1.1044</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10937,10 +10937,24 @@ function knockShot(o,p0){
 // is there a way from a to b that doesn't pass through solid blocks? A ragdoll can be squeezed through the ground: whoever it is gets up where the body last was for real
 const ragSolid=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);if(Y<0||X<0||Z<0||X>=W||Z>=D)return true;const v=getRaw(X,Y,Z);return!!(v&&NAV_SOLID(v)&&!(SHP.size&&shGet(X,Y,Z)))};
 function ragPath(a,b){const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.25));if(ragSolid(a.x,a.y,a.z))return!ragSolid(b.x,b.y,b.z);for(let i=1;i<=n;i++)if(ragSolid(a.x+dx*i/n,a.y+dy*i/n,a.z+dz*i/n))return false;return true}
+// a person you've just pulled or knocked out of a vehicle must never simply blink out. For a few seconds they're checked every frame:
+// standing in the world, lying as a ragdoll, dead, or deliberately gone (back in their car, despawned). Anything else puts them back.
+const EJECTED=[];
+function npcRestore(m,why,at){console.warn('NPC vanished ('+why+'), restored: '+(m.name||m.spec&&m.spec.t));
+  if(m.knock){const r=m.knock;m.knock=null;const i=KNOCK.findIndex(q=>q.r===r);if(i>=0)KNOCK.splice(i,1);if(RAGS.has(r))removeRagdoll(r)}
+  riseEnd(m);let{x,y,z}=at&&Number.isFinite(at.x+at.y+at.z)?at:m.pos;const f=bodyFloor(x,z,0,y+2);if(f!=null)y=f;m.pos.set(x,y,z);m.vy=0;m.g.rotation.set(0,m.yaw||0,0);m.g.position.copy(m.pos);m.g.visible=true;
+  if(m.g.parent!==scene)scene.add(m.g);if(!mobs.includes(m))mobs.push(m);if(!LC.peds.includes(m))LC.peds.push(m)}
+function ejectWatch(dt){for(let i=EJECTED.length-1;i>=0;i--){const w=EJECTED[i],m=w.m;w.t+=dt;if(m.dead||m.gone||w.t>8){EJECTED.splice(i,1);continue}
+  const r=m.knock;if(r){const T=r.torso;if(!RAGS.has(r)||!T||!r.bodies.some(e=>e.m.parent===scene&&e.m.visible))npcRestore(m,'ragdoll lost',w.at);continue}
+  if(!mobs.includes(m)||m.g.parent!==scene)npcRestore(m,'left the world',w.at);
+  else if(!Number.isFinite(m.pos.x+m.pos.y+m.pos.z)||m.pos.y<w.at.y-12&&!bSolid(m.pos.x,m.pos.y-.5,m.pos.z))npcRestore(m,'fell out of the map',w.at);
+  else w.at.copy(m.pos)}}
 function knockTick(dt){
+  ejectWatch(dt);
   for(let i=KNOCK.length-1;i>=0;i--){const k=KNOCK[i],m=k.m,r=k.r,T=r.torso;
-    if(m.dead||!RAGS.has(r)||!T){if(m.knock===r)m.knock=null;KNOCK.splice(i,1);continue}
-    k.t+=dt;const p=T.position,held=ragPath(k.ok,p);if(held)k.ok.set(p.x,p.y,p.z);m.pos.copy(k.ok);
+    if(m.dead){if(m.knock===r)m.knock=null;KNOCK.splice(i,1);continue}
+    if(!RAGS.has(r)||!T){KNOCK.splice(i,1);if(m.knock===r&&!m.gone){m.knock=null;npcRestore(m,'ragdoll removed',k.ok)}continue}
+    k.t+=dt;const p=T.position,held=ragPath(k.ok,p);if(held)k.ok.set(p.x,p.y,p.z);else if(p.y<k.ok.y-1.5){k.t=Math.max(k.t,k.dur+5)} /* sunk into the ground: get them up now rather than leave them out of sight */m.pos.copy(k.ok);
     // nobody starts getting up until the fall is really over: whatever has thrown them about since, they lie still for a moment first
     {const v=Math.hypot(T.velocity.x,T.velocity.y,T.velocity.z),w=Math.hypot(T.angularVelocity.x,T.angularVelocity.y,T.angularVelocity.z);k.calm=v<.55&&w<1.4?(k.calm||0)+dt:0}
     if(k.t<k.dur||k.calm<.3&&k.t<k.dur+5)continue;const lay=ragLay(m,r);
@@ -24187,7 +24201,7 @@ function outOfSight(p){const d=Math.hypot(p.x-camera.position.x,p.z-camera.posit
 function slipOff(m,then){if(!m)return;if(!isHere(m)||m.dead)return;const go=then||(()=>mobGone(m));if(outOfSight(m.pos)){go();return}
   m.angry=0;m.chase=null;if(m.mood==='aggressive')m.mood='neutral';if(!m.knock){m.cmd={type:'wander'};m.path=null}GOERS.add({m,go,t:0})}
 function goersTick(dt){if((goerT-=dt)>0||!GOERS.size)return;goerT=.5;for(const g of GOERS){g.t+=.5;if(!isHere(g.m)||g.m.dead){GOERS.delete(g);continue}if(g.m.talking||g.m.conv||P.mount===g.m)continue;if(outOfSight(g.m.pos)||g.t>240){GOERS.delete(g);try{g.go()}catch(e){}}}}
-function mobGone(m){const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);if(m.knock){const r=m.knock,k=KNOCK.findIndex(q=>q.m===m);if(k>=0)KNOCK.splice(k,1);m.knock=null;if(RAGS.has(r))removeRagdoll(r)}scene.remove(m.g)}
+function mobGone(m){m.gone=true;const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);if(m.knock){const r=m.knock,k=KNOCK.findIndex(q=>q.m===m);if(k>=0)KNOCK.splice(k,1);m.knock=null;if(RAGS.has(r))removeRagdoll(r)}scene.remove(m.g)}
 {const _km=killMob;killMob=function(m){if(m&&!m.dead&&netMob(m)){DEAD_NET.push(Object.assign(mobEnt(m),{dead:true}));if(DEAD_NET.length>24)DEAD_NET.shift();if(MP.role&&!MP.applying){const sd=fxSeed();sendUp({t:'mobdie',nid:m.nid,sd});return withFx(sd,()=>_km.apply(this,arguments))}}return _km.apply(this,arguments)}}
 {const _hm=hurtMob;hurtMob=function(m,n,from){const was=m&&m.hp,net=m&&MP.role&&!MP.applying&&netMob(m),sd=net?fxSeed():null,out=net?withFx(sd,()=>_hm.apply(this,arguments)):_hm.apply(this,arguments);if(net&&!m.dead&&m.hp<was)sendUp({t:'hurt',nid:m.nid,n:was-m.hp,sd,f:from&&Number.isFinite(from.x)?[+from.x.toFixed(2),+from.z.toFixed(2)]:null,w:HITW?[HITW.k,HITW.part,HITW.side,+(HITW.y-m.pos.y).toFixed(2),HITW.h?woundLoc(m,HITW.h):undefined]:arguments[3]&&arguments[3].p?['bullet',0,0,+(arguments[3].p[1]-m.pos.y).toFixed(2)]:undefined});return out}}
 // damage from every player adds up; the host decides when the total is fatal
@@ -29753,7 +29767,7 @@ function clearSelf(){for(const f of[()=>P.drive&&exitVehicle(),()=>P.mount&&dism
   P.drive=null;P.mount=null;P.seat=null;P.emote=null;P.emoteDy=0;P.liftRide=null;P.fly=false}
 function* buildWorldG(){
   clearSelf();
-  for(const e of dyn.slice())removeDyn(e);if(sleep){sleep=null;sleepDark(0);document.body.classList.remove('sleeping')}try{RAGS.clear();bloodClear()}catch(e){}
+  for(const e of dyn.slice())removeDyn(e);if(sleep){sleep=null;sleepDark(0);document.body.classList.remove('sleeping')}try{RAGS.clear();KNOCK.length=EJECTED.length=0;bloodClear()}catch(e){}
   // a new world starts empty: no creatures, people, corpses, fish or drops from the last one
   try{for(const m of mobs)scene.remove(m.g);mobs.length=0;spawned.length=0;for(const f of fishes.slice())removeFish(f);for(const c of CORPSES)scene.remove(c.g);CORPSES.length=0;for(const d of BDROPS)scene.remove(d.g);BDROPS.length=0;if(typeof talkTo!=='undefined')talkTo=null}catch(e){console.error(e)}
   // work props (a scientist's telescope, a chef's oven...) belong to the NPC that set them up, so they go with the old world too
@@ -30246,7 +30260,7 @@ function applyEdits(list){let dbN=0;
 }
 // back after losing the host for a moment: if this is still the very same world, it only needs catching up, not building again
 function sameWorld(d){if(!MP.rejoin||!WREADY||WBUSY||PREWARM||MP.building||seed!==d.seed||worldMode!==modeNow(d.mode)||W!==d.sz||P.drive||P.seat||P.mount||P.dead)return false;const K=new Set((d.edits||[]).map(q=>q[0]));for(const k of EDITS.keys())if(!K.has(k))return false;return true}
-function worldSweep(){for(const e of dyn.slice())removeDyn(e);for(const r of[...RAGS])try{removeRagdoll(r)}catch(e){}for(const q of BDROPS)scene.remove(q.g);BDROPS.length=0;mobWant.clear();carWant.clear()}
+function worldSweep(){KNOCK.length=EJECTED.length=0;for(const e of dyn.slice())removeDyn(e);for(const r of[...RAGS])try{removeRagdoll(r)}catch(e){}for(const q of BDROPS)scene.remove(q.g);BDROPS.length=0;mobWant.clear();carWant.clear()}
 function rebuildFor(seedV,after,mode,sz){
   // the world type and size are set inside the delayed build itself, right next to buildWorld(), so nothing else can change them in between;
   // anything the host sends while the world is rebuilding is held back and replayed afterwards instead of landing in the old world and being lost
@@ -32341,8 +32355,9 @@ function lcDriverEject(c,lethal,imp,spd,shot){sayOff(c.say);
   const g=c.drv;if(!g||!g.parent)return;
   try{const m2=lcMateOut(c);if(m2){if(lethal){const i=LC.peds.indexOf(m2);if(i>=0)LC.peds.splice(i,1);m2.hp=0;killMob(m2,{x:c.e.b.position.x,z:c.e.b.position.z},imp||{x:(Math.random()-.5)*5,y:4.5,z:(Math.random()-.5)*5})}else m2.flee=4}}catch(er){console.error(er)}
   try{try{c.e.m.updateMatrix();c.e.m.updateMatrixWorld(true)}catch(_){}const wp=new THREE.Vector3();g.getWorldPosition(wp);if(Math.hypot(wp.x-c.e.b.position.x,wp.z-c.e.b.position.z)>4)wp.set(c.e.b.position.x,c.e.b.position.y+.5,c.e.b.position.z);const cs=curSpawn;let m=null;
-    try{curSpawn=null;m=spawnMob({k:'person',t:c.lkT||(c.look&&c.look.role)||'villager',seed:c.lkS!=null?c.lkS:Math.floor(Math.random()*999)},{x:wp.x,z:wp.z,y:wp.y,f:Math.random()*6.283})}catch(er){m=null}finally{curSpawn=cs}
-    if(!m)return;m.ambient=true;m._roT=performance.now()+1200;m.pos.y=Math.max(m.pos.y,wp.y);m.g.position.copy(m.pos);
+    try{curSpawn=null;m=spawnMob({k:'person',t:c.lkT||(c.look&&c.look.role)||'villager',seed:c.lkS!=null?c.lkS:Math.floor(Math.random()*999)},{x:wp.x,z:wp.z,y:wp.y,f:Math.random()*6.283})}catch(er){console.error(er);m=null}finally{curSpawn=cs}
+    if(!m)try{curSpawn=null;m=spawnMob({k:'person',t:'villager',seed:1},{x:wp.x,z:wp.z,y:wp.y,f:0})}catch(er){console.error(er)}finally{curSpawn=cs}
+    if(!m)return;EJECTED.push({m,t:0,at:wp.clone()});m.ambient=true;m._roT=performance.now()+1200;m.pos.y=Math.max(m.pos.y,wp.y);m.g.position.copy(m.pos);
     // thrown out in the direction of the hit, faster than the car (a wreck with no hit just pops them up and out)
     let v=imp||{x:(Math.random()-.5)*5,y:4.5,z:(Math.random()-.5)*5};
     if(shot){const L=Math.hypot(imp.x,imp.z)||1;v={x:imp.x/L*2,y:1.5,z:imp.z/L*2};spd=5;c.e._unseat=performance.now();vehNoCol(c.e.b,1500)} /* shot out of the saddle: they just topple off */
@@ -32377,7 +32392,7 @@ function npcReboard(m,dt){const R=m.reboard;if(!R)return false;
   // climb in: the walker becomes the seated driver again and the car rejoins traffic
   if(!R.in){const st=e.veh.seat||{x:0,y:.4,z:0},w=new THREE.Vector3(st.x,0,st.z||0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));R.in={t:0,x0:m.pos.x,y0:m.pos.y,z0:m.pos.z,x1:b.position.x+w.x,z1:b.position.z+w.z,y1:b.position.y-(e.veh.bottom||e.veh.half.y)+.2,yaw:Math.atan2(b.position.x-m.pos.x,b.position.z-m.pos.z)};doorSwing(e,(m.pos.x-b.position.x)*Math.cos(vehHeading(b))-(m.pos.z-b.position.z)*Math.sin(vehHeading(b))<0?-1:1,1.5);if(m.pos.distanceTo(P.pos)<30)SFX.play('draw',.4);return true}
   const c=R.c,v=e.veh,hd=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.y*q.y+q.x*q.x));m.reboard=null;
-  const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}
+  m.gone=true;const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}
   b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);v.hd=hd;_q.setFromEuler(new THREE.Euler(0,hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);
   if(cityInfo&&cityInfo.roads)b.position.y=lcGY(b.position.x,b.position.z)+(v.bottom||v.half.y);
   if(c.drv&&!c.drv.parent)e.m.add(c.drv);c.wps=[];c.next=null;c.v=0;c.spin=0;c.stuckT=0;c.wpT=0;c.bumpT=0;
@@ -32926,7 +32941,7 @@ function lcSpawnPed(role,mk){const R=cityInfo.roads;
     if(alt);else if(sd===0){x=bx+1.5;z=bz+t*(ez-bz)}else if(sd===1){x=ex-.5;z=bz+t*(ez-bz)}else if(sd===2){z=bz+1.5;x=bx+t*(ex-bx)}else{z=ez-.5;x=bx+t*(ex-bx)}
     const gy=R.h?Math.round(R.h(x,z)):R.G,fy=floorAt(Math.floor(x),Math.floor(z),gy+1);if(fy==null||Math.abs(fy-(gy+1))>2)continue;if(!lcInGrid(x,z)||cityInfo.walk&&!cityInfo.walk.has(getRaw(Math.floor(x),fy-1,Math.floor(z))))continue;if(outside&&gd(x,z)<40)continue;if(!lcHidden(x,fy,z))continue;if(LC.peds.some(m=>Math.hypot(m.pos.x-x,m.pos.z-z)<5))continue;
     const cs=curSpawn;if(mk){try{curSpawn=null;return mk(x,fy,z)}catch(e){console.error(e);return false}finally{curSpawn=cs}}try{curSpawn=null;const m=spawnMob({k:'person',t:role||lcPickRole(),seed:Math.floor(Math.random()*999)},{x,z,f:Math.random()*6.283});if(m){m.ambient=true;m.rt={st:'idle',t:Math.random()*4};LC.peds.push(m);if(role)return m}}catch(er){}finally{curSpawn=cs}return!role}return false}
-function lcPedRemove(m){const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}if(m.keepOwn)netMobRm(m)}
+function lcPedRemove(m){m.gone=true;const i=LC.peds.indexOf(m);if(i>=0)LC.peds.splice(i,1);const k=mobs.indexOf(m);if(k>=0){mobs.splice(k,1);scene.remove(m.g)}if(m.keepOwn)netMobRm(m)}
 function vspawnTick(){const L=cityInfo&&cityInfo.vspawns;if(!L||!L.length||!P||!P.pos)return;for(const s2 of L){if(s2.done||Math.hypot(s2.x-P.pos.x,s2.z-P.pos.z)>170)continue;s2.done=true;
     try{const v0=detectVehicle(' '+s2.t+' ');if(!v0)continue;const st=vehStyle(v0,' '+s2.t+' ');const cs=curSpawn;let e=null;try{curSpawn=null;e=spawnVehicle(st,{x:s2.x,y:s2.y,z:s2.z,f:s2.f})}finally{curSpawn=cs}if(e){e.parked=true;if(s2.display){e.display=true;setTimeout(()=>{try{if(e.b){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties();e.b.velocity.set(0,0,0)}}catch(er){}},1500)}}}catch(er){console.error(er)}}}
 // joggers lapping the park's running track while you're nearby

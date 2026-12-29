@@ -909,7 +909,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1017</div>
+<div class="lver">v1.1018</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10867,11 +10867,34 @@ function vanAt(e,sd){const v=e.veh,b=e.b,hd=P.van&&P.van.hd!=null?P.van.hd:vehHe
 function carBoard(e){if(P.van)return;if(e._sjD)return;if(cabOf(e)&&!e.display){const C=cabOf(e);cabIn(e,C.door[0]+.5,C.door[1],Math.PI/2);SFX.play('carDoor',.5);return}const taken=remoteDriven(e)||e.vid&&MP.role&&[...MP.players.values()].some(r=>r.drv===e.vid),ai=e.ai;if(!vanOk(e)||taken||e.display||RIDE.c&&RIDE.c.e===e||P.drive||Math.abs((ai?ai.v:e.veh.v)||0)>5||isCopHeli(e)||isMedHeli(e))return enterVehicle(e);
   const b=e.b,hd=vehHeading(b),lx=(P.pos.x-b.position.x)*Math.cos(hd)-(P.pos.z-b.position.z)*Math.sin(hd),sd=lx<0?-1:1,L=P.van={k:'in',e,t:0,sd,hd,p0:P.pos.clone(),yaw,pitch,s:0,bike:e.veh.st.type==='bike',f0:P.face},A=vanAt(e,sd);
   if(Math.abs(P.pos.y-A.g)>1.6){P.van=null;return enterVehicle(e)}L.a=Math.max(L.bike?.07:.17,Math.min(.38,Math.hypot(A.dx-P.pos.x,A.dz-P.pos.z)/7.5));L.j=ai&&ai.drv?(L.bike?.85:1.15):0;L.d=L.bike?.34:.44;L.c0=b.position.clone();if(hook)releaseHook();cancelCharge();P.fly=false;ads=false;if(ai){ai.v=0;ai.talkT=performance.now()+2500}else SFX.play('carDoor',.5)}
-function carLeave(){const e=P.drive;if(!e)return;if(cabOf(e)&&!P.dead){exitVehicle();cabIn(e,0,3.5,Math.PI);return}const ok=vanOk(e)&&Math.abs(e.veh.v||0)<1.5&&!P.pilot,A=ok?vanAt(e,1):null;exitVehicle();if(!A||P.dead||P.pos.distanceTo(e.b.position)>7)return;const p1=P.pos.clone(),hd=vehHeading(e.b),b=e.b,sd=(p1.x-b.position.x)*Math.cos(hd)-(p1.z-b.position.z)*Math.sin(hd)<0?-1:1;
+// getting out while it's still moving: up to BAIL_RAG you jump clear and run it off, any faster and you hit the road as a ragdoll
+const BAIL_RAG=12;
+function bailOut(e){const v=e.veh,spd=v.v||0,sp=Math.abs(spd),A=vanAt(e,drvSide(e));exitVehicle();const b=e.b;if(P.dead||P.pos.distanceTo(b.position)>7)return;
+  const hd=vehHeading(b),fx=Math.sin(hd)*Math.sign(spd),fz=Math.cos(hd)*Math.sign(spd),rx=Math.cos(hd),rz=-Math.sin(hd),sd=(P.pos.x-b.position.x)*rx+(P.pos.z-b.position.z)*rz<0?-1:1,bike=v.st.type==='bike';
+  if(!bike){doorSwing(e,sd,.55);if(e._swd)e._swd.force=true;SFX.play('carDoor',.5)}
+  if(sp>BAIL_RAG){player.position.copy(P.pos);player.rotation.set(0,hd,0);for(const o of[legL,legR,armL,armR])o.rotation.set(0,0,0);
+    if(floorPlayer(b.position,1.4,[fx*sp*.7+rx*sd*3,3.5,fz*sp*.7+rz*sd*3]))P.ragMax=performance.now()+6000;return}
+  const m=Math.min(9,sp*.8);
+  P.van={k:'bail',e,t:0,d:.55+m*.05,hd,f:hd,sd,bike,m,vx:fx*m+rx*sd*1.6,vz:fz*m+rz*sd*1.6,vy:3+m*.12,px:P.pos.x,py:P.pos.y,pz:P.pos.z,ox:A.sx-P.pos.x,oy:A.sy-P.pos.y,oz:A.sz-P.pos.z,air:true,land:0,p1:new THREE.Vector3()};vanTick(0)}
+function bailTick(L,dt){L.t+=dt;P.vel.set(0,0,0);
+  const drag=Math.exp(-dt*(L.air?.6:3.4));L.vx*=drag;L.vz*=drag;
+  const nx=L.px+L.vx*dt,nz=L.pz+L.vz*dt;if(!hit(nx,L.py+.05,nz)){L.px=nx;L.pz=nz}else if(!hit(nx,L.py+1.05,nz)){L.px=nx;L.pz=nz;L.py+=1}else L.vx=L.vz=0;
+  const X=Math.floor(L.px),Z=Math.floor(L.pz),f=floorAt(X,Z,L.py+.6,true),fy=f==null?-1e9:surfY(L.px,L.pz,f);
+  L.vy-=18*dt;L.py+=L.vy*dt;if(L.py<=fy){L.py=fy;if(L.vy<=0){L.vy=0;if(L.air){L.air=false;L.land=L.t;SFX.play('hit',.2)}}}else if(L.py>fy+.3)L.air=true;
+  const k=1-smst(L.t/.2);L.x=L.px+L.ox*k;L.y=L.py+L.oy*k;L.z=L.pz+L.oz*k;P.pos.set(L.x,L.y,L.z);P.face=L.f;
+  // off the end of something: hand over to ordinary falling
+  const drop=L.t>.35&&L.py-fy>1.5;if(drop||L.t>=L.d&&!L.air||L.t>2){L.p1.set(L.px,L.py,L.pz);const vx=L.vx,vz=L.vz,vy=L.vy;vanEnd();if(drop){P.vel.set(vx,vy,vz);P.ground=false}}}
+function bailPose(L){const air=L.air,w=Math.min(1,L.m/6),run=Math.max(0,1-(L.t-L.land)/Math.max(.2,L.d-L.land)),c=Math.sin(L.t*17);let lean,lg,rg,aL,aR,az;
+  if(!L.land){const u=smst(L.t/.3);lean=-.18*u;lg=-1.15*u;rg=-.35*u;aL=-1.1*u;aR=-.7*u;az=.7*u}
+  else{lean=(.18+.32*w)*run;lg=c*(.4+.8*w)*run;rg=-lg;aL=(-.5-c*.6)*run;aR=(-.5+c*.6)*run;az=.45*run}
+  player.rotation.set(lean,L.f,0,'YXZ');legL.rotation.set(lg,0,.04);legR.rotation.set(rg,0,-.04);armL.rotation.set(aL,0,-az);armR.rotation.set(aR,0,az);
+  if(fp){const r=air?.75:run*.6;fpRig.visible=true;fpRig.rotation.set(0,0,0);fpRig.position.set(0,0,0);fpItem.visible=false;fpArmL.visible=fpArmG.visible=r>.04;slimArm(fpArmL,.85);slimArm(fpArmG,.85);const y=-.62+.32*r,z=-.42-.3*r,q=air?0:c*.05*run;fpReach(fpArmL,-.27,y+q,z,-.3,-.45,.8);fpReach(fpArmG,.27,y-q,z,.3,-.45,.8)}}
+function carLeave(){const e=P.drive;if(!e)return;if(cabOf(e)&&!P.dead){exitVehicle();cabIn(e,0,3.5,Math.PI);return}
+  {const v=e.veh;if(Math.abs(v.v||0)>1.5&&!P.pilot&&!P.dead&&!v.dead&&!v.legs&&!v.info.air&&!v.info.water&&v.half&&v.seat)return bailOut(e)}const ok=vanOk(e)&&Math.abs(e.veh.v||0)<1.5&&!P.pilot,A=ok?vanAt(e,1):null;exitVehicle();if(!A||P.dead||P.pos.distanceTo(e.b.position)>7)return;const p1=P.pos.clone(),hd=vehHeading(e.b),b=e.b,sd=(p1.x-b.position.x)*Math.cos(hd)-(p1.z-b.position.z)*Math.sin(hd)<0?-1:1;
   P.van={k:'out',e,t:0,sd,hd,p1,s:0,sx:A.sx,sy:A.sy,sz:A.sz,g:A.g,d:e.veh.st.type==='bike'?.34:.5,bike:e.veh.st.type==='bike',f1:Math.atan2(p1.x-A.sx,p1.z-A.sz)};if(!P.van.bike)SFX.play('carDoor',.45);if(b.type===CANNON.Body.DYNAMIC&&!e.coast&&!e.toppled){P.van.frz=b;b.type=CANNON.Body.KINEMATIC;b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.updateMassProperties()} /* it stays put while you slide out: climbing through it used to shove it, hard enough to run you over */vanTick(0)}
 function vanThaw(L){const b=L&&L.frz;if(!b)return;L.frz=null;if(P.drive&&P.drive.b===b||b.type!==CANNON.Body.KINEMATIC)return;b.type=CANNON.Body.DYNAMIC;b.updateMassProperties();b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);b.wakeUp()}
 function vanEnd(){const L=P.van;if(!L)return;P.van=null;vanThaw(L);player.rotation.x=0;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(_){}
-  if(L.k==='out'){if(!P.dead&&!P.floored&&!P.drive){P.pos.copy(L.p1);P.face=L.f1}return}if(!P.dead&&!P.floored&&!P.drive&&dyn.includes(L.e)&&!L.e.veh.dead){enterVehicle(L.e);if(!fp)CAM_GLIDE=true}}
+  if(L.k!=='in'){if(!P.dead&&!P.floored&&!P.drive){P.pos.copy(L.p1);P.face=L.k==='bail'?L.f:L.f1}return}if(!P.dead&&!P.floored&&!P.drive&&dyn.includes(L.e)&&!L.e.veh.dead){enterVehicle(L.e);if(!fp)CAM_GLIDE=true}}
 const smst=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
 // the door beside the seat: cut from the vehicle's own side, so it's always the right color and shape, with the dark of the cabin behind it. It swings out while somebody's getting in or out and shuts itself after
 const DOORS_ON=new Set();
@@ -10879,15 +10902,16 @@ function doorMake(e,sd){const v=e.veh,md=v.md,sc=v.sc;if(!md||!md.list||v.show&&
   for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let k=0;k<4;k++){const x=sd>0?nx-1-k:k,id=grid[x+nx*(z+nz*y)];if(!id||id===CARVE)continue;const u=(x+.5-nx/2)*sd;xo=Math.max(xo,u);g.set(x,y,z,id);h.set(x,y,z,K);n++;break}
   if(n<12)return null;const put=(q,ox)=>{const w=q.pack(),m=modelMesh(w);m.scale.setScalar(sc);m.position.set((w.min[0]+w.nx/2-nx/2)*sc+ox,(w.min[1]+w.ny/2-ny/2)*sc,(w.min[2]+w.nz/2-nz/2)*sc);m.traverse(o=>{o.castShadow=ox!==sd*.012;if(o.isMesh&&o.material){o.material=o.material.clone();o.material.polygonOffset=true;o.material.polygonOffsetFactor=o.material.polygonOffsetUnits=ox===sd*.012?-3:-6}});if(ox===sd*.012)m.scale.set(sc,sc*.995,sc*.995);return m},hinge=new THREE.Group(),dm=put(g,sd*.02),hole=put(h,sd*.012),hx=sd*(xo-.4)*sc,hz=(z1+1-nz/2)*sc;
   hinge.position.set(hx,0,hz);dm.position.x-=hx;dm.position.z-=hz;hinge.add(dm);if(e.paint){let ref=null;e.m.traverse(q=>{const r=q.userData.paintRef;if(r&&(!ref||r.n>ref.n))ref=r});paintObject(dm,e.paint,null,true,ref)}const all=new THREE.Group();all.add(hole,hinge);all.userData.door=1;return{e,sd,all,hinge,a:0,until:0,shut:false}}
-function doorSwing(e,sd,secs){if(!e||!e.veh||!e.m||e.veh.dead)return;let d=e._swd;if(d&&d.sd!==sd){doorOff(d);d=null}if(!d){if(e.b.position.distanceTo(P.pos)>45)return;try{d=doorMake(e,sd)}catch(er){return}if(!d)return;e._swd=d;e.m.add(d.all);DOORS_ON.add(d)}d.until=performance.now()+secs*1000;d.shut=false}
+function doorSwing(e,sd,secs){if(!e||!e.veh||!e.m||e.veh.dead)return;let d=e._swd;if(d&&d.sd!==sd){doorOff(d);d=null}if(!d){if(e.b.position.distanceTo(P.pos)>45)return;try{d=doorMake(e,sd)}catch(er){return}if(!d)return;e._swd=d;e.m.add(d.all);DOORS_ON.add(d)}d.until=performance.now()+secs*1000;d.shut=false;d.force=false}
 function doorOff(d){DOORS_ON.delete(d);if(d.e._swd===d)d.e._swd=null;if(d.all.parent)d.all.parent.remove(d.all)}
-function doorTick(dt){const now=performance.now();for(const d of DOORS_ON){const e=d.e,op=now<d.until&&Math.abs(e.veh.v||0)<2;if(!dyn.includes(e)||e.veh.dead){doorOff(d);continue}d.a+=((op?1:-.12)-d.a)*(1-Math.exp(-dt*(op?17:13)));if(!op&&d.a<.05){if(!d.shut){d.shut=true;const q=Math.max(0,1-e.b.position.distanceTo(P.pos)/28);if(q>.05)SFX.play('carDoor',.42*q)}doorOff(d);continue}
+function doorTick(dt){const now=performance.now();for(const d of DOORS_ON){const e=d.e,op=now<d.until&&(d.force||Math.abs(e.veh.v||0)<2);if(!dyn.includes(e)||e.veh.dead){doorOff(d);continue}d.a+=((op?1:-.12)-d.a)*(1-Math.exp(-dt*(op?17:13)));if(!op&&d.a<.05){if(!d.shut){d.shut=true;const q=Math.max(0,1-e.b.position.distanceTo(P.pos)/28);if(q>.05)SFX.play('carDoor',.42*q)}doorOff(d);continue}
     const w=fp&&P.drive===e;d.all.visible=!w;d.hinge.rotation.y=-d.sd*1.15*Math.max(0,d.a)}}
 // changed your mind: climb back out the way you came, from however far in you'd got
 function vanCancel(L){const e=L.e,u=L.u||0;P.exitAir=performance.now();P.letGo=0;
   if(u>0){const A=vanAt(e,L.sd);P.van={k:'out',e,t:(1-u)*L.d,sd:L.sd,hd:L.hd,p1:new THREE.Vector3(A.dx,A.g+.02,A.dz),s:0,sx:A.sx,sy:A.sy,sz:A.sz,g:A.g,d:L.d,bike:L.bike,f1:Math.atan2(A.dx-A.sx,A.dz-A.sz)};vanTick(0);return}
   P.van=null;if(L.f!=null)P.face=L.f;player.rotation.x=0;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(_){}}
-function vanTick(dt){const L=P.van;if(!L)return;const e=L.e;if(P.dead||P.floored||P.drive||!dyn.includes(e)||e.veh.dead||e.toppled||L.k==='in'&&(e.b.position.distanceTo(L.c0)>2.5||remoteDriven(e))){P.van=null;vanThaw(L);player.rotation.x=0;hand.visible=fpItem.visible=true;return}
+function vanTick(dt){const L=P.van;if(!L)return;const e=L.e;if(L.k==='bail'){if(P.dead||P.floored||P.drive){P.van=null;player.rotation.x=0;hand.visible=fpItem.visible=true}else bailTick(L,dt);return} // the vehicle has gone on without you
+  if(P.dead||P.floored||P.drive||!dyn.includes(e)||e.veh.dead||e.toppled||L.k==='in'&&(e.b.position.distanceTo(L.c0)>2.5||remoteDriven(e))){P.van=null;vanThaw(L);player.rotation.x=0;hand.visible=fpItem.visible=true;return}
   L.t+=dt;P.vel.set(0,0,0);if(!L.bike&&(L.k==='out'?L.t<L.d*.75:L.t>L.a*.45))doorSwing(e,L.sd,L.k==='out'?.12:.1);if(e.ai){e.ai.v=0;e.ai.talkT=performance.now()+600}
   if(L.k==='out'){const u=smst(L.t/L.d);L.u=u;const y=smst((L.t/L.d-.2)/.8);L.x=L.sx+(L.p1.x-L.sx)*u;L.z=L.sz+(L.p1.z-L.sz)*u;L.y=L.sy+(L.p1.y-L.sy)*y;L.f=L.hd+Math.atan2(Math.sin(L.f1-L.hd),Math.cos(L.f1-L.hd))*smst(L.t/L.d*1.5);P.pos.set(L.x,L.y,L.z);P.face=L.f;if(L.t>=L.d||L.t>L.d*.72&&(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD))vanEnd();return}
   if(!L.j){const down=!!(keys.KeyS||keys.ArrowDown);if(L.sh===undefined||!down)L.sh=down;else if(!L.sh){vanCancel(L);return}} // S held from before E (backing up to it) doesn't count
@@ -10907,7 +10931,7 @@ function vanTick(dt){const L=P.van;if(!L)return;const e=L.e;if(P.dead||P.floored
 // you've just let go: body, arms and legs ease from where they were into whatever you're doing now, and your hands come back up into view
 function vanEase(dt){const E=P.vanEase;E.t+=dt;const w=1-smst(E.t/.32);if(w<=0||P.drive||P.dead||P.floored){P.vanEase=null;return}
   [legL,legR,armL,armR].forEach((o,i)=>o.rotation.x+=(E.a[i]-o.rotation.x)*w);player.rotation.x+=(E.lean-player.rotation.x)*w;if(fp)fpRig.position.y-=.35*w}
-function vanPose(){const L=P.van;if(!L||L.x==null)return;P.pos.set(L.x,L.y,L.z);player.position.copy(P.pos);hand.visible=false;const K=1;let lean=0,lg=0,rg=0,aL=0,aR=0;
+function vanPose(){const L=P.van;if(!L||L.x==null)return;P.pos.set(L.x,L.y,L.z);player.position.copy(P.pos);hand.visible=false;if(L.k==='bail')return bailPose(L);const K=1;let lean=0,lg=0,rg=0,aL=0,aR=0;
   if(L.k==='in'){const u=L.u,run=L.ap<1?Math.sin(L.t*22)*.8:0,g=L.j&&L.jk<1&&L.ap>=1?Math.sin(Math.min(1,L.jk*4)*Math.PI*.5)*(1-smst((L.jk-.8)/.12)):0,b=Math.sin(u*Math.PI);lean=.42*b+.26*g*(1-1.9*smst((L.jk-.2)/.2));lg=run-1.45*smst(u*1.35);rg=-run-1.45*smst(u*1.35-.35);const rch=L.bike?0:Math.sin(Math.PI*smst((L.ap-.35)/.65)*.5)*(1-smst(u*3))*(1-g);aL=-run*.7*(1-rch)-1.45*g-.9*smst(u*1.4);aR=run*.7*(1-rch)-1.45*g-.9*smst(u*1.4)-1.15*rch}
   else{const v=1-L.u;lean=.4*Math.sin(L.u*Math.PI);lg=-1.45*smst(v*1.35-.2)+.35*Math.sin(L.u*Math.PI);rg=-1.45*smst(v*1.15);aL=-.9*v;aR=-1.1*v}
   if(L.bike){const w=L.k==='in'?L.u:1-L.u;lean*=.4;lg=-.9*smst(w);rg=-.9*smst(w);legR.rotation.z=0}

@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1061</div>
+<div class="lver">v1.1062</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6788,7 +6788,10 @@ function addItem(it){if(it&&(it.type==='currency'||it.type==='moneybag')&&it.mg)
   // food named after a sweet material (hot chocolate, candy) is that food, not something made of it
   if(it&&it.type==='food'&&genMods&&genMods.mats&&genMods.mats.some(q=>EDIBLE_M.test(q.k))){const keep=genMods.mats.filter(q=>!EDIBLE_M.test(q.k));const gm=genMods;genMods=Object.assign({},gm,{mats:keep});try{return addItem(it)}finally{genMods=gm}}
   if(captureItems&&it){if(genMods&&it.model&&genMods.mats&&genMods.mats.length&&!it._mat&&it.type!=='block'){it.model=modifyModel(it.model,{mats:genMods.mats})||it.model;it._mat=true;const e=genMods.mats.map(q=>ELEM_OF(q.k)).find(Boolean);if(e)it.fx=genMods.mats[0].k}captureItems.push(it);return true}
+  // "iron armour" already is iron: that word isn't a modifier on top of itself
+  if(genMods&&genMods.mats&&it&&it.armor&&/\biron\b/i.test(it.name)&&genMods.mats.some(q=>q.k==='steel')){const gm=genMods;genMods=Object.assign({},gm,{mats:gm.mats.filter(q=>q.k!=='steel')});try{return addItem(it)}finally{genMods=gm}}
   if(genMods&&it&&it.model&&genMods.mats&&genMods.mats.length&&!it._mat&&it.type!=='block'){it.model=modifyModel(it.model,{mats:genMods.mats})||it.model;const L=matLabel(genMods.mats);if(it.name&&!it.name.toLowerCase().startsWith(L.toLowerCase()))it.name=L+' '+it.name;it._mat=true;if(genMods.mats.some(m=>['fire','lava','electric','toxic','holy','ghost','holo','cyber','galaxy','crystal','ice','glowing','shadow'].includes(m.k)))it.fx=genMods.mats[0].k}
+  if(genMods&&it&&it.armor&&it.model&&!it._fin){const f=ARMOR_FIN.filter(k=>genMods[k]);if(f.length){it.model=modifyModel(it.model,Object.fromEntries([['scale',1],...f.map(k=>[k,true])]))||it.model;const add=f.filter(k=>!String(it.name).toLowerCase().includes(k)).map(cap);if(add.length)it.name=add.join(' ')+' '+it.name;it._fin=true}}
   // stacks hold up to 64; anything over spills into a new slot
   if(it&&weaponStack(it))return;
   const sig=itemSig(it);const cash=it.type==='currency'||it.type==='moneybag',same=(cash?bag:[...inv,...bag]).find(s=>s&&s!==it&&s.name===it.name&&s.type===it.type&&s.count<64&&itemSig(s)===sig);
@@ -8810,7 +8813,7 @@ function tryGenerate0(text){
   // buildings
   if(HK!=='thing'&&!vehicleFirst&&(!creatureFirst||BUILD_RE.some(r=>r[1].test(t)&&!/^(house)$/.test(r[0])))){for(const[k,re,gen]of BUILD_RE)if(re.test(t)&&!(gen===genHouse&&/\b(dog|bird|doll|green) ?house\b/.test(t))){const md=spawnBuilding(gen,t);if(md&&md.nospace)return true;if(md){log('✦ '+modName(parseMods(t),cap(({modern:'Modern house',watertower:'water tower',trainstation:'train station',townhall:'town hall',postoffice:'post office',clocktower:'clock tower',radiotower:'radio tower',wizardtower:'wizard tower',petrol:'petrol station',fire:'fire station',police:'police station',academy:'wizard academy',burrow:'hill house',crane:'tower crane',ferris:'ferris wheel',haunted:'haunted house',parking:'car park',farmhouse:'farmhouse'})[k]||(k==='shop'&&(t.match(/\b(bakery|cafe|coffee shop|restaurant|diner|market stall|store)\b/)||[])[1])||k)),'ok');return true}}}
   // armour and protective suits by name
-  {const L=vehicleFirst?null:gearFromText(t);if(L){for(const id of L)addItem(gearItem(id));log('✦ '+(L.length>1?L.length+' pieces':GEAR[L[0]].name),'ok');return true}}
+  {let L=vehicleFirst?null:gearFromText(t);if(!L&&!vehicleFirst){const w=t.trim().split(/\s+/);for(let i=0;i<w.length-1&&!L;i++){const m=parseMods(' '+w[i]+' ');if(!(/^(an?|the|some|full|set|of|pair)$/.test(w[i])||m.mats.length||ARMOR_FIN.some(k=>m[k])))break;L=gearFromText(w.slice(i+1).join(' '))}}if(L){for(const id of L)addItem(gearItem(id));log('✦ '+(L.length>1?L.length+' pieces':GEAR[L[0]].name),'ok');return true}}
   // everyday clothes: shoes, trousers, tops and plain belts are worn like armour pieces, in the colour you ask for
   {const words=t.trim().replace(/^(an?|the|some|a pair of|pair of)\s+/,'').trim(),cs=CLOTH_SLOT(words);
    if(cs&&!vehicleFirst&&!creatureFirst&&!ARMOR_ANY.test(words)&&!(cs==="waist"&&beltItemFor(t))&&words.split(/\s+/).length<=5&&!/\b(with|wearing|guy|man|woman|person|npc|shop|store|rack)\b/.test(words)){
@@ -8828,7 +8831,7 @@ function tryGenerate0(text){
       else if(sl==='offhand'){md=genShieldItem(cols,t);Object.assign(it,{name:(mat?cap(mat)+' ':'')+'Shield',model:md})}
       else{const k=/backpack/.test(t)?'backpack':/wings/.test(t)?'wings':'cape',c2=parseColors(t)[0]||({backpack:'#8a5a33',wings:'#f4f4f8',cape:'#b3263a'}[k]);md=genBackItem(k,[c2]);Object.assign(it,{name:/cloak/.test(t)?'Cloak':cap(k),model:md,back:k})}
       addItem(it);return it.name};
-    if(full){for(const sl of['head','chest','legs','feet'])make(sl);log('✦ '+cap(mat||'iron')+' armor set','ok')}else log('✦ '+make(wslot),'ok');
+    if(full){for(const sl of['head','chest','legs','feet'])make(sl);log('✦ '+[...new Set([...(genMods?ARMOR_FIN.filter(k=>genMods[k]).map(cap).concat(genMods.mats.filter(q=>!(q.k==='steel'&&mat==='iron')).map(q=>q.label)):[]),cap(mat||'iron')])].join(' ')+' armor set','ok')}else log('✦ '+make(wslot),'ok');
     return true}
   // vehicles
   if(HK==='thing')return false; // a thing we don't stock is left for the idea service to build, never swapped for a creature, a car or a building
@@ -11748,7 +11751,7 @@ function layerRig(root){if(!root)return;const L=[],go=(o,rk)=>{const u=o.userDat
   L.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const n=L.length,top=30;L.forEach(([,,o],i)=>{const q=n>top?Math.floor(i*top/n):i,m=layMat(q);LAYSET.add(m);o.material=m})}
 // ---- what you wear is the model in the picture. It's cut at the shoulders, hips, knees and elbows, each piece is fitted to the part of the body it covers and moves with it, and the body underneath is slimmed or hidden so nothing pokes through ----
 const _wornMd=new Map(),_wornCut=new WeakMap();
-function wornModel(it,slot){const m=it.model;if(m&&m.min&&m.list)return m;const a=it.armor,k=slot+'|'+a.join()+'|'+(it.cloth?it.name:'')+'|'+(it.glow||'');if(isPlate(it))return plateIcon(slot,a,a[3],it.glow||null);let r=_wornMd.get(k);if(!r){r=it.cloth?clothModel(slot,a,it.name):a[3]&&a[3]!=='plate'?gearIcon(slot,a,a[3]):genArmorIcon(slot,a,it.glow||null);if(_wornMd.size>80)_wornMd.clear();_wornMd.set(k,r)}return r}
+function wornModel(it,slot){const m=it.model;if(m&&m.min&&m.list)return m;const a=it.armor,k=slot+'|'+a.join()+'|'+(it.cloth?it.name:'')+'|'+(it.glow||'');if(isPlate(it))return plateIcon(slot,a,a[3],it.glow||null);let r=_wornMd.get(k);if(!r){r=it.cloth?clothModel(slot,a,it.name):a[3]&&a[3]!=='plate'?gearIcon(slot,a,a[3]):genArmorIcon(slot,a,it.glow||null);if(_wornMd.size>80)_wornMd.clear();_wornMd.set(k,r)}return it.cloth?r:armorLook(r,it.name)}
 // the blocks of a model that fn keeps, moved to wherever it says ([x,y,z], or several of them); remembered per model
 function wornFill(p){const g=G(),mn=p.min,M=new Map();for(const[a,b,c,id]of p.list)M.set(a+','+b+','+c,id);for(let y=0;y<p.ny;y++)for(let x=0;x<p.nx;x++)for(let z=0;z<p.nz;z++){const at=(a,c)=>M.get(a+','+y+','+c);let id=at(x,z);if(!id){const s=x<p.nx/2?1:-1,t=z<p.nz/2?1:-1;for(let k=1;k<6&&!id;k++)id=at(x+s*k,z)||at(x,z+t*k)||at(x-s*k,z)||at(x,z-t*k)}if(id)g.set(x+mn[0],y+mn[1],z+mn[2],id)}return g.pack()}
 function wornCut(md,key,fn,fill){let C=_wornCut.get(md);if(!C)_wornCut.set(md,C={});if(C[key]!==undefined)return C[key];const g=G(),mn=md.min,own=new Set(),add=[];let n=0;for(const[a,b,c,id]of md.list){const r=fn(a+mn[0],b+mn[1],c+mn[2]);if(!r)continue;g.set(r[0],r[1],r[2],id);own.add(r[0]+','+r[1]+','+r[2]);n++;if(r[3])add.push([r[3][0],r[3][1],r[3][2],id])}
@@ -11894,7 +11897,7 @@ const GEAR_ALIAS={'fire suit':'firesuit','fireproof suit':'alusuit','flameproof 
 function gearFromText(t){t=String(t||'').toLowerCase().replace(/armor/g,'armour').replace(/^\s*(an?|the|some|(an?|the) (pair|set|suit|full set) of|pair of|set of|full)\s+/,'').trim();const g=GEAR_NAME.get(t);if(g)return[g.id];if(GEAR_ALIAS[t])return[GEAR_ALIAS[t]];
   const m=t.match(/^(.+?) (?:armou?r|gear)(?: set)?$/);if(m){const k=Object.keys(ARMOURS).find(q=>q===m[1]||ARMOURS[q][0].toLowerCase()===m[1]||(m[1]==='gold'&&q==='golden')||(m[1]==='power'&&q==='power')||(m[1]==='dragon'&&q==='dragon')||(m[1]==='military'&&q==='combat')||(m[1]==='chain'&&q==='chainmail'));if(k)return Object.keys(GEAR).filter(q=>GEAR[q].set===k)}return null}
 // what a worn thing is worth against each kind of harm. Anything not in the tables goes by what it's named after
-function gearOf(it){if(!it||!it.armor)return null;const n=String(it.name||'').toLowerCase();let g=GEAR_NAME.get(n);if(g)return g;if(it.cloth)return null;const slot=slotOf(it)||'chest',k=/netherite/.test(n)?'netherite':/obsidian/.test(n)?'obsidian':/dragon/.test(n)?'dragon':/diamond|emerald|ruby|crystal/.test(n)?'diamond':/knight/.test(n)?'knight':/steel/.test(n)?'steel':/chain/.test(n)?'chainmail':/bronze/.test(n)?'bronze':/gold/.test(n)?'golden':/leather/.test(n)?'leather':'iron';return GEAR[k+'-'+slot]||GEAR['iron-'+slot]||null}
+function gearOf(it){if(!it||!it.armor)return null;const n=String(it.name||'').toLowerCase();let g=GEAR_NAME.get(n)||GEAR_NAME.get(armorSplit(n).base);if(g)return g;if(it.cloth)return null;const slot=slotOf(it)||'chest',k=/netherite/.test(n)?'netherite':/obsidian/.test(n)?'obsidian':/dragon/.test(n)?'dragon':/diamond|emerald|ruby|crystal/.test(n)?'diamond':/knight/.test(n)?'knight':/steel/.test(n)?'steel':/chain/.test(n)?'chainmail':/bronze/.test(n)?'bronze':/gold/.test(n)?'golden':/leather/.test(n)?'leather':'iron';return GEAR[k+'-'+slot]||GEAR['iron-'+slot]||null}
 let _gwK='',_gw={kg:0,res:{}};
 function gearWorn(){let k='';for(const s of['head','chest','legs','feet'])k+=(equip[s]&&equip[s].name||'')+'|';if(k===_gwK)return _gw;_gwK=k;const o={kg:0,res:{},power:false};for(const s of['head','chest','legs','feet']){const g=gearOf(equip[s]);if(!g)continue;o.kg+=g.kg;if(g.set==='power'&&s==='chest')o.power=true;for(const r in g.res||{}){const w=g.set?{head:.15,chest:.4,legs:.3,feet:.15}[s]:1;o.res[r]=1-(1-(o.res[r]||0))*(1-g.res[r]*w)}}return _gw=o}
 // how much of a hazard still gets through what you have on (1 = all of it)
@@ -12026,14 +12029,20 @@ function plateKit(slot,cols,st,glow){st=st||'plate';const ck=slot+'|'+cols.slice
   _plKit.set(ck,kit);if(_plKit.size>60)_plKit.delete(_plKit.keys().next().value);return kit}
 const plateIcon=(slot,cols,st,glow)=>plateKit(slot,cols,st,glow).icon;
 // saved from before the pictures were redrawn: give it today's
-function gearFresh(it){if(!isPlate(it)||it.model&&it.model.flat)return false;const s=slotOf(it);if(!/^(head|chest|legs|feet)$/.test(s))return false;it.model=plateIcon(s,it.armor,it.armor[3],it.glow||null);it.icon=null;return true}
+function gearFresh(it){if(!isPlate(it)||it.model&&it.model.flat)return false;const s=slotOf(it);if(!/^(head|chest|legs|feet)$/.test(s))return false;it.model=armorLook(plateIcon(s,it.armor,it.armor[3],it.glow||null),it.name);it.icon=null;return true}
+// a piece's name split into what it is and what was asked of it on top: "Toxic Knight Helmet" is a Knight Helmet, made toxic
+function armorSplit(name){const n=String(name||'').toLowerCase();let base='';for(const k of GEAR_NAME.keys())if(k.length>base.length&&(n===k||n.endsWith(' '+k)))base=k;
+  if(!base){const m=n.match(new RegExp('(?:\\b(?:'+Object.keys(ARMOR_MAT).join('|')+') )?(?:helmet|chestplate|leggings|boots)$'));base=m?m[0]:n}return{base,pre:n.slice(0,n.length-base.length).trim()}}
+const ARMOR_FIN=['rusty','muddy','camo','neon','broken'],_plLook=new WeakMap();
+function armorLook(md,name){const{pre}=armorSplit(name);if(!pre||!md)return md;let C=_plLook.get(md);if(!C)_plLook.set(md,C=new Map());let r=C.get(pre);
+  if(!r){const q=parseMods(' '+pre+' '),o={scale:1,mats:q.mats};for(const k of ARMOR_FIN)o[k]=q[k];C.set(pre,r=modifyModel(md,o)||md)}return r}
 // put a kit on a body: each piece round its own part, bending at the knee and the elbow
-function wornPlate(R,slot,it){const kit=plateKit(slot,it.armor,it.armor[3],it.glow||null),tacit=kit.st==='tac',put=(l,p,md,o)=>{if(!l||!md)return;const b=wornBox(l);if(!b)return;const d=PL_BODY[p],s=[.5*(b.x1-b.x0+d[3])/(d[0]+d[3]),.5*(b.y1-b.y0)/d[1],.5*(b.z1-b.z0+d[3])/(d[2]+d[3])],at=[(b.x0+b.x1)/2,b.y0+s[1]/2,(b.z0+b.z1)/2];
+function wornPlate(R,slot,it){const kit=plateKit(slot,it.armor,it.armor[3],it.glow||null),tacit=kit.st==='tac',put=(l,p,md,o)=>{if(!l||!md)return;md=armorLook(md,it.name);const b=wornBox(l);if(!b)return;const d=PL_BODY[p],s=[.5*(b.x1-b.x0+d[3])/(d[0]+d[3]),.5*(b.y1-b.y0)/d[1],.5*(b.z1-b.z0+d[3])/(d[2]+d[3])],at=[(b.x0+b.x1)/2,b.y0+s[1]/2,(b.z0+b.z1)/2];
     if(!o){wornPut(l,md,slot,at,s);return}const j=o.at;wornPut(l,wornCut(md,'up',(x,y,z)=>o.up(x,y,z)?[x,y,z]:null),slot,at,s);wornPut(l,wornCut(md,'lo',(x,y,z)=>o.lo(x,y,z)?[x,y,z]:null),slot,at,s,b.y0+j)};
   if(slot==='head'){if(kit.shut)wornHide(R.head);else wornHide(R.head,1);put(R.head,'head',kit.head)}
   else if(slot==='chest'){wornHide(R.torso);put(R.torso,'torso',kit.torso);for(const a of[R.armL,R.armR]){if(!a)continue;const left=a.position.x<0;put(a,'arm',left?kit.armL:kit.arm,{at:5,up:(x,y)=>y>=9,lo:(x,y)=>y<=11});if(!kit.bare)wornSlim(a,.9,.98,.9)}}
   else if(slot==='legs'){wornHide(R.hips);put(R.hips,'hips',kit.hips);const z=PL_BODY.leg[2]+1;for(const l of[R.legL,R.legR]){if(!l)continue;put(l,'leg',l.position.x<0?kit.legL:kit.leg,{at:5,up:(x,y,q)=>y>=9,lo:(x,y,q)=>y<=(q>z?8:11)});wornSlim(l,.9,1,.9)}}
-  else for(const l of[R.legL,R.legR]){if(!l)continue;const b=wornBox(l),d=PL_BODY.leg,md=l.position.x<0?kit.footL:kit.foot,s=[.5*(b.x1-b.x0+d[3])/(d[0]+d[3]),.5*(b.y1-b.y0)/d[1],.5*(b.z1-b.z0+d[3])/(d[2]+d[3])];wornPut(l,md,slot,[(b.x0+b.x1)/2,b.y0+s[1]/2,(b.z0+b.z1)/2],s,b.y0+5);if(!wornBase(l).userData.s0)wornSlim(l,.9,1,.9)}}
+  else for(const l of[R.legL,R.legR]){if(!l)continue;const b=wornBox(l),d=PL_BODY.leg,md=l.position.x<0?kit.footL:kit.foot,s=[.5*(b.x1-b.x0+d[3])/(d[0]+d[3]),.5*(b.y1-b.y0)/d[1],.5*(b.z1-b.z0+d[3])/(d[2]+d[3])];wornPut(l,armorLook(md,it.name),slot,[(b.x0+b.x1)/2,b.y0+s[1]/2,(b.z0+b.z1)/2],s,b.y0+5);if(!wornBase(l).userData.s0)wornSlim(l,.9,1,.9)}}
 function gearIcon(slot,cols,style){const C=[...cols.slice(0,3),style||cols[3]||'plate'],st=C[3],g=G();if(!/^(suit|mask|life)/.test(st))return plateIcon(slot,C,st,null);
   const part=(p,x0,y0,z0,nx,ny,nz)=>{const f=gearFn(C,p)(nx,ny,nz);for(let x=0;x<nx;x++)for(let y=0;y<ny;y++)for(let z=0;z<nz;z++){if(x&&y&&z&&x<nx-1&&y<ny-1&&z<nz-1)continue;const corner=(x===0||x===nx-1)&&(z===0||z===nz-1);if(corner&&p!=='head')continue;const c=f(x,y,z);if(c)g.set(x0+x,y0+y,z0+z,c)}};
   if(/^suit/.test(st)){for(const s of[-5,1]){part('legs',s,3,-2,5,9,5);part('feet',s,0,-2,5,3,7)}part('hips',-5,11,-2,11,3,5);part('chest',-5,14,-2,11,11,6);part('arm',-10,14,-2,5,11,5);part('arm',6,14,-2,5,11,5);part('head',-5,25,-4,11,11,11);return g.pack()}

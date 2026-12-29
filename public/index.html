@@ -909,7 +909,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1011</div>
+<div class="lver">v1.1012</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -927,7 +927,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
   <div id="bar"></div>
 </div>
 <div id="menuPics" aria-hidden="true"><img alt=""><img alt=""></div>
-<script>/* last visit left a small copy of one photo: put it up now, long before the game has loaded and can read the rest */try{var _mp=localStorage.getItem('vv-menupic');if(_mp&&_mp.indexOf('data:image/')===0&&document.body.classList.contains('noworld')){var _mi=document.querySelector('#menuPics img');_mi.src=_mp;_mi.className='on now';_mi.parentNode.className='now';document.body.classList.add('haspics')}}catch(e){}</script>
+<script>/* the menu starts with five built-in scenes and the player's camera photos join them. Put one up now, long before the game has loaded: last visit's small copy of a photo, or else a built-in one */window.MENU_STOCK=['city','grassland','wilds','space','jungle'].map(n=>'menu/'+n+'.jpg');if(document.body.classList.contains('noworld')){var _mp=null;try{_mp=localStorage.getItem('vv-menupic')}catch(e){}if(!_mp||_mp.indexOf('data:image/')!==0)_mp=window.MENU_STOCK[Math.floor(Math.random()*window.MENU_STOCK.length)];var _mi=document.querySelector('#menuPics img');_mi.src=_mp;_mi.className='on now';_mi.parentNode.className='now';document.body.classList.add('haspics')}</script>
 <div id="menu">
   <div class="bars" aria-hidden="true"><i></i><i></i></div>
   <div class="grain" aria-hidden="true"></div>
@@ -20702,21 +20702,23 @@ function camUI(){let el=document.getElementById('camUI');if(!el){el=document.cre
 function camShoot(){const el=document.getElementById('camUI');if(el)el.style.visibility='hidden';const hud=[...document.querySelectorAll('#bar,#hp,#cross,#gen,#gchat,#mgHud,#drivehint')];const vis=hud.map(h=>h.style.visibility);hud.forEach(h=>h.style.visibility='hidden');
   drawFrame();try{if(cssR&&cssR.render)cssR.render(scene,camera)}catch(e){}const u=cnv.toDataURL('image/jpeg',.9);hud.forEach((h,i)=>h.style.visibility=vis[i]);if(el)el.style.visibility='';
   picAdd(u);SFX.play('click',.8);if(el){const f=el.querySelector('.cflash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}camUI()}
-// ---- your photos are kept in this browser (nothing is uploaded), and take turns behind the title screen ----
+// ---- your photos are kept in this browser (nothing is uploaded), and join the built-in scenes behind the title screen (Paint pictures don't: they're the PNGs) ----
 const PICS_MAX=48,PICDB=(()=>{let p=null;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('blockwise-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
   const tx=async(mode,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction('p',mode),q=fn(t.objectStore('p'));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})};
   return{put:(k,v)=>tx('readwrite',s=>s.put(v,k)),del:k=>tx('readwrite',s=>s.delete(k)),all:()=>tx('readonly',s=>s.getAll())}})(),PICID=new Map();
 function picAdd(u){PHONE.shots.unshift(u);const id=PHONE.picN=Math.max((PHONE.picN||0)+1,Date.now()*1000);PICID.set(u,id);for(const old of PHONE.shots.splice(PICS_MAX))picForget(old);menuPicKeep(u);PICDB.put(id,{id,u}).catch(()=>{if(!PHONE.picWarn){PHONE.picWarn=true;genDone("This browser won't keep photos: save the ones you want before you leave",true)}})}
 function picForget(u){const id=PICID.get(u);PICID.delete(u);if(id)PICDB.del(id).catch(()=>{});if(PHONE.wall===u)picWall(null);try{if(id&&localStorage.getItem('vv-menupic-id')===String(id)){localStorage.removeItem('vv-menupic');localStorage.removeItem('vv-menupic-id');menuPicKeep()}}catch(e){}}
 // a small copy of one photo for the next visit to show straight away (see the script under #menuPics)
-function menuPicKeep(u){u=u||PHONE.shots[Math.floor(Math.random()*PHONE.shots.length)];const id=PICID.get(u);if(!id)return;const im=new Image();im.onload=()=>{if(!PICID.has(u))return;const k=Math.min(1,1280/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);try{localStorage.setItem('vv-menupic',c.toDataURL('image/jpeg',.75));localStorage.setItem('vv-menupic-id',id)}catch(e){}};im.src=u}
+const menuShots=()=>PHONE.shots.filter(u=>!u.startsWith('data:image/png'));
+function menuPicKeep(u){const L=menuShots();u=u||L[Math.floor(Math.random()*L.length)];const id=PICID.get(u);if(!id||!L.includes(u))return;const im=new Image();im.onload=()=>{if(!PICID.has(u))return;const k=Math.min(1,1280/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);try{localStorage.setItem('vv-menupic',c.toDataURL('image/jpeg',.75));localStorage.setItem('vv-menupic-id',id)}catch(e){}};im.src=u}
 function picWall(u){PHONE.wall=u;try{const id=u&&PICID.get(u);id?localStorage.setItem('vv-wall',id):localStorage.removeItem('vv-wall')}catch(e){}}
 const MPICS={cur:null,i:0,t:null};
-async function menuPicNext(){clearTimeout(MPICS.t);const b=document.body;if(!b.classList.contains('noworld'))return;const L=PHONE.shots;if(!L.length){b.classList.remove('haspics');return}
-  MPICS.t=setTimeout(menuPicNext,9000);if(document.hidden||L.length===1&&MPICS.cur===L[0])return;let u;do u=L[Math.floor(Math.random()*L.length)];while(L.length>1&&u===MPICS.cur);
+async function menuPicNext(){clearTimeout(MPICS.t);const b=document.body;if(!b.classList.contains('noworld'))return;const L=window.MENU_STOCK.concat(menuShots());
+  MPICS.t=setTimeout(menuPicNext,9000);if(document.hidden)return;let u;do u=L[Math.floor(Math.random()*L.length)];while(u===MPICS.cur);
   const im=document.querySelectorAll('#menuPics img'),a=im[MPICS.i^=1],z=im[MPICS.i^1];a.src=u;try{await a.decode()}catch(e){return}MPICS.cur=u;document.getElementById('menuPics').className='';z.classList.remove('now');a.classList.add('on');z.classList.remove('on');b.classList.add('haspics')}
-(async()=>{try{const L=(await PICDB.all()).filter(q=>q&&typeof q.u==='string'&&q.u.startsWith('data:image/')).sort((a,b)=>b.id-a.id),w=+(localStorage.getItem('vv-wall')||0);for(const q of L){PICID.set(q.u,q.id);PHONE.shots.push(q.u);if(q.id===w)PHONE.wall=q.u}
-  const f=document.querySelector('#menuPics img.now');if(f&&L.some(q=>String(q.id)===localStorage.getItem('vv-menupic-id')))MPICS.t=setTimeout(menuPicNext,9000);else{if(f){f.className='';document.body.classList.remove('haspics');localStorage.removeItem('vv-menupic')}menuPicNext()}menuPicKeep()}catch(e){}})();
+(async()=>{try{const L=(await PICDB.all()).filter(q=>q&&typeof q.u==='string'&&q.u.startsWith('data:image/')).sort((a,b)=>b.id-a.id),w=+(localStorage.getItem('vv-wall')||0);for(const q of L){PICID.set(q.u,q.id);PHONE.shots.push(q.u);if(q.id===w)PHONE.wall=q.u}}catch(e){} // no photo store: the built-in scenes still take turns
+  const f=document.querySelector('#menuPics img.now'),src=f&&f.getAttribute('src');
+  if(f&&(window.MENU_STOCK.includes(src)||menuShots().some(u=>String(PICID.get(u))===localStorage.getItem('vv-menupic-id')))){MPICS.cur=src;MPICS.t=setTimeout(menuPicNext,9000)}else{if(f){f.className='';localStorage.removeItem('vv-menupic');localStorage.removeItem('vv-menupic-id')}menuPicNext()}menuPicKeep()})();
 function camPlace(){const head=new THREE.Vector3(P.pos.x,P.pos.y+(P.eyeH||1.62)*(P.sizeK||1)+P.stepOff,P.pos.z);
   if(!CAMM.selfie){camPos.copy(head);camera.position.copy(head);tgt.copy(head).sub(want);player.visible=false;return}
   const d=new THREE.Vector3(-want.x,Math.max(-.35,Math.min(.6,-want.y))+.12,-want.z).normalize(),side=new THREE.Vector3(d.z,0,-d.x).multiplyScalar(.22),k=1.25*(P.sizeK||1);

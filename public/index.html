@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1045</div>
+<div class="lver">v1.1046</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -31331,9 +31331,11 @@ let disEvT=0;
 function disHostEvents(dt){const I=disInt();disEvT-=dt;if(disEvT>0||I<.2)return;
   if(DIS.k==='quake'&&DIS.ph==='active'){disEvT=18+Math.random()*16;const tgt=disPeople()[Math.floor(Math.random()*disPeople().length)];const i=disPickBuilding(tgt.x,tgt.z);if(i>=0)disEvent({e:'collapse',i})}
   else if(DIS.k==='volcano'){disEvT=(1.6+Math.random()*1.8)/Math.max(.3,I);const tgt=disPeople()[Math.floor(Math.random()*disPeople().length)];const a=Math.random()*6.283,r=6+Math.random()*34;disEvent({e:'bomb',x:Math.round(tgt.x+Math.cos(a)*r),z:Math.round(tgt.z+Math.sin(a)*r)})}
+  else if(DIS.k==='tornado'){disEvT=.9;const q=disTwisterPos(_twH);if(disTwistBlocks(q.x,q.z).length)disEvent({e:'twist',x:+q.x.toFixed(1),z:+q.z.toFixed(1)})}
   else disEvT=5}
+const _twH=new THREE.Vector3();
 function disEvent(ev){colLoad();if(MP.role==='host')bcast({t:'disev',ev});disApplyEvent(ev)}
-function disApplyEvent(ev){try{if(ev.e==='collapse')disCollapse(ev.i);else if(ev.e==='bomb')disBomb(ev.x,ev.z)}catch(e){console.error(e)}}
+function disApplyEvent(ev){try{if(ev.e==='collapse')disCollapse(ev.i);else if(ev.e==='bomb')disBomb(ev.x,ev.z);else if(ev.e==='twist')disTwist(ev.x,ev.z)}catch(e){console.error(e)}}
 // ---- client: receive ----
 let disLocal={k:null,ph:'calm'};
 function disRecv(d){if(!d||!d.s)return;DIS=d.s;if(typeof d.da==='number')dayAbs=d.da}
@@ -31535,6 +31537,19 @@ function disCollapse(i){const b=cityInfo&&cityInfo.boxes[i];if(!b||inSafe(b[0]+b
 function disRestoreTick(){for(let i=DIS_RESTORE.length-1;i>=0;i--)if(clock.elapsedTime>DIS_RESTORE[i].t){disRestore(DIS_RESTORE[i]);DIS_RESTORE.splice(i,1)}}
 function disRestore(r){const a=r.saved;for(let i=0;i<a.length;i+=2)if(!vox[a[i]])vox[a[i]]=a[i+1];const[x0,,z0,w,,d]=r.box;for(let x=x0-1;x<=x0+w+16;x+=16)for(let z=z0-1;z<=z0+d+16;z+=16)markDirty(Math.min(x,x0+w),Math.min(z,z0+d))}
 function disRestoreAll(){for(const r of DIS_RESTORE)disRestore(r);DIS_RESTORE.length=0}
+// the tornado takes a bite out of whatever building it's over, from the top down, and the pieces go into the collapse physics
+const TW_BITE=6,TW_MAX=260;
+function disTwistBlocks(tx,tz){const L=[],seen=new Set();if(!cityInfo)return L;
+  for(const[x0,y0,z0,w,h,d]of cityInfo.boxes){if(tx<x0-TW_BITE||tx>x0+w+TW_BITE||tz<z0-TW_BITE||tz>z0+d+TW_BITE||inSafe(x0+w/2,z0+d/2))continue;
+    for(let x=Math.max(x0-1,Math.floor(tx-TW_BITE));x<=Math.min(x0+w,tx+TW_BITE);x++)for(let z=Math.max(z0-1,Math.floor(tz-TW_BITE));z<=Math.min(z0+d,tz+TW_BITE);z++){if((x+.5-tx)**2+(z+.5-tz)**2>TW_BITE*TW_BITE)continue;
+      for(let y=y0+2;y<=y0+h+8&&y<H;y++){const k=I(x,y,z);if(inB(x,y,z)&&vox[k]&&vox[k]!==38&&!seen.has(k)){seen.add(k);L.push([x,y,z])}}}}
+  return L.sort((a,b)=>b[1]-a[1]).slice(0,TW_MAX)}
+function disTwist(tx,tz){const L=disTwistBlocks(tx,tz);if(!L.length)return;
+  for(let n=0;n<6;n++){const q=L[Math.floor(Math.random()*L.length)];puff(q[0],q[1],q[2],2,'#9a8f80')}
+  const near=Math.max(0,1-Math.hypot(P.pos.x-tx,P.pos.z-tz)/90);if(near>0)SFX.play('boom',.45*near);
+  if(MP.role==='client')return; // the host tears it off and sends everyone the blocks
+  colLoad().then(()=>{const a=Math.random()*6.283;colRun(L,{end:'back',lean:[Math.cos(a),Math.sin(a)],crush:1});
+    const gone=new Set(L.map(q=>I(q[0],q[1],q[2]))),seeds=[];for(const[x,y,z]of L)for(const n of DIRS){const X=x+n[0],Y=y+n[1],Z=z+n[2];if(inB(X,Y,Z)&&vox[I(X,Y,Z)]&&!gone.has(I(X,Y,Z)))seeds.push([X,Y,Z])}checkFloating(seeds,false,true)}).catch(e=>console.error(e))}
 // ---- flood: the sea comes up through the streets ----
 const WL_BASE=WLS;let disFloodY=0;
 function disSetFlood(h){disFloodY=h;WLS=WL_BASE+h;water.position.y=WLS;water.material.color.setHex(h>0?0x5a6a52:0x2a8fd8)}
@@ -31585,7 +31600,11 @@ const VF_VS=`attribute vec4 sd;attribute vec3 sd2;uniform float uT,uI;varying ve
 // the edges of the view: frost in the ice age, soot under the volcano, a sick green in acid rain
 let disFrEl=null;function disFrost(a,c='235,244,255'){if(!disFrEl){if(a<=0)return;disFrEl=document.createElement('div');disFrEl.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .6s';document.body.appendChild(disFrEl)}if(a>0&&disFrEl._c!==c){disFrEl._c=c;disFrEl.style.background='radial-gradient(ellipse at center,rgba('+c+',0) 52%,rgba('+c+',.28) 80%,rgba('+c+',.72) 100%)'}const o=menuOpen?0:Math.round(Math.min(1,a)*20)/20;if(disFrEl._o!==o){disFrEl._o=o;disFrEl.style.opacity=o}}
 function disTwisterPos(out){const cx=hub?hub.x:W/2,cz=hub?hub.z:D/2,R=230,t=(gameNow()-DIS.start)*24+(DIS.seed%100);
-  out.set(cx+Math.sin(t*.37)*R*.8+Math.sin(t*1.1)*R*.2,0,cz+Math.cos(t*.29)*R*.8+Math.cos(t*.9)*R*.2);out.y=groundAt(Math.floor(out.x),Math.floor(out.z));return out}
+  out.set(cx+Math.sin(t*.37)*R*.8+Math.sin(t*1.1)*R*.2,0,cz+Math.cos(t*.29)*R*.8+Math.cos(t*.9)*R*.2);// it runs along the ground: groundAt is the highest block, so over a building it used to hop up onto the roof. In the city it never rises above
+  // street level, and anywhere it changes height (a slope, a drop) it glides there instead of snapping
+  let y=groundAt(Math.floor(out.x),Math.floor(out.z));const rd=cityInfo&&cityInfo.roads;if(rd&&rd.G!=null)y=Math.min(y,rd.G+1);
+  const now=performance.now(),dt=Math.min(.1,(now-twAt)/1000);if(twKey!==DIS.seed||now-twAt>1000){twKey=DIS.seed;twY=y}else twY+=Math.max(-6*dt,Math.min(6*dt,y-twY));twAt=now;out.y=twY;return out}
+let twY=0,twAt=0,twKey=null;
 const _tw=new THREE.Vector3(),_twM=new THREE.Matrix4(),_twQ=new THREE.Quaternion(),_twS=new THREE.Vector3(),_twP=new THREE.Vector3();
 function disTwisterTick(dt,I){const g=disTwisterBuild();g.visible=I>.02;disTwisterPos(_tw);g.position.copy(_tw);fieldTick(g.userData.f,I,fallLit());
   // pull things in and up

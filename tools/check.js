@@ -46,6 +46,10 @@ async function run(){
       await pg.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
       await D('raySet(0);dbgSet(0);1');
     }
+    // Exercise the snow shader and its track texture on the actual renderer.
+    await D('window.__snow0=[SNOWU.value,SNOWD.v];SNOWU.value=1;SNOWD.v=.3;snowTick(1/60,false);1');
+    await pg.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await D('SNOWU.value=window.__snow0[0];SNOWD.v=window.__snow0[1];if(SNM)SNM.visible=false;1');
     const r=await D(`(()=>{addItem({name:'Trophy',type:'misc',count:1,model:IT.trophy('').g.pack()});spawnPropFromText('a chair',P.pos.x+3,P.pos.y,P.pos.z,true);spawnVehicle(detectVehicle('tank'));
       const cnt=()=>[inv.filter(Boolean).length,dyn.filter(e=>!e.veh&&e.saveT).length,dyn.filter(e=>e.veh).length].join(),s=structuredClone(snapshotWorld('check')),was=cnt();
       inv.fill(null);for(const e of[...dyn]){if(e.m)scene.remove(e.m);try{world.removeBody(e.b)}catch(x){}}dyn.length=0;restoreGear(s);restoreEnts(s);window.__cnt=cnt;return was})()`);

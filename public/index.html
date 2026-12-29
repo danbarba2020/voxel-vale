@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1035</div>
+<div class="lver">v1.1036</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10396,12 +10396,32 @@ function npcGroundGuard(m){const p=m.pos,valid=q=>q&&[q.x,q.y,q.z].every(Number.
   if(!q){const x=Number.isFinite(p.x)?Math.max(1,Math.min(W-2,p.x)):W/2,z=Number.isFinite(p.z)?Math.max(1,Math.min(D-2,p.z)):D/2;
     const y=bodyFloor(x,z,0,H);q={x,y:y==null?H+1:y,z}}
   p.set(q.x,q.y,q.z);m.vy=0;m.g.position.copy(p)}
-function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84,joints:JIN=null}={}){
-  const pieces={},list=[],cons=[],holders=[];let neckGrp=null;
+// Keep the initial pose while giving bent human knees their own physics bodies.
+function ragLegSources(R){
+  const out=Object.assign({},R);
+  for(const side of ['L','R']){
+    const leg=R['leg'+side];if(!leg)continue;
+    const knee=leg.children.find(c=>c.userData.knee&&c.visible);if(!knee)continue;
+    leg.updateWorldMatrix(true,true);
+    const lows=new Set(leg.userData.lows||[]);
+    const group=(src,children)=>{
+      const g=new THREE.Group();src.getWorldPosition(g.position);src.getWorldQuaternion(g.quaternion);src.getWorldScale(g.scale);
+      const inv=new THREE.Matrix4().compose(g.position,g.quaternion,g.scale).invert();
+      for(const c of children){const copy=c.clone(true),rel=new THREE.Matrix4().multiplyMatrices(inv,c.matrixWorld);
+        rel.decompose(copy.position,copy.quaternion,copy.scale);g.add(copy)}
+      return g
+    };
+    out['leg'+side]=group(leg,leg.children.filter(c=>c!==knee&&!lows.has(c)));
+    out['shin'+side]=group(knee,[...knee.children,...lows]);
+  }
+  return out
+}
+function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84,joints:JIN=null,artLegs=false}={}){
+  const pieces={},list=[],cons=[],holders=[],sources=artLegs?ragLegSources(R):R;let neckGrp=null;
   try{
-  for(const k in R){
+  for(const k in sources){
     if((k==='neck'||k==='hips')&&R.torso){(neckGrp||(neckGrp=[])).push(R[k]);continue} // neck and hips ride rigidly on the torso: a stiff spine can't cave in or wobble
-    const grp=R[k],clone=grp.clone(true),ws=new THREE.Vector3();grp.getWorldScale(ws);clone.position.set(0,0,0);clone.rotation.set(0,0,0);clone.scale.copy(ws);clone.updateMatrixWorld(true);
+    const grp=sources[k],clone=grp.clone(true),ws=new THREE.Vector3();grp.getWorldScale(ws);clone.position.set(0,0,0);clone.rotation.set(0,0,0);clone.scale.copy(ws);clone.updateMatrixWorld(true);
     const stuck=clone.children.filter(q=>q.userData.stuckIn);for(const q of stuck)clone.remove(q); // arrows come along but don't make the body any bigger
     const bb=new THREE.Box3().setFromObject(clone);for(const q of stuck)clone.add(q);if(bb.isEmpty())continue;const c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3());
     clone.position.copy(c).negate();const holder=new THREE.Group();holders.push(holder);holder.add(clone);scene.add(holder);
@@ -10424,20 +10444,45 @@ function makeRagdoll(R,{mass={},vel=()=>[0,0,0],shrink=.84,joints:JIN=null}={}){
   if(!JIN&&pieces.torso){const T=pieces.torso;if(pieces.head){const o=R.neck||R.head,g2=o.clone(true),q=new THREE.Quaternion(),p=new THREE.Vector3(),k=new THREE.Vector3();o.getWorldQuaternion(q);o.getWorldPosition(p);o.getWorldScale(k);g2.position.set(0,0,0);g2.rotation.set(0,0,0);g2.scale.copy(k);g2.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(g2);if(!b.isEmpty()){const c=b.getCenter(new THREE.Vector3());c.y=R.neck?b.max.y-.02:b.min.y+.02;pieces.head.wp.copy(c.applyQuaternion(q).add(p))}}
     const iq=T.wq.clone().invert();for(const k of['armL','armR'])if(pieces[k]){const l=pieces[k].wp.clone().sub(T.cw).applyQuaternion(iq);l.x-=Math.sign(l.x)*Math.min(.1,Math.abs(l.x)*.24);l.y-=.07;pieces[k].wp.copy(l.applyQuaternion(T.wq).add(T.cw))}}
   const linked=new Set(),joints=[];
-  const JL=JIN||RAG_JOINTS;
+  const JL=(JIN||RAG_JOINTS).concat(['L','R'].filter(side=>pieces['shin'+side]).map(side=>['leg'+side,'shin'+side,2.15,.3]));
   for(const [a,b2,ang,tw] of JL){const A=pieces[a]&&pieces[a].b,B=pieces[b2]&&pieces[b2].b;if(!A||!B)continue;
     const w=pieces[b2].wp,d=pieces[b2].cw.clone().sub(w);if(d.lengthSq()<1e-6)d.set(0,-1,0);
     // one joint per bone: a rigid ball socket (the limb can never leave it) with a cone limit on how far it bends.
     // The socket must be stiff (high maxForce) or limbs drift off; the twist limit is dropped because it fights the cone and shakes.
-    const pa=loc(A,w),pb=loc(B,w),c2=new CANNON.ConeTwistConstraint(A,B,{pivotA:pa,pivotB:pb,axisA:dirLoc(A,d),axisB:dirLoc(B,d),angle:ang,twistAngle:tw,collideConnected:false,maxForce:1e6});
+    const articulated=!!(artLegs&&((b2==='legL'&&pieces.shinL)||(b2==='legR'&&pieces.shinR)||b2==='shinL'||b2==='shinR'));
+    const down=new CANNON.Vec3(0,-1,0),pa=loc(A,w),pb=loc(B,w),c2=new CANNON.ConeTwistConstraint(A,B,{pivotA:pa,pivotB:pb,axisA:articulated?down.clone():dirLoc(A,d),axisB:articulated?down.clone():dirLoc(B,d),angle:articulated&&b2.startsWith('leg')?1.65:ang,twistAngle:tw,collideConnected:false,maxForce:1e6});
     c2.equations=c2.equations.filter(q=>q!==c2.twistEquation);
     world.addConstraint(c2);cons.push(c2);linked.add(a+'|'+b2);linked.add(b2+'|'+a);joints.push({A,B,pa,pb,axA:c2.coneEquation&&c2.axisA?c2.axisA.clone():dirLoc(A,d),axB:c2.axisB?c2.axisB.clone():dirLoc(B,d),lim:ang,tw,q0:A.quaternion.conjugate().mult(B.quaternion)})}
-  const fv=vel('torso'),fl=Math.hypot(fv[0],fv[2]),fa=Math.random()*6.283,out={bodies:list,cons,pieces,joints,torso:pieces.torso&&pieces.torso.b,age:0,fall:fl>.05?[fv[0]/fl,fv[2]/fl]:[Math.cos(fa),Math.sin(fa)]};for(const e of list)e.rag=out;RAGS.add(out);return out;
+  const fv=vel('torso'),fl=Math.hypot(fv[0],fv[2]),fa=Math.random()*6.283,out={bodies:list,cons,pieces,joints,torso:pieces.torso&&pieces.torso.b,age:0,legRelax:!!(artLegs&&(pieces.shinL||pieces.shinR)),fall:fl>.05?[fv[0]/fl,fv[2]/fl]:[Math.cos(fa),Math.sin(fa)]};for(const e of list)e.rag=out;RAGS.add(out);return out;
   }catch(err){for(const c of cons)world.removeConstraint(c);for(const e of list){const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);world.removeBody(e.b)}for(const holder of holders)scene.remove(holder);throw err}
 }
 function safeNpcRagdoll(R,opts){try{const r=makeRagdoll(R,opts);if(r.torso)return r;removeRagdoll(r)}catch(err){console.error('NPC ragdoll creation failed',err)}return null}
 // legs are stiff, so a body with little speed could balance on its feet and go to sleep there. While a leg is still upright it is tipped over the way the body is falling, feet sliding out from under
 const _rtU=new CANNON.Vec3(),_rtY=new CANNON.Vec3(0,1,0);
+const _rlA=new CANNON.Vec3(),_rlB=new CANNON.Vec3(),_rlN=new CANNON.Vec3(),_rlD=new CANNON.Vec3(0,-1,0);
+// Brief, damped joint springs release both hip and knee flexion. Contacts remain physical.
+function ragRelaxJoint(A,B,gain,h,fade){
+  if(!A||!B)return;
+  A.quaternion.vmult(_rlD,_rlA);B.quaternion.vmult(_rlD,_rlB);
+  _rlB.cross(_rlA,_rlN);const len=_rlN.length(),dot=Math.max(-1,Math.min(1,_rlA.dot(_rlB))),angle=Math.atan2(len,dot);
+  if(angle<.06)return;
+  if(len<1e-5){A.quaternion.vmult(new CANNON.Vec3(-1,0,0),_rlN)}else _rlN.scale(1/len,_rlN);
+  const rv=(B.angularVelocity.x-A.angularVelocity.x)*_rlN.x+(B.angularVelocity.y-A.angularVelocity.y)*_rlN.y+(B.angularVelocity.z-A.angularVelocity.z)*_rlN.z;
+  const dv=Math.max(-12,Math.min(18,angle*gain-rv*4))*h*fade;
+  if(Math.abs(dv)<1e-5)return;
+  if(A.sleepState)A.wakeUp();if(B.sleepState)B.wakeUp();
+  B.angularVelocity.x+=_rlN.x*dv*.75;B.angularVelocity.y+=_rlN.y*dv*.75;B.angularVelocity.z+=_rlN.z*dv*.75;
+  A.angularVelocity.x-=_rlN.x*dv*.25;A.angularVelocity.y-=_rlN.y*dv*.25;A.angularVelocity.z-=_rlN.z*dv*.25
+}
+function ragLegRelax(r,h){
+  if(!r.legRelax||r.broken||r.carried||r.age>2)return;
+  const fade=Math.min(1,(2-r.age)*2),torso=r.pieces.torso;
+  for(const side of ['L','R']){
+    const thigh=r.pieces['leg'+side],shin=r.pieces['shin'+side];if(!thigh||!shin)continue;
+    if(torso)ragRelaxJoint(torso.b,thigh.b,6,h,fade);
+    ragRelaxJoint(thigh.b,shin.b,14,h,fade)
+  }
+}
 function ragTopple(r,h){r.age+=h;if(r.age>6||!r.torso)return;const[dx,dz]=r.fall;let up=0;for(const k of['legL','legR','legBL','legBR']){const p=r.pieces[k];if(!p)continue;p.b.quaternion.vmult(_rtY,_rtU);const u=Math.abs(_rtU.y);if(u<.55)continue;up=1;const s=_rtU.y>0?1:-1,g=26*h*s*(r.big||1);if(p.b.sleepState)p.b.wakeUp();p.b.angularVelocity.x+=dz*g;p.b.angularVelocity.z-=dx*g;p.b.velocity.x-=dx*5*h;p.b.velocity.z-=dz*5*h}
   if(up){if(r.torso.sleepState)r.torso.wakeUp();r.torso.velocity.x+=dx*9*h*(r.big||1);r.torso.velocity.z+=dz*9*h*(r.big||1);if(r.ani){r.torso.angularVelocity.x+=dz*14*h;r.torso.angularVelocity.z-=dx*14*h}}}
 // is there nothing under it? A body in the air keeps every bit of its speed, however long the drop; the settling is only for one that's lying on something
@@ -10458,7 +10503,7 @@ world.addEventListener('preStep',()=>{const h=world.dt||1/60,g=-world.gravity.y|
   if(!RAGS.size)return;for(const r of RAGS){if(r.frozen)continue;
   if(r.tum&&!r.air){r.tum=0;for(const e of r.bodies)e.b.angularDamping=.6}
   if(r.air){const x=6*GRAVK*h;for(const e of r.bodies)e.b.velocity.y-=x} // falls as fast as a living player does
-  else ragTopple(r,h);for(const e of r.bodies){const w=e.b.angularVelocity,l=w.length();if(l>9)w.scale(9/l,w)}
+  else {ragLegRelax(r,h);ragTopple(r,h)}for(const e of r.bodies){const w=e.b.angularVelocity,l=w.length();if(l>9)w.scale(9/l,w)}
 }});
 // joint projection after every physics step: the solver's cone limits are soft, so a hard hit can bend a knee-less leg
 // or the neck far past what a body can do. If a limb ends up outside its cone, rotate it back about its socket onto the
@@ -10778,7 +10823,7 @@ function killMob(m,from,imp){
   if(m.knock){const r=m.knock;m.knock=null;const ki=KNOCK.findIndex(q=>q.r===r);if(ki>=0)KNOCK.splice(ki,1);r.born=performance.now();r.src=src;r.nid=m.nid;
     if(m.g.userData.skel)setTimeout(()=>{if(RAGS.has(r))ragShatter(r,0,0)},140);scene.remove(m.g)}
   else if(R){m.g.updateMatrixWorld(true);const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;
-    const av=AR?Math.min(1,.35+(m.rig.height||1)*.5):1,run=AR&&m.walk&&!imp?Math.min(4,(m.speed||1.5)*(m.flee>0?1.6:.7)):0,r=safeNpcRagdoll(R,{joints:AR&&AR.J,vel:()=>imp?[imp.x,imp.y,imp.z]:[dx/dl*2*av+Math.sin(m.yaw)*run,AR?Math.min(1,m.vy||.4):1,dz/dl*2*av+Math.cos(m.yaw)*run]});if(!r){m.dying=1;const co={g:m.g,x:m.pos.x,y:m.pos.y,z:m.pos.z,vy:0,vx:0,vz:0,t:0,side:1,lay:0,h:(m.rig&&m.rig.height||1)*(m.g.scale.x||1),rig:m.rig,src};CORPSES.push(co);try{fallInit(co,m,from,imp)}catch(e){console.error(e)}}else{if(AR){r.ani=true;{const s=Math.random()<.5?1:-1,sx=Math.cos(m.yaw),sz=-Math.sin(m.yaw),d=dx*sx+dz*sz;r.fall=[sx*(Math.abs(d)>.2?Math.sign(d):s),sz*(Math.abs(d)>.2?Math.sign(d):s)]}/* over onto its side */const T=r.torso;if(T&&T.shapes[0]){const h=T.shapes[0].halfExtents;r.sz=[h.x,h.y,h.z];{const h=(m.rig.height||1)*(m.g.scale.x||1);r.big=h<.85?2.4:Math.max(1,Math.min(5,h*.9))}const low=m.rig.frog||m.rig.spider||m.rig.slime||m.rig.jelly||/turtle|crab|beetle|ladybug|scorpion/.test(m.rig.kind||'');if(low){const wx=r.fall[1]*8.8,wz=-r.fall[0]*8.8,c=T.position;for(const e of r.bodies){const b=e.b,X=b.position.x-c.x,Y=b.position.y-c.y,Z=b.position.z-c.z;b.velocity.x+=-wz*Y;b.velocity.y+=4.5+wz*X-wx*Z;b.velocity.z+=wx*Y;b.angularVelocity.set(wx,0,wz);b.angularDamping=.05}r.tum=1}else if(m.rig.segs)r.bodies.forEach((e,i)=>{const k=(i&1?1:-1)*(2+Math.random()*2);e.b.velocity.x+=Math.cos(m.yaw)*k;e.b.velocity.z-=Math.sin(m.yaw)*k;e.b.velocity.y+=1.6;e.b.angularVelocity.set(0,k*2,Math.random()*4-2)})}} /* squat things are flipped onto their backs */ r.born=performance.now();r.src=src;r.nid=m.nid;
+    const av=AR?Math.min(1,.35+(m.rig.height||1)*.5):1,run=AR&&m.walk&&!imp?Math.min(4,(m.speed||1.5)*(m.flee>0?1.6:.7)):0,r=safeNpcRagdoll(R,{joints:AR&&AR.J,artLegs:!AR&&m.spec&&m.spec.k==='person',vel:()=>imp?[imp.x,imp.y,imp.z]:[dx/dl*2*av+Math.sin(m.yaw)*run,AR?Math.min(1,m.vy||.4):1,dz/dl*2*av+Math.cos(m.yaw)*run]});if(!r){m.dying=1;const co={g:m.g,x:m.pos.x,y:m.pos.y,z:m.pos.z,vy:0,vx:0,vz:0,t:0,side:1,lay:0,h:(m.rig&&m.rig.height||1)*(m.g.scale.x||1),rig:m.rig,src};CORPSES.push(co);try{fallInit(co,m,from,imp)}catch(e){console.error(e)}}else{if(AR){r.ani=true;{const s=Math.random()<.5?1:-1,sx=Math.cos(m.yaw),sz=-Math.sin(m.yaw),d=dx*sx+dz*sz;r.fall=[sx*(Math.abs(d)>.2?Math.sign(d):s),sz*(Math.abs(d)>.2?Math.sign(d):s)]}/* over onto its side */const T=r.torso;if(T&&T.shapes[0]){const h=T.shapes[0].halfExtents;r.sz=[h.x,h.y,h.z];{const h=(m.rig.height||1)*(m.g.scale.x||1);r.big=h<.85?2.4:Math.max(1,Math.min(5,h*.9))}const low=m.rig.frog||m.rig.spider||m.rig.slime||m.rig.jelly||/turtle|crab|beetle|ladybug|scorpion/.test(m.rig.kind||'');if(low){const wx=r.fall[1]*8.8,wz=-r.fall[0]*8.8,c=T.position;for(const e of r.bodies){const b=e.b,X=b.position.x-c.x,Y=b.position.y-c.y,Z=b.position.z-c.z;b.velocity.x+=-wz*Y;b.velocity.y+=4.5+wz*X-wx*Z;b.velocity.z+=wx*Y;b.angularVelocity.set(wx,0,wz);b.angularDamping=.05}r.tum=1}else if(m.rig.segs)r.bodies.forEach((e,i)=>{const k=(i&1?1:-1)*(2+Math.random()*2);e.b.velocity.x+=Math.cos(m.yaw)*k;e.b.velocity.z-=Math.sin(m.yaw)*k;e.b.velocity.y+=1.6;e.b.angularVelocity.set(0,k*2,Math.random()*4-2)})}} /* squat things are flipped onto their backs */ r.born=performance.now();r.src=src;r.nid=m.nid;
     // skeletons clatter apart: the joints let go a moment after death and the bones scatter
     if(m.g.userData.skel||/skelet|bones/.test(((m.spec&&(m.spec.t||''))+' '+(m.role||'')).toLowerCase()))setTimeout(()=>{if(RAGS.has(r))ragShatter(r,dx/dl,dz/dl)},140);
     scene.remove(m.g);}
@@ -18965,7 +19010,7 @@ function gadBoom(g){if(!GAD.L.includes(g))return;const{x,y,z}=g;gadDrop(g);if(g.
 function gadBlast(x,y,z,r){for(const g of GAD.L.slice()){if(!g.own||g.fused)continue;const d=Math.hypot(g.x-x,g.y-y,g.z-z);if(d>r*1.7)continue;if(/^(landmine|c4|claymore)$/.test(g.k)){g.fused=.1+Math.random()*.3}else{sparkBurst(g.x,g.y+.4,g.z,'#c9ced6',8,5);gadDrop(g)}}}
 function gadDetonate(){const L=GAD.L.filter(g=>g.own&&g.k==='c4'&&!g.fused);SFX.play('uiClick',.9);throwT=.18;throwKind='bomb';if(!L.length){genDone('Nothing to set off. Place some C4 first',false);return}L.sort((a,b)=>a.t-b.t).reverse().forEach((g,i)=>g.fused=.25+i*.16)}
 function gadShut(g){if(g.shut)return;g.shut=true;g.g.clear();const md=gadMd('beartrapshut'),m=itemMesh(md),q=GAD_SIZE.beartrap/Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(q);m.position.y=md.ny*q/2;m.traverse(o=>{o.castShadow=true});g.g.add(m);const v=Math.max(.1,distVol(g.x,g.y,g.z));SFX.play('hitMetal',v*.9);SFX.play('thud',v*.35,.1)}
-function gadCaught(p){if(GAD.trap||P.dead)return;GAD.trap={x:p.x,y:p.y,z:p.z,n:0,t:0};P.vel.set(0,0,0);hurt(18,'Caught in a bear trap',{x:p.x,z:p.z});if(bloodOn())try{bloodBurst(p.x,p.y+.25,p.z,8)}catch(e){}}
+function gadCaught(p){if(GAD.trap||P.dead)return;GAD.trap={x:p.x,y:p.y,z:p.z,n:0,t:0};P.vel.set(0,0,0);hurt(18,'Caught in a bear trap',{x:p.x,z:p.z},[p.x,p.y+.25,p.z]);}
 function gadFree(){const T=GAD.trap;if(!T)return;T.n++;SFX.play('hitMetal',.35);shake=Math.max(shake,.08);if(T.n>=5){GAD.trap=null;SFX.play('thud',.3,.1);genDone('You pried it open',false)}}
 // ---- canisters ----
 function gadBurst(k,x,y,z,col,remote){if(!remote&&MP.role)sendUp({t:'gad',o:'burst',k,x:+x.toFixed(2),y:+y.toFixed(2),z:+z.toFixed(2),c:col||undefined});const v=Math.max(.08,distVol(x,y,z));
@@ -26209,7 +26254,7 @@ function adultTick(dt){ADULT_T-=dt;if(ADULT_T>0)return;ADULT_T=2;
     if(ch){localStorage.setItem('vv-bank',JSON.stringify(L));if(BANK.me)bankReq('bal')}}}
 // ---- PvP ----
 function mgCanHit(pid){const a=gameOf(myId()),b=gameOf(pid);if(!a&&!b)return!!(MP.role&&MG.wpvp);if(!a||a!==b||!a.pvp)return false;return a.teams.length===1||a.ff||a.pl[pid]!==a.pl[myId()]}
-function mgPvpHit(c,reach,dmg,kb,dir,arc){if(!MP.role&&!BOTS.size)return 0;let n=0;for(const r of mgVictims()){if(!mgCanHit(r.id))continue;const p=r.g.position,dx=p.x-c.x,dz=p.z-c.z,dl=Math.hypot(dx,dz);if(dl>reach+.5||Math.abs(p.y-c.y)>2.4)continue;if(dir&&(dx*dir[0]+dz*dir[1])/(dl+.001)<(arc??.3)&&dl>.9)continue;mgPvpSend(r.id,dmg,dx/(dl||1)*kb,dz/(dl||1)*kb);sparkBurst(p.x,p.y+1,p.z,'#c0302a',8,4);n++}if(n)hitMarker();return n}
+function mgPvpHit(c,reach,dmg,kb,dir,arc){if(!MP.role&&!BOTS.size)return 0;let n=0;for(const r of mgVictims()){if(!mgCanHit(r.id))continue;const p=r.g.position,dx=p.x-c.x,dz=p.z-c.z,dl=Math.hypot(dx,dz);if(dl>reach+.5||Math.abs(p.y-c.y)>2.4)continue;if(dir&&(dx*dir[0]+dz*dir[1])/(dl+.001)<(arc??.3)&&dl>.9)continue;mgPvpSend(r.id,dmg,dx/(dl||1)*kb,dz/(dl||1)*kb);if(bloodOn())bloodBurst(p.x,p.y+1,p.z,8,dx/(dl||1),dz/(dl||1));else sparkBurst(p.x,p.y+1,p.z,'#c0302a',8,4);n++}if(n)hitMarker();return n}
 // where a shot lands on the body: head +15%, legs -15%
 function zoneMul(cy,y0,h){const r=(cy-y0)/(h||1.9);return r>.77?1.15:r<.42?.85:1}
 function mgPvpSend(to,dmg,kx,kz,by,bn,react,hit){if(!by)dmg*=(P.disDealt||1)*(P.drugDealt||1);if(isBot(to)&&mgAuth()){mgPvpRecv({t:'pvp',to,by:by||myId(),d:dmg});return}const d={t:'pvp',to,by:by||myId(),bn:bn||MP.name,d:react?0:Math.round(Math.max(1,Math.min(200,dmg))),kx:+(kx||0).toFixed(2),kz:+(kz||0).toFixed(2)};if(react)d.r=1;if(hit&&hit.p&&hit.d){d.hp=hit.p.map(v=>+(+v).toFixed(2));d.hd=hit.d.map(v=>+(+v).toFixed(3));d.fid=hit.fid}if(MP.role==='host'){const c=MP.conns.get(to);if(c)try{c.send(d)}catch(e){}}else sendUp(d)}
@@ -26218,9 +26263,9 @@ function mgPvpRecv(d){if(isBot(d.to)){if(mgAuth()){const b=BOTS.get(d.to),g=b&&M
   P.vel.x+=Math.max(-20,Math.min(20,+d.kx||0))*.6;P.vel.z+=Math.max(-20,Math.min(20,+d.kz||0))*.6;if(!P.fly)P.vel.y=Math.max(P.vel.y,2);P.kbT=.5; // a shot shoves you sideways, but never pushes a flying/floating player higher
   if(Array.isArray(d.hp)&&Array.isArray(d.hd)&&d.hp.length>=3&&d.hd.length>=2){const hp=d.hp.slice(0,3).map(Number),hd=d.hd.slice(0,2).map(Number);if(hp.concat(hd).every(isFinite))P.flOut={p:hp,d:hd,n:Math.max(8,+d.d||10),f:+d.fid||Math.floor(Math.random()*1e9)}}
   else{const fx=+d.kx||0,fz=+d.kz||0,fl=Math.hypot(fx,fz);if(fl>.01)P.flOut={p:[P.pos.x,P.pos.y+1.2*(P.sizeK||1),P.pos.z],d:[fx/fl,fz/fl],n:Math.max(8,+d.d||10),f:Math.floor(Math.random()*1e9)}} // hits with no impact point (melee, bots) still make the body flinch for everyone // tell everyone where the shot landed so they see the body react
-  if(react){sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#ff6b5b',6,4);return}HURT_Y=Array.isArray(d.hp)&&isFinite(+d.hp[1])?+d.hp[1]:null;hurt(+d.d||0,'Taken out by '+cleanName(d.bn||'someone'));if(P.dead)mgSend({op:'kill',by:d.by})}
+  if(react){sparkBurst(P.pos.x,P.pos.y+1,P.pos.z,'#ff6b5b',6,4);return}HURT_Y=Array.isArray(d.hp)&&isFinite(+d.hp[1])?+d.hp[1]:null;hurt(+d.d||0,'Taken out by '+cleanName(d.bn||'someone'),null,d.hp);if(P.dead)mgSend({op:'kill',by:d.by})}
 function mgProjHit(o,p0){if((!MP.role&&!BOTS.size)||o.owner)return false;for(const r of mgVictims()){const hitOk=mgCanHit(r.id);if(!hitOk&&(r.bot||isBot(r.id)||r.flags&8))continue;const q=r.g.position,dx=o.pos.x-p0.x,dz=o.pos.z-p0.z,L2=dx*dx+dz*dz||1e-6,t=Math.max(0,Math.min(1,((q.x-p0.x)*dx+(q.z-p0.z)*dz)/L2)),cx=p0.x+dx*t,cz=p0.z+dz*t,cy=p0.y+(o.pos.y-p0.y)*t;
-    if(Math.hypot(q.x-cx,q.z-cz)<.5+o.q.size*.5&&cy>q.y-.15&&cy<q.y+1.95*(r.g.scale.y||1)){const L=Math.sqrt(L2);const _dmg=(o.q.dmg??(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*zoneMul(cy,q.y,1.95*(r.g.scale.y||1)),_hit={p:[cx,cy,cz],d:[dx/L,dz/L],fid:Math.floor(Math.random()*1e9)};mgPvpSend(r.id,_dmg,dx/L*o.q.knockback*.5*(o.kb||1),dz/L*o.q.knockback*.5*(o.kb||1),null,null,!hitOk,_hit);try{r.lastFid=_hit.fid;puppetFlinch(r,Math.max(8,_dmg),_hit)}catch(e){}hitMarker();sparkBurst(cx,cy,cz,'#c0302a',8,4);return true}}return false}
+    if(Math.hypot(q.x-cx,q.z-cz)<.5+o.q.size*.5&&cy>q.y-.15&&cy<q.y+1.95*(r.g.scale.y||1)){const L=Math.sqrt(L2);const _dmg=(o.q.dmg??(6+o.q.knockback*2.2))*(o.q.dmgMul||1)*zoneMul(cy,q.y,1.95*(r.g.scale.y||1)),_hit={p:[cx,cy,cz],d:[dx/L,dz/L],blood:hitOk?1:0,fid:Math.floor(Math.random()*1e9)};mgPvpSend(r.id,_dmg,dx/L*o.q.knockback*.5*(o.kb||1),dz/L*o.q.knockback*.5*(o.kb||1),null,null,!hitOk,_hit);try{r.lastFid=_hit.fid;puppetFlinch(r,Math.max(8,_dmg),_hit)}catch(e){}hitMarker();if(!hitOk||!bloodOn())sparkBurst(cx,cy,cz,'#c0302a',8,4);return true}}return false}
 // ================= MINIGAME BOTS: fill empty slots, play the mode =================
 // The host (or a single player) runs every bot; clients get 10 snapshots a second and draw puppets.
 const BOTS=new Map(),BOTP=new Map(),botFx=[],MGC=new Map();
@@ -26324,6 +26369,7 @@ function puppetFlinch(r,n,hit){
   // the NPC flinch code works on a mob-shaped object: give it a private stand-in for this puppet (shares its group and limbs)
   const m=r._fx||(r._fx={g:r.g,pos:r.g.position,r:.4}),rag=r.g.userData&&r.g.userData.rag;m.g=r.g;m.pos=r.g.position;m.rig={height:1.9,head:rag&&rag.head||null,armL:r.armL,armR:r.armR};
   const L=Math.hypot(dx,dz)||1,gp=r.g.position;
+  if(hit.blood&&bloodOn())bloodBurst(px,py,pz,Math.min(24,4+Math.round(n/4)),dx/L,dz/L);
   mobFlinch(m,Math.max(4,Math.min(80,n)),{x:gp.x-dx/L*3,z:gp.z-dz/L*3},{p:[px,py,pz],d:[dx,0,dz]});
 }
 function animPuppet(r,dt){
@@ -27632,8 +27678,19 @@ function armorPart(y){const h=(y-P.pos.y)/(P.sizeK||1);return h>1.42?'head':h>.8
 function armorRandPart(){let r=Math.random();for(const k in ARMOR_SLOT_W){r-=ARMOR_SLOT_W[k];if(r<=0)return k}return'chest'}
 // in the story you're usually outnumbered: a couple of pistols shouldn't be the end of you in a second and a half. Only that mission's own enemies go easy: everybody and everything else hurts as much as ever
 const sjSoft=m=>m&&m.sj&&SJ.S&&SJ.S.def&&SJ.S.def.cp&&(m.sj===2||SJ.S.mobs.includes(m))?.45:1;
-function hurt(n,why,from){
-  if(P.dead||n<=0||DIS_SAFE)return;n*=(P.armorK||1)*(P.mgArmor||1)*(P.disTaken||1)*(P.drugTaken||1);{const hy=HURT_Y;HURT_Y=null;if(!/Starved|downers|drown|suffocat|Overdosed|Crashed hard|Burned|open sea|^Fell /i.test(why||''))n*=1-gearCut(hy!=null?armorPart(hy):/^(Beaten|Slashed|Chopped|Roundhouse|Thrown|Shot by|Taken out by)/.test(why||'')?armorRandPart():null,why)}P.hurtT=0;setHP(P.hp-n);
+// Physical hits use the same particles and stains as NPC hits.
+function playerBlood(n,why,from,hy,impact){
+  if(!bloodOn()||n<3||!/^(Shot by|Taken out by|Beaten|Slashed|Chopped|Roundhouse|Thrown|Stabbed|Shredded by|Hit by a vehicle|Hit by a rollercoaster|Caught in an explosion|Caught in a bear trap)/i.test(why||''))return;
+  const p=P.pos,sc=P.sizeK||1;let dx=from&&Number.isFinite(from.x)?p.x-from.x:0,dz=from&&Number.isFinite(from.z)?p.z-from.z:0;
+  const l=Math.hypot(dx,dz);if(l>.01){dx/=l;dz/=l}else dx=dz=0;
+  const valid=Array.isArray(impact)&&impact.length>=3&&impact.slice(0,3).every(Number.isFinite);
+  const x=valid?impact[0]:p.x-dx*.25,z=valid?impact[2]:p.z-dz*.25;
+  const y=valid?impact[1]:Number.isFinite(hy)?hy:p.y+sc*(P.crouch? .8:1.2);
+  bloodBurst(x,y,z,Math.min(24,4+Math.round(n/4)),dx,dz);
+  if(MP.role){const f=P.flOut||(P.flOut={p:[x,y,z],d:[dx,dz],n:Math.max(8,n),f:Math.floor(Math.random()*1e9)});f.blood=1}
+}
+function hurt(n,why,from,impact){
+  if(P.dead||n<=0||DIS_SAFE)return;n*=(P.armorK||1)*(P.mgArmor||1)*(P.disTaken||1)*(P.drugTaken||1);{const hy=HURT_Y;HURT_Y=null;if(!/Starved|downers|drown|suffocat|Overdosed|Crashed hard|Burned|open sea|^Fell /i.test(why||''))n*=1-gearCut(hy!=null?armorPart(hy):/^(Beaten|Slashed|Chopped|Roundhouse|Thrown|Shot by|Taken out by)/.test(why||'')?armorRandPart():null,why);playerBlood(n,why,from,hy,impact)}P.hurtT=0;setHP(P.hp-n);
   const h=$('hurt');h.style.opacity=Math.min(1,.35+n/30);clearTimeout(hurt.t);hurt.t=setTimeout(()=>h.style.opacity=0,220);
   if(n>4){shake=Math.max(shake,.12);SFX.play('hit',.5)}
   if(P.hp<=0)die(why||'You were defeated',from);
@@ -31300,7 +31357,7 @@ function disHurt(n,why,dt){if(n<.02)return;disHurtT-=dt;if(disHurtT>0||P.dead)re
 // All of it is worked out on the graphics card: each drop is a seed that falls past a fixed spot in the world, and a small height map around you stops it on whatever is on top there
 let COLTOP=null; // kept for old callers
 function colTop(x,z){x=Math.floor(x);z=Math.floor(z);if(x<0||z<0||x>=W||z>=D)return 0;const ci=Math.floor(x/CS)+NCX*Math.floor(z/CS);let y=Math.min(H-1,(chunkTop[ci]||H-1)+1);while(y>0&&!get(x,y,z))y--;return y+1}
-const HMN=192,HMA=new Float32Array(HMN*HMN*2),HMX=new Int32Array(HMN*HMN).fill(-99999),HMZ=new Int32Array(HMN*HMN).fill(-99999);let hmTex=null,hmC=null,hmRow=0,hmAt=-1;
+const HMN=384,HMA=new Float32Array(HMN*HMN*2),HMX=new Int32Array(HMN*HMN).fill(-99999),HMZ=new Int32Array(HMN*HMN).fill(-99999);let hmTex=null,hmC=null,hmRow=0,hmAt=-1;
 // where snow lies in a column: on the first whole block, looking down past plants, signs and furniture; none on water, glass, slopes and half blocks
 function snowTop(x,z,y){for(let n=0;y>=0&&n<5;y--,n++){const v=getRaw(x,y,z);if(!v)continue;if(v===38||v===60||v===58||GLASS_IDS.has(v))return 0;const sc=SHP.get(I(x,y,z));if(sc)return sc===1?y+.5:0;if(NAV_SOLID(v))return y+1}return 0}
 const TOPB=new Map();
@@ -31308,33 +31365,57 @@ function topY(x,y,z){const c=SHP.get(I(x,y,z));if(!c)return y+1;const t=shType(c
 const _md=(a,n)=>((a%n)+n)%n;
 function hmTick(){EYEU.value=camera.position;if(hmAt===tick&&hmTex)return;hmAt=tick;if(!hmTex){hmTex=new THREE.DataTexture(HMA,HMN,HMN,THREE.RGFormat,THREE.FloatType);hmTex.internalFormat='RG32F';hmTex.wrapS=hmTex.wrapT=THREE.RepeatWrapping;hmTex.magFilter=hmTex.minFilter=THREE.NearestFilter}
   const cx=Math.floor(camera.position.x)-HMN/2,cz=Math.floor(camera.position.z)-HMN/2,mx=_md(cx,HMN),mz=_md(cz,HMN),key=cx+':'+cz,moved=key!==hmC;hmC=key;let left=2600,ch=0; // a big jump is filled in over a few frames, nearest rows first
-  for(let n=0;n<HMN;n++){const jj=n&1?HMN/2-1-(n>>1):HMN/2+(n>>1),j=_md(jj+mz,HMN),roll=((j-hmRow)&(HMN/2-1))===0;if(!moved&&!roll)continue;const z=cz+jj;for(let i=0;i<HMN;i++){const x=cx+_md(i-mx,HMN),k=i+HMN*j,nw=HMX[k]!==x||HMZ[k]!==z;if(!roll&&!nw)continue;if(nw&&left--<=0){hmC=null;if(HMA[k*2]||HMA[k*2+1]){HMA[k*2]=HMA[k*2+1]=0;HMX[k]=-99999;ch=1}continue}
+  for(let n=0;n<HMN;n++){const jj=n&1?HMN/2-1-(n>>1):HMN/2+(n>>1),j=_md(jj+mz,HMN),roll=_md(j-hmRow,HMN/2)===0;if(!moved&&!roll)continue;const z=cz+jj;for(let i=0;i<HMN;i++){const x=cx+_md(i-mx,HMN),k=i+HMN*j,nw=HMX[k]!==x||HMZ[k]!==z;if(!roll&&!nw)continue;if(nw&&left--<=0){hmC=null;if(HMA[k*2]||HMA[k*2+1]){HMA[k*2]=HMA[k*2+1]=0;HMX[k]=-99999;ch=1}continue}
       HMX[k]=x;HMZ[k]=z;let t=colTop(x,z);const u=t?snowTop(x,z,t-1):0;if(t)t=topY(x,t-1,z);if(HMA[k*2]!==t||HMA[k*2+1]!==u){HMA[k*2]=t;HMA[k*2+1]=u;ch=1}}}
-  if(TRD&&moved){const tx=cx+(HMN-TRC)/2,tz=cz+(HMN-TRC)/2;for(let a=0;a<TRC;a++)for(let b=0;b<TRC;b++){const x=tx+a,z=tz+b,i=_md(x,TRC),j=_md(z,TRC),k=i+TRC*j;if(TRX[k]!==x||TRZ[k]!==z){TRX[k]=x;TRZ[k]=z;trClear(i,j)}}}
+  if(TRD&&moved)trShift(cx+(HMN-TRC)/2,cz+(HMN-TRC)/2);
   hmRow=(hmRow+1)%(HMN/2);HMU.value=hmTex;if(ch)hmTex.needsUpdate=true}
 // ---- LYING SNOW: a real layer, one piece per block, that deepens while it falls. Feet, paws and tires press it down, and fresh snow slowly fills the marks in ----
 /* the track memory covers the whole snow layer (SNR): any smaller and marks are wiped while still in sight */
-const TRC=192,TRN=TRC*8,TRX=new Int32Array(TRC*TRC).fill(-99999),TRZ=new Int32Array(TRC*TRC).fill(-99999);let TRD=null,trTex=null,trDirty=false,trT=0,trFill=0,SNM=null;
-function trClear(i,j){for(let b=0;b<8;b++){const o=(j*8+b)*TRN+i*8;TRD.fill(0,o,o+8)}trDirty=true}
-// one mark: middle, facing, half width and half length in blocks
-function trWipe(x,z,r){if(!TRD)return;const R=Math.ceil(r*8),X=Math.floor(x*8),Z=Math.floor(z*8);for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++){if(Math.hypot((X+a+.5)/8-x,(Z+b+.5)/8-z)>r)continue;const k=_md(X+a,TRN)+TRN*_md(Z+b,TRN);if(TRD[k]){TRD[k]=0;trDirty=true}}} // a mop smooths the snow over
-function trStamp(x,z,yaw,hw,hl,v){if(!TRD)return;const c=Math.cos(yaw),s=Math.sin(yaw),r=Math.ceil(Math.max(hw,hl)*8)+1,X=Math.floor(x*8),Z=Math.floor(z*8);for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){const dx=(X+a+.5)/8-x,dz=(Z+b+.5)/8-z,u=dx*c-dz*s,w=dx*s+dz*c;if(Math.abs(u)>hw+.03||Math.abs(w)>hl+.03)continue;const k=_md(X+a,TRN)+TRN*_md(Z+b,TRN);if(TRD[k]<v)TRD[k]=v}trDirty=true}
+// The track cache covers the full snow radius. Use lower resolution on small texture limits.
+const TRC=384,TRS=renderer.capabilities.maxTextureSize>=TRC*8?8:4,TRN=TRC*TRS,TRT=TRN/32,TRTILES=new Set();
+let TRD=null,trTex=null,trDirty=false,trT=0,trFill=0,SNM=null,trCX=null,trCZ=null;
+function trClear(i,j){for(let b=0;b<TRS;b++){const o=(j*TRS+b)*TRN+i*TRS;TRD.fill(0,o,o+TRS)}trDirty=true}
+function trShift(x,z){
+  if(trCX===x&&trCZ===z)return;
+  const ox=trCX,oz=trCZ;trCX=x;trCZ=z;
+  if(ox==null||Math.abs(x-ox)>=TRC||Math.abs(z-oz)>=TRC){TRD.fill(0);TRTILES.clear();trDirty=true;return}
+  const clear=(a,b)=>trClear(_md(a,TRC),_md(b,TRC));
+  for(let a=x;a<x+TRC;a++){
+    if(a<ox||a>=ox+TRC){for(let b=z;b<z+TRC;b++)clear(a,b)}
+    else {for(let b=z;b<Math.min(oz,z+TRC);b++)clear(a,b);
+      for(let b=Math.max(z,oz+TRC);b<z+TRC;b++)clear(a,b)}
+  }
+}
+function trWipe(x,z,r){if(!TRD)return;const R=Math.ceil(r*TRS),X=Math.floor(x*TRS),Z=Math.floor(z*TRS);
+  for(let a=-R;a<=R;a++)for(let b=-R;b<=R;b++){if(Math.hypot((X+a+.5)/TRS-x,(Z+b+.5)/TRS-z)>r)continue;
+    const k=_md(X+a,TRN)+TRN*_md(Z+b,TRN);if(TRD[k]){TRD[k]=0;trDirty=true}}}
+function trStamp(x,z,yaw,hw,hl,v){if(!TRD)return;const c=Math.cos(yaw),s=Math.sin(yaw),r=Math.ceil(Math.max(hw,hl)*TRS)+1,X=Math.floor(x*TRS),Z=Math.floor(z*TRS);
+  for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){const dx=(X+a+.5)/TRS-x,dz=(Z+b+.5)/TRS-z,u=dx*c-dz*s,w=dx*s+dz*c;
+    if(Math.abs(u)>hw+.03||Math.abs(w)>hl+.03)continue;
+    const ix=_md(X+a,TRN),iz=_md(Z+b,TRN),k=ix+TRN*iz;
+    if(TRD[k]<v){TRD[k]=v;TRTILES.add((ix>>5)+TRT*(iz>>5));trDirty=true}
+  }
+}
+function trDecay(f){for(const tile of TRTILES){const tx=tile%TRT*32,tz=Math.floor(tile/TRT)*32;let live=false;
+  for(let z=tz;z<tz+32;z++)for(let k=z*TRN+tx,end=k+32;k<end;k++)if(TRD[k]){TRD[k]=Math.max(0,TRD[k]-f);if(TRD[k])live=true;trDirty=true}
+  if(!live)TRTILES.delete(tile)
+}}
 const snowAt=(x,z)=>{const X=Math.floor(x),Z=Math.floor(z),k=_md(X,HMN)+HMN*_md(Z,HMN);return HMX[k]===X&&HMZ[k]===Z?HMA[k*2+1]:0};
 function snowSet(a){if(!Array.isArray(a)||!a.every(Number.isFinite))return;SNOWU.value=Math.max(0,Math.min(1,a[0]));SNOWD.v=Math.max(0,Math.min(.6,a[1]))}
 const onSnow=(p,t=.6)=>{if(SNOWD.v<.04&&SNOWU.value<=.74)return false;const h=snowAt(p.x,p.z);return h>0&&Math.abs(p.y-h)<t};
-const SNR=93; // how far out the layer reaches. It eases in over most of that, so there's no edge to see coming towards you
+const SNR=186; // how far out the layer reaches. It eases in over most of that, so there's no edge to see coming towards you
 function snowMesh(){const box=new THREE.BoxGeometry(1,1,1).toNonIndexed();box.translate(.5,.5,.5);const g=new THREE.InstancedBufferGeometry(),n=box.attributes.position.count,keep=[];for(let i=0;i<n;i+=3)if(box.attributes.normal.getY(i)>-.5)keep.push(i,i+1,i+2);
   const pick=(a,z)=>{const o=new Float32Array(keep.length*z);keep.forEach((k,i)=>{for(let c=0;c<z;c++)o[i*z+c]=a.array[k*z+c]});return new THREE.BufferAttribute(o,z)},one=(v,z)=>new THREE.BufferAttribute(new Float32Array(keep.length*z).fill(v),z);
   g.setAttribute('position',pick(box.attributes.position,3));g.setAttribute('normal',pick(box.attributes.normal,3));g.setAttribute('color',one(1,3));g.setAttribute('ao',one(1,1));g.setAttribute('kind',one(0,1));g.setAttribute('sky',one(0,1));g.setAttribute('edg',one(0,4));
   const cl=[];for(let i=0;i<HMN*HMN;i++){const a=i%HMN,b=Math.floor(i/HMN),r=Math.hypot(a-HMN/2,b-HMN/2);if(r<SNR+1.5)cl.push([r,a,b])}cl.sort((a,b)=>a[0]-b[0]);const c=new Float32Array(cl.length*2);cl.forEach((q,i)=>{c[i*2]=q[1];c[i*2+1]=q[2]});g.setAttribute('cell',new THREE.InstancedBufferAttribute(c,2));g.instanceCount=cl.length; // nearest first
-  TRD=new Uint8Array(TRN*TRN);trTex=new THREE.DataTexture(TRD,TRN,TRN,THREE.RedFormat,THREE.UnsignedByteType);trTex.wrapS=trTex.wrapT=THREE.RepeatWrapping;trTex.magFilter=trTex.minFilter=THREE.NearestFilter;trTex.unpackAlignment=1;trTex.needsUpdate=true;
+  TRD=new Uint8Array(TRN*TRN);trCX=Math.floor(camera.position.x)-TRC/2;trCZ=Math.floor(camera.position.z)-TRC/2;trTex=new THREE.DataTexture(TRD,TRN,TRN,THREE.RedFormat,THREE.UnsignedByteType);trTex.wrapS=trTex.wrapT=THREE.RepeatWrapping;trTex.magFilter=trTex.minFilter=THREE.NearestFilter;trTex.unpackAlignment=1;trTex.needsUpdate=true;
   const m=voxelMaterial(),base=m.onBeforeCompile,U={uSH:{value:hmTex},uTr:{value:trTex},uSO:{value:new THREE.Vector2()},uDep:{value:0},uSpk:{value:1}};m.customProgramCacheKey=()=>'snow-blanket';
   m.onBeforeCompile=sh=>{base(sh);Object.assign(sh.uniforms,U);
     sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>\nattribute vec2 cell;uniform sampler2D uSH;uniform vec2 uSO;uniform float uDep;uniform vec3 uEye;float sh1(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}float sv(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(sh1(i),sh1(i+vec2(1.,0.)),f.x),mix(sh1(i+vec2(0.,1.)),sh1(i+vec2(1.,1.)),f.x),f.y);}`)
       .replace('vVox=position;','').replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>',`#include <begin_vertex>
- vec2 w0=uSO+cell;float tp=texture2D(uSH,(w0+.5)/${HMN}.).g;float rd=length(w0+.5-uEye.xz);float dn=floor(uDep*(.62+.76*sv(w0*.16))*(1.-smoothstep(34.,${SNR}.,rd))*32.+.5)/32.;vec4 cp=projectionMatrix*viewMatrix*vec4(w0.x+.5,tp+.5,w0.y+.5,1.);if(tp<1.||dn<.03||rd>6.&&(cp.w<0.||abs(cp.x)>cp.w*1.15+2.))transformed=vec3(0.,-900.,0.);else transformed=vec3(w0.x+position.x,tp-.01+position.y*dn,w0.y+position.z);vVox=transformed;`);
+ vec2 w0=uSO+cell;float tp=texture2D(uSH,(w0+.5)/${HMN}.).g;float rd=length(w0+.5-uEye.xz);float dn=floor(uDep*(.62+.76*sv(w0*.16))*(1.-smoothstep(68.,${SNR}.,rd))*32.+.5)/32.;vec4 cp=projectionMatrix*viewMatrix*vec4(w0.x+.5,tp+.5,w0.y+.5,1.);if(tp<1.||dn<.03||rd>6.&&(cp.w<0.||abs(cp.x)>cp.w*1.15+2.))transformed=vec3(0.,-900.,0.);else transformed=vec3(w0.x+position.x,tp-.01+position.y*dn,w0.y+position.z);vVox=transformed;`);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uTr;uniform float uSpk;').replace('float fw=length(fwidth(uw));',`{float hv=vh(floor(uw*8.+1e-3)+floor(vVox.y*8.)*3.);base=vec3(.93,.96,1.)*(.965+.05*hv)*mix(vec3(1.),vec3(.66,.70,.77)*(.94+.12*vn(vVox.xz*.35)),uSnG);
-          if(an.y>.5){vec2 q=(floor(vVox.xz*8.+1e-3)+.5)/${TRN}.;float tk=1.-smoothstep(88.,93.,distance(uEye.xz,vVox.xz)),t=texture2D(uTr,q).r*tk,e1=texture2D(uTr,q+vec2(1.,0.)/${TRN}.).r,e2=texture2D(uTr,q+vec2(0.,1.)/${TRN}.).r;
+          if(an.y>.5){vec2 q=(floor(vVox.xz*${TRS}.+1e-3)+.5)/${TRN}.;float tk=1.-smoothstep(176.,${SNR}.,distance(uEye.xz,vVox.xz)),t=texture2D(uTr,q).r*tk,e1=texture2D(uTr,q+vec2(1.,0.)/${TRN}.).r,e2=texture2D(uTr,q+vec2(0.,1.)/${TRN}.).r;
             base=mix(base,vec3(.66,.72,.83)*mix(1.,.72,uSnG),t*.8);base*=1.+clamp(t-max(e1,e2),-.6,.6)*-.12; // pressed snow is bluer, and its edge catches the light
             vec2 g2=floor(vVox.xz*16.);float gl=vh(g2+3.7);if(gl>.985&&t<.2){vec3 V=normalize(uEye-vVox);float a2=fract(gl*517.+dot(V,vec3(3.1,1.7,2.3))*2.);base+=vec3(smoothstep(.9,1.,a2)*uSpk*(1.-smoothstep(10.,24.,distance(uEye,vVox))));}}
           else base*=vec3(.93,.95,.98);}
@@ -31355,10 +31436,10 @@ function snowTick(dt,space){const ice=disIsOn()&&disLocal.k==='ice',k=WX.k,tg=sp
   const dep=SNOWU.value>.74?Math.max(SNOWD.v,.04):SNOWD.v,on=dep>.02;if(!on){if(SNM)SNM.visible=false;return}hmTick();if(!SNM)snowMesh();SNM.visible=true;const U=SNM.userData.U;U.uDep.value=dep;U.uSH.value=hmTex;U.uSO.value.set(Math.floor(camera.position.x)-HMN/2,Math.floor(camera.position.z)-HMN/2);U.uSpk.value=.12+.5*Math.max(0,SUNDIR.y)*(1-WX.gray);
   // cells are laid out from the corner of the area, so the height map (which repeats every 96 blocks) lines up by itself
   if(!P.dead&&!P.drive&&!P.mount&&!P.fly&&onSnow(P.pos,.35)&&P.ground){snowStep(P,P.pos,0,dt,.1,.19,keys.ShiftLeft?.98:.72,.13);}
-  const cx=camera.position.x,cz=camera.position.z;for(const m of mobs){if(m.dead||m.seat||m.ride||Math.abs(m.pos.x-cx)>90||Math.abs(m.pos.z-cz)>90||!onSnow(m.pos,.5))continue;const h=(m.rig&&m.rig.height||1.8)*(m.g.scale.y||1),per=m.spec.k==='person',z=Math.max(.35,Math.min(3,h/1.8));snowStep(m,m.pos,0,dt,.1*z,(per?.19:.12)*z,.66*z,.13*z)}
-  for(const e of dyn){const v=e.veh;if(!v||!v.half||!e.b)continue;const b=e.b.position;if(Math.abs(b.x-cx)>90||Math.abs(b.z-cz)>90)continue;const h=snowAt(b.x,b.z);let q=SNW.get(e);if(!q)SNW.set(e,q={x:b.x,z:b.z});const dx=b.x-q.x,dz=b.z-q.z,d=Math.hypot(dx,dz);if(d<.12)continue;q.x=b.x;q.z=b.z;if(d>6||!h||b.y-v.half.y>h+.9)continue;const w=e.b.quaternion,hd=Math.atan2(2*(w.w*w.y+w.x*w.z),1-2*(w.y*w.y+w.x*w.x)),bike=v.st&&v.st.type==='bike',ox=bike?0:v.half.x*.78,c=Math.cos(hd),s=Math.sin(hd),n=Math.ceil(d/.24);
+  const cx=camera.position.x,cz=camera.position.z;for(const m of mobs){if(m.dead||m.seat||m.ride||Math.abs(m.pos.x-cx)>SNR||Math.abs(m.pos.z-cz)>SNR||!onSnow(m.pos,.5))continue;const h=(m.rig&&m.rig.height||1.8)*(m.g.scale.y||1),per=m.spec.k==='person',z=Math.max(.35,Math.min(3,h/1.8));snowStep(m,m.pos,0,dt,.1*z,(per?.19:.12)*z,.66*z,.13*z)}
+  for(const e of dyn){const v=e.veh;if(!v||!v.half||!e.b)continue;const b=e.b.position;if(Math.abs(b.x-cx)>SNR||Math.abs(b.z-cz)>SNR)continue;const h=snowAt(b.x,b.z);let q=SNW.get(e);if(!q)SNW.set(e,q={x:b.x,z:b.z});const dx=b.x-q.x,dz=b.z-q.z,d=Math.hypot(dx,dz);if(d<.12)continue;q.x=b.x;q.z=b.z;if(d>6||!h||b.y-v.half.y>h+.9)continue;const w=e.b.quaternion,hd=Math.atan2(2*(w.w*w.y+w.x*w.z),1-2*(w.y*w.y+w.x*w.x)),bike=v.st&&v.st.type==='bike',ox=bike?0:v.half.x*.78,c=Math.cos(hd),s=Math.sin(hd),n=Math.ceil(d/.24);
     for(let i=0;i<n;i++){const X=b.x-dx*i/n,Z=b.z-dz*i/n;for(const sd of bike?[0]:[-1,1])for(const l of[-.62,.62])trStamp(X+c*ox*sd+s*v.half.z*l,Z-s*ox*sd+c*v.half.z*l,hd,bike?.07:.14,.16,255)}}
-  trT-=dt;trFill+=dt;if(trT<=0){trT=.1;if(trFill>4&&(WX.pk==='snow'&&WX.pre>.05)){trFill=0;const f=k==='blizzard'?9:3;for(let i=0;i<TRD.length;i++)if(TRD[i])TRD[i]=TRD[i]>f?TRD[i]-f:0;trDirty=true}if(trDirty){trDirty=false;trTex.needsUpdate=true}}
+  trT-=dt;trFill+=dt;if(trT<=0){trT=.1;if(trFill>4&&(WX.pk==='snow'&&WX.pre>.05)){trFill=0;const f=k==='blizzard'?9:3;trDecay(f)}if(trDirty){trDirty=false;trTex.needsUpdate=true}}
   // breath hangs in the cold
   if((snowTick.b=(snowTick.b||0)-dt)<=0){snowTick.b=.5;const near=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.indoor&&m.pos.distanceTo(P.pos)<11);if(near.length&&Math.random()<.8){const m=near[Math.floor(Math.random()*near.length)],h=(m.rig&&m.rig.height||1.8)*(m.g.scale.y||1);puff(m.pos.x+Math.sin(m.yaw)*.42,m.pos.y+h*.84,m.pos.z+Math.cos(m.yaw)*.42,.16,0xe9eef6,1.3)}if(WX.ind<.3&&!P.dead&&Math.random()<.22){const f=camera.getWorldDirection(_prV);const y=P.pos.y+1.5;puff(P.pos.x+f.x*.5,y,P.pos.z+f.z*.5,.13,0xe9eef6,1.3)}}}
 // bare hands and snow at your feet: you come up with a snowball

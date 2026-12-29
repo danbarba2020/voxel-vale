@@ -909,7 +909,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1028</div>
+<div class="lver">v1.1029</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -19389,9 +19389,9 @@ function fixCols(md,cols){const map={};for(const k in cols){const[c,gl]=cols[k],
 // saves made before colours were stored: rebuild the standard kit so it looks right again
 // finely drawn items are saved and sent as what they are ("apple", and the words it was asked for with) instead of cell by cell, and drawn again from that at the other end
 const RKS=new Set(),RKC=new Map(),RKF={};
-function rkMd(rk){rk=String(rk).slice(0,80);let m=RKC.get(rk);if(m)return m;const i=rk.indexOf('|'),k=rk.slice(0,i);if(RKF[k])return RKF[k](rk.slice(i+1));if(!RKS.has(k)){console.error('rk',rk);return IT.apple(' apple ').g.pack()}m=IT[k](rk.slice(i+1)).g.pack();return m}
+function rkMd(rk){rk=String(rk).slice(0,80);let m=RKC.get(rk);if(m)return m;const i=rk.indexOf('|'),k=rk.slice(0,i);if(!RKF[k]){if(k.startsWith('ins-'))insModel(k.slice(4));else if(k.startsWith('x-ammo-'))ammoItemModel(k.slice(7))}if(RKF[k])return RKF[k](rk.slice(i+1));if(!RKS.has(k)){console.error('rk',rk);return IT.apple(' apple ').g.pack()}m=IT[k](rk.slice(i+1)).g.pack();return m}
 function rkPut(rk,md){Object.defineProperty(md,'rk',{value:rk,enumerable:false});if(RKC.size>500)RKC.delete(RKC.keys().next().value);RKC.set(rk,md);return md}
-function fixItem(it){try{const k={'Phone':'phone','Life Wand':'lifewand','Build Tool':'buildwand','Power Tool':'powertool'}[it.name];if(k&&(k==='phone'||!it.cols))it.model=IT[k]('').g.pack();else if(it.model&&it.model.rk&&!it.model.grid){const q=fixItem.sc&&fixItem.sc[String(it.model.rk).split('|')[0]];it.model=rkMd(it.model.rk);if(q&&it.sc)it.sc=1/(16*q)}else if(it.cols)it.model=fixCols(it.model,it.cols)}catch(e){console.error(e)}return it}
+function fixItem(it){try{const ik=it.ins||Object.keys(INS).find(q=>INS[q].n===it.name);if(ik&&INS[ik]&&it.model&&it.model.rk&&String(it.model.rk).startsWith('apple|'))it.model=insModel(ik).g.pack();const k={'Phone':'phone','Life Wand':'lifewand','Build Tool':'buildwand','Power Tool':'powertool'}[it.name];if(k&&(k==='phone'||!it.cols))it.model=IT[k]('').g.pack();else if(it.model&&it.model.rk&&!it.model.grid){const q=fixItem.sc&&fixItem.sc[String(it.model.rk).split('|')[0]];it.model=rkMd(it.model.rk);if(q&&it.sc)it.sc=1/(16*q)}else if(it.cols)it.model=fixCols(it.model,it.cols)}catch(e){console.error(e)}return it}
 // Where a save says you are. Left on the death screen without respawning: you come back where the respawn would
 // have put you, alive, never where the body lies. spawn() and friends move the player, so everything is put back after.
 function savedPlayer(){const at=()=>({x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId,fly:!!P.fly});if(!P.dead)return at();
@@ -20171,8 +20171,13 @@ $('invUI').addEventListener('wheel',e=>{if(!invOpen||!cursor||!dragSrc)return;e.
 const itemDrops=[];
 function dropStack(it,n,at){if(it.mgi&&srvNoSpawn()){genDone('Minigame gear stays with you',true);return null}n=Math.max(1,Math.min(it.count||1,n||it.count||1));if(!it.model)return null;const copy=Object.assign({},it,{count:n});if(it.type==='gun'&&it.count>n&&it.mag!=null){copy.mag=0;copy._ag=1} /* the rounds stay with the ones you keep */const e=throwThing(copy,3.2,false,at);e.drop=copy;e.dropAt=performance.now();e.settle=false;e.b.allowSleep=true;e.b.sleepSpeedLimit=.3;e.b.sleepTimeLimit=.6;
   const tag=nameTag(copy.name+(n>1?' ×'+n:''),'#ffd76a');tag.scale.multiplyScalar(.55);scene.add(tag);e.dropTag=tag;itemDrops.push(e);SFX.play('toss',.45);return e}
-function dropTick(){for(let i=itemDrops.length-1;i>=0;i--){const e=itemDrops[i];if(!dyn.includes(e)){if(e.dropTag)scene.remove(e.dropTag);itemDrops.splice(i,1);continue}if(performance.now()-e.dropAt>300000){removeDyn(e);scene.remove(e.dropTag);itemDrops.splice(i,1);continue}const p=e.b.position;e.dropTag.position.set(p.x,p.y+.55,p.z);
+function dropTick(){for(let i=itemDrops.length-1;i>=0;i--){const e=itemDrops[i];if(!dyn.includes(e)){if(e.dropTag)scene.remove(e.dropTag);itemDrops.splice(i,1);continue}if(performance.now()-e.dropAt>300000){removeDyn(e);scene.remove(e.dropTag);itemDrops.splice(i,1);continue}const p=e.b.position;e.dropTag.position.set(p.x,Math.max(p.y+.55,e.bobK?e.m.position.y+e.b.shapes[0].halfExtents.y+.3:0),p.z);
     if(!P.dead&&performance.now()-e.dropAt>1400&&Math.hypot(P.pos.x-p.x,P.pos.z-p.z)<1.6&&Math.abs(P.pos.y+.6-p.y)<1.8){const it=e.drop,before=[...inv,...bag].filter(Boolean).length;addItem(Object.assign({},it));netTake(e.did);removeDyn(e);scene.remove(e.dropTag);itemDrops.splice(i,1);genDone('Picked up '+it.name+(it.count>1?' ×'+it.count:''),false);SFX.play('place',.4);try{afterInv()}catch(_){}}}}
+// once a thrown-out stack has come to rest it stands up, bobs and turns like every other pickup (only what's drawn moves)
+function dropBob(e,dt){const b=e.b;if(e.nuke)return;const still=b.sleepState===2||b.velocity.length()<.15&&b.angularVelocity.length()<.3;e.still2=still?(e.still2||0)+dt:0;if(e.still2<.4){e.bobK=0;return}
+  if(!e.bobK){b.updateAABB();e.bobFloor=b.aabb.lowerBound.y;e.bobK=0}e.bobK=Math.min(1,e.bobK+dt*2.5);const t=performance.now()/1000-e.dropAt/1000,m=e.m;
+  m.position.y+=(e.bobFloor+b.shapes[0].halfExtents.y+.1+Math.sin(t*2.6)*.06-m.position.y)*e.bobK;m.quaternion.slerp(_bobQ.setFromAxisAngle(_bobUp,t*1.6),e.bobK)}
+const _bobQ=new THREE.Quaternion(),_bobUp=new THREE.Vector3(0,1,0);
 function binStack(it){genDone('Binned '+it.name+(it.count>1?' ×'+it.count:''),false);SFX.play('toss',.3)}
 // ---------- money ----------
 const MONEY={GBP:{sym:'£',coins:[1,2,5,10,20,50,100,200],notes:[500,1000,2000,5000],nc:{500:'#3fa79a',1000:'#d9822b',2000:'#7d5ba6',5000:'#c0392b'}},
@@ -24180,10 +24185,10 @@ function bSolid(x,y,z){const v=get(Math.floor(x),Math.floor(y),Math.floor(z));re
 function bdropTick(dt){for(let i=BDROPS.length-1;i>=0;i--){const d=BDROPS[i];d.age+=dt;d.life-=dt;if(d.life<=0){scene.remove(d.g);BDROPS.splice(i,1);continue}if(d.build)bdropMesh(d);
     const p=d.pos,dx=P.pos.x-p.x,dy=P.pos.y+.7-p.y,dz=P.pos.z-p.z,dist=Math.hypot(dx,dy,dz);
     if(!P.dead&&d.age>.45&&dist<2.4){const it=d.item||(d.shape?shapedItem(d.id,d.shape,d.n):blockItemForId(d.id,d.n));if(!d.item&&d.found&&it)it.found=1;if(d.item?[...inv,...bag].some(q=>!q):canHold(it)){if(dist<.75){addItem(it);if(it.type==='instrument')genDone('Hold it and click to play a few notes, or press P to play it with your keyboard',false);try{afterInv()}catch(_){}SFX.play('uiClick',.35);netTake(d.did);scene.remove(d.g);BDROPS.splice(i,1);continue}const f=Math.min(1,dt*9);p.x+=dx*f;p.y+=dy*f;p.z+=dz*f;d.vel.set(0,0,0);d.rest=d.on=false}}
-    else if(d.loose){looseStep(d,p,d.tum,dt);if(p.y<-10)d.life=0}
+    else if(d.loose){looseStep(d,p,d.tum,dt);if(p.y<-10)d.life=0;else if(d.rest||d.on&&d.age>6){d.fromY=p.y;d.from=d.g.quaternion.clone();d.up=0;p.y=Math.floor(p.y-d.half[d.ax.indexOf(d.thin)]+.05)+.14;d.vel.set(0,0,0);d.loose=false;d.rest=d.on=false}}
     else{d.vel.y-=18*dt;const nx=p.x+d.vel.x*dt,nz=p.z+d.vel.z*dt;if(!bSolid(nx,p.y-.12,p.z))p.x=nx;else d.vel.x*=-.3;if(!bSolid(p.x,p.y-.12,nz))p.z=nz;else d.vel.z*=-.3;
       const ny=p.y+d.vel.y*dt;if(bSolid(p.x,ny-.14,p.z)){if(d.vel.y<0){p.y=Math.floor(ny-.14)+1.14;d.vel.y=0;d.vel.x*=.6;d.vel.z*=.6}else d.vel.y=0}else p.y=ny;if(p.y<-10){d.life=0}}
-    d.spin+=dt*1.6;if(d.loose)d.g.position.copy(p);else{d.g.position.set(p.x,p.y-.14+(d.h||.14)+.1+Math.sin(d.age*2.6)*.06,p.z);d.g.rotation.y=d.spin}d.g.visible=d.life>12||Math.floor(d.life*5)%2===0}}
+    d.spin+=dt*1.6;if(d.loose)d.g.position.copy(p);else{const y=p.y-.14+(d.h||.14)+.1+Math.sin(d.age*2.6)*.06;d.up=d.up==null?1:Math.min(1,d.up+dt*2.5);d.g.position.set(p.x,d.up<1?d.fromY+(y-d.fromY)*d.up:y,p.z);d.g.rotation.set(0,d.spin,0);if(d.up<1){const q=d.g.quaternion.clone();d.g.quaternion.copy(d.from).slerp(q,d.up)}}d.g.visible=d.life>12||Math.floor(d.life*5)%2===0}}
 // ================= PLAY AS A SPECIES: bears, tigers, wolves, elephants, dragons… each with its own body, stats and moves =================
 const SP_MOVES={
   swipe:{n:'Swipe',claw:1},claw:{n:'Claw',claw:1},bite:{n:'Bite'},chomp:{n:'Chomp'},kick:{n:'Kick'},headbutt:{n:'Headbutt'},peck:{n:'Peck'},smash:{n:'Smash'},tusk:{n:'Tusk'},sting:{n:'Sting'},
@@ -30962,7 +30967,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
   {const dd=P.drive;if(dd&&dd.b.type===CANNON.Body.KINEMATIC&&dd.b.interpolatedPosition){dd.b.interpolatedPosition.copy(dd.b.position);dd.b.interpolatedQuaternion.copy(dd.b.quaternion)}}
   try{vehTick(dt)}catch(e){}try{ENG.tick(dt)}catch(e){if(!ENG.err){ENG.err=1;console.error(e)}}
   for(const e of dyn.slice()){
-    e.t+=dt;if(e.kind==='rag'){const at=e.rag&&(e.rag.frozen||e.rag.cab),ip=at?e.b.position:e.b.interpolatedPosition,iq=at?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq);if(e.rag&&e.rag.offV)e.m.position.add(e.rag.offV)}else if(e.veh&&e.b.interpolatedPosition&&(e.b.type===CANNON.Body.DYNAMIC||e===P.drive)){e.m.position.copy(e.b.interpolatedPosition);e.m.quaternion.copy(e.b.interpolatedQuaternion)}else{if(e.hs&&e.nb&&e!==P.drive){e.b.position.copy(e.hs.p);e.b.quaternion.copy(e.hs.q)}e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion)}
+    e.t+=dt;if(e.kind==='rag'){const at=e.rag&&(e.rag.frozen||e.rag.cab),ip=at?e.b.position:e.b.interpolatedPosition,iq=at?e.b.quaternion:e.b.interpolatedQuaternion;e.m.position.copy(ip);e.m.quaternion.copy(iq);if(e.rag&&e.rag.offV)e.m.position.add(e.rag.offV)}else if(e.veh&&e.b.interpolatedPosition&&(e.b.type===CANNON.Body.DYNAMIC||e===P.drive)){e.m.position.copy(e.b.interpolatedPosition);e.m.quaternion.copy(e.b.interpolatedQuaternion)}else{if(e.hs&&e.nb&&e!==P.drive){e.b.position.copy(e.hs.p);e.b.quaternion.copy(e.hs.q)}e.m.position.copy(e.b.position);e.m.quaternion.copy(e.b.quaternion);if(e.drop)dropBob(e,dt)}
     if(e.b.position.y<-20){removeDyn(e);continue}
     if(e.kind==='rag'){const R2=e.rag;if(R2&&!R2.frozen){if(e===R2.bodies[0])ragAir(R2,dt);if(e===R2.bodies[0]&&R2.air)for(const q of R2.bodies){q.t=Math.min(q.t,.5);q.b.linearDamping=.01;q.b.angularDamping=.12} /* still falling: the settling below is for bodies on the ground, it mustn't slow one in the air */const b=e.b,av=b.angularVelocity,al=av.length();if(al>7)av.scale(7/al,av);
         if(e.t>1.3){const k=Math.exp(-dt*Math.min(5,(e.t-1.3)*1.1));av.scale(k,av);b.velocity.x*=k;b.velocity.z*=k;if(b.velocity.y>0)b.velocity.y*=k}

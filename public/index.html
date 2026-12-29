@@ -909,7 +909,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1022</div>
+<div class="lver">v1.1023</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -19392,6 +19392,15 @@ const RKS=new Set(),RKC=new Map(),RKF={};
 function rkMd(rk){rk=String(rk).slice(0,80);let m=RKC.get(rk);if(m)return m;const i=rk.indexOf('|'),k=rk.slice(0,i);if(RKF[k])return RKF[k](rk.slice(i+1));if(!RKS.has(k)){console.error('rk',rk);return IT.apple(' apple ').g.pack()}m=IT[k](rk.slice(i+1)).g.pack();return m}
 function rkPut(rk,md){Object.defineProperty(md,'rk',{value:rk,enumerable:false});if(RKC.size>500)RKC.delete(RKC.keys().next().value);RKC.set(rk,md);return md}
 function fixItem(it){try{const k={'Phone':'phone','Life Wand':'lifewand','Build Tool':'buildwand','Power Tool':'powertool'}[it.name];if(k&&(k==='phone'||!it.cols))it.model=IT[k]('').g.pack();else if(it.model&&it.model.rk&&!it.model.grid){const q=fixItem.sc&&fixItem.sc[String(it.model.rk).split('|')[0]];it.model=rkMd(it.model.rk);if(q&&it.sc)it.sc=1/(16*q)}else if(it.cols)it.model=fixCols(it.model,it.cols)}catch(e){console.error(e)}return it}
+// Where a save says you are. Left on the death screen without respawning: you come back where the respawn would
+// have put you, alive, never where the body lies. spawn() and friends move the player, so everything is put back after.
+function savedPlayer(){const at=()=>({x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId,fly:!!P.fly});if(!P.dead)return at();
+  const pos=P.pos.clone(),vel=P.vel.clone(),cam=camPos.clone(),safe=Object.assign({},SAFE),face=P.face,fly=P.fly,y0=yaw,p0=pitch;
+  try{spawn();
+    try{const me=mgMe();if(me){const pad=mgPads(me.t.c)[0];if(pad){const q=pad.b.position;P.pos.set(q.x,q.y+.5,q.z)}const b=cartelOn()&&opState().base;if(b&&b.x!=null)P.pos.set(b.x,b.y+.05,b.z)}}catch(e){console.error(e)}
+    try{cpRespawn()}catch(e){console.error(e)}
+    return Object.assign(at(),{hp:100})}
+  finally{P.pos.copy(pos);P.vel.copy(vel);camPos.copy(cam);Object.assign(SAFE,safe);P.face=face;P.fly=fly;yaw=y0;pitch=p0}}
 function snapshotWorld(name){
   const props=[];for(const e of dyn){if((!e.saveT&&!e.net)||e.kind==='debris'||e.veh||!e.m||!e.m.parent)continue;const b=e.b;props.push({net:e.net||null,t:e.saveT||null,x:+b.position.x.toFixed(2),y:+b.position.y.toFixed(2),z:+b.position.z.toFixed(2),q:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w].map(v=>+v.toFixed(4)),fixed:b.type===CANNON.Body.STATIC,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}
   const life=mobs.filter(m=>m.alive&&!m.guide).map(m=>({id:m.lifeId,spec:m.spec,name:m.name,mood:m.mood,cmd:m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='goto'||m.cmd.type==='fight')?{type:'stay'}:m.cmd,mem:m.mem,x:+m.pos.x.toFixed(1),z:+m.pos.z.toFixed(1),hx:+m.home.x.toFixed(1),hz:+m.home.z.toFixed(1)}));
@@ -19400,7 +19409,7 @@ function snapshotWorld(name){
   const worn={};for(const k in equip)worn[k]=strip(equip[k])||null;
   const veh=[];for(const e of dyn){if(!e.veh||!e.vst||e.veh.dead||e.traffic||e.temp||!e.m||!e.m.parent)continue;try{const p=e.b.position;veh.push({st:JSON.parse(JSON.stringify(e.vst)),vid:e.vid,x:+p.x.toFixed(2),y:+p.y.toFixed(2),z:+p.z.toFixed(2),f:+vehHeading(e.b).toFixed(3),hp:e.veh.hp,tw:tireList(e),wp:wheelPaints(e),keep:e.keep||null,vname:e.vname||null,paint:e.paint||null,parked:!!e.parked,display:!!e.display,pid:e.pid||null,prog:e.pid&&PROGS[e.pid]||null})}catch(er){console.error(er)}}
   const vdone=[];((cityInfo&&cityInfo.vspawns)||[]).forEach((s,i)=>{if(s.done)vdone.push(i)});
-  return{v:1,sto:stoSave(),bank:bankLoad(),gar:JSON.parse(JSON.stringify(garLoad().slice(0,20))),deh:JSON.parse(JSON.stringify(dehAll())),sno:[+SNOWU.value.toFixed(3),+SNOWD.v.toFixed(3)],equip:worn,veh,vdone,name,time:Date.now(),seed,mode:worldMode,sz:W,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,bodies:bodiesList(),dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(strip),bag:bag.map(strip),ammo:Object.assign({},AMMO),aboard:seatSave()};
+  return{v:1,sto:stoSave(),bank:bankLoad(),gar:JSON.parse(JSON.stringify(garLoad().slice(0,20))),deh:JSON.parse(JSON.stringify(dehAll())),sno:[+SNOWU.value.toFixed(3),+SNOWD.v.toFixed(3)],equip:worn,veh,vdone,name,time:Date.now(),seed,mode:worldMode,sz:W,edits:[...EDITS],mine:[...MINE],abil:[...ABIL],species:P.species||null,progs,props,life,bodies:bodiesList(),dayT,player:savedPlayer(),inv:inv.map(strip),bag:bag.map(strip),ammo:Object.assign({},AMMO),aboard:seatSave()};
 }
 async function saveWorld(name){if(!WREADY){genDone('Start a world first',true);return null}if(MP.role==='client'||MP.cover){genDone('Only the host can save this world',true);return null}try{const id='w'+Date.now().toString(36);const snap=snapshotWorld(name||('World '+new Date().toLocaleString()));await IDB.put(id,snap);try{localStorage.setItem('vv-lastsave',id)}catch(e){}genDone('World saved: '+snap.name+' ('+snap.edits.length+' changed blocks)');return id}catch(e){console.error(e);genDone('Could not save: '+(e.message||e),true)}}
 // what a snapshot holds besides blocks: your items, props and vehicles. loadWorld and rehostApply BOTH use these, so add new things here
@@ -29905,8 +29914,8 @@ addEventListener('pagehide',()=>{if(MP.role==='client'&&MP.hostConn&&MP.hostConn
 // ---------- playing on your own: the world saves itself as you go, and a refresh puts you straight back in it. Joined to a friend's game, a refresh joins it again ----------
 const SOLO='vv-solo',SOLO_G='vv-solo-gear',GUEST='vv-guest';
 let SOLO_OFF=false;const soloOn=()=>!SOLO_OFF&&WREADY&&started&&!MP.role&&!MP.cover&&!MP.rejoin&&!MP.building&&!WBUSY;
-const soloGear=()=>{const st=soloItem,w={};for(const k in equip)w[k]=st(equip[k])||null;return{t:Date.now(),seed,mode:worldMode,dayT,player:{x:P.pos.x,y:P.pos.y,z:P.pos.z,yaw,hp:P.dead?100:P.hp,avatar:avatarId,fly:!!P.fly},inv:inv.map(st),bag:bag.map(st),equip:w,ammo:Object.assign({},AMMO),aboard:seatSave()}};
-let soloBusy=false;async function soloSnap(){if(!soloOn()||soloBusy)return;soloBusy=true;try{const sn=snapshotWorld('__solo');if(P.dead)sn.player.hp=100;await IDB.put('__solo',sn);contHint(sn.mode)}catch(e){}soloBusy=false}
+const soloGear=()=>{const st=soloItem,w={};for(const k in equip)w[k]=st(equip[k])||null;return{t:Date.now(),seed,mode:worldMode,dayT,player:savedPlayer(),inv:inv.map(st),bag:bag.map(st),equip:w,ammo:Object.assign({},AMMO),aboard:seatSave()}};
+let soloBusy=false;async function soloSnap(){if(!soloOn()||soloBusy)return;soloBusy=true;try{const sn=snapshotWorld('__solo');await IDB.put('__solo',sn);contHint(sn.mode)}catch(e){}soloBusy=false}
 // what you're carrying and where you're standing is written the moment the page goes; the world itself is never more than a few seconds behind
 function soloMark(last){if(SOLO_OFF)return;try{const S=rhStore();if(!S)return;if(soloOn()){S.setItem(SOLO,JSON.stringify({t:Date.now(),seed,mode:worldMode}));S.removeItem(GUEST);if(last)try{S.setItem(SOLO_G,JSON.stringify(soloGear()))}catch(e){S.removeItem(SOLO_G)}}
   else if(MP.role==='client'&&MP.code&&!MP.building&&!MP.kicked&&!MP.gone){S.setItem(GUEST,JSON.stringify({t:Date.now(),code:MP.code,pw:MP.lastPw||''}));S.removeItem(SOLO)}else if(MP.role==='host'){S.removeItem(SOLO);S.removeItem(GUEST)}}catch(e){}}
@@ -32119,6 +32128,14 @@ function npcReboard(m,dt){const R=m.reboard;if(!R)return false;
   e.ai=c;e.traffic=true;if(!LC.cars.includes(c))LC.cars.push(c);SFX.play('place',.5);return true}
 // nobody steering any more: it runs on with the speed it had, wanders off line, and a bike drops over when it's nearly stopped
 function lcRiderless(e,sp,hd){if(!e||!e.veh||e.veh.dead||P.drive===e||!dyn.includes(e)||!(Math.abs(sp)>1.5))return;const v=e.veh,b=e.b;b.type=CANNON.Body.KINEMATIC;v.v=sp;v.hd=hd;v.thrS=0;e.coast=true;e.adrift={t:0,b:(Math.random()<.5?-1:1)*(.12+Math.random()*.2),bike:v.st.type==='bike'};COAST.add(e)}
+// Can you actually have your eyes on this car? lcSeen stops at 110 blocks on the flat, but from a cable car, a roof
+// or the air you look down on streets much further out, and traffic must not vanish while it's on screen.
+const _seenV=new THREE.Vector3();
+function lcCarSeen(p){if(lcSeen(p.x,p.z))return true;
+  if(MP.role==='host')for(const r of MP.players.values()){const q=r.target;if(q&&q.y-p.y>10&&Math.hypot(q.x-p.x,q.z-p.z)<300)return true} // a friend up high
+  const c=camera.position,far=scene.fog&&scene.fog.far||160;if(c.distanceTo(p)>far)return false;
+  _seenV.copy(p).project(camera);if(_seenV.z>1||Math.abs(_seenV.x)>1.1||Math.abs(_seenV.y)>1.15)return false;
+  return!!sosLos(c.x,c.y,c.z,p.x,p.y+1,p.z)}
 function lcCarRemove(c,keepCar){sayOff(c.say);const i=LC.cars.indexOf(c);if(i>=0)LC.cars.splice(i,1);if(c.drv&&c.drv.parent)c.drv.parent.remove(c.drv);c.e.ai=null;if(!keepCar&&dyn.includes(c.e))removeDyn(c.e)}
 // press E by a traffic car: the driver jumps out (and isn't happy about it)
 // the officer in the passenger seat climbs out the other side (the driver uses +x of the car, so this is -x)
@@ -32347,7 +32364,7 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   c.stuckT=(stop||sgV<.05)&&!c.sigWait&&!c.queued?c.stuckT+dt:0;
   if(cb&&c.stuckT>12&&!(c.ghost>0))c.ghost=4; // gridlock breaker: roll through other cars for a few seconds
   if(c.emerg&&cb&&c.v<.5){c.emT=(c.emT||0)+dt;if(c.emT>2.2&&!(c.ghost>0)){c.ghost=3;c.emT=0}}else c.emT=0; // an emergency vehicle doesn't wait in a queue at a red: it works its way through
-  if(c.stuckT>25&&!lcSeen(p.x,p.z)&&!c.special){lcCarRemove(c);return}
+  if(c.stuckT>25&&!c.special&&!lcCarSeen(p)){lcCarRemove(c);return}
   {const mx=fx*c.v+(c.sl?c.sl.x:0),mz=fz*c.v+(c.sl?c.sl.z:0),L=Math.hypot(mx,mz),rr=v.half.x;
     // a skidding car stops at walls instead of sliding through them
     if((c.bumpT>0||c.sl)&&L>.1&&get(Math.floor(p.x+mx*dt+mx/L*rr),Math.floor(p.y),Math.floor(p.z+mz*dt+mz/L*rr))){c.v=0;c.sl=null;c.spin=0}else{p.x+=mx*dt;p.z+=mz*dt}}lcCarSep(c);{const bk=v.st&&v.st.type==='bike',gC=lcGY(p.x,p.z);let gG=gC;if(bk){const hz=Math.max(.5,v.half.z||1),gF=lcGY(p.x+fx*hz,p.z+fz*hz),gB=lcGY(p.x-fx*hz,p.z-fz*hz);gG=Math.max(gC,(gF+gB)/2)} /* bikes have small wheels: never lag below the road on a rise or dip */const gy=gG+(v.bottom||v.half.y),ny=p.y+(gy-p.y)*Math.min(1,dt*10);p.y=bk?Math.max(ny,gy-.03):ny;c.pit=(c.pit||0)+(lcPitch(p.x,p.z,v.hd)-(c.pit||0))*Math.min(1,dt*6)}_q.setFromEuler(new THREE.Euler(c.pit,v.hd,0,'YXZ'));b.quaternion.set(_q.x,_q.y,_q.z,_q.w);b.velocity.set(0,0,0);
@@ -33320,7 +33337,7 @@ function livingTick(dt){try{goersTick(dt)}catch(e){}try{streetFrame(dt)}catch(e)
     if(w&&!c.emerg&&!(c.flr>performance.now())&&!c.special&&!c.shotStop&&!(c.bumpT>0)&&!c.spin&&!(P.seat&&P.seat.car===c)){c.lodT=(c.lodT||0)+dt;if(c.lodT<w)continue;q=Math.min(.06,c.lodT)}else if(c.lodT)q=Math.min(.06,dt+c.lodT);c.lodT=0;lcCarTick(c,q)}
   {const sc=P.seat&&P.seat.car;if(sc&&!sc.proxy&&LC.cars.includes(sc)&&!(P.dead||P.drive||P.mount||sleep)){const q=vehSeat(P.seat);if(q){P.seat.last.set(q.x,q.y,q.z);P.pos.copy(P.seat.last);P.vel.set(0,0,0);P.face=q.yaw}}} // the seat is placed before the cab moves, so put it back on the cab now or the rider shakes
   LC.t-=dt;if(LC.t>0)return;LC.t=.3;
-  const wOut=lcOpenK();for(const c of LC.cars.slice()){const p=c.e.b.position;if(c.special)continue;if((lcFar(p)>160||c.open&&(c.hardy??(c.hardy=Math.random()))>=wOut&&!(P.seat&&P.seat.car===c))&&!lcSeen(p.x,p.z))lcCarRemove(c)}
+  const wOut=lcOpenK();for(const c of LC.cars.slice()){const p=c.e.b.position;if(c.special)continue;if((lcFar(p)>160||c.open&&(c.hardy??(c.hardy=Math.random()))>=wOut&&!(P.seat&&P.seat.car===c))&&!lcCarSeen(p))lcCarRemove(c)}
   for(const m of LC.peds.slice()){if(!mobs.includes(m)){LC.peds.splice(LC.peds.indexOf(m),1);continue}if(lcFar(m.pos)>150&&!lcSeen(m.pos.x,m.pos.z))lcPedRemove(m)}
   // one new car or person at a time: building both in the same frame was a visible stall while driving
   if(performance.now()-FRAME_T0>FRAME_BUDGET*.6){LC.t=.05;return}

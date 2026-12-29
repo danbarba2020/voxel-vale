@@ -13,9 +13,9 @@ const ctx={CANNON,THREE,world,scene,dyn,RAGS,worldGroup:{},RAG_GREV:0,W:20,D:20,
   G_RAG:16,G_STATIC:1,G_BODY:4,ragMat:new CANNON.Material(),RAG_JOINTS:[['torso','head',.5,.5]],
   getRaw:(x,y,z)=>vox.get(key(x,y,z))||0,shGet:()=>0,shBoxes:()=>[],console,
   P:{mount:null},freeObj:()=>{},mobs:[],KNOCK:[],CORPSES:[],performance:{now:()=>1},setTimeout:()=>{},
-  animalRag:()=>null,buskDrop:()=>{},dropPockets:()=>{},fallInit:()=>{},lifeSnap:()=>null,noteFallen:()=>null,npcDropHeld:()=>{},bodyQuiet:false,saveLife:()=>{},saveBodies:()=>{}};
+  animalRag:()=>null,jointsOn:(rig,on)=>{rig.jOn=on},buskDrop:()=>{},dropPockets:()=>{},fallInit:()=>{},lifeSnap:()=>null,noteFallen:()=>null,npcDropHeld:()=>{},bodyQuiet:false,saveLife:()=>{},saveBodies:()=>{}};
 vm.createContext(ctx);
-vm.runInContext(section('function bodyInWater(', 'function makeRagdoll(')+section('function makeRagdoll(', '// legs are stiff')+
+vm.runInContext(section('function bodyInWater(', 'function makeRagdoll(')+section('function makeRagdoll(', '// Tip upright bodies')+
   section('function ragExtentY(', '// ================= MELEE WEIGHT')+
   section('function animalBulletDamage(', 'function isHeadKillGun(')+
   section('function killMob(m,from,imp){','// ---- NPC held items:'),ctx);
@@ -51,6 +51,7 @@ const {root:person,rig:personRig}=makeRig(8,3.5,8);person.userData.rag=personRig
 const mob={g:person,pos:new THREE.Vector3(8,3.5,8),spec:{k:'person'},rig:{height:2}};
 ctx.mobs.push(mob);call('killMob',mob);
 assert(mob.dead);assert.equal(ctx.mobs.length,0);assert.equal(RAGS.size,1);
+assert.equal(mob.rig.jOn,true,'human joints are enabled before creating the corpse');
 call('killMob',mob);assert.equal(RAGS.size,1,'death is idempotent');
 for(const r of RAGS)call('removeRagdoll',r,true);
 // If ragdoll creation fails, the visible corpse remains in the world.

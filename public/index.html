@@ -909,7 +909,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1030</div>
+<div class="lver">v1.1031</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -30475,7 +30475,7 @@ function lodPeople(){const cx=camera.position.x,cz=camera.position.z,far=Math.ma
   for(const e of dyn){if(!e.veh||!e.m||e===P.drive)continue;const p=e.b?e.b.position:e.m.position;cast(e.m,Math.hypot(p.x-cx,p.z-cz)<45)}}
 renderer.shadowMap.autoUpdate=false;let shFrame=0;
 // first person hides your body, which also took your shadow with it. The body stays hidden from the camera but is switched on for the shadow pass only
-let fpShadowOn=false;{const sm=renderer.shadowMap,orig=sm.render;sm.render=function(l,sc,c){const off=shCasterCull();try{if(fpShadowOn&&!player.visible){player.visible=true;try{return orig.call(this,l,sc,c)}finally{player.visible=false}}return orig.call(this,l,sc,c)}finally{for(let i=0;i<off.length;i++)off[i].castShadow=true;off.length=0}}}
+let fpShadowOn=false;{const sm=renderer.shadowMap,orig=sm.render;sm.render=function(l,sc,c){if(!sm.enabled||!(sm.autoUpdate||sm.needsUpdate)||!l.length)return orig.call(this,l,sc,c); /* no shadows being redrawn, so nothing to work out */const off=shCasterCull();try{if(fpShadowOn&&!player.visible){player.visible=true;try{return orig.call(this,l,sc,c)}finally{player.visible=false}}return orig.call(this,l,sc,c)}finally{for(let i=0;i<off.length;i++)off[i].castShadow=true;off.length=0}}}
 // ---- SHADOW CASTER CULLING (no visual change) ----
 // The sun's shadow box is ~156 blocks square round you, and every chunk mesh inside it used to be drawn into the shadow map, including the half
 // of the city behind the camera. Seen from the sun the shadow map is a flat picture: a caster can only darken a surface that sits at the same
@@ -33737,19 +33737,20 @@ function rayGrid(){if(RT_EDIT){RT_EDIT=false;RAYT.dirty=true}const S=RAYT.S,px=M
 function raySetup(){const U={};for(const k of['tGrid','tCol','tDep'])U[k]={value:null};Object.assign(U,{uOrg:{value:RAYT.org},uS:{value:RAYT.S},uSun:{value:LIGHTDIR},uSunC:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uTop:sky.material.uniforms.uTop,uMid:sky.material.uniforms.uMid,uHor:sky.material.uniforms.uHor,uIP:{value:camera.projectionMatrixInverse},uCW:{value:camera.matrixWorld},uVP:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uRes:{value:new THREE.Vector2()},uTime:{value:0},uWet:{value:0},uSea:{value:0},uFog:{value:new THREE.Vector2()}});
   RAYT.U=U;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));const mk=(f,dw)=>{const m=new THREE.Mesh(g,new THREE.ShaderMaterial({uniforms:U,vertexShader:RT_VS,fragmentShader:f,glslVersion:THREE.GLSL3,depthTest:dw,depthWrite:dw,depthFunc:THREE.AlwaysDepth}));m.frustumCulled=false;const sc=new THREE.Scene();sc.add(m);return sc};RAYT.out=mk(RT_OUT,true);RAYT.cam=new THREE.Camera()}
 function rayFree(){if(RAYT.A){RAYT.A.depthTexture.dispose();RAYT.A.dispose();RAYT.A=null}if(RAYT.tex){RAYT.tex.dispose();RAYT.tex=null}RAYT.data=RAYT.back=RAYT.bo=null;RAYT.org.set(1e9,0,0)}
-const _rs=new THREE.Vector2();function drawFrame(){if(PCOS.cover)return; // the computer's screen fills the view: nothing behind it needs drawing
+const _rs=new THREE.Vector2(),RT_SPR=new THREE.Scene();RT_SPR.autoUpdate=false; // its children are borrowed, not added: they stay where they are in the world
+function drawFrame(){if(PCOS.cover)return; // the computer's screen fills the view: nothing behind it needs drawing
   if(!RAYT.on||menuOpen||BN.on){renderer.render(scene,camera);return}
   if(!RAYT.U)raySetup();rayGrid();renderer.getDrawingBufferSize(_rs);const w=_rs.x,h=_rs.y,U=RAYT.U;if(!RAYT.A||RAYT.A.width!==w||RAYT.A.height!==h){if(RAYT.A){RAYT.A.depthTexture.dispose();RAYT.A.dispose()}
     const o={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,generateMipmaps:false};RAYT.A=new THREE.WebGLRenderTarget(w,h,o);RAYT.A.depthTexture=new THREE.DepthTexture(w,h,THREE.UnsignedIntType)}
   // name tags and speech bubbles are left out here and drawn on top at the end, so their text stays sharp
-  RAYT.pass=1;try{renderer.setRenderTarget(RAYT.A);renderer.render(scene,camera)}finally{RAYT.pass=0}const inf=renderer.info,au=inf.autoReset;inf.autoReset=false;const sm=renderer.shadowMap.needsUpdate;
+  RT_SPR.children.length=0;RAYT.pass=1;try{renderer.setRenderTarget(RAYT.A);renderer.render(scene,camera)}finally{RAYT.pass=0}const inf=renderer.info,au=inf.autoReset;inf.autoReset=false;const sm=renderer.shadowMap.needsUpdate;
   U.tGrid.value=RAYT.tex;U.tCol.value=RAYT.A.texture;U.tDep.value=RAYT.A.depthTexture;U.uCam.value.setFromMatrixPosition(camera.matrixWorld);U.uVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);U.uRes.value.set(w,h);U.uTime.value=clock.elapsedTime%1000;U.uFog.value.set(scene.fog?scene.fog.near:1e5,scene.fog?scene.fog.far:2e5);U.uWet.value=WX.pk==='rain'?Math.min(1,WX.pre||0):0;U.uSea.value=worldMode==='space'?0:water.position.y;U.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);U.uAmb.value.copy(hemi.color).multiplyScalar(hemi.intensity);
-  try{renderer.setRenderTarget(null);renderer.render(RAYT.out,RAYT.cam);const ac=renderer.autoClear;renderer.autoClear=false;RAYT.pass=2;try{renderer.render(scene,camera)}finally{RAYT.pass=0;renderer.autoClear=ac}}finally{renderer.setRenderTarget(null);inf.autoReset=au;renderer.shadowMap.needsUpdate=sm}}
+  try{renderer.setRenderTarget(null);renderer.render(RAYT.out,RAYT.cam);const ac=renderer.autoClear;renderer.autoClear=false;/* only the sprites the first pass met: going through the whole world a second time just for these cost the processor nearly a frame's work again */if(RT_SPR.children.length){RT_SPR.fog=scene.fog;try{renderer.render(RT_SPR,camera)}finally{renderer.autoClear=ac}}else renderer.autoClear=ac}finally{renderer.setRenderTarget(null);inf.autoReset=au;renderer.shadowMap.needsUpdate=sm}}
 function raySet(n){RAYT.on=RAYT.ok&&n?1:0;try{localStorage.setItem('vv-rt',RAYT.on)}catch(e){}const q=$('rtSel');if(q)q.value=String(RAYT.on);if(!RAYT.on)rayFree();DYN.f=[];DYN.t=DYN.bad=DYN.good=0}
 {const q=$('rtSel');if(q){q.value=String(RAYT.on);if(!RAYT.ok)q.closest('.prow').hidden=true;q.addEventListener('change',()=>raySet(+q.value))}}
 // ================= MEMORY: three.js keeps a model's data (in the tab and on the graphics card) until it's told to let go, even after the model has left the world. Dead bodies, cars that drove off,
 // chat bubbles and so on piled up until the browser ran out. Everything drawn is noted here, and whatever has been out of the world for a while is let go of. Harmless if it comes back: it's just sent again
-const GM={set:new Map(),tex:new Map(),t:0,now:0,freed:0};{const rb=renderer.renderBufferDirect;renderer.renderBufferDirect=function(cam,sc,g,mat,o,gr){if(RAYT.pass&&!!(o&&o.isSprite)!==(RAYT.pass===2))return;if(g)GM.set.set(g,GM.now);if(o&&o.isSprite&&mat&&mat.map)GM.tex.set(mat.map,GM.now);return rb.call(this,cam,sc,g,mat,o,gr)}}
+const GM={set:new Map(),tex:new Map(),t:0,now:0,freed:0};{const rb=renderer.renderBufferDirect;renderer.renderBufferDirect=function(cam,sc,g,mat,o,gr){if(RAYT.pass===1&&o&&o.isSprite){RT_SPR.children.push(o);return} /* tags and bubbles: noted here, drawn last */if(g)GM.set.set(g,GM.now);if(o&&o.isSprite&&mat&&mat.map)GM.tex.set(mat.map,GM.now);return rb.call(this,cam,sc,g,mat,o,gr)}}
 function memTick(dt){GM.now+=dt;GM.t-=dt;if(GM.t>0)return;GM.t=6;const G=new Set(),T=new Set();scene.traverse(o=>{if(o.geometry)G.add(o.geometry);if(o.isSprite&&o.material&&o.material.map)T.add(o.material.map)});
   for(const[g,t]of GM.set)if(GM.now-t>12&&!G.has(g)){GM.set.delete(g);g.dispose();GM.freed++}
   for(const[x,t]of GM.tex)if(GM.now-t>12&&!T.has(x)){GM.tex.delete(x);x.dispose()}}

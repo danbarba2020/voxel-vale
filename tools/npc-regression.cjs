@@ -9,7 +9,7 @@ function section(a,b){const i=html.indexOf(a),j=html.indexOf(b,i+a.length);asser
 const vox=new Map(),key=(x,y,z)=>[x,y,z].join(',');
 for(let x=0;x<20;x++)for(let z=0;z<20;z++)vox.set(key(x,2,z),1);
 const world=new CANNON.World({gravity:new CANNON.Vec3(0,-24,0)}),scene=new THREE.Scene(),dyn=[],RAGS=new Set();
-const ctx={CANNON,THREE,world,scene,dyn,RAGS,W:20,D:20,H:96,WLS:9.82,SHP:{size:0},NONSOLID:new Set(),
+const ctx={CANNON,THREE,world,scene,dyn,RAGS,worldGroup:{},RAG_GREV:0,W:20,D:20,H:96,WLS:9.82,SHP:{size:0},NONSOLID:new Set(),
   G_RAG:16,G_STATIC:1,G_BODY:4,ragMat:new CANNON.Material(),RAG_JOINTS:[['torso','head',.5,.5]],
   getRaw:(x,y,z)=>vox.get(key(x,y,z))||0,shGet:()=>0,shBoxes:()=>[],console,
   P:{mount:null},freeObj:()=>{},mobs:[],KNOCK:[],CORPSES:[],performance:{now:()=>1},setTimeout:()=>{},

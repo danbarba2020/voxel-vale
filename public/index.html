@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1104</div>
+<div class="lver">v1.1105</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -4157,7 +4157,8 @@ function removeDyn(e){if(e.veh&&e.veh._fi)fpDrop(e.veh);
 }
 function settle(e){
   const q=e.b.quaternion,p=e.b.position,v=new CANNON.Vec3(),t=new CANNON.Vec3();
-  for(const[x,y,z,id]of e.local){t.set(x,y,z);q.vmult(t,v);const wx=Math.floor(v.x+p.x),wy=Math.floor(v.y+p.y),wz=Math.floor(v.z+p.z);if(inB(wx,wy,wz)&&!vox[I(wx,wy,wz)])setV(wx,wy,wz,id)}
+  const held=new Set(REGEN.map(r=>I(r.w[0],r.w[1],r.w[2]))); // spots waiting to grow back stay free
+  for(const[x,y,z,id]of e.local){t.set(x,y,z);q.vmult(t,v);const wx=Math.floor(v.x+p.x),wy=Math.floor(v.y+p.y),wz=Math.floor(v.z+p.z);if(inB(wx,wy,wz)&&!vox[I(wx,wy,wz)]&&!held.has(I(wx,wy,wz)))setV(wx,wy,wz,id)}
   removeDyn(e);
 }
 function wakeNear(x,y,z,r){for(const e of dyn){const p=e.b.position;if((p.x-x)**2+(p.y-y)**2+(p.z-z)**2<r*r)e.b.wakeUp()}}
@@ -5487,12 +5488,12 @@ function checkFloating(seeds,blast,regrow,end){
     const list=[];for(const c of local){const x=c%W,z=Math.floor(c/W)%D,y=Math.floor(c/(W*D));list.push([x,y,z,vox[c]])}
     if((blast||regrow)&&!end&&treeList(list)&&(regrow||blast.r>9||RP.B.length+dyn.length*.5>26)){treeCrumble(list);continue}
     if(list.length>24&&(blast||regrow||end||!list.every(q=>TREE.has(q[3])))){if(RP.R){colRun(list,{end:end||(blast||regrow?'back':'stay')});continue}colLoad()}colProgs(list);
-    const was=regrow||(blast&&list.length>BODY_MAX)?regenNote(list):null;
+    const back=end?end==='back':!!(regrow||blast),was=back?regenNote(list):null; // whatever grows back must not also turn into blocks where it lands
     for(const[x,y,z]of list)setV(x,y,z,0);
     regenQueue(was);
     if(list.length>BODY_MAX){const step=Math.ceil(list.length/40);for(let i=0;i<list.length;i+=step){const[x,y,z,id]=list[i];spawnDebris(x+.5,y+.5,z+.5,id,[0,0,0]);if(i%(step*4)===0)puff(x+.5,y+.5,z+.5,2.5,0x8a8a8e)}continue}
     if(list.length<=2){for(const[x,y,z,id]of list)spawnDebris(x+.5,y+.5,z+.5,id,[0,0,0]);continue}
-    const e=makeBody(list);e.b.angularVelocity.set((Math.random()-.5)*.6,0,(Math.random()-.5)*.6);out.push(e);
+    const e=makeBody(list,{settle:!back});e.ghost=back;e.b.angularVelocity.set((Math.random()-.5)*.6,0,(Math.random()-.5)*.6);out.push(e);
   }
   return out;
 }
@@ -5562,7 +5563,11 @@ function rgGroup(cells){ // cells: [x,y,z,id,shape,variant,rotation]
 function rgStart(cells,real){const by=new Map();
   cells.forEach((c,i)=>{const k=(c[0]>>5)+','+(c[2]>>5);let g=by.get(k);if(!g)by.set(k,g={c:[],q:[]});g.c.push(c);if(real)g.q.push(real[i])});
   for(const g of by.values()){const f={wg:worldGroup,g:null,c:g.c,q:g.q,qi:0,t0:0,set:0,ci:new Set(g.c.map(c=>Math.floor(c[0]/CS)+NCX*Math.floor(c[2]/CS))),keys:real?null:g.c.map(c=>I(c[0],c[1],c[2]))};if(f.keys)for(const k of f.keys)RGWATCH.add(k);RGF.push(f)}}
+// a laptop, a rug and the like: true while what it stands on (or hangs from) isn't back yet
+function rgNoFooting([x,y,z,v,sh,fv]){const t=shType(sh||0);if(!(t?THIN_SH.has(t)||(t===SH.SLAB&&v===7):FURN.has(v)&&v!==DECOR_T&&!DOOR_BITS.has(v)))return false;
+  const u=get(x,v===48&&HANG48.has((fv||0)&31)?y+1:y-1,z);return!u||u===38}
 function rgPlace(q,now){const[x,y,z,v,sh,fv,fr]=q.w;if(rgTaken(q))return;if(rgOnPlayer(x,y,z,v)){q.due=now+1500;REGEN.push(q);return}
+  if(rgNoFooting(q.w)&&(q.tries=(q.tries||0)+1)<=15){q.due=now+1000;REGEN.push(q);return}
   const k=I(x,y,z);if(FIRE.m.size)for(const[a,b,c]of FIRE_N.concat([[0,0,0]]))FIRE.m.delete(I(x+a,y+b,z+c)); // regrowth smothers the flames on it
   if(fv!=null)furnVar.set(k,fv);if(fr!=null)furnRot.set(k,fr);RG_ON=RG_SOFT=true;const pg=PT_GUARD;PT_GUARD=q.by||null;try{setV(x,y,z,v);if(sh)setShape(x,y,z,sh)}finally{RG_ON=RG_SOFT=false;PT_GUARD=pg}}
 function rgFadeTick(now){let made=false;const t0=performance.now();for(let i=RGF.length-1;i>=0;i--){const f=RGF[i],gone=f.wg!==worldGroup;
@@ -5575,7 +5580,7 @@ function rgFadeTick(now){let made=false;const t0=performance.now();for(let i=RGF
   if(f.g){f.wg.remove(f.g);for(const m of f.g.children){m.geometry.dispose();m.material.dispose()}}if(f.keys)for(const k of f.keys)RGWATCH.delete(k);RGF.splice(i,1)}}
 function regenTick(){const now=performance.now();rgFadeTick(now);if(!REGEN.length||now<rgNext)return;rgNext=now+150;
   const due=[];for(let i=REGEN.length-1;i>=0;i--){const q=REGEN[i];if(now<q.due)continue;if(rgTaken(q)){REGEN.splice(i,1);continue}if(rgOnPlayer(q.w[0],q.w[1],q.w[2],q.w[3])){q.due=now+1500;continue}due.push(q);REGEN.splice(i,1)}
-  if(!due.length)return;const cells=due.map(q=>[q.w[0],q.w[1],q.w[2],q.w[3],q.w[4]||0,q.w[5]||0,q.w[6]||0]);rgStart(cells,due);
+  if(!due.length)return;due.sort((a,b)=>a.w[1]-b.w[1]);const cells=due.map(q=>[q.w[0],q.w[1],q.w[2],q.w[3],q.w[4]||0,q.w[5]||0,q.w[6]||0]);rgStart(cells,due);
   if(MP.role)for(let i=0;i<cells.length;i+=1500)sendUp({t:'rgf',c:cells.slice(i,i+1500).map(c=>[c[0],c[1],c[2],encV(c[3]),c[4],c[5],c[6]])})}
 // another player's blocks are growing back: show the same fade here (their block edits follow when it finishes)
 function rgRecv(d){if(!Array.isArray(d.c))return;const cells=[];for(const c of d.c.slice(0,1500)){if(!Array.isArray(c))continue;const[x,y,z]=c;if(![x,y,z].every(Number.isInteger)||!inB(x,y,z)||vox[I(x,y,z)])continue;const id=decV(c[3]);if(id>0&&COL[id])cells.push([x,y,z,id,c[4]|0,c[5]|0,c[6]|0])}if(cells.length)rgStart(cells,null)}
@@ -31632,6 +31637,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
     if(e.kind==='bomb'){e.fuse-=dt;e.m.scale.setScalar(e.fuse<1&&Math.floor(e.fuse*10)%2?1.25:1);if(e.fuse<=0){const p=e.b.position;removeDyn(e);explode(p.x,p.y,p.z,e.power)}continue}
     if(e.npc)updateNpc(e,dt);
     const still=e.b.velocity.length()<.3&&e.b.angularVelocity.length()<.3;e.still=still?e.still+dt:0;
+    if(e.ghost&&(e.still>1.2||e.t>6)){removeDyn(e);continue}
     if(e.settle&&(e.still>1.2||e.t>25))settle(e);
   }
   if(tick%30===0)for(const[k,c]of colliders)if(tick-c.t>60){world.removeBody(c.b);colliders.delete(k)}

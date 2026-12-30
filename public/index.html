@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1108</div>
+<div class="lver">v1.1109</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -33045,18 +33045,20 @@ function risePose(){const R=P.rising;if(!R)return;const[,a,hy,hz,leg,arm]=riseAt
   part('legL',legL,leg);part('legR',legR,lag[4]);part('armL',armL,arm);part('armR',armR,lag[5]);
   const hd=player.userData.rag.head;if(hd&&R.head){if(e<1&&R.from.head)hd.quaternion.slerpQuaternions(R.from.head,R.head,e);else hd.quaternion.copy(R.head)}}
 // NPC cars are moved by hand and only look ahead in a cone, so turns, merges, shoves and spawns used to let them drive straight through each other.
-// Every tick, any two overlapping traffic cars (oriented boxes) are pushed apart and the one driving into the other loses speed. A car that is gridlock-ghosting is left alone on purpose.
+// Every tick, a traffic car overlapping any other vehicle (oriented boxes) is pushed out of it and loses speed. Nothing drives through anything:
+// parked cars, wrecks and a crew's engine that has arrived don't budge, and traffic gives way to an emergency vehicle by being shoved most of the way.
 function lcCarSep(c){
-  if(c.ghost>0)return;const e=c.e,v=e.veh,p=e.b.position,sn=Math.sin(v.hd),cs=Math.cos(v.hd),hx=v.half.x*.92,hz=v.half.z*.96;
-  for(const o of LC.cars){
-    if(o===c||o.ghost>0||!o.e||!o.e.veh||o.e.veh.dead)continue;const w=o.e.veh,q=o.e.b.position;
-    if(Math.abs(q.y-p.y)>3)continue;const dx=q.x-p.x,dz=q.z-p.z;if(dx*dx+dz*dz>(v.half.z+w.half.z+1)**2)continue;
-    const qs=Math.sin(w.hd),qc=Math.cos(w.hd),qx=w.half.x*.92,qz=w.half.z*.96;let best=1e9,ax=0,az=0;
+  const e=c.e,v=e.veh,p=e.b.position,sn=Math.sin(v.hd),cs=Math.cos(v.hd),hx=v.half.x*.92,hz=v.half.z*.96;
+  for(const o of dyn){
+    const w=o.veh;if(!w||o===e||o===P.drive||o.coast||w.info.air||w.info.water||bikeUnmanned(o))continue; // (your own car is vehCollide's job)
+    const q=o.b.position;if(Math.abs(q.y-p.y)>3)continue;const dx=q.x-p.x,dz=q.z-p.z;if(dx*dx+dz*dz>(v.half.z+w.half.z+1)**2)continue;
+    const oc=o.ai,qh=oc?w.hd:vehHeading(o.b),qs=Math.sin(qh),qc=Math.cos(qh),qx=w.half.x*.92,qz=w.half.z*.96;let best=1e9,ax=0,az=0;
     for(const[a0,a1]of[[sn,cs],[cs,-sn],[qs,qc],[qc,-qs]]){
       const r1=hx*Math.abs(a0*cs-a1*sn)+hz*Math.abs(a0*sn+a1*cs),r2=qx*Math.abs(a0*qc-a1*qs)+qz*Math.abs(a0*qs+a1*qc),d=dx*a0+dz*a1,ov=r1+r2-Math.abs(d);
       if(ov<=0){best=-1;break}if(ov<best){best=ov;ax=d<0?-a0:a0;az=d<0?-a1:a1}}
     if(best<=0)continue;
-    const k=Math.min(best,1.2)*.5;p.x-=ax*k;p.z-=az*k;q.x+=ax*k;q.z+=az*k; // ax,az point from this car toward the other
+    const still=!oc||(oc.arrived||oc.shotStop)&&!(oc.v>.1),share=still?0:c.emerg&&!oc.emerg?.9:oc.emerg&&!c.emerg?.1:.5; // how much of the push the other one takes
+    const k=Math.min(best,1.2);p.x-=ax*k*(1-share);p.z-=az*k*(1-share);q.x+=ax*k*share;q.z+=az*k*share; // ax,az point from this car toward the other
     const into=ax*sn+az*cs;if(into>0&&c.v>0)c.v*=Math.max(.2,1-into*Math.min(1,best)*.8)}}
 // someone who won't get out of the road: after a good while of waiting and honking the driver backs up, checks that it's clear, and goes round them. c.gr: {q: who, ph: 1 backing up, 2 going round, t, s: side}
 const GR_WAIT=9;
@@ -33101,7 +33103,7 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   if(dist<(wp.turn||wp.uturn?2.4:1.8)||passed||c.wpT>16){c.wps.shift();c.wpT=0;return}
   const want=Math.atan2(dx,dz),err=Math.atan2(Math.sin(want-v.hd),Math.cos(want-v.hd));if(!(c.bumpT>0)&&!(c.gr&&c.gr.ph===1))v.hd+=Math.max(-dt*2.4,Math.min(dt*2.4,err))*Math.min(1,c.v/3+.3);if(c.spin){v.hd+=c.spin*dt;c.spin*=Math.pow(.05,dt);if(Math.abs(c.spin)<.02)c.spin=0}
   // look ahead: cars in front, crossing traffic, wrecks and parked cars, you, anyone on foot
-  const fx=Math.sin(v.hd),fz=Math.cos(v.hd),reach=5+c.v*.7;let block=false,cb=false;
+  const fx=Math.sin(v.hd),fz=Math.cos(v.hd),reach=5+c.v*.7;let block=false,cb=false,wall=false; // wall: what's ahead is parked, so there's no edging through it
   const ahead=(x,z,r,ra)=>{const ax=x-p.x,az=z-p.z,along=ax*fx+az*fz,side=Math.abs(ax*fz-az*fx);return along>0&&along<reach+(ra!=null?ra:r)&&side<1.7+r};
   c.blk=null;for(const o of LC.cars)if(o!==c&&ahead(o.e.b.position.x,o.e.b.position.z,1,(v.half.z||1.5)+((o.e.veh&&o.e.veh.half.z)||1.5)-1.2)){cb=true;c.blk=o;break}
   // cars on a crossing course: the one with the lower id has right of way, the other waits, so nobody T-bones at a junction
@@ -33109,7 +33111,8 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
     const ofx=Math.sin(ov.hd),ofz=Math.cos(ov.hd);if(Math.abs(fx*ofz-fz*ofx)<.5)continue;
     const vx=ofx*o.v-fx*c.v,vz=ofz*o.v-fz*c.v,vv=vx*vx+vz*vz;let t=vv>.01?-(rx*vx+rz*vz)/vv:0;t=Math.max(0,Math.min(2.4,t));
     const qx=rx+vx*t,qz=rz+vz*t,thr=(v.half.z+ov.half.z)*.8;if(qx*qx+qz*qz<thr*thr&&(rx*fx+rz*fz)>-1.5){cb=true;break}}
-  if(!cb)for(const q of dyn){if(!q.veh||q===e||q.ai||bikeUnmanned(q))continue;const qp=q.b.position;if(Math.abs(qp.y-p.y)<4&&ahead(qp.x,qp.z,Math.max(q.veh.half.x,q.veh.half.z)*.9)){cb=true;break}}
+  if(!cb)for(const q of dyn){if(!q.veh||q===e||q.ai||bikeUnmanned(q))continue;const qp=q.b.position;if(Math.abs(qp.y-p.y)<4&&ahead(qp.x,qp.z,Math.max(q.veh.half.x,q.veh.half.z)*.9)){cb=wall=true;break}}
+  if(c.blk&&(c.blk.arrived||c.blk.shotStop))wall=true;
   // going round somebody: only what's really in front of the bumper stops it, not everyone within a lane's width
   const G2=c.gr&&c.gr.ph===2,near=(x,z)=>{const ax=x-p.x,az=z-p.z,al=ax*fx+az*fz;return al>0&&al<(v.half.z||1.5)+.8+c.v*.45&&Math.abs(ax*fz-az*fx)<(v.half.x||.9)+.42},onFoot=(x,z)=>G2?near(x,z):ahead(x,z,.3);let who=null;
   if(onFoot(P.pos.x,P.pos.z)&&Math.abs(P.pos.y-p.y)<4){block=true;if(!P.drive&&!P.dead)who='me'}
@@ -33124,14 +33127,14 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   if(c.ghost>0){c.ghost-=dt;cb=false}
   if(c.sl){const k=Math.pow(.1,dt);c.sl.x*=k;c.sl.z*=k;if(Math.hypot(c.sl.x,c.sl.z)<.2)c.sl=null}
   const sgV=c.emerg||flr?(c.sigWait=false,Infinity):tlCarCheck(c,p,fx,fz,v);c.queued=!!(cb&&c.blk&&(c.blk.sigWait||c.blk.queued));
-  const stop=block||cb,slowT=wp.turn&&dist<(flr?13:9)?(flr?8.5:6):c.max*(c.emerg?1.4:flr?1.85:c.hurry>performance.now()?1.35:1),tgt=Math.min(sgV,stop?0:Math.abs(err)>.9?(flr?5:3):Math.abs(err)>.5?(flr?6.5:4.5):slowT);
+  const stop=block||cb,slowT=c.ghost>0?2.5:wp.turn&&dist<(flr?13:9)?(flr?8.5:6):c.max*(c.emerg?1.4:flr?1.85:c.hurry>performance.now()?1.35:1),tgt=Math.min(sgV,stop?0:Math.abs(err)>.9?(flr?5:3):Math.abs(err)>.5?(flr?6.5:4.5):slowT);
   let grV=null;try{grV=flr||disIsOn&&disIsOn()&&DIS.ph==='active'?null:lcGoRound(c,dt,cb?null:who,fx,fz)}catch(er){c.gr=null;console.error(er)}
   if(grV!=null&&grV<=0||c.gr&&c.gr.ph===1){c.v+=((grV||0)-c.v)*Math.min(1,dt*3.2)}
   else if(c.bumpT>0){c.bumpT-=dt;c.v*=Math.pow(.5,dt)}else if(grV!=null&&!stop){c.v+=(Math.min(sgV,grV)-c.v)*Math.min(1,dt*1.6)}else{c.v+=(tgt-c.v)*Math.min(1,dt*(tgt<c.v?4:flr?2.1:1.2));if(sgV<c.v)c.v=Math.max(sgV,c.v-10*dt);if(c.v<.05)c.v=0}
   // waiting at a red, or queued behind someone who is, isn't being stuck
   c.stuckT=(stop||sgV<.05)&&!c.sigWait&&!c.queued?c.stuckT+dt:0;
-  if(cb&&c.stuckT>12&&!(c.ghost>0))c.ghost=4; // gridlock breaker: roll through other cars for a few seconds
-  if(c.emerg&&cb&&c.v<.5){c.emT=(c.emT||0)+dt;if(c.emT>2.2&&!(c.ghost>0)){c.ghost=3;c.emT=0}}else c.emT=0; // an emergency vehicle doesn't wait in a queue at a red: it works its way through
+  if(cb&&!wall&&c.stuckT>12&&!(c.ghost>0))c.ghost=4; // gridlock breaker: stop giving way and edge forward for a few seconds (lcCarSep keeps the cars apart)
+  if(c.emerg&&cb&&!wall&&c.v<.5){c.emT=(c.emT||0)+dt;if(c.emT>2.2&&!(c.ghost>0)){c.ghost=3;c.emT=0}}else c.emT=0; // an emergency vehicle doesn't wait in a queue at a red: it works its way through
   if(c.stuckT>25&&!c.special&&!lcCarSeen(p)){lcCarRemove(c);return}
   {const mx=fx*c.v+(c.sl?c.sl.x:0),mz=fz*c.v+(c.sl?c.sl.z:0),L=Math.hypot(mx,mz),rr=v.half.x;
     // a skidding car stops at walls instead of sliding through them

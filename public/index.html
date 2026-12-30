@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1099</div>
+<div class="lver">v1.1100</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5945,6 +5945,7 @@ const SFX=(()=>{
     gasHiss:(v=1)=>{nz(.05,1800,900,1.2,.5*v,'bandpass',0,false,.001);nz(3.2,4600,2600,.7,.16*v,'bandpass',.03,false,.05);nz(2.4,900,500,.8,.09*v,'bandpass',.05,false,.2)},
     cough:(v=1)=>{const p=.85+Math.random()*.4;for(const d of[0,.19+Math.random()*.05]){nz(.05,1500*p,700*p,1.2,.34*v,'bandpass',d,false,.003);nz(.12,620*p,330*p,2.4,.42*v,'bandpass',d+.012,false,.012);tn(.09,170*p,110*p,.16*v,'sawtooth',d+.012,.012)}},
     toss:(v=1)=>{nz(.28,300,1400,.8,.22*v,'bandpass')},
+    blowdart:(v=1)=>{nz(.1,700,2400,1.1,.42*v,'bandpass',0,false,.012);tn(.08,430,170,.26*v,'sine');nz(.16,5200,2800,1.6,.1*v,'bandpass',.045)},
     spray:(v=1)=>spray(v),
     // the paddles thump, a sharp breath in, and a heart picking up again
     revive:(v=1)=>{tn(.09,118,48,.7*v);nz(.03,1900,900,1.2,.4*v,'bandpass',0,false,.001);nz(.07,420,240,.9,.45*v,'lowpass',.004);nz(.42,520,1750,1.5,.3*v,'bandpass',.2,false,.16);nz(.3,1300,600,1.2,.12*v,'bandpass',.66,false,.05);for(const[a,g]of[[.95,.34],[1.13,.24],[1.72,.34],[1.9,.24]]){nz(.1,130,60,1.1,g*2.4*v,'lowpass',a,false,.008)}},
@@ -6625,7 +6626,7 @@ function itemSig(it){try{return JSON.stringify(it,(k,v)=>k==='count'||k==='icon'
 const EDIBLE_M=/chocolate|candy|sugar|honey|caramel|cheese|jelly|ice ?cream|cake|cookie|biscuit|bread|butter|cream|toffee|fudge|marshmallow|gingerbread/;
 // ================= AMMUNITION & RELOADING =================
 // every gun has a magazine (rounds loaded) and draws refills from a shared reserve of its ammo type. R reloads.
-const AMMO_KINDS={light:['Pistol Ammo','#ffd24a',240,36],heavy:['Rifle Ammo','#ff9a3a',300,60],shells:['Shotgun Shells','#e0483a',60,12],rockets:['Rockets','#c8d0d8',12,4],energy:['Energy Cells','#6ad8ff',200,40],fuel:['Fuel','#ff7a1a',300,80],arrows:['Arrows','#c9a87a',60,20],stones:['Sling Stones','#9aa0a6',60,20],harpoons:['Harpoons','#9aa3ad',30,6]};
+const AMMO_KINDS={light:['Pistol Ammo','#ffd24a',240,36],heavy:['Rifle Ammo','#ff9a3a',300,60],shells:['Shotgun Shells','#e0483a',60,12],rockets:['Rockets','#c8d0d8',12,4],energy:['Energy Cells','#6ad8ff',200,40],fuel:['Fuel','#ff7a1a',300,80],arrows:['Arrows','#c9a87a',60,20],stones:['Sling Stones','#9aa0a6',60,20],harpoons:['Harpoons','#9aa3ad',30,6],darts:['Blowpipe Darts','#3fae6a',60,20]};
 // class -> [ammo type, magazine size (0 = no magazine, draws straight from the reserve), seconds to reload (per shell for shell guns), starting reserve]
 const AMMO_SPEC={pistol:['light',12,1.3,48],revolver:['light',6,2.3,30],smg:['light',30,1.7,120],rifle:['heavy',30,2,120],mg:['heavy',80,3.4,240],minigun:['heavy',150,3.8,300],sniper:['heavy',5,2.6,20],shotgun:['shells',6,.45,24,1],launcher:['rockets',1,2.4,6],missile:['rockets',1,2.8,6],mortar:['rockets',1,3,6],laser:['energy',40,1.6,120],blaster:['energy',20,1.6,80],wand:['energy',15,1.4,60],flamethrower:['fuel',100,2.6,200],crossbow:['arrows',0,0,30],sling:['stones',0,0,30],bow:['arrows',0,0,30]};
 const AMMO={};const RL={it:null,t:0,dur:1};
@@ -6633,9 +6634,10 @@ function ammoReset(){RL.it=null;for(const k in AMMO_KINDS)AMMO[k]=0}
 function ammoLoad(o){ammoReset();if(o&&typeof o==='object')for(const k in AMMO_KINDS)AMMO[k]=Math.max(0,Math.min(AMMO_KINDS[k][2],Math.floor(+o[k]||0)))}
 ammoReset();
 const hpGun=it=>!!it&&/harpoon|spear ?gun/i.test(it.name||'');
-// a blowpipe is breath and a dart: no magazine, no reload, no bang, no flash
+// a blowpipe is breath and a dart of its own: no magazine, no reload, no bang, no flash
 const blowPipe=it=>!!it&&/blow ?(gun|pipe)/i.test(it.name||'');
-function ammoSpec(it){if(!it||!it.proj&&it.type!=='bow'||blowPipe(it))return null;
+function ammoSpec(it){if(!it||!it.proj&&it.type!=='bow')return null;
+  if(blowPipe(it))return it.type==='gun'?{k:'darts',mag:0,rl:0,res:AMMO_KINDS.darts[3],shell:false,inf:!!it.inf}:null;
   if(it.type==='bow'){const a=AMMO_SPEC.bow;return{k:a[0],mag:0,rl:0,res:a[3],shell:false,inf:!!it.inf}}
   if(it.type!=='gun'||it.proj.thrown||it.proj.returns||it.proj.lighter||it.proj.douse)return null;/* lighters and extinguishers don't take ammo */if(it.proj.fw)return{k:'rockets',mag:7,rl:2.6,res:28,shell:false,inf:!!it.inf};
   const gc=it.gclass||gunClassOf(String(it.name||'').toLowerCase());if(gc==='javelin'||gc==='boomerang')return null;
@@ -6656,6 +6658,7 @@ function ammoTake(k,n){n=Math.max(0,Math.floor(n));let got=Math.min(n,AMMO[k]||0
 function ammoItemModel(k){const g=G(),col=AMMO_KINDS[k][1],c=pc_(col),dk=sh_(col,.7),lt=sh_(col,1.25),wood=pc_('#b08a5a'),steel=pc_('#c9ced6'),brass=pc_('#d8a838'),cop=pc_('#c06a2a'),ink=pc_('#2a2d34');
   if(k==='arrows'){const arrow=(x,z,y0)=>{g.box(x,y0+2,z,1,18,1,wood);g.box(x,y0+20,z,1,3,1,steel);g.set(x,y0+23,z,steel);for(let y=y0;y<y0+5;y++){g.set(x-1,y,z,c);g.set(x+1,y,z,c)}};arrow(0,0,0);arrow(3,0,2);arrow(1,2,1);g.box(-1,10,-1,6,1,5,dk)}
   else if(k==='harpoons'){const hp=(x,z,y0)=>{g.box(x,y0,z,1,24,1,steel);g.box(x-1,y0+20,z,3,1,1,c);g.box(x-1,y0+19,z,1,1,1,dk);g.box(x+1,y0+19,z,1,1,1,dk);g.set(x,y0+24,z,lt)};hp(0,0,0);hp(4,1,2);hp(2,4,1);g.box(-1,8,0,7,2,5,ink)}
+  else if(k==='darts'){const hide=pc_('#6b4526'),dart=(x,z,y0)=>{g.box(x,y0,z,1,3,1,c);g.box(x-1,y0,z,3,2,1,c);g.box(x,y0,z-1,1,2,3,c);g.box(x,y0+3,z,1,11,1,wood);g.box(x,y0+14,z,1,3,1,steel)};for(const[x,z,y0]of[[1,1,1],[4,1,0],[7,1,2],[2,4,2],[5,4,1]])dart(x,z,y0);g.box(0,7,0,9,3,6,hide)}
   else if(k==='light'||k==='heavy'){const big=k==='heavy',h=big?5:4;g.box(0,0,0,12,5,7,(x,y,z)=>(y===0||x===0||x===11||z===0||z===6)?dk:c);g.box(2,1,7,8,3,1,ink);g.box(3,2,7,3,1,1,lt);for(let i=0;i<4;i++){g.box(1+i*3,5,2,2,h,2,brass);g.box(1+i*3,5+h,2,2,1,cop)}}
   else if(k==='shells'){for(const z of[0,4])for(let i=0;i<3;i++){const x=i*4;g.box(x,0,z,3,2,3,brass);g.box(x,2,z,3,7,3,c);g.box(x,9,z,3,1,3,dk)}}
   else if(k==='rockets'){g.cyl('y',3,0,3,2.2,14,steel);g.cyl('y',3,10,3,2.3,2,c);g.cyl('y',3,14,3,1.3,3,c);g.set(3,17,3,c);g.box(0,0,3,2,4,1,dk);g.box(5,0,3,2,4,1,dk);g.box(3,0,0,1,4,2,dk);g.box(3,0,5,1,4,2,dk)}
@@ -6786,6 +6789,7 @@ function ammoHud(){const el=$('ammo');if(!el)return;const it=inv[sel],sp=it&&!P.
 // flamethrower fuel by any everyday name. Only the bare word (with an amount or so), so "gas can", "fuel tank" and "gas mask" are still the things themselves
 const FUEL_REQ=/^(?:(?:give me|i need|i want|get me|spawn|can i (?:get|have)|please|some|more|extra|a|an|the|my|\d{1,3}|x|(?:box(?:es)?|cans?|canisters?|tanks?|bottles?|lit(?:re|er)s?|gallons?) of)\s+)*(?:flame ?thrower\s+)?(?:fuel|gas|gasoline|petrol|methane|propane|butane|diesel|kerosene|paraffin|lighter fluid)(?:\s+(?:ammo|refills?))?(?:\s+for\s+(?:(?:my|the|a|this)\s+)?flame ?thrower)?(?:\s+please)?$/i;
 function parseAmmoReq(t){
+  {const q=String(t).trim().replace(/[.!?]+$/,'');if(/\bblow ?(?:gun|pipe)\s+(?:darts?|ammo|ammunition)$|\bblow ?darts?\b(?! ?(?:gun|pipe))|\b(?:darts|ammo|ammunition) for (?:my |the |a |this )?blow ?(?:gun|pipe)\b/i.test(q)&&!/\b(with|that|shoots?|fires)\b/i.test(q)){const m=q.match(/\b(\d{1,3})\b/);return{k:'darts',n:m?Math.min(640,+m[1]):AMMO_KINDS.darts[3]}}}
   {const q=String(t).trim().replace(/[.!?]+$/,'');if(FUEL_REQ.test(q)){const m=q.match(/\b(\d{1,3})\b/),box=/\b(box|can|canister|tank|bottle)/i.test(q);return{k:'fuel',n:m?Math.min(640,+m[1]*(box?AMMO_KINDS.fuel[3]:1)):AMMO_KINDS.fuel[3]}}}
   if(!/\b(ammo|ammunition|bullets|rounds|cartridges|shotgun shells?|shotgun cartridges?|(\d+|boxes of|box of|some) shells?|(\d+|boxes of|box of) rounds?|rifle rounds?|pistol rounds?|energy cells?|rocket ammo|rockets|arrow ammo|arrows|quivers?|bundles? of arrows|crossbow bolts|fuel cans?|sling stones)\b/.test(t))return null;
   // "gun ammo", "ammo for my shotgun", "tommy gun bullets": they want the rounds, not another gun
@@ -29542,7 +29546,7 @@ const PROJ_TEX=(()=>{const c=document.createElement('canvas');c.width=c.height=6
 const projMats=new Map();function projMat(col,op=1,add=true){const k=col+op+add;if(!projMats.has(k))projMats.set(k,new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:op<1||add,opacity:op,blending:add?THREE.AdditiveBlending:THREE.NormalBlending,depthWrite:!add}));return projMats.get(k)}
 function projSprite(col,s,op=.9){const m=new THREE.Sprite(new THREE.SpriteMaterial({map:PROJ_TEX,color:new THREE.Color(col),transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false}));m.scale.setScalar(s);return m}
 const _cyl=new THREE.CylinderGeometry(1,1,1,8),_sph=new THREE.SphereGeometry(1,10,8),_box=new THREE.BoxGeometry(1,1,1),_cone=new THREE.ConeGeometry(1,1,8);
-function projStyle(it,q){const n=(it&&it.name||'').toLowerCase(),gc=it&&it.gclass||'';if(blowPipe(it))return'dart';if(q.lighter)return'flame';if(q.douse)return q.foam||/extinguisher/.test(n)?'foamjet':'water';
+function projStyle(it,q){const n=(it&&it.name||'').toLowerCase(),gc=it&&it.gclass||'';if(blowPipe(it))return'blowdart';if(q.lighter)return'flame';if(q.douse)return q.foam||/extinguisher/.test(n)?'foamjet':'water';
   if(/water|squirt|super ?soaker/.test(n))return'water';if(/bubble/.test(n))return'bubble';if(/freez|\bice|frost|cryo/.test(n)||q.fx==='ice')return'ice';if(/nerf|foam/.test(n))return'foam';if(/tranq|dart/.test(n))return'dart';
   if(/rail ?gun/.test(n))return'rail';if(q.fx==='lightning'||/tesla|lightning|zap/.test(n))return'zap';
   if(q.cannonball)return'cannonball';if(gc==='launcher'||/rocket|bazooka|rpg|missile/.test(n))return'rocket';if(gc==='flamethrower')return'flame';if(gc==='laser'||q.laser)return'beam';if(gc==='blaster'||/plasma|ray ?gun|blaster/.test(n))return'plasma';if(gc==='wand'||/wand|staff|magic/.test(n))return'magic';
@@ -29550,6 +29554,7 @@ function projStyle(it,q){const n=(it&&it.name||'').toLowerCase(),gc=it&&it.gclas
 function projMesh(st,q){const g=new THREE.Group(),col=q.color||'#ffd84a',add=(geo,mat,sx,sy,sz,z=0,rx=0)=>{const m=new THREE.Mesh(geo,mat);m.scale.set(sx,sy,sz);m.position.z=z;if(rx)m.rotation.x=rx;g.add(m);return m};
   switch(st){
     case'bullet':add(_box,projMat('#fff6d8'),.045,.045,.55);add(_box,projMat(col,.55),.09,.09,.9,-.15);break;
+    case'blowdart':add(_cyl,projMat('#b08a5a',1,false),.025,.36,.025,0,Math.PI/2);add(_cone,projMat('#c9ced6',1,false),.045,.09,.045,.22,Math.PI/2);add(_cone,projMat('#3fae6a',1,false),.11,.14,.11,-.19,Math.PI/2);break;
     case'sniper':add(_box,projMat('#ffffff'),.04,.04,1.6);add(_box,projMat('#bfe6ff',.45),.1,.1,2.4,-.3);break;
     case'pellet':add(_sph,projMat('#ffe9b0'),.05,.05,.05);g.add(projSprite(col,.22,.6));break;
     case'rocket':{const body=projMat('#6a717c',1,false);add(_cyl,body,.09,.42,.09,0,Math.PI/2);add(_cone,projMat('#c0302a',1,false),.09,.16,.09,.29,Math.PI/2);for(let i=0;i<4;i++){const f=add(_box,projMat('#3a3f49',1,false),.02,.12,.1,-.17);f.rotation.z=i*Math.PI/2;f.position.x=Math.cos(i*Math.PI/2)*.08;f.position.y=Math.sin(i*Math.PI/2)*.08}
@@ -29600,7 +29605,7 @@ function applyShot(d){
   while(RBUL.length>120){const b=RBUL.shift();scene.remove(b.m)}
   sparkBurst(o[0],o[1],o[2],col,3,2);
   const dist=Math.hypot(o[0]-P.pos.x,o[1]-P.pos.y,o[2]-P.pos.z),vol=Math.max(0,1-dist/70)*.8;
-  if(vol>.02){const gc=String(d.gc||'');try{SFX.play(gc==='blowgun'?'toss':gc==='nailgun'?'nailgun':PROJ_SND[st]||(/bow|crossbow/.test(gc)?'twang':gc==='sniper'?'gunSniper':gc==='shotgun'?'gunShotgun':/revolver/.test(gc)?'gunRevolver':/pistol/.test(gc)?'gunPistol':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':'gunRifle'),vol)}catch(e){}}
+  if(vol>.02){const gc=String(d.gc||'');try{SFX.play(gc==='blowgun'?'blowdart':gc==='nailgun'?'nailgun':PROJ_SND[st]||(/bow|crossbow/.test(gc)?'twang':gc==='sniper'?'gunSniper':gc==='shotgun'?'gunShotgun':/revolver/.test(gc)?'gunRevolver':/pistol/.test(gc)?'gunPistol':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':'gunRifle'),vol)}catch(e){}}
 }
 function rbTick(dt){
   for(let i=RBUL.length-1;i>=0;i--){const b=RBUL[i];b.life-=dt;b.t+=dt;b.vel.y-=b.g*dt;
@@ -29712,7 +29717,7 @@ function fireGun(it){faceAim();
   flash.position.copy(mz);flash.color.set(q.color).lerp(new THREE.Color(0xffe0b0),.5);if(!NAILER.test(it.name)&&!q.thrown&&!blowPipe(it))flash.intensity=Math.max(flash.intensity,q.explode?.9:jet?.8+Math.random()*.6:.18);
   if(jet){muzzle.visible=false;flash.position.addScaledVector(raycaster.ray.direction,3)}
   const heavy=q.explode>0||q.size>.6,laser=q.gravity===0&&q.speed>=60,magic=/wand|staff|magic/i.test(it.name);
-  const gc=it.gclass||'',pst=projStyle(it,q);if(blowPipe(it))SFX.play('toss',.8);else if(!q.thrown&&q.shot!=='bolt'&&!q.ammo&&PROJ_SND[pst])SFX.play(PROJ_SND[pst],q.lighter?.25:1);else SFX.play(NAILER.test(it.name)?'nailgun':/bow|crossbow/.test(gc)?'twang':/sling|javelin|boomerang/.test(gc)?'toss':/silenc|suppress/i.test(it.name)?'gunSupp':/grenade launcher|bazooka|mortar/i.test(it.name)?'gunLauncher':GUN_SND[gc]?GUN_SND[gc]:heavy?'gunHeavy':magic||gc==='blaster'||gc==='wand'?'magic':laser||gc==='laser'?'laser':gc==='sniper'?'gunSniper':gc==='shotgun'?'gunShotgun':/revolver/.test(gc)?'gunRevolver':/pistol/.test(gc)?'gunPistol':gc==='flamethrower'?'flame':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':gc==='revolver'?'gunRevolver':'gunRifle',1,/desert eagle|\.50|magnum|anti.?materi|elephant|barrett/i.test(it.name)?3:/derringer|\.22|tiny|mini(?!gun)/i.test(it.name)?-.4:1);
+  const gc=it.gclass||'',pst=projStyle(it,q);if(blowPipe(it))SFX.play('blowdart',.9);else if(!q.thrown&&q.shot!=='bolt'&&!q.ammo&&PROJ_SND[pst])SFX.play(PROJ_SND[pst],q.lighter?.25:1);else SFX.play(NAILER.test(it.name)?'nailgun':/bow|crossbow/.test(gc)?'twang':/sling|javelin|boomerang/.test(gc)?'toss':/silenc|suppress/i.test(it.name)?'gunSupp':/grenade launcher|bazooka|mortar/i.test(it.name)?'gunLauncher':GUN_SND[gc]?GUN_SND[gc]:heavy?'gunHeavy':magic||gc==='blaster'||gc==='wand'?'magic':laser||gc==='laser'?'laser':gc==='sniper'?'gunSniper':gc==='shotgun'?'gunShotgun':/revolver/.test(gc)?'gunRevolver':/pistol/.test(gc)?'gunPistol':gc==='flamethrower'?'flame':gc==='smg'?'gunSmg':gc==='minigun'?'gunMinigun':gc==='revolver'?'gunRevolver':'gunRifle',1,/desert eagle|\.50|magnum|anti.?materi|elephant|barrett/i.test(it.name)?3:/derringer|\.22|tiny|mini(?!gun)/i.test(it.name)?-.4:1);
   // only guns that fire cartridges throw out a spent case. It goes by what actually leaves the barrel: bullets, sniper rounds and shotgun pellets
   // do, while flames, beams, plasma, water, rockets and the like don't. (It used to skip anything fast, taking pistols and rifles for lasers)
   if(BRASS_SHOTS.has(pst)&&!NAILER.test(it.name)&&!NO_BRASS.has(gc)&&!heavy&&!q.thrown&&q.shot!=='bolt'&&!q.ammo){if(cyc&&RL.it!==it)RL.ej=1;else ejectShell(mz.x,mz.y,mz.z)}

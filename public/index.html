@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1105</div>
+<div class="lver">v1.1106</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11551,7 +11551,7 @@ function updateMobs(dt){
     else if(m.vend&&!(m.flee>0)){const vx=m.vend.x-p.x,vz=m.vend.z-p.z,dv=Math.hypot(vx,vz);let cust=null,cd=3.6;if(MP.role==='host')for(const r of MP.players.values()){const q=r.target;if(!q)continue;const d2=Math.hypot(q.x-p.x,q.z-p.z);if(d2<cd&&Math.abs(q.y-p.y)<3){cd=d2;cust=q}}
       if(dv>(m.vb?.35:.9))vendBack(m,p,dt);else{if(m.vb){m.vb=null;m.path=null}m.walk=false;m.t=.5;const want=cust?Math.atan2(cust.x-p.x,cust.z-p.z):m.vend.f;m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*.25}}
     else if(m.t<=0){m.walk=m.flee>0||!m.walk||Math.random()<.25;m.t=m.walk?2+Math.random()*3:1.5+Math.random()*3;if(m.walk){m.yaw+=(Math.random()-.5)*2.4;const hd=Math.hypot(p.x-m.home.x,p.z-m.home.z);if(hd>18)m.yaw=Math.atan2(m.home.x-p.x,m.home.z-p.z)}}
-    if(m.smart&&!hostile&&!reel&&m!==P.mount&&!m.disNav)lifeTick(m,dt,dpl);
+    if(m.smart&&!hostile&&!reel&&m!==P.mount&&!m.disNav&&!m.dn)lifeTick(m,dt,dpl);
     if(m.chase){const ch=m.chase;ch.t+=dt;const ce=ch.e,cq=ce&&ce.b&&ce.b.position;
       if(m.dead||!cq||!dyn.includes(ce)||ch.t>30||m.sleepT>0||m.throwT>0||hostile)m.chase=null;
       // nobody's driving it off any more: there's nothing to chase. What happens next is between them and you (or they just walk back to it)
@@ -11641,13 +11641,33 @@ function bulletNear(o,a,d,len,hit){for(const m of mobs){if(m.dead||m.spec.k!=='p
   // away from where the shot came from; anyone standing about, sitting or on their way somewhere drops it and goes
   const calm=!(m.fear&&m.fear.t>0);if(!npcBrave(m)){if(m.sit)m.sit=false;npcScare(m,{x:src.x,z:src.z},(nr?7:4)+Math.random()*4,'flee');if(calm&&m.fear&&nr){m.fear.jump=.28;if(m.g&&m.vy===0)m.vy=2.6}}}}
 function npcAlarm(x,z,r,t,except){if(except&&except.pos&&except.spec&&except.spec.k==='person'){AUTO_SOS.ev.push({x,z,y:except.pos.y,t:performance.now()});if(AUTO_SOS.ev.length>60)AUTO_SOS.ev.shift()}for(const m of mobs){if(m===except||m.dead)continue;const ani=m.spec.k==='animal';if(!ani&&m.spec.k!=='person')continue;const d=Math.hypot(m.pos.x-x,m.pos.z-z);if(ani){if(d<Math.min(r,24)&&!m.alive)animalFlee(m,{x,z},t*.8*(1-d/r*.5));continue}if(d<r)npcScare(m,{x,z},t*(1-d/r*.5),'flee')}}
-function npcFearStep(m,dt,dpl){const f=m.fear;if(!f)return false;if(!(f.t>0)){f.cower=f.crouch=false;return false}f.tk=tick;f.t-=dt;if(f.t<=0){f.cower=false;f.crouch=false;return false}
+// upstairs and frightened: they get down to the street, by the stairs or a lift. Running straight away from trouble only pinned them against a wall
+function fearExit(m,from){const p=m.pos,x0=Math.floor(p.x),z0=Math.floor(p.z);let best=null,bs=1e9;
+  for(const R of[7,13,20,28,38])for(let a=0;a<12;a++){const x=Math.floor(p.x+Math.cos(a*.5236)*R),z=Math.floor(p.z+Math.sin(a*.5236)*R);if(x<4||z<4||x>W-5||z>D-5)continue;const y=groundAt(x,z);if(y>p.y-2.5||y<=WLS||get(x,y,z)||get(x,y+1,z))continue;
+    const s=y*8+R-Math.min(20,Math.hypot(x-from.x,z-from.z))*.3;if(s<bs){bs=s;best={x:x+.5,y,z:z+.5}}}
+  if(best)for(let y=Math.floor(p.y)-2;y>best.y;y--)if(!getRaw(x0,y,z0))return best; // no room underneath means a hillside, not a storey
+  return null}
+function fearDown(m,dt){const p=m.pos,now=performance.now();let E=m.dn;
+  if(!E){if(now<(m.dnN||0)||navBusy())return false;m.dnN=now+4000+Math.random()*1000;const T=fearExit(m,m.fear);if(!T)return false;
+    const r=navPath(p.x,p.y,p.z,T.x,T.z,9000,T.y),last=r&&r.pts[r.pts.length-1],stairs=!!(r&&r.reached&&last&&Math.abs(last.y-T.y)<2),lift=!!liftFor(p.x,p.y,p.z,T.x,T.y,T.z);
+    if(!stairs&&!lift)return false;
+    E=m.dn={x:T.x,y:T.y,z:T.z,lift:lift&&(!stairs||Math.random()<.5),t:0};m.cmd=null;m.path=null;m.navFail=null;m.lp=null;m.breach=null;m.lookAt=null;m.sit=false}
+  E.t+=dt;let done=!m.lr&&(Math.abs(p.y-E.y)<1.5&&!underRoof(m)||E.t>45);
+  if(!done&&m.navFail){m.navFail=null;m.path=null;m.cmd=null} // a route that stalls part way is planned again from where they've got to
+  if(!done){if(E.lift)done=sosMove(m,E.x,E.y,E.z,dt,1.5)!==false;
+    else if(!m.cmd||m.cmd.type!=='goto')m.cmd={type:'goto',x:E.x,y:E.y,z:E.z,label:'scene'}}
+  if(done&&!m.lr){m.dn=null;m.dnN=now+4000;m.cmd={type:'wander'};m.path=null;m.home.set(p.x,p.y,p.z);m.fear.t=Math.max(m.fear.t,4);return false}
+  if(m.lr)m.walk=false;else lifeTick(m,dt,99);
+  m.t=1;if(m.walk)m.flee=Math.max(m.flee,.3);m.fear.t=Math.max(m.fear.t,1);return true} // still frightened until they're out, so a lift ride is always finished
+function npcFearStep(m,dt,dpl){const f=m.fear||(m.dn?(m.fear={t:1,x:m.pos.x,z:m.pos.z,how:'flee'}):null);if(!f)return false;if(m.dn&&fearDown(m,dt))return true;if(!(f.t>0)){f.cower=f.crouch=false;return false}f.tk=tick;f.t-=dt;if(f.t<=0){f.cower=false;f.crouch=false;return false}
   // shop and stall workers don't bolt: running "directly away" inside a small shop only drove them into the back wall, where they jittered.
   // They put their hands up at the counter while threatened and carry on serving once it's over
+  if(f.fire>clock.elapsedTime){f.cower=f.crouch=false;f.how='flee';if(fearDown(m,dt))return true} // nobody stays at the counter in a burning building
   if(m.vend&&(dpl>16||f.t<.6)){f.t=0;f.cower=false;f.crouch=false;m.flee=0;return false}
   const p=m.pos;if(f.cower){const O=f.o||P.pos;if((f.o?Math.hypot(O.x-p.x,O.z-p.z):dpl)>16||f.t<.6){f.cower=false;f.how='flee';f.t=Math.max(f.t,3)}else{m.walk=false;m.t=1;m.flee=0;const want=Math.atan2(O.x-p.x,O.z-p.z);if(!f.crouch||!((m._cr||0)>.5))m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*6);return true}}
   // bleeding badly there's no running: a few stumbling steps away, then they just stand and fold over it
   if(m.wd&&m.wd.out){const n=m.wd.out.t/m.wd.out.T;if(n>.4){m.walk=false;m.t=1;m.flee=0;return true}}
+  if(f.how==='flee'&&fearDown(m,dt))return true;
   // run directly away from the danger, swerving a little so a crowd scatters. Turned aside by a wall, they keep to the new way for a moment instead of turning straight back into it
   if(m.swT>clock.elapsedTime){try{fearWater(m)}catch(e){}m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
   const away=Math.atan2(p.x-f.x,p.z-f.z)+Math.sin(clock.elapsedTime*1.7+p.x)*.35;m.yaw+=Math.atan2(Math.sin(away-m.yaw),Math.cos(away-m.yaw))*Math.min(1,dt*6);try{fearWater(m)}catch(e){}m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
@@ -17821,8 +17841,8 @@ function lifeTick(m,dt,dpl){
   if(m.sleepT>0){m.walk=false;return true}
   if(m.talking){m.walk=false;m.t=1;m.hurry=false;const want=Math.atan2(P.pos.x-m.pos.x,P.pos.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);return true}
   if(m.cmd&&m.cmd.type==='fight'){if(m.conv){if(m.conv.other)m.conv.other.conv=null;m.conv=null}if(fightTick(m,dt))return true}
-  else if(m.conv){m.walk=false;m.t=1;return true}
-  if(routineTick(m,dt))return true;
+  else if(m.conv&&!m.dn){m.walk=false;m.t=1;return true}
+  if(!m.dn&&routineTick(m,dt))return true;
   const c=m.cmd,p=m.pos,turn=(tx,tz,k=6)=>{const want=Math.atan2(tx-p.x,tz-p.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*k)};
   if(m.lookAt&&m.lookAt.t>0){m.lookAt.t-=dt;if(!c||c.type==='stay'||c.type==='wander'){m.walk=false;m.t=1;turn(m.lookAt.x,m.lookAt.z,5);return true}}
   if(!c||c.type==='wander'){m.hurry=false;m.path=null;return false}
@@ -17847,7 +17867,8 @@ function lifeTick(m,dt,dpl){
   m.navT=(m.navT||0)-dt;const moved=m.path&&Math.hypot(m.path.tx-tx,m.path.tz-tz)>4;
   const plan=!m.path||moved||m.navT<=0&&(m.stuck||0)>.5,wait=plan&&navBusy();if(wait&&!m.path){m.walk=false;return true}
   if(plan&&!wait){m.navT=1.5;m.stuck=0;NAV.cars=c.label==='scene';const r=navPath(p.x,p.y,p.z,tx,tz,d>120?4000:9000,c.type==='goto'&&c.y!=null?c.y:null);NAV.cars=false;m.path=r?{pts:r.pts,i:0,tx,tz,reached:r.reached}:{pts:[],i:0,tx,tz,reached:false}}
-  const P2=m.path;while(P2.i<P2.pts.length&&Math.hypot(P2.pts[P2.i].x-p.x,P2.pts[P2.i].z-p.z)<.5)P2.i++;
+  const P2=m.path;while(P2.i<P2.pts.length&&Math.hypot(P2.pts[P2.i].x-p.x,P2.pts[P2.i].z-p.z)<.5&&(!m.dn||Math.abs(P2.pts[P2.i].y-p.y)<1.2))P2.i++; // on the way downstairs, passing over a step isn't reaching it
+ 
   const wp=P2.pts[P2.i]||{x:tx,z:tz};m.walk=true;turn(wp.x,wp.z,P2.pts.length?10:6);
   // no route (or it has run out): heading straight for the place is fine across open ground, but the moment there's a wall in the way they give up on it instead of marching into it
   if(P2.i>=P2.pts.length&&m.vy===0){const a=Math.atan2(wp.x-p.x,wp.z-p.z),wall=[.6,1.15].some(k=>{const f=floorAt(Math.floor(p.x+Math.sin(a)*k),Math.floor(p.z+Math.cos(a)*k),p.y,inBulk(p.x,p.y,p.z));return f==null||f-p.y>1.1});
@@ -21651,6 +21672,7 @@ function fireTick(dt){if(MP.role==='host'){FIRE.net=(FIRE.net||0)-dt;const key=F
       if(fuel&&Math.random()<st*1.2)add.push([f.x+Math.floor(Math.random()*5)-2,f.y+Math.floor(Math.random()*3),f.z+Math.floor(Math.random()*5)-2,(f.g||0)+1]) /* flames leap a couple of blocks to anything that burns */
       if(Math.random()<st*.5*Math.min(1,40/FIRE.m.size))puff(f.x+.5,f.y+1.4,f.z+.5,.7,'#5a5654')}
     if(burnt.length)fireCollapse(burnt);
+    if((FIRE.warn=(FIRE.warn||0)-st)<=0){FIRE.warn=2;const hot=[...FIRE.m.values()].filter(f=>f.life<1e5);if(hot.length)for(const m of mobs){if(m.dead||m.spec.k!=='person')continue;const f=hot.find(q=>Math.abs(q.x-m.pos.x)<12&&Math.abs(q.z-m.pos.z)<12&&Math.abs(q.y-m.pos.y)<10);if(f){npcScare(m,{x:f.x,z:f.z},7,'flee');if(m.fear)m.fear.fire=clock.elapsedTime+8}}}
     for(const[x,y,z,g]of add)if(fireFuelAround(x,y,z))fireAdd(x,y,z,1.5,g||0);
     // people and creatures standing in it catch light; gas tanks beside it cook off
     for(const f of FIRE.m.values()){const cx=f.x+.5,cz=f.z+.5;if(Math.abs(P.pos.x-cx)<.74&&Math.abs(P.pos.z-cz)<.74&&P.pos.y>f.y-1.6&&P.pos.y<f.y+1&&!P.drive)P.burnT=Math.max(P.burnT||0,1.3);

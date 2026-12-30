@@ -919,7 +919,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1072</div>
+<div class="lver">v1.1073</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -18223,7 +18223,7 @@ function hangout(pl){if(CAFE_RE.test(pl.name))return true;if(HANG_NO.test(pl.nam
 function seatPick(m,pl){if(!pl||MP.role==='client'&&m.net)return false;const l=seatList(pl).filter(q=>seatFree(q,m));if(!l.length)return false;let b=null,bs=1e9;for(let i=0;i<5;i++){const q=l[Math.floor(Math.random()*l.length)],s=Math.random()*14+Math.hypot(q.x-m.pos.x,q.z-m.pos.z)*.5+(Math.abs(q.b[1]-m.pos.y)>2?6:0);if(s<bs){bs=s;b=q}}
   const R=m.rt||(m.rt={});R.st='round';R.q={x:b.s[0],y:b.s[1],z:b.s[2]};R.to=70;R.then='seat';R.seat=b;R.pl=pl;m.indoor=true;m.navFail=null;m.lp=null;m.breach=null;SEATOCC.set(b.k,m);return true}
 function seatEnter(m,q,o){if(seatTaken(q.k,m)||seatPlayer2(q)||!seatAt(q.b[0],q.b[1],q.b[2]))return false;SEATOCC.set(q.k,m);const pl=m.rt&&m.rt.pl;m.seat={k:q.k,q,ph:'in',a:0,t:45+Math.random()*110,sx:m.pos.x,sy:m.pos.y,sz:m.pos.z,y0:m.yaw,dr:q.lap?null:drinkAt(m,q),sp:3+Math.random()*8,...o};m.walk=false;m.path=null;m.vy=0;m.cmd={type:'wander'};if(m.rt){m.rt.st='seat';m.rt.seat=null}if(!m.seat.net)floorSay(m,q.b);return true}
-function seatDrop(m){const S=m.seat;if(!S)return;if(SEATOCC.get(S.k)===m)SEATOCC.delete(S.k);if(S.cup&&S.cup.parent)S.cup.parent.remove(S.cup);if(S.put)for(const c of S.put)c.visible=true;m.seat=null;m.sit=false;m.sitE=null;m.sitter=false;m.netP=null;if(m.rt&&m.rt.st==='seat'){m.rt.st='idle';m.rt.t=.5+Math.random();m.rt.next='work'}}
+function seatDrop(m){const S=m.seat;if(!S)return;if(SEATOCC.get(S.k)===m)SEATOCC.delete(S.k);if(S.cup&&S.cup.parent)S.cup.parent.remove(S.cup);if(S.cup&&m.rig&&m.rig.armR){m.rig.armR.rotation.set(0,0,0);if(m.rig.sipX!=null)m.rig.armR.position.x=m.rig.sipX}if(S.put)for(const c of S.put)c.visible=true;m.seat=null;m.sit=false;m.sitE=null;m.sitter=false;m.netP=null;if(m.rt&&m.rt.st==='seat'){m.rt.st='idle';m.rt.t=.5+Math.random();m.rt.next='work'}}
 // what people drink where they're sat: a paper cup, tea or chocolate in a mug, beer or wine in the glass, cola from the bottle, something iced with a straw. The place decides what's on offer, the seat who has what
 let CUPM=null;const _cupQ=new THREE.Quaternion(),_cupE=new THREE.Euler();
 const DRINKS=n=>/\bpub\b|\bbar\b|brewery/.test(n)?['beer','beer','beer','wine','cola','stout']:/coffee|cafe|bakery/.test(n)?['coffee','coffee','coffee','tea','tea','choc','iced']:/sushi|noodle/.test(n)?['tea','tea','beer','cola','iced']:['cola','cola','beer','iced','coffee','wine'];
@@ -18234,6 +18234,27 @@ function cupMesh(k){if(!CUPM){const M=(c,o)=>new THREE.MeshLambertMaterial(Objec
       cola:[[C(.05,.053,.17),br,-.03],[C(.054,.056,.07),M(0xb3262e),-.03],[C(.02,.048,.07),br,.09],[C(.02,.02,.05,8),br,.147]],
       iced:[[C(.075,.06,.2),M(0xc98a4c),-.015],[C(.082,.064,.25),gl,0],[C(.009,.009,.24,6).rotateZ(.2),M(0x3f7a5c),.1,.012]]}}
   const g=new THREE.Group();for(const[a,b,y,x]of CUPM[k]||CUPM.coffee){const m=new THREE.Mesh(a,b);m.position.set(x||0,y,0);g.add(m)}return g}
+// the sip: worked out from where their mouth really is, so the lip of the drink lands on it. The elbow folds by as much as the distance calls for, the whole arm swings in to it, elbow hanging down and out
+// CUP_LIP: how far the lip is above the middle of each drink, and how far out from it (the straw's tip, for the iced one)
+const CUP_LIP={coffee:[.138,.085],tea:[.08,.078],choc:[.08,.078],beer:[.125,.076],stout:[.125,.076],wine:[.15,.062],cola:[.172,.018],iced:[.218,0]};
+const _sipQ=new THREE.Quaternion(),_sipT=new THREE.Quaternion(),_sipM=new THREE.Vector3(),_sipA=new THREE.Vector3(),_sipD=new THREE.Vector3(),_sipU=new THREE.Vector3(),_sipV=new THREE.Vector3(),_sipX=new THREE.Vector3(1,0,0);
+function cupSip(m,rig,S,c,k){const arm=rig.armR,hd=rig.head,J=rig.jt,h=S.cup.parent;if(!h)return;if(rig.sipX==null)rig.sipX=arm.position.x;
+  const lip=CUP_LIP[S.dr]||CUP_LIP.coffee,tip=S.dr==='iced'?.1:.75,sg=Math.sign(rig.sipX)||1;
+  if(c&&hd){hd.rotation.y*=1-k;hd.rotation.x=-.1*k;headPivotFix(hd)} // they face the front to drink, chin up a touch
+  // the elbow: folded so the middle of the drink is as far from the shoulder as it needs to be at the mouth
+  let e=0;if(k>0&&hd){_sipM.set(5.5*V,1.5*V,9.2*V).applyQuaternion(hd.quaternion).add(hd.position); // the mouth
+    _sipM.sub(_sipA.set(0,lip[0],-lip[1]).applyAxisAngle(_sipX,-tip)).sub(arm.position); // where the middle of the drink has to be, from the shoulder
+    const d2=_sipM.lengthSq();e=Math.max(-2,Math.min(0,.529-Math.acos(Math.max(-1,Math.min(1,(d2-.2246)/.2226)))))}
+  if(J&&J.eR){jointSet(J.eR,-.8+(e+.8)*k);handBend(rig,J.eR.v)}
+  arm.rotation.set(-.72,-.12,0);
+  if(k>0&&hd){const d=_sipM.length();_sipD.copy(_sipM).divideScalar(d||1);
+    // the same reach with the arm hanging straight: from the shoulder to the middle of the drink
+    _sipA.copy(S.cup.position).applyQuaternion(h.quaternion).add(h.position);const reach=_sipA.length();_sipA.divideScalar(reach||1);_sipQ.setFromUnitVectors(_sipA,_sipD);
+    // roll the arm about that line until the elbow is underneath and a little out to the side
+    _sipU.set(0,-1,0).applyQuaternion(_sipQ).addScaledVector(_sipD,-_sipU.dot(_sipD));_sipV.set(sg*.6,-1,0).addScaledVector(_sipD,-_sipV.dot(_sipD));
+    _sipQ.premultiply(_sipT.setFromAxisAngle(_sipD,Math.atan2(_sipA.crossVectors(_sipU,_sipV).dot(_sipD),_sipU.dot(_sipV))));
+    arm.quaternion.slerp(_sipQ,k);arm.position.x=rig.sipX-sg*Math.max(0,d-reach)*k} // a small shrug of the shoulder covers the last bit
+  h.getWorldQuaternion(_cupQ).invert();S.cup.quaternion.setFromEuler(_cupE.set(-tip*k*k,m.yaw,0,'YXZ')).premultiply(_cupQ)}
 const drinkAt=(m,q)=>{let b=null,bd=16;for(const p of places){if(!hangout(p))continue;const d=Math.hypot(p.x-q.x,p.z-q.z)-(/coffee|brewery/.test(p.name)?7:0);if(d<bd){bd=d;b=p}}if(!b)return null;const L=DRINKS(b.name),h=hashStr(String(m.nid||'')+q.k);return h%10<8?L[(h>>>4)%L.length]:null};
 const seatMoved=m=>{const c=m.cmd;return disRouse(m.pos)||m.flee>0||m.angry>0||m.sleepT>0||m.stunT>0||m.blind>0||m.sprF>0||m.wd||m.chase||m.jack||m.march||m.fear&&m.fear.t>0||m.mood==='aggressive'||c&&c.type!=='wander'&&c.type!=='routine'&&c.type!=='stay'};
 function seatStep(m,dt,dpl){const S=m.seat,q=S.q,p=m.pos,rig=m.rig,sc=m.g.scale.y||1,ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
@@ -18244,11 +18265,12 @@ function seatStep(m,dt,dpl){const S=m.seat,q=S.q,p=m.pos,rig=m.rig,sc=m.g.scale.
   const e=ease((S.a-.22)/.78),t=S.ph==='in'?ease(S.a*2.2):1;p.set(S.sx+(q.x-S.sx)*e,S.sy+(q.y-S.sy)*e,S.sz+(q.z-S.sz)*e);
   const d=Math.atan2(Math.sin(q.yaw-S.y0),Math.cos(q.yaw-S.y0));m.yaw=S.y0+d*t;m.walk=false;m.sit=e>.02;m.sitE=e;m.vy=0;m.stuck=0;m.g.position.set(p.x,p.y-.5*sc*e,p.z);m.g.rotation.y=m.yaw;
   if(S.ph==='sit'&&!S.net&&dpl<3.4&&!m.conv&&!m.talking&&clock.elapsedTime>talkNext&&clock.elapsedTime-(m.said||0)>50&&Math.random()<dt*.5){m.said=clock.elapsedTime;talkNext=clock.elapsedTime+9;ownLine(m,'greet')}
-  mobAnim(m,rig,0,p,dt,false,false,dpl);
+  mobAnim(m,rig,0,p,dt,false,false,dpl);if(rig.sipX!=null)rig.armR.position.x=rig.sipX;
   // hands: typing at a laptop, or round a cup that comes up for a sip now and then
   if(S.ph==='sit'&&dpl<40&&rig.armL){const J=rig.jt,T=clock.elapsedTime+(m.nid?String(m.nid).length:0)+q.x;
     if(q.lap){rig.armL.rotation.set(-.98+Math.sin(T*11)*.025,.16,0);rig.armR.rotation.set(-.98+Math.sin(T*12.7+1)*.025,-.16,0);if(J){J.eL&&jointSet(J.eL,-.42+Math.sin(T*9)*.05);if(J.eR){jointSet(J.eR,-.42+Math.sin(T*10.3+2)*.05);handBend(rig,J.eR.v)}}if(rig.head&&!m.talking)rig.head.rotation.x=.2}
-    else if(S.dr&&seatStows(m)){if(!S.cup){const h=npcHand(m);if(h){S.put=h.children.filter(c=>c.visible);for(const c of S.put)c.visible=false;S.cup=cupMesh(S.dr);S.cup.position.set(0,-.02,.12);h.add(S.cup)}else S.dr=null}S.sp-=dt;const c=S.sp<0?-S.sp:0,k=c?ease(Math.min(c/.7,(3-c)/.7)):0;if(c>3)S.sp=7+Math.random()*12;rig.armR.rotation.set(-.72-.45*k,-.12-.22*k,0);if(J&&J.eR){jointSet(J.eR,-.8-1*k);handBend(rig,J.eR.v)}if(S.cup&&S.cup.parent){S.cup.parent.getWorldQuaternion(_cupQ).invert();S.cup.quaternion.setFromEuler(_cupE.set(-.75*k*k,m.yaw,0,'YXZ')).premultiply(_cupQ)}}}
+    else if(S.dr&&seatStows(m)){if(!S.cup){const h=npcHand(m);if(h){S.put=h.children.filter(c=>c.visible);for(const c of S.put)c.visible=false;S.cup=cupMesh(S.dr);S.cup.position.set(0,-.02,.12);h.add(S.cup)}else S.dr=null}S.sp-=dt;const c=S.sp<0?-S.sp:0,k=c?ease(Math.min(c/.7,(3-c)/.7)):0;if(c>3)S.sp=7+Math.random()*12;if(S.cup)cupSip(m,rig,S,c,k)}}
+  else if(S.cup){rig.armR.rotation.y=rig.armR.rotation.z=0}
   if(rig.head)headPivotFix(rig.head);if(m.fl)mobFlinchStep(m,dt);return true}
 // ================= HOME LIFE: beds, sofas and quiet evenings. At night, in bad weather, and as the day's AI chat runs low, people drift home =================
 // left: how much of today's chat allowance remains (the server says so with every answer). q: how quiet the town has gone, easing over a few minutes
@@ -26552,7 +26574,7 @@ function animPuppet0(r,dt){
   {const j=r._jr||(r._jr={});if(j.legL!==r.legL){j.legL=r.legL;j.legR=r.legR;j.jt=null;j.jOn=undefined}const bare=!r.legL.children.some(o=>o.userData.armor),nr=bare&&!(r.flags&8)&&r.g.position.distanceTo(P.pos)<24;if(!j.jt&&nr)j.jt={kL:mkJoint(r.legL,11,5,4),kR:mkJoint(r.legR,11,5,4)};if(j.jt){jointsOn(j,nr);if(nr){const run=Math.min(1,sp/9),c=Math.cos(r.phase),K=.45+run*.85,on=(r.flags&1)&&sp>.4;jointSet(j.jt.kL,on?.1+run*.12+Math.max(0,-c)*K:0);jointSet(j.jt.kR,on?.1+run*.12+Math.max(0,c)*K:0)}}}
   if(r.flags&128&&!(r.flags&4)){r.clPh=(r.clPh||0)+dt*(1.5+Math.abs(r.g.position.y-(r.lastY??r.g.position.y))/Math.max(dt,1e-3)*1.6);const c=Math.sin(r.clPh);r.armL.rotation.set(-2.75+c*.45,0,.18);r.armR.rotation.set(-2.75-c*.45,0,-.18);r.legL.rotation.x=-.35-Math.max(0,c)*.85;r.legR.rotation.x=-.35-Math.max(0,-c)*.85}r.lastY=r.g.position.y;
   // death: the puppet goes limp as a real ragdoll (left behind as a corpse); on respawn the puppet reappears
-  if(r.flags&8){if(!r.deadRag&&r.g.userData.rag&&r.g.visible!==false){try{r.g.rotation.x=0;r.g.updateMatrixWorld(true);const a=Math.random()*6.283,vx=(r.g.position.x-prev.x)/Math.max(dt,1e-3),vy=(r.g.position.y-prev.y)/Math.max(dt,1e-3),vz=(r.g.position.z-prev.z)/Math.max(dt,1e-3),cp=v=>Math.max(-20,Math.min(20,v)),gear=backGear(r.g,r.backG),regrip=letGo([...(r.letG||[]),...gear.holders],[cp(vx),cp(vy*.6),cp(vz)],r),rg=makeRagdoll(r.g.userData.rag,{vel:()=>[cp(vx*.75)+Math.cos(a)*1.5,cp(vy*.6)+.6,cp(vz*.75)+Math.sin(a)*1.5]});regrip();gear.done();rg.born=performance.now();r.deadRag=rg;
+  if(r.flags&8){if(!r.deadRag&&r.g.userData.rag&&r.g.visible!==false){try{r.g.rotation.x=0;r.g.updateMatrixWorld(true);const a=Math.random()*6.283,vx=(r.g.position.x-prev.x)/Math.max(dt,1e-3),vy=(r.g.position.y-prev.y)/Math.max(dt,1e-3),vz=(r.g.position.z-prev.z)/Math.max(dt,1e-3),cp=v=>Math.max(-20,Math.min(20,v)),gear=backGear(r.g,r.backG),regrip=letGo([...(r.letG||[]),...gear.holders],[cp(vx),cp(vy*.6),cp(vz)],r),rg=makeRagdoll(r.g.userData.rag,{vel:()=>[cp(vx*.75)+Math.cos(a)*1.5,cp(vy*.6)+.6,cp(vz*.75)+Math.sin(a)*1.5]});regrip();gear.done();rg.born=performance.now();r.deadRag=rg;if(r.flags&64){if(r.lastBody)bodyGone(r.lastBody);r.lastBody=rg}
       if(r.g.userData.skel||r.av==='skeleton'||r.avatar==='skeleton')setTimeout(()=>{if(RAGS.has(rg))ragShatter(rg,Math.cos(a)*.3,Math.sin(a)*.3)},140)}catch(e){console.error(e)}}
     if(r.deadRag){r.g.visible=false}else r.g.rotation.x=-Math.PI/2;r.legL.rotation.x=r.legR.rotation.x=r.armL.rotation.x=r.armR.rotation.x=0}
   else if(r.deadRag){r.deadRag=null;r.g.visible=true;letGoClear(r)}
@@ -27914,8 +27936,12 @@ function looseStep(d,p,w,dt){const v=d.vel,q=d.g.quaternion,height=()=>{let h=0;
   const hh=height(),under=p.y-hh-.1;if(!bSolid(p.x,under,p.z)){d.on=false;return} // slid off an edge
   p.y=Math.floor(under)+1+hh;if(left<=.03&&Math.hypot(v.x,v.z)<.15&&Math.abs(w.y)<.2)d.rest=true}
 function letGoTick(dt){for(let i=LETGO.length-1;i>=0;i--){const d=LETGO[i];d.age+=dt;if(d.age>120||d.g.position.y<-10){scene.remove(d.g);LETGO.splice(i,1);continue}looseStep(d,d.g.position,d.w,dt)}}
+// your latest body stays behind like anyone else's, for as long as Bodies Stay For says. Only the one is kept: dying again clears the one before
+let MYBODY=null;
+function myBodyGone(){const o=MYBODY;MYBODY=null;if(o)bodyGone(o)}
+function bodyGone(o){let p=null;if(o.bodies){if(!RAGS.has(o))return;p=o.torso&&o.torso.position;removeRagdoll(o)}else{const i=CORPSES.indexOf(o);if(i<0)return;p=o;CORPSES.splice(i,1);scene.remove(o.g)}if(p)puff(p.x,p.y,p.z,1.2,'#cfc6b8')}
 function die(why,from){
-  if(P.dead)return;const aboard=seatCab(P.seat);if(sleep){try{wake()}catch(e){sleep=null;sleepDark(0);document.body.classList.remove('sleeping')}}const vel0=P.drive&&P.drive.b?new THREE.Vector3(P.drive.b.velocity.x,P.drive.b.velocity.y,P.drive.b.velocity.z):P.vel.clone();let carSide=null;if(P.drive&&P.drive.b){const b=P.drive.b,v=P.drive.veh,q=b.quaternion,hx=(v.half&&v.half.x)||1,sd=Math.random()<.5?1:-1,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize().multiplyScalar((hx+.9)*sd);carSide=new THREE.Vector3(b.position.x+rv.x,b.position.y+.3,b.position.z+rv.z)}
+  if(P.dead)return;myBodyGone();const aboard=seatCab(P.seat);if(sleep){try{wake()}catch(e){sleep=null;sleepDark(0);document.body.classList.remove('sleeping')}}const vel0=P.drive&&P.drive.b?new THREE.Vector3(P.drive.b.velocity.x,P.drive.b.velocity.y,P.drive.b.velocity.z):P.vel.clone();let carSide=null;if(P.drive&&P.drive.b){const b=P.drive.b,v=P.drive.veh,q=b.quaternion,hx=(v.half&&v.half.x)||1,sd=Math.random()<.5?1:-1,rv=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w));rv.y=0;rv.normalize().multiplyScalar((hx+.9)*sd);carSide=new THREE.Vector3(b.position.x+rv.x,b.position.y+.3,b.position.z+rv.z)}
   if(P.drive)exitVehicle();if(carSide){P.pos.copy(carSide);player.position.copy(P.pos)}if(P.mount)dismount();P.dead=true;P.deadAt=performance.now();try{mgOnDeath()}catch(e){}try{policeStandDown();wantedClear();WANT.heat=0;WANT.stars=0}catch(e){} /* dying wipes ALL heat and stars on the spot, nothing carries into the next life */setHP(0);if(subOn)toggleSub(null);if(hook)hook=null;if(bob)reelIn();cancelCharge();
   {const mode=(typeof MG!=='undefined'&&MG.deathItems)||'keep';P.deathInv=mode;
     // drop: everything but the core tools spills out where you fell (and stays for 10 minutes)
@@ -27926,16 +27952,16 @@ function die(why,from){
   const push=from?new THREE.Vector3(P.pos.x-from.x,0,P.pos.z-from.z).normalize().multiplyScalar(4):new THREE.Vector3(-Math.sin(P.face),0,-Math.cos(P.face)).multiplyScalar(1.5);
   // the body carries on with the speed you had (flying, falling or driving), capped so it doesn't rocket off
   const cap=v=>Math.max(-45,Math.min(45,v)),fast=vel0.length()>3,aloft=!aboard&&!from&&!P.species&&ragOff(P.pos.x,P.pos.y,P.pos.z),v0=aloft?[cap(vel0.x),cap(vel0.y),cap(vel0.z)]:[cap(vel0.x+(from||!fast?push.x*.5:0)),cap(vel0.y)+(fast?0:.4),cap(vel0.z+(from||!fast?push.z*.5:0))];
-  if(P.species&&SPX.g){try{const g=SPX.g.clone(true);g.position.copy(SPX.g.position);g.rotation.copy(SPX.g.rotation);g.scale.copy(SPX.g.scale);scene.add(g);SPX.g.visible=false;CORPSES.push(SPX.corpse={g,x:P.pos.x,y:P.pos.y,z:P.pos.z,vy:v0[1],vx:v0[0],vz:v0[2],t:0,side:Math.random()<.5?1:-1,lay:0,h:1,rig:null});if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}catch(e){console.error(e)}}
+  if(P.species&&SPX.g){try{const g=SPX.g.clone(true);g.position.copy(SPX.g.position);g.rotation.copy(SPX.g.rotation);g.scale.copy(SPX.g.scale);scene.add(g);SPX.g.visible=false;CORPSES.push(SPX.corpse={g,x:P.pos.x,y:P.pos.y,z:P.pos.z,vy:v0[1],vx:v0[0],vz:v0[2],t:0,side:Math.random()<.5?1:-1,lay:0,h:1,rig:null});MYBODY=SPX.corpse;if(CORPSES.length>24){const o=CORPSES.shift();scene.remove(o.g)}}catch(e){console.error(e)}}
   if(rag){removeRagdoll(rag);rag=null}P.floored=0;riseCancel();
   const gear=P.species?null:backGear(player,eqBack),regrip=gear&&letGo([hand,handL,instrTP,back,...gear.holders],v0,'me');
   const r=P.species?null:makeRagdoll(player.userData.rag,{vel:()=>v0});if(regrip){regrip();gear.done()}if(r&&player.userData.skel)setTimeout(()=>{if(rag===r)ragShatter(r,push.x*.25,push.z*.25)},140);
   if(r&&!r.cab&&(aloft||ragOff(P.pos.x,P.pos.y,P.pos.z)))ragTumble(r,v0);
-  rag=r;player.visible=false;
+  rag=r;if(r)MYBODY=r;player.visible=false;
   if(r&&aboard){const q=cabPoseOf(aboard,rideNow());if(q){aboard.q=q;r.cab=aboard}}
 }
 function respawn(){try{copsForget()}catch(e){}
-  if(rag){removeRagdoll(rag);rag=null}
+  if(rag){if(rag===MYBODY)rag.born=performance.now();else removeRagdoll(rag);rag=null} // its time starts as you leave it
   letGoClear('me');
   if(P.deathInv==='reset'&&!(typeof MGX!=='undefined'&&MGX.stash)){try{makeStarter()}catch(e){}}P.deathInv=null;
   P.dead=false;SPX.corpse=null;$('death').hidden=true;if(SPX.g)SPX.g.visible=true;setHP(100);HUNGER=100;EAT=null;P.okAt=null;P.onDyn=null;spawn();player.rotation.set(0,P.face,0);try{setPlayerSize(1)}catch(e){}

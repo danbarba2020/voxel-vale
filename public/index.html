@@ -733,6 +733,11 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
 .tvc input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-4px;border:0;background:linear-gradient(var(--grass-hi) 0 2px,var(--grass) 2px 5px,var(--dirt) 5px 11px,var(--dirt-d) 11px)}
 .tvc input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:0;background:linear-gradient(var(--grass-hi) 0 2px,var(--grass) 2px 5px,var(--dirt) 5px 11px,var(--dirt-d) 11px)}
 .tvc .tvfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+/* cinema panel: one 8px rhythm, matching button columns */
+.tvcine .tvseek{margin:8px 2px}.tvcine .tvauto{margin:0 2px 16px}
+.tvcine .tvsearch{display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:8px}.tvcine .tvsearch+.tvsearch{margin-top:8px}
+.tvcine .tvsl{grid-template-columns:auto 1fr 44px;margin-top:16px}
+.tvcine .tvfoot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px}
 #phone .tvc .tvnow{grid-template-columns:72px 1fr 40px}#phone .tvc .tvthumb{width:72px;height:41px}#phone .tvc .tvri{grid-template-columns:88px 1fr}#phone .tvc .tvri img{width:88px;height:50px}#phone .tvc .tvri em{left:60px;top:40px}
 #phone .tvc .tvnow,#phone .tvc .tvsw{background:#2b3443;box-shadow:inset 0 2px 0 var(--ridge),inset 0 -3px 0 rgba(0,0,0,.35)}
 #phone .tvc .tvsw::after{background:#8393ac;box-shadow:inset 0 2px 0 #a9b7cd,inset 0 -3px 0 #52627a}#phone .tvc .tvsw.on::after{background:var(--grass);box-shadow:inset 0 2px 0 var(--grass-hi),inset 0 -3px 0 var(--turf)}
@@ -919,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1078</div>
+<div class="lver">v1.1079</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -23813,16 +23818,22 @@ function cineScan(){const found=[];for(const pl of places){if(pl.name!=='cinema'
     found.push({k,pos,yaw:ax?(dir<0?Math.PI:0):dir*Math.PI/2})}
   for(let i=CINE.length-1;i>=0;i--)if(!found.some(f=>f.k===CINE[i].k)){cineOff(CINE[i]);scene.remove(CINE[i].hole);CINE.splice(i,1)}
   for(const f of found)if(!CINE.some(c=>c.k===f.k)){const hole=new THREE.Mesh(new THREE.PlaneGeometry(12.4,6.975),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:0,blending:THREE.NoBlending,fog:false}));
-    hole.position.copy(f.pos);hole.rotation.y=f.yaw;hole.renderOrder=5;hole.visible=false;scene.add(hole);CINE.push({...f,hole,id:null,t0:0,dur:0,hist:[],obj:null,state:null,busy:false,retry:0,sent:0})}}
+    hole.position.copy(f.pos);hole.rotation.y=f.yaw;hole.renderOrder=5;hole.visible=false;scene.add(hole);CINE.push({...f,hole,id:null,t0:0,dur:0,hist:[],paused:null,want:false,obj:null,state:null,busy:false,retry:0,sent:0})}}
 function cineOff(c){if(c.obj){cssR&&cssR.scene.remove(c.obj);c.obj=null}c.state=null;c.hole.visible=false}
-function cineSet(c,id,t0,dur){if(c.id!==id||c.t0!==t0)cineOff(c);c.id=id;c.t0=t0;c.dur=dur}
-function cineSend(c){c.sent=performance.now();if(MP.role==='host')bcast({t:'cine',k:c.k,id:c.id,t0:c.t0,d:c.dur})}
-function cineRecv(d){if(!cineScanAt)return;const c=CINE.find(q=>q.k===d.k);if(c&&/^[A-Za-z0-9_-]{11}$/.test(d.id))cineSet(c,d.id,+d.t0||Date.now(),+d.d||0)}
+function cineSet(c,id,t0,dur,ps){ps=ps==null?null:+ps;if(c.id!==id){cineOff(c);c.id=id;c.t0=t0;c.paused=ps}else if(c.t0!==t0||c.paused!==ps){c.t0=t0;c.paused=ps;cineApply(c)}c.dur=dur}
+function cineApply(c){if(!c.obj)return;cineMsg(c,'seekTo',[tvStart(c),true]);cineMsg(c,c.paused!=null?'pauseVideo':'playVideo')}
+function cineSeek(c,sec){sec=Math.max(0,c.dur>0&&c.dur<1e9?Math.min(sec,c.dur-1):sec);if(c.paused!=null)c.paused=Math.floor(sec);else c.t0=Date.now()-sec*1000;c.want=false;cineApply(c);cineSend(c)}
+function cinePause(c){if(!c.id)return;if(c.paused==null)c.paused=tvStart(c);else{const at=c.dur>0&&c.paused>=c.dur-1?0:c.paused;c.t0=Date.now()-at*1000;c.paused=null}cineApply(c);cineSend(c)}
+function cineAuto(c){if(c.auto==null)try{c.auto=localStorage.getItem(cineKey(c)+'-auto')!=='0'}catch(e){c.auto=true}return c.auto}
+// how loud the cinema is for you, 0 to 100
+let CINE_VOL=100;try{const v=localStorage.getItem('vv-cine-vol');if(v!=null)CINE_VOL=Math.max(0,Math.min(100,+v||0))}catch(e){}
+function cineSend(c){c.sent=performance.now();if(MP.role==='host')bcast({t:'cine',k:c.k,id:c.id,t0:c.t0,d:c.dur,ps:c.paused})}
+function cineRecv(d){if(!cineScanAt)return;const c=CINE.find(q=>q.k===d.k);if(c&&/^[A-Za-z0-9_-]{11}$/.test(d.id))cineSet(c,d.id,+d.t0||Date.now(),+d.d||0,d.ps)}
 // the host's theme for a screen ('' is the random mix), remembered for this world
 const cineKey=c=>'vv-cine-'+seed+'-'+c.k;
 function cineTheme(c){if(c.theme==null)try{c.theme=localStorage.getItem(cineKey(c))||''}catch(e){c.theme=''}return c.theme}
-function cinePlay(c,id,title,dur){c.gen=(c.gen||0)+1;c.title=title||'';c.hist.push(id);if(c.hist.length>60)c.hist.shift();cineSet(c,id,Date.now(),dur||1e9);cineSend(c)} // no length known yet: the player tells us
-function cineSkip(c){c.gen=(c.gen||0)+1;c.dur=0;c.retry=0;c.busy=false}
+function cinePlay(c,id,title,dur){c.gen=(c.gen||0)+1;c.title=title||'';c.hist.push(id);if(c.hist.length>60)c.hist.shift();c.want=false;c.busy=false;cineSet(c,id,Date.now(),dur||1e9,null);cineSend(c)} // no length known yet: the player tells us
+function cineSkip(c){c.gen=(c.gen||0)+1;c.want=true;c.paused=null;c.retry=0;c.busy=false}
 async function cineNext(c){if(c.busy||performance.now()<c.retry)return;c.busy=true;const gen=c.gen||0,th=cineTheme(c),pick=A=>A[Math.floor(Math.random()*A.length)];
   try{const short=v=>ytLen(v.len)>20&&ytLen(v.len)<=900,fresh=v=>v&&v.id&&!c.hist.includes(v.id);
     let all=(await ytFind(th||pick(CINE_Q))).filter(v=>v&&v.id&&ytLen(v.len)>0),L=all.filter(v=>fresh(v)&&short(v));
@@ -23833,39 +23844,50 @@ async function cineNext(c){if(c.busy||performance.now()<c.retry)return;c.busy=tr
   catch(e){if((c.gen||0)===gen){c.retry=performance.now()+5000;c.busy=false}}}
 // E on the screen, host only
 function cineAimed(){if(!hostWand())return null;for(const c of CINE){if(!cineVol(c))continue;const h=raycaster.intersectObject(c.hole)[0];if(h&&h.distance<32+(fp?0:dist))return{c,pt:new THREE.Vector3(c.pos.x,c.pos.y-3,c.pos.z)}}return null}
-function cinePanel(c){const old=document.getElementById('scrPanel');if(old)old.remove();const p=document.createElement('div');p.id='scrPanel';p.className='tvpanel tvc';
+function cinePanel(c){const old=document.getElementById('scrPanel');if(old)old.remove();const p=document.createElement('div');p.id='scrPanel';p.className='tvpanel tvc tvcine';
   const mk=(tag,cls,txt,par)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;if(tag==='button')x.type='button';(par||p).appendChild(x);return x};
-  mk('div','tvhead','Cinema screen');const now=mk('div','tvmsg'),sync=()=>{now.textContent='Playing: '+(c.title||'a video')+' \u00b7 Theme: '+(cineTheme(c)||'random mix')};
+  mk('div','tvhead','Cinema screen');
+  const np=mk('div','tvnow on'),th=mk('img','tvthumb',null,np),nt=mk('div','tvnt',null,np),ttl=mk('b',null,'',nt),sub=mk('small',null,'',nt),pp=mk('button','tvpp',null,np);th.alt='';pp.setAttribute('aria-label','Play or pause');
+  const sk=mk('div','tvseek'),cur=mk('span',null,'0:00',sk),bar=mk('input',null,null,sk),tot=mk('span',null,'',sk);bar.type='range';bar.min=0;bar.setAttribute('aria-label','Position in video');let drag=false;
+  const ts=x=>{x=Math.max(0,Math.floor(x));const h=Math.floor(x/3600),m=Math.floor(x/60)%60,s2=String(x%60).padStart(2,'0');return(h?h+':'+String(m).padStart(2,'0'):m)+':'+s2};
+  const ar=mk('div','tvauto'),al=mk('span',null,'Autoplay',ar);mk('small',null,'play the next video when this one ends',al);const asw=mk('button','tvsw',null,ar);asw.setAttribute('role','switch');asw.setAttribute('aria-label','Autoplay');
+  const sync=()=>{ttl.textContent=c.title||'YouTube video';sub.textContent='Theme: '+(cineTheme(c)||'random mix');const src=c.id?'https://i.ytimg.com/vi/'+c.id+'/mqdefault.jpg':'';if(src&&th.getAttribute('src')!==src)th.src=src;
+    pp.classList.toggle('pause',c.paused==null);pp.disabled=!c.id;bar.disabled=!c.id;asw.classList.toggle('on',cineAuto(c));asw.setAttribute('aria-checked',cineAuto(c));
+    if(drag||!c.id)return;const D=c.dur>0&&c.dur<1e9?c.dur:0,t=tvStart(c);bar.max=D?Math.floor(D):Math.max(600,t+120);bar.value=Math.min(t,+bar.max);cur.textContent=ts(D?Math.min(t,D):t);tot.textContent=D?ts(D):''};
+  pp.onclick=()=>{cinePause(c);sync()};asw.onclick=()=>{c.auto=!cineAuto(c);try{localStorage.setItem(cineKey(c)+'-auto',c.auto?'1':'0')}catch(e){}sync()};
+  bar.oninput=()=>{drag=true;cur.textContent=ts(+bar.value)};bar.onchange=()=>{drag=false;cineSeek(c,+bar.value);sync()};
   const row=(ph,btn)=>{const r=mk('div','tvsearch'),i=mk('input',null,null,r),b=mk('button','tvgo',btn,r);i.placeholder=ph;i.setAttribute('aria-label',ph);return{i,b}};
   const T=row('Theme, e.g. space or cartoons','Set theme'),V=row('Play now: search or paste a link','Search'),res=mk('div','tvres');res.hidden=true;T.i.value=cineTheme(c);
+  const sl=mk('div','tvsl');mk('label',null,'Volume',sl);const vr=mk('input',null,null,sl),vv=mk('span',null,CINE_VOL+'%',sl);vr.type='range';vr.min=0;vr.max=100;vr.value=CINE_VOL;vr.setAttribute('aria-label','Volume');
+  vr.oninput=()=>{CINE_VOL=+vr.value;vv.textContent=CINE_VOL+'%';try{localStorage.setItem('vv-cine-vol',CINE_VOL)}catch(e){}};
   const setTheme=t=>{c.theme=t.trim().slice(0,60);try{localStorage.setItem(cineKey(c),c.theme)}catch(e){}T.i.value=c.theme;cineSkip(c);c.title='finding one\u2026';sync()};
   T.b.onclick=()=>setTheme(T.i.value);
   const go=async()=>{const u=V.i.value.trim();if(!u)return;const id=ytId(u);res.textContent='';if(id){res.hidden=true;cinePlay(c,id,'your link');sync();return}res.hidden=false;mk('div','tvmsg','Searching\u2026',res);
     try{const L=await ytFind(u);res.textContent='';if(!L.length){mk('div','tvmsg','No videos found.',res);return}
       for(const v of L){const it=mk('button','tvri',null,res),im=mk('img',null,null,it);im.alt='';im.src='https://i.ytimg.com/vi/'+v.id+'/mqdefault.jpg';const tx=mk('div',null,null,it);mk('b',null,v.title,tx);mk('small',null,[v.ch,v.len].filter(Boolean).join(' \u00b7 '),tx);it.onclick=()=>{res.hidden=true;cinePlay(c,v.id,v.title,ytLen(v.len));sync()}}}
     catch(e){res.textContent='';mk('div','tvmsg','Search isn\u2019t available right now. Paste a YouTube link instead.',res)}};
-  V.b.onclick=go;const foot=mk('div','tvfoot'),close=()=>{clearInterval(iv);p.remove();chatOpen=false;relockAfterUI()},iv=setInterval(()=>{if(!p.isConnected)clearInterval(iv);else sync()},1000);
+  V.b.onclick=go;const foot=mk('div','tvfoot'),close=()=>{clearInterval(iv);p.remove();chatOpen=false;relockAfterUI()},iv=setInterval(()=>{if(!p.isConnected)clearInterval(iv);else sync()},400);
   mk('button','btn','Close',foot).onclick=close;mk('button','btn','Random mix',foot).onclick=()=>setTheme('');mk('button','btn go','Skip',foot).onclick=()=>{cineSkip(c);c.title='finding one\u2026';sync()};
   sync();p.addEventListener('mousedown',e=>e.stopPropagation());p.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')close();else if(e.key==='Enter'){if(e.target===T.i)setTheme(T.i.value);else if(e.target===V.i)go()}});
   document.body.appendChild(p);chatOpen=true;cancelCharge();if(locked)document.exitPointerLock()}
 function cineMsg(c,func,args){try{c.obj.element.firstChild.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}catch(e){}}
 function cineMount(c){if(!ensureCss3d())return;const wrap=document.createElement('div');wrap.style.cssText='width:640px;height:360px;background:#000';const fr=document.createElement('iframe');fr.width=640;fr.height=360;fr.style.cssText='border:0;pointer-events:none';
-  fr.allow='autoplay; encrypted-media';fr.src=ytSrc({id:c.id,t0:c.t0},'&controls=0&mute=1');fr.addEventListener('load',()=>{let n=0;const ping=()=>{try{fr.contentWindow.postMessage(JSON.stringify({event:'listening',id:'cine',channel:'widget'}),'*')}catch(e){}if(c.obj&&c.obj.element.firstChild===fr)cineMsg(c,'addEventListener',['onError']);if(++n<6)setTimeout(ping,700)};ping()});
+  fr.allow='autoplay; encrypted-media';fr.src=ytSrc({id:c.id,t0:c.t0,paused:c.paused},'&controls=0&mute=1');fr.addEventListener('load',()=>{let n=0;const ping=()=>{try{fr.contentWindow.postMessage(JSON.stringify({event:'listening',id:'cine',channel:'widget'}),'*')}catch(e){}if(c.obj&&c.obj.element.firstChild===fr)cineMsg(c,'addEventListener',['onError']);if(++n<6)setTimeout(ping,700)};ping()});
   wrap.appendChild(fr);c.obj=new THREE.CSS3DObject(wrap);c.obj.position.copy(c.pos);c.obj.rotation.y=c.yaw;c.obj.scale.setScalar(12.4/640);cssR.scene.add(c.obj);c.vol=-9;c.nudge=performance.now()+4000}
 // heard only from inside the building: a metres out from the screen, b to one side, h above or below the middle of it
 function cineVol(c){const x=P.pos.x-c.pos.x,z=P.pos.z-c.pos.z,h=P.pos.y-c.pos.y,a=x*Math.sin(c.yaw)+z*Math.cos(c.yaw),b=x*Math.cos(c.yaw)-z*Math.sin(c.yaw);
   return a>0&&a<23&&Math.abs(b)<13.5&&h>-8&&h<10?Math.round((100-a*2.5)/5)*5:0}
 function cineTick(){const now=performance.now();if(now>cineScanAt){cineScanAt=now+2000;if(CINE_ID)cineScan()}
   for(const c of CINE){const host=MP.role!=='client';
-    if(host){if(!c.id||(Date.now()-c.t0)/1000>c.dur+1)cineNext(c);else if(now-c.sent>3000)cineSend(c)}
+    if(host){if(!c.id||c.want||c.paused==null&&cineAuto(c)&&(Date.now()-c.t0)/1000>c.dur+1)cineNext(c);else if(now-c.sent>3000)cineSend(c)}
     const to=camera.position.clone().sub(c.pos),d=to.length();if(!c.id||d>100){cineOff(c);continue}if(!c.obj){if(d>70)continue;cineMount(c);if(!c.obj)continue}
     const vis=to.x*Math.sin(c.yaw)+to.z*Math.cos(c.yaw)>0&&to.dot(new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion))<0;c.obj.visible=c.hole.visible=vis;
-    const vol=cineVol(c);if(vol!==c.vol||now>c.sndAt){c.vol=vol;c.sndAt=now+700;if(vol){cineMsg(c,'unMute');cineMsg(c,'setVolume',[vol])}else cineMsg(c,'mute')}
-    if(c.state!=null&&c.state!==1&&c.state!==3&&c.state!==0&&now>c.nudge){c.nudge=now+2000;cineMsg(c,'playVideo')}}}
+    const vol=Math.round(cineVol(c)*CINE_VOL/100);if(vol!==c.vol||now>c.sndAt){c.vol=vol;c.sndAt=now+700;if(vol){cineMsg(c,'unMute');cineMsg(c,'setVolume',[vol])}else cineMsg(c,'mute')}
+    if(c.state!=null&&now>c.nudge&&(c.paused!=null?c.state===1:c.state!==1&&c.state!==3&&c.state!==0)){c.nudge=now+2000;cineMsg(c,c.paused!=null?'pauseVideo':'playVideo')}}}
 addEventListener('message',ev=>{if(!/youtube\.com$/.test(String(ev.origin).replace(/^https?:\/\//,'').split(':')[0]))return;let d=ev.data;try{if(typeof d==='string')d=JSON.parse(d)}catch(e){return}if(!d)return;
   for(const c of CINE){const f=c.obj&&c.obj.element.firstChild;if(!f||f.contentWindow!==ev.source)continue;const st=d.info&&d.info.playerState;if(st!=null){c.state=st;c.vol=c.vol??-9}
     const len=d.info&&d.info.duration;if(MP.role!=='client'&&len>0&&c.dur===1e9){c.dur=len;cineSend(c)}
-    if(MP.role!=='client'&&(st===0||d.event==='onError'))c.dur=0}}); // finished, or a video that won't play here: straight on to the next
+    if(MP.role!=='client'&&(d.event==='onError'||st===0&&cineAuto(c)))c.want=true}}); // finished, or a video that won't play here: straight on to the next
 function tvSend(e){if(MP.role&&e.pid)sendUp({t:'scr',k:e.pid,ti:e.net.video&&e.net.video.title||'',ch:e.net.video&&e.net.video.ch||'',id:e.net.video&&e.net.video.id||null,t0:e.net.video&&e.net.video.t0||0,ps:e.net.video&&e.net.video.paused!=null?+e.net.video.paused:null,w:e.net.w,au:e.net.auto?1:0})}
 function tvCmd(e,func,args){try{const f=e.scr.obj&&e.scr.obj.element.firstChild;if(f)f.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}catch(_){}}
 function tvPlayState(e){const v=e.net.video;if(!v||!v.id)return;if(v.paused!=null){tvCmd(e,'seekTo',[v.paused,true]);tvCmd(e,'pauseVideo')}else{tvCmd(e,'seekTo',[tvStart(v),true]);tvCmd(e,'playVideo')}}

@@ -919,7 +919,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1071</div>
+<div class="lver">v1.1072</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11660,6 +11660,8 @@ function headPivotFix(h){if(h&&h.userData&&h.parent===player&&!h.userData.pv){co
   const k=h&&h.userData&&h.userData.pv;if(!k)return;_hpV.set(k.cx,0,k.cz).applyQuaternion(h.quaternion);h.position.set(k.px+k.cx-_hpV.x,k.py-_hpV.y,k.pz+k.cz-_hpV.z)}
 // frightened, hurt or running for it: the book, the tray, the shopping goes away until they've calmed down. Only people ready to use a weapon keep hold of it
 function handsFull(m){const n=clock.elapsedTime;if(m.fear&&(m.fear.t>0||m.fear.cower)||m.wd||m.flee>0||m.blind>0||m.sprF>0)m.putT=n+5;if(!(m.putT>n))return false;const h=m.held,w=h&&(/^(gun|bow|sword|dagger|bomb)$/.test(h.type)||h.mclass)||!h&&m.look&&/rifle|revolver|pistol|shotgun|sword|katana|cutlass|axe|spear|bow|dagger|club/.test(m.look.held||'');return!(w&&(m.angry>0||m.mood==='aggressive'||npcBrave(m)))}
+// sat down, whatever's in their hand is put away, unless it's something to eat or drink
+const seatStows=m=>!!(m.seat||m.sit&&!m.walk)&&!(m.held?m.held.type==='food'&&!SMOKES.test(m.held.name||''):m.look&&m.look.held==='bread');
 function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
     m.phase+=dt*(sp>0?sp*3.2:0);const s=Math.sin(m.phase),cc=Math.cos(m.phase);
     if(m.spec.k==='person'){const sw=sp>0?.7:0;rig.legL.rotation.x=s*sw;rig.legR.rotation.x=-s*sw;rig.armL.rotation.x=-s*sw*.8;rig.armR.rotation.x=s*sw*.8-(m.look.held?.25:0);
@@ -11685,7 +11687,7 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
       else if(m.punchT>0){m.punchT-=dt;rig.armR.rotation.set(-1.7,0,0);rig.armL.rotation.set(-1.2,0,0)}else if(hostile&&dpl<4&&!(m.held&&m.held.type==='gun')){rig.armL.rotation.x=-.9;rig.armR.rotation.x=-.9}
       // someone shooting a gun keeps it raised and steady between shots (each shot just kicks it a little), and lowers it a few seconds after the last one
       // a firefighter with a hose, spraying or just dragging it to the next spot, has their axe put away until they let go of it
-      {const hol=!hostile&&copAtRest(m),hs=!!(m.hose||m._hose&&m._hose.visible)||handsFull(m)||(MP.role&&!hldMine(m)?!!m._netHid:hol);if(hs!==!!m._hoseHid||hs||m.hose){m._hoseHid=hs;const hh=npcHand(m);if(hh)for(const c of hh.children)c.visible=!hs}}
+      {const hol=!hostile&&copAtRest(m),hs=!!(m.hose||m._hose&&m._hose.visible)||handsFull(m)||!hostile&&seatStows(m)||(MP.role&&!hldMine(m)?!!m._netHid:hol);if(hs!==!!m._hoseHid||hs||m.hose){m._hoseHid=hs;const hh=npcHand(m);if(hh)for(const c of hh.children)if(!m.seat||c!==m.seat.cup)c.visible=!hs}}
       if(m.hose){const q=m.hose.p||0;rig.armR.rotation.set(-1.5-q,-.18,0);rig.armL.rotation.set(-1.45-q,.62,.05);m._aimPose=1}else{const bw=m.held&&m.held.type==='bow',aiming=m.held&&(m.held.type==='gun'||bw)&&!m.swim&&!(m.fear&&m.fear.cower)&&!(m.disSafe&&m.disSafe.climb)&&(m.gunAimTo>performance.now()||(hostile&&dpl<40)||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!(m.cmd.target.crim&&m.cmd.target.crim.st!=='fight')));
         if(aiming){const k=m.kickT>0?(m.kickT-=dt,Math.max(0,m.kickT)/.12):0,two=twoGun(m.held);// arms, gun and head all tip up or down to whoever they're aiming at, on a roof or down in the street
           const tg=m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&m.cmd.target.pos&&!m.cmd.target.dead?m.cmd.target.pos:m.crim&&m.crim.v?m.crim.v.pos:P.pos,el=Math.max(-1.15,Math.min(1.25,Math.atan2(tg.y-p.y,Math.max(.6,Math.hypot(tg.x-p.x,tg.z-p.z)))));m._el=(m._el||0)+(el-(m._el||0))*Math.min(1,dt*9);const u=m._el;
@@ -18246,7 +18248,7 @@ function seatStep(m,dt,dpl){const S=m.seat,q=S.q,p=m.pos,rig=m.rig,sc=m.g.scale.
   // hands: typing at a laptop, or round a cup that comes up for a sip now and then
   if(S.ph==='sit'&&dpl<40&&rig.armL){const J=rig.jt,T=clock.elapsedTime+(m.nid?String(m.nid).length:0)+q.x;
     if(q.lap){rig.armL.rotation.set(-.98+Math.sin(T*11)*.025,.16,0);rig.armR.rotation.set(-.98+Math.sin(T*12.7+1)*.025,-.16,0);if(J){J.eL&&jointSet(J.eL,-.42+Math.sin(T*9)*.05);if(J.eR){jointSet(J.eR,-.42+Math.sin(T*10.3+2)*.05);handBend(rig,J.eR.v)}}if(rig.head&&!m.talking)rig.head.rotation.x=.2}
-    else if(S.dr&&!m.held){if(!S.cup){const h=npcHand(m);if(h){S.put=h.children.filter(c=>c.visible);for(const c of S.put)c.visible=false;S.cup=cupMesh(S.dr);S.cup.position.set(0,-.02,.12);h.add(S.cup)}else S.dr=null}S.sp-=dt;const c=S.sp<0?-S.sp:0,k=c?ease(Math.min(c/.7,(3-c)/.7)):0;if(c>3)S.sp=7+Math.random()*12;rig.armR.rotation.set(-.72-.45*k,-.12-.22*k,0);if(J&&J.eR){jointSet(J.eR,-.8-1*k);handBend(rig,J.eR.v)}if(S.cup&&S.cup.parent){S.cup.parent.getWorldQuaternion(_cupQ).invert();S.cup.quaternion.setFromEuler(_cupE.set(-.75*k*k,m.yaw,0,'YXZ')).premultiply(_cupQ)}}}
+    else if(S.dr&&seatStows(m)){if(!S.cup){const h=npcHand(m);if(h){S.put=h.children.filter(c=>c.visible);for(const c of S.put)c.visible=false;S.cup=cupMesh(S.dr);S.cup.position.set(0,-.02,.12);h.add(S.cup)}else S.dr=null}S.sp-=dt;const c=S.sp<0?-S.sp:0,k=c?ease(Math.min(c/.7,(3-c)/.7)):0;if(c>3)S.sp=7+Math.random()*12;rig.armR.rotation.set(-.72-.45*k,-.12-.22*k,0);if(J&&J.eR){jointSet(J.eR,-.8-1*k);handBend(rig,J.eR.v)}if(S.cup&&S.cup.parent){S.cup.parent.getWorldQuaternion(_cupQ).invert();S.cup.quaternion.setFromEuler(_cupE.set(-.75*k*k,m.yaw,0,'YXZ')).premultiply(_cupQ)}}}
   if(rig.head)headPivotFix(rig.head);if(m.fl)mobFlinchStep(m,dt);return true}
 // ================= HOME LIFE: beds, sofas and quiet evenings. At night, in bad weather, and as the day's AI chat runs low, people drift home =================
 // left: how much of today's chat allowance remains (the server says so with every answer). q: how quiet the town has gone, easing over a few minutes

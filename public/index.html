@@ -913,7 +913,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1063</div>
+<div class="lver">v1.1064</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -20016,6 +20016,12 @@ function vehPaxCam(dt){const st=P.seat,c=st.car||{},e=vehPaxE(),v=e.veh,b=e.b,sm
   _cn.set(0,-1,0).applyQuaternion(_cq);_cc.set(v.seat.x,ck.clip,v.seat.z).applyQuaternion(_cq).add(bp);_clipPlane.setFromNormalAndCoplanarPoint(_cn,_cc);
   _cl.set(0,0,1).applyQuaternion(_cq);const hI=Math.atan2(_cl.x,_cl.z);if(v._pxHd==null||tick-(v._pxT||0)>2)v._pxHd=hI;v._pxT=tick;const dh=Math.atan2(Math.sin(hI-v._pxHd),Math.cos(hI-v._pxHd));v._pxHd=hI;yaw+=dh;
   _cupT.set(0,1,0).applyQuaternion(_cq);if(_cupT.y<.2)_cupT.set(0,1,0);_cupT.set(_cupT.x*.3,1-(1-_cupT.y)*.3,_cupT.z*.3).normalize()}
+// in a vehicle the camera drifts round behind where you're heading, as it does on foot
+const VG={e:null,x:0,z:0};
+function vehGlide(dt){const e=P.drive||vehPaxE();if(!e||!e.b){VG.e=null;return}const p=e.b.interpolatedPosition||e.b.position,same=VG.e===e,dx=p.x-VG.x,dz=p.z-VG.z;VG.e=e;VG.x=p.x;VG.z=p.z;
+  if(!same||!dt||fp||P.dead||P.pilot||charging||performance.now()-lastLook<700||e===P.drive&&vehUsesMouseSteer(e.veh)||inv[sel]&&inv[sel].type==='gun'&&clock.elapsedTime-lastShot<1.4)return;
+  const h=vehHeading(e.b),sp=(dx*Math.sin(h)+dz*Math.cos(h))/dt;if(sp<1.2||sp>300)return; // parked, reversing or teleported: leave the view be
+  const d=h+Math.PI-yaw;yaw+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,dt*2.4*Math.min(1,sp/6))}
 function vehCamEnter(e){const v=e.veh;v._fpHd=v.hd;v._eye=null;v._ck=null;if(fp){yaw=v.hd+Math.PI;pitch=-.06}}
 // ================= MARTIAL ARTS: belts, player strikes & throws, karate + ninja styles, ninja weapons, dojo & tatami =================
 const BELT_COLS={white:'#f4f4f4',yellow:'#f2d03a',orange:'#f08a24',green:'#2f8a3a',blue:'#2a5bd1',purple:'#7d3cc8',brown:'#6a4428',red:'#c8242c',black:'#1d1f24',coral:'#ff7f6a',grey:'#8a8f98',gray:'#8a8f98'};
@@ -31170,7 +31176,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
   }
   // camera
   if(P.lift)liftPose();else if(P.van)vanPose();else if(!fpItem.visible)fpItem.visible=true;if(P.vanEase&&!P.van)vanEase(dt);if(P.shvT){shovePose();shoveOff()}
-  if(P.seat&&P.seat.ride)ridePose();RDT=dt;if(RIDEA.b&&!P.drive&&!P.mount)riderReset();else if(!RIDEA.b)headLevel();if(P.drive)seatPlayer();if(P.mount)seatMount();
+  if(P.seat&&P.seat.ride)ridePose();RDT=dt;vehGlide(dt);if(RIDEA.b&&!P.drive&&!P.mount)riderReset();else if(!RIDEA.b)headLevel();if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(!started){yaw+=dt*.05;pitch=.62;dist=34}
   const cp=Math.cos(pitch);want.set(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
   {const vis=!P.dead&&!P.floored&&!(P.drive&&!P.drive.veh.show)&&!(P.seat&&P.seat.pax&&!P.seat.pax.veh.show)&&!seatClosedCar();if(CAM_TAB&&!CAM_GLIDE&&!CAM_GK)CAM_TAB=0;const gl=CAM_TAB?CAM_OFF.length():0,body=CAM_TAB?(fp?gl>Math.max(1.3,P.species?SPX.len:0)||CAM_GLIDE:!CAM_GLIDE&&CAM_DD-gl>(P.species?Math.max(1.3,SPX.len):.55*(P.sizeK||1))):!fp;CAM_SHOW=body;CAM_BODY=body&&fp;player.visible=body&&vis;fpShadowOn=fp&&!body&&vis}
@@ -32916,15 +32922,21 @@ const GAVE=(()=>{try{return JSON.parse(localStorage.getItem('blockwise_gave'))||
 const gaveWait=k=>Math.max(0,(GAVE[k]||0)-Date.now());
 function gaveSet(k,mins){const now=Date.now();for(const q in GAVE)if(GAVE[q]<now)delete GAVE[q];GAVE[k]=now+mins*6e4;try{localStorage.setItem('blockwise_gave',JSON.stringify(GAVE))}catch(e){}}
 const bagRoom=()=>[...inv,...bag].some(q=>!q);
-function handOver(m,key){if(!bagRoom())return null;const it=vendItem(key);delete it.src;it.count=1;if(addItem(it)===false)return null;log('✦ '+m.name.replace(/^✦ /,'')+' gave you: '+it.name,'ok');return it}
+function handOver(m,key,rar=0){if(!bagRoom())return null;const it=captureItem(key);if(!it)return null;it.count=1;if(addItem(it)===false)return null;const who=m.name.replace(/^✦ /,'');log('✦ '+(rar>1?['RARE','ULTRA RARE'][rar-2]+' gift! '+who+': '+it.name:who+' gave you: '+it.name),'ok');if(rar>1)SFX.play('magic',rar>2?.7:.45);return it}
 const giftable=m=>!!(m&&!m.dead&&m.spec&&m.spec.k==='person'&&!m.guide&&!cpWhoIs(m)&&!npcGrudgeOn(m)&&!npcAngry(m));
-const GIFTS={friend:['medicine','potion','binoculars','guitar'],close:['camera','tablet','necklace','trophy'],love:['ring','necklace','gem','camera']},GIFT_MINS={friend:45,close:30,love:20};
+// what turns up: everyday, good, rare, ultra rare. The closer you are, the better the odds (per cent, in that order)
+const GIFTS=[['burger','pizza slice','cake','coffee','donut','cookie','apple','chocolate bar','lollipop','book','teddy bear','rubber duck','yoyo','medicine'],
+  ['health potion','binoculars','compass','lantern','headphones','guitar','violin','camera','fishing rod','bottle of wine','walkie talkie','flashlight','backpack'],
+  ['gold necklace','gold ring','gem','trophy','phone','golden sword','grappling hook','parachute','magic wand'],
+  ['diamond sword','golden crown','jetpack','lightsaber','diamond chestplate']];
+const GIFT_ODDS={friend:[80,17,2.7,.3],close:[52,36,10,2],love:[35,40,19,6]},GIFT_MINS={friend:45,close:30,love:20};
+function giftRoll(tier){let r=Math.random()*100;for(let i=3;i>0;i--){if(r<GIFT_ODDS[tier][i])return i;r-=GIFT_ODDS[tier][i]}return 0}
 let giftNext=0;
 function giftTick(){if(P.dead||chatOpen||menuOpen||Date.now()<giftNext||!bagRoom()||mgMe())return;
   for(const m of mobs){if(!giftable(m)||m.talking||m.fear&&m.fear.t>0||m.flee>0||m.knock||Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z)>3.5||Math.abs(m.pos.y-P.pos.y)>2)continue;
     const tier=romOn(m)?'love':relOf(m)>=78?'close':relOf(m)>=58?'friend':null,k='gift:'+npcCid(m);if(!tier||gaveWait(k)||Math.random()>.12)continue;
-    if(!handOver(m,dealPick(GIFTS[tier])))continue;gaveSet(k,GIFT_MINS[tier]);giftNext=Date.now()+12e4; // and never a pile of them at once
-    mobSay(m,dealPick(tier==='love'?['I saw this and thought of you.','Here, love. This is for you.','A little something, just because.']:['I picked this up for you.','Here, I want you to have this.','Got you something.']));return}}
+    const rar=giftRoll(tier);if(!handOver(m,dealPick(GIFTS[rar]),rar))continue;gaveSet(k,GIFT_MINS[tier]);giftNext=Date.now()+12e4; // and never a pile of them at once
+    mobSay(m,dealPick(rar>1?['You won\u2019t believe what I found. It\u2019s yours.','This one\u2019s special. Look after it.']:tier==='love'?['I saw this and thought of you.','Here, love. This is for you.','A little something, just because.']:['I picked this up for you.','Here, I want you to have this.','Got you something.']));return}}
 const MEDICS=['doctor','nurse','surgeon','paramedic','pharmacist'],MED_ASK=/\b(can|could|may|give|got|have|need|want|spare|any|get|some)\b[^.!?]*\b(medicines?|medication|meds|painkillers?|antibiotics|paracetamol|aspirin|ibuprofen|prescription|pills?)\b|\b(medicine|meds|painkillers),? please\b|\bi(?:'?m| am| feel)\s+(?:\w+ )?(ill|sick|unwell|poorly)\b(?! of)/i;
 function medAsk(m,msg){if(!MEDICS.includes(roleOf(m))||!MED_ASK.test(msg)||!giftable(m))return null;const k='med:'+npcCid(m),w=gaveWait(k),say=t=>({say:t,action:'none'});
   if(w)return say('You\u2019ve had your dose for now. Come back in '+Math.ceil(w/6e4)+' min.');

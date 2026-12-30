@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1095</div>
+<div class="lver">v1.1096</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -33965,12 +33965,14 @@ function liftAutoShut(){if(MP.role==='client')return;const now=performance.now()
     const y=L.ys[L.cur],cx=(L.doors[0][0]+L.doors[1][0])/2+.5,cz=(L.doors[0][1]+L.doors[1][1])/2+.5,at=p=>!!p&&Math.abs(p.y-y)<1.5&&(p.x>L.x-.2&&p.x<L.x+2.2&&p.z>L.z-.2&&p.z<L.z+2.2||Math.hypot(p.x-cx,p.z-cz)<1.6);
     if(!P.dead&&at(P.pos)||mobs.some(m=>!m.dead&&at(m.pos))||MP.role&&[...MP.players.values()].some(r=>r.g&&at(r.g.position))){L.idle=0;continue}
     if(!L.idle)L.idle=now;else if(now-L.idle>5000){L.idle=0;liftDoors(L,L.cur,false);liftSnd(L,'liftDoor',.8)}}}
-// the floor is taken out from under the car while it moves, so anyone lying in it is carried by hand
-function liftBodies(L,y,dy){const inCar=(x,py,z)=>x>L.x&&x<L.x+2&&z>L.z&&z<L.z+2&&py>y-dy-.8&&py<y-dy+2.5;
-  for(const r of RAGS){const t=r.torso&&r.torso.position;if(!t||r.carried||!inCar(t.x,t.y,t.z))continue;ragWake(r);let low=1e9;for(const e of r.bodies){e.b.computeAABB();low=Math.min(low,e.b.aabb.lowerBound.y)}
-    const up=Math.max(dy,y+.02-low); // move the whole body together so no joint is stretched
-    for(const e of r.bodies){const b=e.b;b.position.y+=up;b.previousPosition.y+=up;b.interpolatedPosition.y+=up;b.velocity.y=0;b.aabbNeedsUpdate=true}}
-  for(const c of CORPSES)if(inCar(c.x,c.y,c.z)){c.y=y;c.vy=0;if(c.safe)c.safe.y=y}}
+// the floor is taken out from under the car while it moves, so anyone lying in it is carried by hand. Once you're aboard you stay aboard till it stops:
+// every part is held on the platform and inside the walls by itself, so a limb can't swing down through the floor and a body can't slide out of the side
+function liftBodies(L,y,dy){const A=L.cabA,inCar=(x,py,z)=>x>L.x&&x<L.x+2&&z>L.z&&z<L.z+2&&py>y-dy-.8&&py<y-dy+2.5,held=(v,a,m)=>Math.max(a+m,Math.min(a+2-m,v));
+  for(const r of RAGS){const t=r.torso&&r.torso.position;if(!t||r.carried||r.ride!==A&&!inCar(t.x,t.y,t.z))continue;r.ride=A;ragWake(r);
+    for(const e of r.bodies){const b=e.b;b.position.y+=dy;b.computeAABB();const under=y+.02-b.aabb.lowerBound.y;if(under>0)b.position.y+=under;
+      const x=held(b.position.x,L.x,.2),z=held(b.position.z,L.z,.2);if(x!==b.position.x)b.velocity.x=0;if(z!==b.position.z)b.velocity.z=0;b.position.x=x;b.position.z=z;
+      b.velocity.y=Math.max(0,Math.min(1,b.velocity.y));b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position);b.aabbNeedsUpdate=true;e.m.position.copy(b.position);if(e.rag&&e.rag.offV)e.m.position.add(e.rag.offV)}}
+  for(const c of CORPSES)if(c.ride===A||inCar(c.x,c.y,c.z)){c.ride=A;c.x=held(c.x,L.x,.3);c.z=held(c.z,L.z,.3);c.y=y;c.vy=0;if(c.safe){c.safe.x=c.x;c.safe.y=y;c.safe.z=c.z}if(c.g){c.g.position.y=y+(c.F?c.F.oy||0:c.lay*Math.min(.6,c.h*.25))}}}
 function liftRideTick(dt){try{liftCheck();liftMend();liftAutoShut()}catch(e){console.error(e)}const cp=camera.position;let made=0;for(const L of LIFTS){if(L.out)continue;const a=L.cabA;let y=L.ys[L.cur];if(a){a.t+=dt;const u=Math.min(1,a.t/a.dur),was=a.y;y=a.y=a.y0+(a.y1-a.y0)*u*u*(3-2*u);liftBodies(L,y,y-was)}
     const rg=L.cab?22:P.drive?7:15,near=Math.abs(cp.x-L.x-1)<rg&&Math.abs(cp.z-L.z-1)<rg&&Math.abs(cp.y-y)<rg&&(L.cab||P.liftRide||!made++);if(!near){if(L.cab&&L.cab.visible){if(Math.hypot(cp.x-L.x,cp.z-L.z)>60)liftCabDrop(L);else L.cab.visible=false}continue}
     const g=liftCab(L);g.visible=true;g.position.y=y;const want=liftIsOpen(L)?1:0;L.o+=Math.max(-dt/.5,Math.min(dt/.5,want-L.o));const e=L.o*L.o*(3-2*L.o);for(const q of L.leaf){q.visible=e<.985;q.position.x=q.userData.u*(.491+e*.99)}

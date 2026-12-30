@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1090</div>
+<div class="lver">v1.1091</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -17684,7 +17684,7 @@ async function talkToNPC(m,msg,opts={}){
     else if(DARE.test(msg)||isInsult(msg))T=temperStep(m,DARE.test(msg));
     else if(m._done>performance.now())T='done';
     if(T&&T!=='words')r={say:T==='fight'&&npcAngry(m)?angryLine(m):dealPick(T_LINES[T]),action:'none'}}
-  if(!r)r=medAsk(m,msg);
+  if(!r)r=await medAsk(m,msg);
   let ROMR=null;if(!r)try{ROMR=romTalk(m,msg,opts)}catch(e){console.error(e)}
   if(ROMR&&ROMR.ai){m._romA=ROMR.ai;try{r=AI.ok?await askNPC(m,msg):null}finally{m._romA=null}if(!r||!r.say)r=ROMR.fb;else{if(ROMR.must&&!/\?/.test(r.say))r.say=r.say.replace(/\s+$/,'')+' '+ROMR.must;r.action='none'}}else if(ROMR)r=ROMR;
   if(!r&&!m.guide&&m.spec.k==='person'&&/^\W*(hi+|hey+|hiya|hello+|howdy|yo|greetings|good (morning|afternoon|evening))( there| mate)?\W*$/i.test(msg)&&!npcGrudgeOn(m)&&!cpWhoIs(m)&&!/aggressive|defensive/.test(m.mood||'')&&!/Hates|Dislikes/.test(relTier(relOf(m))[1]))r={say:dealPick(['Hey.','Hi there.','Hello.','Oh, hi.','Hey, how are you?']),action:'none'};
@@ -30671,6 +30671,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='rgf'){rgRecv(d);bcast(d,conn)}
   else if(d.t==='sms'){d.i=conn.pid;applySms(d)}
   else if(d.t==='bank'){bankHost(conn,d)}
+  else if(d.t==='gave'){gaveHost(conn,d)}
   else if(d.t==='oask'){oaskHost(id,d)}
   else if(d.t==='trq'||d.t==='tra'||d.t==='tset'){trustHost(id,d)}
   else if(d.t==='scr'){applyScrMsg(d);bcast(d,conn)}
@@ -30780,6 +30781,7 @@ function clientRecv(d){
     case'bots':botsRecv(d);break;
     case'sms':applySms(d);break;
     case'bankr':bankRecv(d);break;
+    case'gaver':gaveRecv(d);break;
     case'trust':trustRecv(d);break;
     case'trq':trqRecv(d);break;
     case'oans':oansRecv(d);break;
@@ -33203,6 +33205,18 @@ const GAVE=(()=>{try{return JSON.parse(localStorage.getItem('blockwise_gave'))||
 function gaveSync(){try{const s=JSON.parse(localStorage.getItem('blockwise_gave'))||{};for(const q in s)if(s[q]>(GAVE[q]||0))GAVE[q]=s[q]}catch(e){}}
 const gaveWait=k=>{gaveSync();return Math.max(0,(GAVE[k]||0)-Date.now())};
 function gaveSet(k,mins){gaveSync();const now=Date.now();for(const q in GAVE)if(GAVE[q]<now)delete GAVE[q];GAVE[k]=now+mins*6e4;try{localStorage.setItem('blockwise_gave',JSON.stringify(GAVE))}catch(e){}}
+// in multiplayer the host keeps everyone's waits, so clearing a browser or changing its clock doesn't reset them
+function gaveClaim(who,kind,cid,tier){const med=kind==='med',keys=med?[who+'med:all']:[who+'gift:next',who+'gift:'+cid];
+  const wait=Math.max(...keys.map(gaveWait));if(wait)return{ok:false,wait};
+  if(med)gaveSet(keys[0],10);else{gaveSet(keys[1],GIFT_MINS[tier]);gaveSet(keys[0],2)}return{ok:true,wait:0}}
+function gaveHost(conn,d){const kind=d.k==='med'?'med':'gift',cid=String(d.c||'').slice(0,80),tier=String(d.r||'');
+  if(MP.cover||kind==='gift'&&(!cid||!Object.hasOwn(GIFT_MINS,tier)))return; // a stand-in host doesn't have the list, so nothing is handed out
+  const id=(MP.idents||{})[conn.pid]||{},who='p:'+(id.id||id.dev||bankKeyFor(conn.pid))+'|';
+  try{conn.send(Object.assign({t:'gaver',q:d.q},gaveClaim(who,kind,cid,tier)))}catch(e){}}
+const GAVEQ=new Map();let gaveN=0;
+function gaveAsk(kind,cid,tier){if(MP.role!=='client')return Promise.resolve(gaveClaim('',kind,cid,tier));
+  return new Promise(res=>{const q=++gaveN,done=r=>{if(GAVEQ.delete(q))res(r)};GAVEQ.set(q,done);setTimeout(done,5000,null);sendUp({t:'gave',q,k:kind,c:cid,r:tier})})}
+function gaveRecv(d){const f=GAVEQ.get(d.q);if(f)f({ok:!!d.ok,wait:+d.wait||0})}
 const bagRoom=()=>[...inv,...bag].some(q=>!q);
 function handOver(m,key,rar=0){if(!bagRoom())return null;const it=captureItem(key);if(!it)return null;it.count=1;if(addItem(it)===false)return null;const who=m.name.replace(/^✦ /,'');log('✦ '+(rar>1?['RARE','ULTRA RARE'][rar-2]+' gift! '+who+': '+it.name:who+' gave you: '+it.name),'ok');if(rar>1)SFX.play('magic',rar>2?.7:.45);return it}
 const giftable=m=>!!(m&&!m.dead&&m.spec&&m.spec.k==='person'&&!m.guide&&!cpWhoIs(m)&&!npcGrudgeOn(m)&&!npcAngry(m));
@@ -33213,16 +33227,18 @@ const GIFTS=[['burger','pizza slice','cake','coffee','donut','cookie','apple','c
   ['diamond sword','golden crown','jetpack','lightsaber','diamond chestplate','diamond crown','diamond pickaxe','angel wings','dragon wings','golden gun','golden ak47','wizard staff','thor hammer','golden trophy','laser gun','freeze ray','flaming sword','diamond boots','golden shotgun']];
 const GIFT_ODDS={friend:[80,17,2.7,.3],close:[52,36,10,2],love:[35,40,19,6]},GIFT_MINS={friend:45,close:30,love:20};
 function giftRoll(tier){let r=Math.random()*100;for(let i=3;i>0;i--){if(r<GIFT_ODDS[tier][i])return i;r-=GIFT_ODDS[tier][i]}return 0}
-function giftTick(){if(P.dead||chatOpen||menuOpen||gaveWait('gift:next')||!bagRoom()||mgMe())return;
+let giftBusy=false;
+function giftTick(){if(giftBusy||P.dead||chatOpen||menuOpen||MP.role!=='client'&&gaveWait('gift:next')||!bagRoom()||mgMe())return;
   for(const m of mobs){if(!giftable(m)||m.talking||m.fear&&m.fear.t>0||m.flee>0||m.knock||Math.hypot(m.pos.x-P.pos.x,m.pos.z-P.pos.z)>3.5||Math.abs(m.pos.y-P.pos.y)>2)continue;
-    const tier=romOn(m)?'love':relOf(m)>=78?'close':relOf(m)>=58?'friend':null,k='gift:'+npcCid(m);if(!tier||gaveWait(k)||Math.random()>.12)continue;
-    const rar=giftRoll(tier);if(!handOver(m,dealPick(GIFTS[rar]),rar))continue;gaveSet(k,GIFT_MINS[tier]);gaveSet('gift:next',2); // and never a pile of them at once
-    mobSay(m,dealPick(rar>1?['You won\u2019t believe what I found. It\u2019s yours.','This one\u2019s special. Look after it.']:tier==='love'?['I saw this and thought of you.','Here, love. This is for you.','A little something, just because.']:['I picked this up for you.','Here, I want you to have this.','Got you something.']));return}}
+    const tier=romOn(m)?'love':relOf(m)>=78?'close':relOf(m)>=58?'friend':null;if(!tier||MP.role!=='client'&&gaveWait('gift:'+npcCid(m))||Math.random()>.12)continue;
+    giftBusy=true;gaveAsk('gift',npcCid(m),tier).then(g=>{if(!g||!g.ok||P.dead||m.dead||mgMe())return;const rar=giftRoll(tier);if(!handOver(m,dealPick(GIFTS[rar]),rar))return;
+    mobSay(m,dealPick(rar>1?['You won\u2019t believe what I found. It\u2019s yours.','This one\u2019s special. Look after it.']:tier==='love'?['I saw this and thought of you.','Here, love. This is for you.','A little something, just because.']:['I picked this up for you.','Here, I want you to have this.','Got you something.']))}).catch(e=>console.error(e)).finally(()=>{setTimeout(()=>{giftBusy=false},15000)});return}}
 const MEDICS=['doctor','nurse','surgeon','paramedic','pharmacist'],MED_ASK=/\b(can|could|may|give|got|have|need|want|spare|any|get|some)\b[^.!?]*\b(medicines?|medication|meds|painkillers?|antibiotics|paracetamol|aspirin|ibuprofen|prescription|pills?)\b|\b(medicine|meds|painkillers),? please\b|\bi(?:'?m| am| feel)\s+(?:\w+ )?(ill|sick|unwell|poorly)\b(?! of)/i;
-function medAsk(m,msg){if(!MEDICS.includes(roleOf(m))||!MED_ASK.test(msg)||!giftable(m))return null;const k='med:all',w=gaveWait(k),say=t=>({say:t,action:'none'});
-  if(w)return say('You\u2019ve had your dose for now. Come back in '+Math.ceil(w/6e4)+' min.');
+async function medAsk(m,msg){if(!MEDICS.includes(roleOf(m))||!MED_ASK.test(msg)||!giftable(m))return null;const say=t=>({say:t,action:'none'});
   if(!bagRoom())return say('Your bag\u2019s full. Make some room and ask me again.');
-  if(!handOver(m,'medicine'))return say('I can\u2019t hand anything out right now.');gaveSet(k,10);return say('Here\u2019s some medicine. Take it if you feel rough.')}
+  const g=await gaveAsk('med');
+  if(g&&!g.ok)return say('You\u2019ve had your dose for now. Come back in '+Math.ceil(g.wait/6e4)+' min.');
+  if(!g||!handOver(m,'medicine'))return say('I can\u2019t hand anything out right now.');return say('Here\u2019s some medicine. Take it if you feel rough.')}
 function romTick(dt){romLoad();ROM.T-=dt;const n=clock.elapsedTime;
   if(ROM.T<=0){ROM.T=2;romKeep();romTkTick();giftTick()}
   const D=ROM.d;if(!D)return;const m=D.m;D.t+=dt;m._lcLast=performance.now();m.noFairT=performance.now()+3e4;

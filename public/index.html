@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1091</div>
+<div class="lver">v1.1092</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10740,6 +10740,12 @@ function birdAir(m,dt){const A=m.air,p=m.pos;A.t+=dt;if(A.t<0){m.walk=false;retu
   else{m.vy+=(Math.max(-3,Math.min(6.2,(gy+A.h-p.y)*1.6))-m.vy)*Math.min(1,dt*5);A.a+=Math.sin(A.t*.7+A.h)*.35*dt}
   let sp=A.s*(down?.75:Math.min(1,.35+A.t*.9));const x=p.x+Math.sin(A.a)*1.2,z=p.z+Math.cos(A.a)*1.2;if(x<4||z<4||x>W-4||z>D-4)A.a+=Math.PI*.6;else if(hitSolid(x,p.y+.1,z)){m.vy=Math.max(m.vy,4.5);A.a+=dt*2.2;sp*=.15}
   p.x+=Math.sin(A.a)*sp*dt;p.z+=Math.cos(A.a)*sp*dt;p.y=Math.min(H+20,p.y+m.vy*dt);if(p.y<gy&&!down)p.y=Math.max(p.y,gy);m.yaw=A.a;m.walk=true;m.t=1;return sp}
+// some people run instead of fighting: women 40% more often when hit, and a quarter of attackers lose their nerve when they're far weaker than you
+const BOLT={hit:30,woman:1.4,losing:25};
+const mayBolt=m=>!!m&&!m.dead&&!!m.spec&&m.spec.k==='person'&&!m.spec.zed&&!m.guide&&!m.vend&&!m.alive&&!m.sj&&!m.date&&!m.crew&&!m.crim&&!m.march&&!m.mgZ&&!m.hunt&&!m.wantFor&&!cpWhoIs(m)&&!isLaw(m)&&!isArmsMan(m);
+const boltRoll=(m,salt)=>psHash(m.name+'|'+(m.look&&m.look.role||''),salt)%100;
+const boltsOnHit=m=>mayBolt(m)&&m.mood!=='aggressive'&&npcWeapon(m).kind!=='gun'&&!FEAR_BRAVE.test(m.look&&m.look.role||'')&&boltRoll(m,81)<BOLT.hit*(m.look&&m.look.fem?BOLT.woman:1);
+function npcBolt(m,from){m.noFight=clock.elapsedTime+11;m.angry=0;m.mood='neutral';m.path=null;m.talking=false;if(m.cmd&&m.cmd.type==='fight')m.cmd={type:'wander'};const f=m.fear||(m.fear={t:0});f.t=10;f.x=from.x;f.z=from.z;f.how='flee';f.cower=f.crouch=false;m.flee=1;m.bubbleT=0;mobSay(m,dealPick(['Help! Somebody!','Get away from me!','Okay, okay, I\u2019m going!','Leave me alone!','Not worth it!']))}
 function hurtMob(m,n,from,hit){if(m)m.replyT=0;
   if(m&&m.crew&&!m.dead){crewHurt(m,n);return}
   if(m&&!m.dead&&!m.vend&&!m.guide&&m.spec&&m.spec.k==='person'&&n>0)mobStandUp(m);if(m&&!m.dead)m.lastHitBy=m.lastAttacker||null; // who landed this one: another person, or nobody (you)
@@ -10747,7 +10753,7 @@ function hurtMob(m,n,from,hit){if(m)m.replyT=0;
   if(m&&m.vend){if(!m.bubbleT||m.bubbleT<1)mobSay(m,['Oi! Not at my stall!','Security!','Hands off!'][Math.floor(Math.random()*3)]);return} // bazaar vendors are each player's own copy, so they can't be hurt (it could never show the same on every screen)
   if(m.dead)return;const soft=SOFT_HIT;SOFT_HIT=0;if(soft===2&&m.spec&&m.spec.k==='person'){HIT_BY_PLAYER=false;toyHit(m);return}
   if(m.rise&&HITW&&!m.guide&&n>0&&n<m.hp&&m.spec&&m.spec.k==='person'){m.hp-=n;const f=from||P.pos,dx=m.pos.x-f.x,dz=m.pos.z-f.z,l=Math.hypot(dx,dz)||1;try{policeNote(m,f)}catch(e){}if(knockMob(m,{x:dx/l*1.3,y:.5,z:dz/l*1.3},3)){const k=KNOCK[KNOCK.length-1];if(k)k.dur=1.8+Math.random();return}} /* caught halfway up: back on the ground, not up on their feet in a blink */
-  const ff=isLaw(m)&&isLaw(m.lastAttacker);if(ff){m.lastAttacker=null;HIT_BY_PLAYER=false;m.hitByPlayer=false;if(m.cmd&&m.cmd.type==='fight'&&isLaw(m.cmd.target)){m.cmd={type:'wander'};m.path=null}}if(soft){HIT_BY_PLAYER=false;m.hitByPlayer=false;m.softHit=true;m.softHurt=performance.now()+45000;if(!(performance.now()-(m.softMine||-1e9)<60000))m.softOk=!!(m.mood==='aggressive'||m.angry>0&&!m.grudge||m.cmd&&m.cmd.type==='fight');m.softMine=performance.now()}else if(!ff){m.softHit=false;try{policeNote(m,from)}catch(e){}try{if(from&&m.spec&&m.spec.k==='person')npcAlarm(m.pos.x,m.pos.z,16,6,m)}catch(e){}}if(m.guide){guideHurt(m,n,from,hit);return}m.hp-=n;m.walk=false;m.t=1.2;if(!ff&&m.spec&&m.spec.k==='person'&&from&&!P.dead&&Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<2.5&&!(m.lastAttacker&&m.lastAttacker.spec&&m.lastAttacker.spec.zed)&&!(m.grudge&&performance.now()-m.grudge.t<20000)&&m.mood!=='aggressive')npcGrudge(m,'attacked me for no reason');if(ff){}else if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=Math.max(m.angry||0,npcWeapon(m).kind==='gun'?25:15)}
+  const ff=isLaw(m)&&isLaw(m.lastAttacker);if(ff){m.lastAttacker=null;HIT_BY_PLAYER=false;m.hitByPlayer=false;if(m.cmd&&m.cmd.type==='fight'&&isLaw(m.cmd.target)){m.cmd={type:'wander'};m.path=null}}if(soft){HIT_BY_PLAYER=false;m.hitByPlayer=false;m.softHit=true;m.softHurt=performance.now()+45000;if(!(performance.now()-(m.softMine||-1e9)<60000))m.softOk=!!(m.mood==='aggressive'||m.angry>0&&!m.grudge||m.cmd&&m.cmd.type==='fight');m.softMine=performance.now()}else if(!ff){m.softHit=false;try{policeNote(m,from)}catch(e){}try{if(from&&m.spec&&m.spec.k==='person')npcAlarm(m.pos.x,m.pos.z,16,6,m)}catch(e){}}if(m.guide){guideHurt(m,n,from,hit);return}m.hp-=n;m.walk=false;m.t=1.2;if(!ff&&m.spec&&m.spec.k==='person'&&from&&!P.dead&&Math.hypot(from.x-P.pos.x,from.z-P.pos.z)<2.5&&!(m.lastAttacker&&m.lastAttacker.spec&&m.lastAttacker.spec.zed)&&!(m.grudge&&performance.now()-m.grudge.t<20000)&&m.mood!=='aggressive')npcGrudge(m,'attacked me for no reason');if(ff){}else if(m.lastAttacker){if(m.hp>0)retaliate(m)}else if(!soft&&from&&m.hp>0&&boltsOnHit(m))npcBolt(m,from);else if(m.mood==='defensive'||m.mood==='aggressive'){m.flee=0;m.angry=Math.max(m.angry||0,npcWeapon(m).kind==='gun'?25:15)}
   else if(!ff&&m.spec&&m.spec.k==='person'&&m.hp>0&&!m.alive&&(!isCop(m)||m.hitByPlayer)&&(npcWeapon(m).kind==='gun'||FEAR_BRAVE.test((m.look&&m.look.role)||''))){const was=m.angry>0;m.flee=0;m.angry=Math.max(m.angry||0,25);if(m.fear)m.fear.t=0;if(!was){const L=npcWeapon(m).kind==='gun'?['Big mistake.','You just made this personal.','Nobody does that to me.','Now you\'re gonna get it!']:['Right, that\'s it!','You asked for it!','Bad idea, pal.'];mobSay(m,L[Math.floor(Math.random()*L.length)])}}
   if(!ff&&m.hp>0&&HITW&&(HITW.k==='cut'||HITW.k==='stab'))try{cutReact(m,from)}catch(e){}
   const dx=m.pos.x-from.x,dz=m.pos.z-from.z,dl=Math.hypot(dx,dz)||1;const kk=(hit&&hit.kb)||1;{const nx=m.pos.x+dx/dl*.2*kk,nz=m.pos.z+dz/dl*.2*kk;if(!hitSolid(nx,m.pos.y+.1,nz)&&!hitSolid(nx,m.pos.y+1.1,nz)&&!hitSolid(nx,m.pos.y+1.7,nz)){m.pos.x=nx;m.pos.z=nz}}if(n>=30)m.vy=Math.max(m.vy||0,2*kk);if(m.hp>0){const away=Math.atan2(dx,dz);if(!(m.angry>0)){m.turnTo=away+Math.PI;m.turnT=.5}try{mobFlinch(m,n,from,hit)}catch(e){}}
@@ -11501,6 +11507,7 @@ function updateMobs(dt){
     if(m.noFight>clock.elapsedTime){m.angry=0;if(m.mood==='aggressive')m.mood='neutral'}
     if(m.adz)adTick(m);
     if(m.spec.k==='person'&&!m.spec.zed&&dpl<24&&(m.angry>0||m.mood==='aggressive'))try{npcNerve(m,dpl)}catch(e){}
+    if((m.angry>0||m.mood==='aggressive')&&!P.dead&&dpl<26&&m.hp<P.hp*.5&&!(m.netOwner&&m.netOwner!==MP.myNet)&&mayBolt(m)&&boltRoll(m,82)<BOLT.losing)npcBolt(m,P.pos);
     const copCh=!!P.drive&&m.angry>0&&dpl<70&&isCop(m)&&copsWantPlayer()&&npcWeapon(m).kind==='gun';
     const hostile=!(m.netOwner&&m.netOwner!==MP.myNet)&&!(m.wantFor&&m.wantFor!=='h')&&!(m.sleepT>0)&&!(m.stunT>0)&&!(m.blind>0)&&!(P.hiddenT>0)&&!P.dead&&(!P.drive||copCh)&&m!==P.mount&&!m.alive&&(m.mood==='aggressive'||m.angry>0)&&(dpl<26||copCh||m.angry>0&&dpl<44&&m.spec.k==='person'&&npcWeapon(m).kind==='gun')&&(dpl<5||npcSeesP(m)||clock.elapsedTime-(m.seenAt||-99)<(WANT.stars>=3&&isCop(m)?.7:m.angry>0?12:6));
     // knocked off balance mid-fight: they stay facing you. Their daily routine used to take over for that moment and turn them away
@@ -17530,8 +17537,24 @@ function npcForText(text){
 // things the player did to someone stick with them for a while (10 real minutes), so they aren't cheerful straight after
 // ---- how well they know you and what they make of it: 0 can't stand you, 30 a stranger, 100 as close as it gets. Kept with the rest of what they remember
 const REL_N=[[8,'Hates You','#e2574c'],[22,'Dislikes You','#e08a4a'],[42,'Stranger','#98a4b5'],[58,'Acquaintance','#c9cf7a'],[78,'Friend','#5fd08a'],[101,'Close Friend','#3ee08a']];
-const relOf=m=>{const v=m.mem&&m.mem.rel,b=cpBase(m);if(b!=null)return b;return Number.isFinite(v)?v:m.guide?48:30},relTier=v=>REL_N.find(q=>v<q[0])||REL_N[5];
-function relAdd(m,d){if(!m||!m.spec||m.spec.k!=='person'||cpWhoIs(m))return;m.mem=m.mem||{facts:[],opinions:{},log:[]};m.mem.rel=Math.max(0,Math.min(100,+(relOf(m)+d).toFixed(1)))}
+// in multiplayer the host holds each joiner's friendships and present waits; what's in their own browser doesn't count
+const RELC={id:null,m:new Map()};
+function relCli(cid){if(RELC.id!==MP.id){RELC.id=MP.id;RELC.m.clear()}let e=RELC.m.get(cid);if(!e){e={v:null,g:0};RELC.m.set(cid,e);sendUp({t:'rel',c:cid})}return e}
+const GIVE_MINS=4,relFirst=m=>m.guide?48:30;
+const giveWait=m=>MP.role==='client'?Math.max(0,relCli(npcCid(m)).g-Date.now()):gaveWait('give:'+npcCid(m));
+function giveDone(m){if(MP.role!=='client')return gaveSet('give:'+npcCid(m),GIVE_MINS);relCli(npcCid(m)).g=Date.now()+GIVE_MINS*6e4}
+let RELH=null;const RELB=new Map();
+function relTable(){if(!RELH){try{RELH=JSON.parse(localStorage.getItem('blockwise_rel'))}catch(e){}RELH=RELH||{}}return RELH}
+const relWho=conn=>{const id=(MP.idents||{})[conn.pid]||{};return'p:'+(id.id||id.dev||bankKeyFor(conn.pid))+'|'};
+function relHost(conn,d){const cid=String(d.c||'').slice(0,80);if(MP.cover||!cid)return;
+  const t=relTable(),k=relWho(conn)+cid,gk=relWho(conn)+'give:'+cid,first=d.gd?48:30;let v=Number.isFinite(t[k])?t[k]:first,n=Math.max(-40,Math.min(20,+d.d||0));
+  if(d.gift){if(gaveWait(gk))n=0;else gaveSet(gk,GIVE_MINS)}
+  if(n>0){const now=Date.now();let b=RELB.get(k);if(!b||now-b.t>3e5)RELB.set(k,b={t:now,n:0});n=Math.min(n,30-b.n);b.n+=n} // at most +30 with one person every 5 minutes
+  if(n){t[k]=Math.max(0,Math.min(100,+(v+n).toFixed(1)));v=t[k];try{localStorage.setItem('blockwise_rel',JSON.stringify(t))}catch(e){}}
+  try{conn.send({t:'relv',c:cid,v:Number.isFinite(t[k])?v:null,g:gaveWait(gk)})}catch(e){}}
+function relRecv(d){const e=relCli(String(d.c));e.v=d.v==null?null:+d.v;e.g=Date.now()+(+d.g||0)}
+const relOf=m=>{const b=cpBase(m);if(b!=null)return b;if(MP.role==='client'&&m.spec&&m.spec.k==='person'){const c=relCli(npcCid(m)).v;return c==null?relFirst(m):c}const v=m.mem&&m.mem.rel;return Number.isFinite(v)?v:m.guide?48:30},relTier=v=>REL_N.find(q=>v<q[0])||REL_N[5];
+function relAdd(m,d,gift){if(!m||!m.spec||m.spec.k!=='person'||cpWhoIs(m))return;m.mem=m.mem||{facts:[],opinions:{},log:[]};const v=Math.max(0,Math.min(100,+(relOf(m)+d).toFixed(1)));if(MP.role!=='client'){m.mem.rel=v;return}const cid=npcCid(m);relCli(cid).v=v;sendUp({t:'rel',c:cid,d,gd:m.guide?1:0,gift:gift?1:0})}
 const REL_THREAT=/\b(i'?ll|i will|i'?m|i am|gonna|going to|want to|let me|should|about to)\b.*\b(kill|murder|shoot|stab|hurt|hit|punch|beat|rob|end|fight|slap|smash|bury|destroy)\b.*\b(you|u|ya|your)\b|\b(pull\w*|got|have|point\w*|here'?s|draw\w*)\b.*\b(gun|knife|pistol|weapon|blade)\b|\b(drop dead|you'?re dead|hands up|give me your (money|wallet|phone))\b|\bkill (you|yourself|u)\b/i;
 const REL_NICE=/\b(thanks?|thank you|cheers|please|sorry|apolog\w*|love (your|that|it)|like (you|your)|nice|great|cool|awesome|amazing|lovely|beautiful|handsome|pretty|funny|kind|sweet|friend|buddy|mate|good (morning|afternoon|evening|night|luck)|how are you|how'?s it going|you (ok|okay|alright)|take care|well done|proud of you|miss(ed)? you)\b/i;
 // what one thing you said does to it. Getting on with someone takes a while and gets slower the closer you are; being horrible works straight away
@@ -30672,6 +30695,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='sms'){d.i=conn.pid;applySms(d)}
   else if(d.t==='bank'){bankHost(conn,d)}
   else if(d.t==='gave'){gaveHost(conn,d)}
+  else if(d.t==='rel'){relHost(conn,d)}
   else if(d.t==='oask'){oaskHost(id,d)}
   else if(d.t==='trq'||d.t==='tra'||d.t==='tset'){trustHost(id,d)}
   else if(d.t==='scr'){applyScrMsg(d);bcast(d,conn)}
@@ -30782,6 +30806,7 @@ function clientRecv(d){
     case'sms':applySms(d);break;
     case'bankr':bankRecv(d);break;
     case'gaver':gaveRecv(d);break;
+    case'relv':relRecv(d);break;
     case'trust':trustRecv(d);break;
     case'trq':trqRecv(d);break;
     case'oans':oansRecv(d);break;
@@ -33118,7 +33143,7 @@ const ROM_NOV=['warm','quiet','dry','quiet','blunt','warm','grump','warm','nosy'
 let _romL=[];const rsay=(k,m)=>{const V=m&&romVoice(m,k),U=V&&V.filter(x=>!_romL.includes(x)),L=U&&U.length&&(cpWhoIs(m)||Math.random()<.85)?U:ROML[k]||ROM_R[k],F=L.filter(x=>!_romL.includes(x)),s=dealPick(F.length?F:L);_romL.push(s);if(_romL.length>30)_romL.shift();return s};
 const romSay=(m,s)=>{mobSay(m,s);if(m.pos.distanceTo(P.pos)<LOCAL_CHAT_R)gchatAdd(romClean(m),s,'loc','#8fd16a');m.mem.log=(m.mem.log||[]).concat([{player:'',me:s.slice(0,140)}]).slice(-12)};
 const romTxt=(r,s)=>phoneMsg(r.id,s,false);
-function romPin(m){const L=romLove(m);L.st='on';L.t0=L.t0||romNow();L.at=romNow();L.wn=0;L.v=Math.max(L.v,5);if(relOf(m)<58)m.mem.rel=58;let r=romRec(m);if(!r){r={id:npcCid(m)};ROM.l.push(r)}Object.assign(r,{name:romClean(m),role:m.look.role,fem:!!m.look.fem,spec:JSON.parse(JSON.stringify(m.spec)),mem:m.mem,m});try{knowMob(m)}catch(e){}romSave();romClaim(r.id,1);return r}
+function romPin(m){const L=romLove(m);L.st='on';L.t0=L.t0||romNow();L.at=romNow();L.wn=0;L.v=Math.max(L.v,5);if(relOf(m)<58)relAdd(m,58-relOf(m));let r=romRec(m);if(!r){r={id:npcCid(m)};ROM.l.push(r)}Object.assign(r,{name:romClean(m),role:m.look.role,fem:!!m.look.fem,spec:JSON.parse(JSON.stringify(m.spec)),mem:m.mem,m});try{knowMob(m)}catch(e){}romSave();romClaim(r.id,1);return r}
 // how it ended decides how hard it is to mend: whose doing it was, how close you were, and how many times it's happened
 function romEx(L,mean){if(L.st!=='on')return;L.pk=Math.max(L.v||0,(L.pk||0)*.6);L.exN=(L.exN||0)+1;L.why=mean?'you':'me';L.apo=0;L.exT=romNow()}
 function romOver(m,mean){const L=romLove(m),r=romRec(m);romEx(L,mean);L.st='ex';L.exT=romNow();L.v=0;romClaim(npcCid(m),0);if(ROM.d&&ROM.d.m===m)romEnd('off',1);relAdd(m,mean?-22:-8);romSave();try{knowMob(m)}catch(e){}}
@@ -33140,7 +33165,7 @@ function romTalk(m,msg,o){romLoad();const t=' '+String(msg).toLowerCase().replac
   if(on&&is('end')){romOver(m);return S(rsay('end'))}
   if(on){L.tw=0;L.at=now;L.wn=0;ROM.sv=1}if(L.sore&&/\b(sorry|apolog\w*|my bad|forgive|my fault|make it up)\b/.test(t)){L.sore=0;romAdd(m,3);relAdd(m,3);return S(rsay('sorry'))}
   // flowers and the like: whatever you're holding is theirs
-  const it=inv[sel];if(is('gift')&&it&&!o.phone&&!sheathed&&m.pos.distanceTo(P.pos)<7){const good=/flower|rose|tulip|daisy|bouquet|sunflower|choc|cake|cookie|macaron|donut|teddy|necklace|perfume|candle|wine|gummy|candy|ice cream|cupcake|book|ring\b|gem|diamond|plant|balloon|coffee|tea\b/i.test(it.name||'');if(good){if(now-(L.gT||0)<24e4)return S(dealPick(['You\u2019ve only just given me something. Keep that one.','Save it for another time. You\u2019re spoiling me.']));consume(it);L.gT=now;relAdd(m,4);if(!R.taken&&!R.idle&&romFits(m,R)&&(on||!romOther(m)))romAdd(m,on?5:4);if(on)romPuffs(m);return S(rsay('g1'))}if(/^(gun|bomb|sword|dagger|bow)$/.test(it.type)||on)return S(rsay('g0'));return null}
+  const it=inv[sel];if(is('gift')&&it&&!o.phone&&!sheathed&&m.pos.distanceTo(P.pos)<7){const good=/flower|rose|tulip|daisy|bouquet|sunflower|choc|cake|cookie|macaron|donut|teddy|necklace|perfume|candle|wine|gummy|candy|ice cream|cupcake|book|ring\b|gem|diamond|plant|balloon|coffee|tea\b/i.test(it.name||'');if(good){if(giveWait(m))return S(dealPick(['You\u2019ve only just given me something. Keep that one.','Save it for another time. You\u2019re spoiling me.']));consume(it);relAdd(m,4,1);giveDone(m);if(!R.taken&&!R.idle&&romFits(m,R)&&(on||!romOther(m)))romAdd(m,on?5:4);if(on)romPuffs(m);return S(rsay('g1'))}if(/^(gun|bomb|sword|dagger|bow)$/.test(it.type)||on)return S(rsay('g0'));return null}
   const block=romBlock(m,R),plan=ROM_PLAN.test(t)&&ROM_VERB.test(t)&&!/\bwhere('?s| is| are| can| do)\b|\bhow (do|can) i\b/.test(t),pl=plan||is('date')||L.of&&is('yes')?romPlace(t,P.pos):null;
   // getting back together: say sorry if it was your doing, let some time go by, be on good terms again, and don't make a habit of it
   if(L.st==='ex'){const back=/\b(get back (together|with me)|back together|take me back|(another|second|one more|last) chance|try again|start (over|again)|want you back|miss (you|us)|made a mistake)\b/.test(t),sorry=/\b(sorry|apolog\w*|my fault|forgive|i was wrong|made a mistake)\b/.test(t);
@@ -33209,7 +33234,8 @@ function gaveSet(k,mins){gaveSync();const now=Date.now();for(const q in GAVE)if(
 function gaveClaim(who,kind,cid,tier){const med=kind==='med',keys=med?[who+'med:all']:[who+'gift:next',who+'gift:'+cid];
   const wait=Math.max(...keys.map(gaveWait));if(wait)return{ok:false,wait};
   if(med)gaveSet(keys[0],10);else{gaveSet(keys[1],GIFT_MINS[tier]);gaveSet(keys[0],2)}return{ok:true,wait:0}}
-function gaveHost(conn,d){const kind=d.k==='med'?'med':'gift',cid=String(d.c||'').slice(0,80),tier=String(d.r||'');
+function gaveHost(conn,d){const kind=d.k==='med'?'med':'gift',cid=String(d.c||'').slice(0,80);let tier=String(d.r||'');
+  if(kind==='gift'){const v=relTable()[relWho(conn)+cid]||0;if(v<58)return;if(tier==='close'&&v<78)tier='friend'} // the host's own friendship figure decides what they're owed
   if(MP.cover||kind==='gift'&&(!cid||!Object.hasOwn(GIFT_MINS,tier)))return; // a stand-in host doesn't have the list, so nothing is handed out
   const id=(MP.idents||{})[conn.pid]||{},who='p:'+(id.id||id.dev||bankKeyFor(conn.pid))+'|';
   try{conn.send(Object.assign({t:'gaver',q:d.q},gaveClaim(who,kind,cid,tier)))}catch(e){}}

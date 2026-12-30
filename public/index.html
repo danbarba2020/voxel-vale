@@ -919,7 +919,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1069</div>
+<div class="lver">v1.1070</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5156,7 +5156,9 @@ function keepBuild(){const C=cityInfo;KEEPS.at=C;KEEPS.m=null;KEEPS.free.clear()
   for(const[x0,z0,x1,z1]of L)for(let z=Math.max(0,z0);z<=Math.min(D-1,z1);z++)for(let x=Math.max(0,x0);x<=Math.min(W-1,x1);x++)m[x+W*z]=1;
   for(const p of C.pts||[])if(/^pt:(vd|bar|loot)/.test(p.kind))for(let y=0;y<5;y++)KEEPS.free.add(I(Math.floor(p.x),Math.floor(p.y)+y,Math.floor(p.z)))}
 function keepAt(x,z){if(KEEPS.at!==cityInfo)keepBuild();return!!KEEPS.m&&x>=0&&z>=0&&x<W&&z<D&&KEEPS.m[(x|0)+W*(z|0)]===1}
-function safeKeeps(x,y,z,id){if(NPCB&&editsOn&&!RG_ON&&!WBUSY){const v=vox[I(x,y,z)];if(v&&v!==id)return true}if(!SAFE.r||!editsOn||RG_ON||WBUSY||!inSafe(x,z))return false;const k=I(x,y,z),v=vox[k];return!!v&&v!==id&&!PLACED.has(k)&&!KEEPS.free.has(k)&&!DOOR_FLIP[v]&&!isDoorId(v)&&!GARAGE.has(v)}
+// the host's Build Tool takes down anything, what the world was made with included (blasts and fire still can't). EDIT_IN: a save or the host's word being applied
+let HOSTCUT=false,EDIT_IN=false;const hostWand=()=>MP.role!=='client'&&!MP.cover,hostCut=f=>{HOSTCUT=hostWand();try{return f()}finally{HOSTCUT=false}};
+function safeKeeps(x,y,z,id){if(NPCB&&editsOn&&!RG_ON&&!WBUSY){const v=vox[I(x,y,z)];if(v&&v!==id)return true}if(!SAFE.r||!editsOn||RG_ON||WBUSY||HOSTCUT||EDIT_IN||!inSafe(x,z))return false;const k=I(x,y,z),v=vox[k];return!!v&&v!==id&&!PLACED.has(k)&&!KEEPS.free.has(k)&&!DOOR_FLIP[v]&&!isDoorId(v)&&!GARAGE.has(v)}
 let safeT=0;function safeNote(x,z){const n=performance.now();if(n>safeT){safeT=n+4000;genDone(x==null||inSpawn(x,z)?'The spawn area is protected':'This place is protected',false)}}
 let RT_EDIT=false;const RT_EDITS=new Set();
 // Coalesce edits until the ray renderer consumes them. Large changes use a full rebuild.
@@ -17774,7 +17776,7 @@ function buildWandDown(){
   if(bw&&bw.drag)return; // held click repeats: never restart a stretch that's in progress
   if(bw&&bw.hover>=0){bw.drag=true;bw.acc=[0,0];bw.axis=bw.hover%3;bw.moved=0;bw.mode='stretch';bw.row=false;bw.base=[[bw.x,bw.y,bw.z]];bw.group=bw.base.slice();bw.added=[];bw.ox=bw.x;bw.oy=bw.y;bw.oz=bw.z;bw.t0=[0,1,2].map(a=>bwAxisT(a));bw.cont=null;bw.reanchor=false;bw.lastT=0;bwKeys();for(let i=0;i<6;i++)bwArrowState(i,i%3===bw.axis?'active':'dim');SFX.play('uiClick',.4);return}
   if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){bwClear();repairVehicle(aim.e);return}
-  if(!aim.hit){if(!bw)genDone('No target',true);bwClear();return}const h=aim.hit;if(!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone('Not your block',true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
+  if(!aim.hit){if(!bw)genDone('No target',true);bwClear();return}const h=aim.hit;if(!hostWand()&&!MINE.has(I(h.x,h.y,h.z))){bwClear();genDone('Not your block',true);return}const inGroup=bw&&bw.group.some(c=>c[0]===h.x&&c[1]===h.y&&c[2]===h.z);
   if(!bw||!inGroup){bwSelect(h.x,h.y,h.z);if(!bwSelect.tip){bwSelect.tip=1;genDone('Drag an arrow to stretch · Shift: whole row · Ctrl: move block',false)}}else{bw.x=h.x;bw.y=h.y;bw.z=h.z;bwGizmo.position.set(h.x+.5,h.y+.5,h.z+.5)}}
 // Shift: the whole row, column, wall or box of your blocks around the selected one, however it was built. Lines across the drag are followed first
 function bwRow(ax){const mine=c=>inB(c[0],c[1],c[2])&&MINE.has(I(c[0],c[1],c[2]))&&getRaw(c[0],c[1],c[2])!==38,at=[bw.x,bw.y,bw.z],lo=at.slice(),hi=at.slice();
@@ -17799,7 +17801,7 @@ function bwTick(){if(!bw)return;if(!bw.drag){bwHover();return}if(bw.axis==null)r
   if(t==null||Math.abs(dc)>.97){if(bw.cont==null){bw.cont=bw.moved;bw.contT=0}bw.contT+=el;bw.cont+=Math.sign(dc)*el*Math.min(40,8+bw.contT*10);want=Math.round(bw.cont);bw.reanchor=true}
   else{if(bw.reanchor||bw.t0[ax]==null){bw.t0[ax]=t-bw.moved;bw.reanchor=false}bw.cont=null;want=Math.round(t-bw.t0[ax])}
   want=Math.max(-256,Math.min(256,want));bwKeys();
-  let n=0;while(bw.moved!==want&&n++<24){const st=Math.sign(want-bw.moved);if(!bwStep(st)){bw.cont=bw.moved;break}bw.moved+=st;bwGizmo.position.set(bw.x+.5,bw.y+.5,bw.z+.5);if(n%3===1)SFX.play('place',.2)}
+  let n=0;while(bw.moved!==want&&n++<24){const st=Math.sign(want-bw.moved);if(!hostCut(()=>bwStep(st))){bw.cont=bw.moved;break}bw.moved+=st;bwGizmo.position.set(bw.x+.5,bw.y+.5,bw.z+.5);if(n%3===1)SFX.play('place',.2)}
 }
 function bwScreenDir(axis){const c=new THREE.Vector3(bw.x+.5,bw.y+.5,bw.z+.5),e=c.clone();e.setComponent(axis,e.getComponent(axis)+1);const a=c.project(camera),b=e.project(camera);return[(b.x-a.x)*innerWidth/2,-(b.y-a.y)*innerHeight/2]}
 function bwStep(st){const ax=bw.axis;
@@ -28835,14 +28837,17 @@ function bwAreaObjs(){if(bwAreaObjs.o)return bwAreaObjs.o;
   edges.renderOrder=999;g.add(fill,edges);g.visible=false;scene.add(g);
   const lab=document.createElement('div');lab.id='bwAreaInfo';lab.style.cssText="position:fixed;left:50%;top:calc(50% + 46px);transform:translateX(-50%);padding:4px 10px;border-radius:6px;font:600 14px/1.2 'Chakra Petch',system-ui,sans-serif;color:#fff;background:rgba(40,10,10,.7);border:1px solid rgba(255,120,120,.6);pointer-events:none;z-index:5;white-space:nowrap;display:none";document.body.appendChild(lab);
   return bwAreaObjs.o={g,lab}}
-function wandBreak(x,y,z){breakAt(x,y,z,0,true);puff(x+.5,y+.5,z+.5,.8,'#9be3ba');SFX.play('place',.4)}
+function wandBreak(x,y,z){hostCut(()=>breakAt(x,y,z,0,true));puff(x+.5,y+.5,z+.5,.8,'#9be3ba');SFX.play('place',.4)}
 function bwAreaHit(){raycaster.setFromCamera(_bwC,camera);return voxelRay(raycaster.ray.origin,raycaster.ray.direction,64)}
-// every block of yours inside the box: [x,y,z,id]
+// the host's box takes everything in it, so it has a size limit
+const bwTooBig=(a,b)=>hostWand()&&(Math.abs(a.x-b.x)+1)*(Math.abs(a.y-b.y)+1)*(Math.abs(a.z-b.z)+1)>50000;
+// every block of yours inside the box (for the host, every block): [x,y,z,id]
 function bwAreaList(a,b){
   const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.max(1,Math.min(a.y,b.y)),y1=Math.max(a.y,b.y),z0=Math.min(a.z,b.z),z1=Math.max(a.z,b.z),out=[],seen=new Set();
   const add=(x,y,z)=>{const k=I(x,y,z);if(seen.has(k)||!vox[k])return;seen.add(k);out.push([x,y,z,vox[k]])};
   const inBox=(x,y,z)=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&z>=z0&&z<=z1;
-  if((x1-x0+1)*(y1-y0+1)*(z1-z0+1)<=MINE.size){for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)if(inB(x,y,z)&&MINE.has(I(x,y,z)))add(x,y,z)}
+  if(bwTooBig(a,b))return out;
+  if(hostWand()||(x1-x0+1)*(y1-y0+1)*(z1-z0+1)<=MINE.size){for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)if(inB(x,y,z)&&(hostWand()||MINE.has(I(x,y,z))))add(x,y,z)}
   else for(const k of MINE){const[x,y,z]=kXYZ(k);if(inBox(x,y,z))add(x,y,z)}
   for(const pk in PROGS){if(pk.startsWith('e'))continue;const[x,y,z]=pk.split(',').map(Number);if(inB(x,y,z)&&inBox(x,y,z))add(x,y,z)}
   return out}
@@ -28858,13 +28863,14 @@ function bwAreaTick(){
   const a=bwArea.a,b=bwArea.b,o=bwAreaObjs(),x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x)+1,y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y)+1,z0=Math.min(a.z,b.z),z1=Math.max(a.z,b.z)+1;
   o.g.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);o.g.scale.set(x1-x0+.04,y1-y0+.04,z1-z0+.04);o.g.visible=true;
   const key=x0+','+y0+','+z0+','+x1+','+y1+','+z1;
-  if(key!==bwArea.key){bwArea.key=key;const n=bwAreaList(a,b).length;o.lab.textContent=(x1-x0)+' × '+(y1-y0)+' × '+(z1-z0)+(n?'  ·  '+n+' of your blocks':'  ·  none of your blocks')}
+  if(key!==bwArea.key){bwArea.key=key;const n=bwAreaList(a,b).length;o.lab.textContent=(x1-x0)+' × '+(y1-y0)+' × '+(z1-z0)+(bwTooBig(a,b)?'  ·  too big':n?'  ·  '+n+(hostWand()?' blocks':' of your blocks'):'  ·  none of your blocks')}
   o.lab.style.display='block'}
 function bwAreaUp(){
   const A=bwArea;if(!A)return;bwAreaCancel();
   const a=A.a,b=A.b,mn=q=>Math.min(a[q],b[q]),mx=q=>Math.max(a[q],b[q]);
+  if(bwTooBig(a,b)){genDone('Area too big. Delete it in smaller parts',true);return}
   othersIn([mn('x'),Math.max(1,mn('y')),mn('z'),mx('x'),mx('y'),mx('z')],3,r=>{const list=bwAreaList(a,b),had=new Set(list.map(q=>I(q[0],q[1],q[2])));for(const k of r.ks)if(!had.has(k))list.push([...kXYZ(k),vox[k]]);if(!list.length){notMine(r,3);return}
-    undoBegin('delete area');try{breakVoxels(list,null,true)}finally{undoEnd()}
+    undoBegin('delete area');try{hostCut(()=>breakVoxels(list,null,true))}finally{undoEnd()}
     genDone('Deleted '+list.length+' block'+(list.length===1?'':'s')+' (Ctrl+Z undoes)')})}
 addEventListener('mouseup',e=>{if(e.button===2&&bwArea)bwAreaUp()});
 cnv.addEventListener('mousedown',e=>{if(bwArea&&e.button===0){e.preventDefault();e.stopImmediatePropagation();bwAreaCancel()}},true); // left click while sizing cancels
@@ -29761,7 +29767,7 @@ function secondary(){
   if(P.species&&!P.drive&&!P.mount){speciesSecondary();return}
   if(petStart())return;
   if(flashClick())return;
-  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.e&&aim.e.kind==='prop'&&aim.point&&aim.point.distanceTo(P.pos)<16&&dismantleProp(aim.e))return;if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){wandBreak(h.x,h.y,h.z)}else if(vox[k])othersIn([h.x,h.y,h.z,h.x,h.y,h.z],3,r=>r.ks.length?wandBreak(h.x,h.y,h.z):notMine(r,3))}return}
+  if(inv[sel]&&inv[sel].type==='buildwand'){bwClear();if(aim.e&&aim.e.veh&&aim.point&&aim.point.distanceTo(P.pos)<16){dismantleVehicle(aim.e);return}if(aim.e&&aim.e.kind==='prop'&&aim.point&&aim.point.distanceTo(P.pos)<16&&dismantleProp(aim.e))return;if(aim.hit){const h=aim.hit,k=I(h.x,h.y,h.z);if((hostWand()||MINE.has(k)||PROGS[bkey(h.x,h.y,h.z)])&&vox[k]){wandBreak(h.x,h.y,h.z)}else if(vox[k])othersIn([h.x,h.y,h.z,h.x,h.y,h.z],3,r=>r.ks.length?wandBreak(h.x,h.y,h.z):notMine(r,3))}return}
   if(inv[sel]&&inv[sel].type==='powertool'){usePowerTool();return}
   if(inv[sel]&&inv[sel].type==='spellbook'){if(inv[sel].spells.length>1)cycleSpell(inv[sel]);return}
 
@@ -30405,13 +30411,13 @@ function encEdit(k,id){const v=encV(id);return id&&FURN.has(id)?(id===103||id===
 function setFurnRot(x,y,z,rot){if(!inB(x,y,z))return;const k=I(x,y,z);furnRot.set(k,rot);const id=vox[k];if(!id||!FURN.has(id))return;
   const v=encEdit(k,id);if(MP.role&&!MP.applying){MP.out.push(PT_GUARD?[k,v,PT_GUARD]:[k,v]);if(MP.role==='host')MP.log.set(k,v)}if(editsOn)EDITS.set(k,v);markDirty(x,z)}
 function applyEdits(list){let dbN=0;
-  MP.applying=true;
+  MP.applying=true;EDIT_IN=true;try{
   for(const[k,v]of list){const x=k%W,z=Math.floor(k/W)%D,y=Math.floor(k/(W*D)),obj=v&&typeof v==='object'&&!Array.isArray(v);
     if(obj&&v.d!=null){if((furnVar.get(k)||0)!==(v.d|0)){furnVar.set(k,v.d|0);markDirty(x,z)}}
     if(obj&&v.r!=null){const r=v.r&3;if((furnRot.get(k)||0)!==r){furnRot.set(k,r);markDirty(x,z)}} // set first, so the block that lands is drawn facing the right way
     const old=vox[k],nv=decV(v);RG_SOFT=!!nv&&RGWATCH.has(k);try{setV(x,y,z,nv);if(obj&&v.s!=null)setShape(x,y,z,v.s|0)}finally{RG_SOFT=false}if(nv===DECOR)rideFound(x,y,z);
     if(old&&!nv&&list.length<300&&dbN<30&&Math.abs(x-P.pos.x)<40&&Math.abs(z-P.pos.z)<40){dbN++;try{spawnDebris(x,y,z,old)}catch(e){}}} // someone else breaking blocks near you crumbles them here too
-  MP.applying=false;
+  }finally{EDIT_IN=false}MP.applying=false;
 }
 // back after losing the host for a moment: if this is still the very same world, it only needs catching up, not building again
 function sameWorld(d){if(!MP.rejoin||!WREADY||WBUSY||PREWARM||MP.building||seed!==d.seed||worldMode!==modeNow(d.mode)||W!==d.sz||P.drive||P.seat||P.mount||P.dead)return false;const K=new Set((d.edits||[]).map(q=>q[0]));for(const k of EDITS.keys())if(!K.has(k))return false;return true}
@@ -30453,7 +30459,7 @@ function acceptJoin(conn,d,ident,pid){{
 function hostRecv2(conn,d,id){if(streamOld(d))return;
   if(d.t==='pg'){try{conn.send({t:'pgr',k:d.k})}catch(e){}return}if(d.t==='pgr'){const r=performance.now()-(+d.k||0);if(r>=0&&r<60000){conn.rtt=conn.rtt==null?r:conn.rtt*.7+r*.3}return}
   if(d.t==='bye'){dropConn(conn);try{conn.close()}catch(e){}return}
-  if(d.t==='e'&&Array.isArray(d.e)){const f=trustFilter(id,d.e);nukeEdits(id,f);if(f.bad.length){try{conn.send({t:'e',e:f.bad.map(k=>[k,encEdit(k,vox[k])])})}catch(e){}trustDenied(id,f.why)}if(f.ok.length){ownTrack(id,f.ok);d.e=f.ok.map(e=>e.length>2?[e[0],e[1]]:e);STO_BY=id;try{applyEdits(d.e)}finally{STO_BY=null}for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}}
+  if(d.t==='e'&&Array.isArray(d.e)){const f=trustFilter(id,d.e);nukeEdits(id,f);f.ok=f.ok.filter(e=>{const k=e[0];if(!safeKeeps(k%W,Math.floor(k/(W*D)),Math.floor(k/W)%D,decV(e[1])))return true;f.bad.push(k);return false});if(f.bad.length){try{conn.send({t:'e',e:f.bad.map(k=>[k,encEdit(k,vox[k])])})}catch(e){}trustDenied(id,f.why)}if(f.ok.length){ownTrack(id,f.ok);d.e=f.ok.map(e=>e.length>2?[e[0],e[1]]:e);STO_BY=id;try{applyEdits(d.e)}finally{STO_BY=null}for(const[k,v]of d.e)MP.log.set(k,v);bcast(d,conn)}}
   else if(d.t==='s'){d.i=id;updRemote(d);const r=MP.players.get(id);sendPos(d,conn,!!(d.fl||d.avl),r&&r.target)}
   else if(d.t==='g'){d.i=id;updRemoteGear(d);bcast(d,conn)}
   else if(d.t==='chat'){const n=pname(conn.pid);log(n+': '+String(d.text).slice(0,200),'chat');bcast({t:'chat',n,text:String(d.text).slice(0,200)},conn)}

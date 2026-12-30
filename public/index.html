@@ -919,7 +919,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1075</div>
+<div class="lver">v1.1076</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5148,7 +5148,12 @@ const PLACED=new Set();let RG_ON=false;const ORIG=new Map(); // what the world w
 function origNote(k){if(!ORIG.has(k))ORIG.set(k,[vox[k],SHP.get(k)||0,furnRot.get(k),furnVar.get(k)])}
 let NPCB=false; // set while something a person or police machine fired is landing: it hurts people and vehicles, but never the world itself
 // the spawn area: what the world was made with there can't be blown up, dug out, burnt or collapsed. Doors still work, and what players build there is theirs to remove
-const SAFE={x:0,z:0,r:0};const inSpawn=(x,z)=>(x-SAFE.x)*(x-SAFE.x)+(z-SAFE.z)*(z-SAFE.z)<SAFE.r*SAFE.r,inSafe=(x,z)=>SAFE.r>0&&!inBank(x,z)&&(inSpawn(x,z)||keepAt(x,z));
+const SAFE={x:0,z:0,r:0};const inSpawn=(x,z)=>(x-SAFE.x)*(x-SAFE.x)+(z-SAFE.z)*(z-SAFE.z)<SAFE.r*SAFE.r,inSafe=(x,z)=>SAFE.r>0&&(inBank(x,z)?bankJob():inSpawn(x,z)||keepAt(x,z));
+// banks are only protected while somebody is on a job about one. In multiplayer each player tells the host, and the host tells everyone
+const BKJ={peers:new Map(),host:false,sent:null,at:0};
+const myBankJob=()=>{const d=SJ.S&&SJ.S.def;return!!d&&(/^heist/.test(d.id)||d.n==='Steady Hands'||d.n==='Box Eleven')};
+const bankJob=()=>myBankJob()||(MP.role==='client'?BKJ.host:MP.role==='host'&&[...BKJ.peers].some(([c,on])=>on&&c.open));
+setInterval(()=>{try{if(!MP.role){BKJ.peers.clear();BKJ.host=false;BKJ.sent=null;return}const on=bankJob(),mine=MP.role==='client'?myBankJob():on,n=performance.now();if(mine===BKJ.sent&&n-BKJ.at<3000)return;BKJ.sent=mine;BKJ.at=n;sendUp({t:'bkj',on:mine})}catch(e){console.error(e)}},500);
 const inBank=(x,z)=>!!(cityInfo&&cityInfo.open&&cityInfo.open.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]));
 // the same goes for the places a town can't do without: the market, shops, dealers, banks, the filling station, the coffee shop and every business you can own. A bank's vault doors, bars and cash still come apart, or there'd be no robbing it
 const KEEPS={at:null,m:null,free:new Set()};
@@ -30585,6 +30590,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='oask'){oaskHost(id,d)}
   else if(d.t==='trq'||d.t==='tra'||d.t==='tset'){trustHost(id,d)}
   else if(d.t==='scr'){applyScrMsg(d);bcast(d,conn)}
+  else if(d.t==='bkj'){BKJ.peers.set(conn,!!d.on)}
   else if(d.t==='paint'){applyPaintMsg(d);bcast(d,conn)}
   else if(d.t==='vkeep'){if(vkeepRecv(d,conn))bcast(d,conn)}
   else if(d.t==='ptfx'){applyPtFx(d);bcast(d,conn)}
@@ -30694,6 +30700,7 @@ function clientRecv(d){
     case'trq':trqRecv(d);break;
     case'oans':oansRecv(d);break;
     case'scr':applyScrMsg(d);break;
+    case'bkj':BKJ.host=!!d.on;break;
     case'cine':cineRecv(d);break;
     case'paint':applyPaintMsg(d);break;case'vkeep':vkeepRecv(d);break;
     case'ptfx':applyPtFx(d);break;

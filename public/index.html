@@ -919,7 +919,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1076</div>
+<div class="lver">v1.1077</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -23824,14 +23824,17 @@ async function cineNext(c){if(c.busy||performance.now()<c.retry)return;c.busy=tr
   catch(e){c.retry=performance.now()+5000}c.busy=false}
 function cineMsg(c,func,args){try{c.obj.element.firstChild.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}catch(e){}}
 function cineMount(c){if(!ensureCss3d())return;const wrap=document.createElement('div');wrap.style.cssText='width:640px;height:360px;background:#000';const fr=document.createElement('iframe');fr.width=640;fr.height=360;fr.style.cssText='border:0;pointer-events:none';
-  fr.allow='autoplay; encrypted-media';fr.src=ytSrc({id:c.id,t0:c.t0},'&controls=0');fr.addEventListener('load',()=>{let n=0;const ping=()=>{try{fr.contentWindow.postMessage(JSON.stringify({event:'listening',id:'cine',channel:'widget'}),'*')}catch(e){}if(c.obj&&c.obj.element.firstChild===fr)cineMsg(c,'addEventListener',['onError']);if(++n<6)setTimeout(ping,700)};ping()});
+  fr.allow='autoplay; encrypted-media';fr.src=ytSrc({id:c.id,t0:c.t0},'&controls=0&mute=1');fr.addEventListener('load',()=>{let n=0;const ping=()=>{try{fr.contentWindow.postMessage(JSON.stringify({event:'listening',id:'cine',channel:'widget'}),'*')}catch(e){}if(c.obj&&c.obj.element.firstChild===fr)cineMsg(c,'addEventListener',['onError']);if(++n<6)setTimeout(ping,700)};ping()});
   wrap.appendChild(fr);c.obj=new THREE.CSS3DObject(wrap);c.obj.position.copy(c.pos);c.obj.rotation.y=c.yaw;c.obj.scale.setScalar(12.4/640);cssR.scene.add(c.obj);c.vol=-9;c.nudge=performance.now()+4000}
+// heard only from inside the building: a metres out from the screen, b to one side, h above or below the middle of it
+function cineVol(c){const x=P.pos.x-c.pos.x,z=P.pos.z-c.pos.z,h=P.pos.y-c.pos.y,a=x*Math.sin(c.yaw)+z*Math.cos(c.yaw),b=x*Math.cos(c.yaw)-z*Math.sin(c.yaw);
+  return a>0&&a<23&&Math.abs(b)<13.5&&h>-8&&h<10?Math.round((100-a*2.5)/5)*5:0}
 function cineTick(){const now=performance.now();if(now>cineScanAt){cineScanAt=now+2000;if(CINE_ID)cineScan()}
   for(const c of CINE){const host=MP.role!=='client';
     if(host){if(!c.id||(Date.now()-c.t0)/1000>c.dur+1)cineNext(c);else if(now-c.sent>3000)cineSend(c)}
     const to=camera.position.clone().sub(c.pos),d=to.length();if(!c.id||d>100){cineOff(c);continue}if(!c.obj){if(d>70)continue;cineMount(c);if(!c.obj)continue}
     const vis=to.x*Math.sin(c.yaw)+to.z*Math.cos(c.yaw)>0&&to.dot(new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion))<0;c.obj.visible=c.hole.visible=vis;
-    const vol=Math.max(0,Math.min(100,Math.round(100*(1-d/32))));if(Math.abs(vol-c.vol)>4){c.vol=vol;cineMsg(c,'setVolume',[vol])}
+    const vol=cineVol(c);if(vol!==c.vol||now>c.sndAt){c.vol=vol;c.sndAt=now+700;if(vol){cineMsg(c,'unMute');cineMsg(c,'setVolume',[vol])}else cineMsg(c,'mute')}
     if(c.state!=null&&c.state!==1&&c.state!==3&&c.state!==0&&now>c.nudge){c.nudge=now+2000;cineMsg(c,'playVideo')}}}
 addEventListener('message',ev=>{if(!/youtube\.com$/.test(String(ev.origin).replace(/^https?:\/\//,'').split(':')[0]))return;let d=ev.data;try{if(typeof d==='string')d=JSON.parse(d)}catch(e){return}if(!d)return;
   for(const c of CINE){const f=c.obj&&c.obj.element.firstChild;if(!f||f.contentWindow!==ev.source)continue;const st=d.info&&d.info.playerState;if(st!=null){c.state=st;c.vol=c.vol??-9}

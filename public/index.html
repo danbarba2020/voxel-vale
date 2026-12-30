@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1080</div>
+<div class="lver">v1.1081</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -1019,6 +1019,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
         <div class="prow"><label for="sensSlider">Mouse Sensitivity</label><input type="range" id="sensSlider" min="20" max="250" value="100"></div>
         <div class="prow"><label for="volSlider">Master Volume</label><input type="range" id="volSlider" min="0" max="100" value="70"></div>
         <div class="prow"><label for="musicSlider">Music Volume</label><input type="range" id="musicSlider" min="0" max="100" value="55"></div>
+        <div class="prow"><label for="scrSlider">Screen Volume</label><input type="range" id="scrSlider" min="0" max="100" value="100"></div>
         <div class="prow"><label for="spBtn">Spotify Radio</label><button type="button" id="spBtn" class="btn sm" onclick="window.spSetupOpen&&window.spSetupOpen()">Set Up</button></div>
       </div>
       <div class="optsec" data-ot="ctl" id="optCtl">
@@ -23803,7 +23804,7 @@ function screenTick(){try{pcWorldTick()}catch(e){console.error(e)}for(const e of
     const p=new THREE.Vector3();e.scr.anchor.getWorldPosition(p);o.position.copy(p);e.scr.anchor.getWorldQuaternion(o.quaternion);
     const nrm=new THREE.Vector3(0,0,1).applyQuaternion(o.quaternion),toCam=camera.position.clone().sub(p),d=toCam.length(),fwd=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
     const vis=d<(60+e.net.w*8)*Math.max(1,RDK*.35)&&fwd.dot(toCam)<0&&nrm.dot(toCam)>0;o.visible=vis;if(e.scr.hole)e.scr.hole.visible=vis;
-    const vol=PHONE.watch===e||e.net.video&&e.net.video.paused!=null?0:Math.max(0,Math.min(100,Math.round((TVVOL.has(e)?TVVOL.get(e)/100:1)*100*(1-d/(25+e.net.w*4)))));if(Math.abs(vol-(e.scr.vol??-9))>4){e.scr.vol=vol;try{o.element.firstChild.contentWindow.postMessage(JSON.stringify({event:'command',func:'setVolume',args:[vol]}),'*')}catch(_){}}}
+    const vol=PHONE.watch===e||e.net.video&&e.net.video.paused!=null?0:Math.max(0,Math.min(100,Math.round((TVVOL.has(e)?TVVOL.get(e)/100:1)*SCR_VOL*(1-d/(25+e.net.w*4)))));if(Math.abs(vol-(e.scr.vol??-9))>4||!vol&&e.scr.vol!==0){e.scr.vol=vol;try{o.element.firstChild.contentWindow.postMessage(JSON.stringify({event:'command',func:'setVolume',args:[vol]}),'*')}catch(_){}}}
   try{cineTick()}catch(e){console.error(e)}
   if(cssR&&(SCREENS.some(e=>e.scr.obj)||CINE.some(c=>c.obj)))cssR.render(cssR.scene,camera)}
 // ---- the cinema's giant tablet: random YouTube, one video after another. The host picks, everyone sees the same ----
@@ -23825,10 +23826,13 @@ function cineApply(c){if(!c.obj)return;cineMsg(c,'seekTo',[tvStart(c),true]);cin
 function cineSeek(c,sec){sec=Math.max(0,c.dur>0&&c.dur<1e9?Math.min(sec,c.dur-1):sec);if(c.paused!=null)c.paused=Math.floor(sec);else c.t0=Date.now()-sec*1000;c.want=false;cineApply(c);cineSend(c)}
 function cinePause(c){if(!c.id)return;if(c.paused==null)c.paused=tvStart(c);else{const at=c.dur>0&&c.paused>=c.dur-1?0:c.paused;c.t0=Date.now()-at*1000;c.paused=null}cineApply(c);cineSend(c)}
 function cineAuto(c){if(c.auto==null)try{c.auto=localStorage.getItem(cineKey(c)+'-auto')!=='0'}catch(e){c.auto=true}return c.auto}
+// every screen in the world, for you only, so nobody else can blast you
+let SCR_VOL=100;try{const v=localStorage.getItem('vv-screens-vol');if(v!=null)SCR_VOL=Math.max(0,Math.min(100,+v||0))}catch(e){}
+function setScrVol(v){SCR_VOL=v;try{localStorage.setItem('vv-screens-vol',v)}catch(e){}const o=document.getElementById('scrSlider');if(o)o.value=v}
 // how loud the cinema is for you, 0 to 100
 let CINE_VOL=100;try{const v=localStorage.getItem('vv-cine-vol');if(v!=null)CINE_VOL=Math.max(0,Math.min(100,+v||0))}catch(e){}
-function cineSend(c){c.sent=performance.now();if(MP.role==='host')bcast({t:'cine',k:c.k,id:c.id,t0:c.t0,d:c.dur,ps:c.paused})}
-function cineRecv(d){if(!cineScanAt)return;const c=CINE.find(q=>q.k===d.k);if(c&&/^[A-Za-z0-9_-]{11}$/.test(d.id))cineSet(c,d.id,+d.t0||Date.now(),+d.d||0,d.ps)}
+function cineSend(c){c.sent=performance.now();if(MP.role==='host')bcast({t:'cine',k:c.k,id:c.id,t0:c.t0,d:c.dur,ps:c.paused,ti:c.title})}
+function cineRecv(d){if(!cineScanAt)return;const c=CINE.find(q=>q.k===d.k);if(c&&/^[A-Za-z0-9_-]{11}$/.test(d.id))cineSet(c,d.id,+d.t0||Date.now(),+d.d||0,d.ps),c.title=String(d.ti||'').slice(0,120)}
 // the host's theme for a screen ('' is the random mix), remembered for this world
 const cineKey=c=>'vv-cine-'+seed+'-'+c.k;
 function cineTheme(c){if(c.theme==null)try{c.theme=localStorage.getItem(cineKey(c))||''}catch(e){c.theme=''}return c.theme}
@@ -23843,7 +23847,7 @@ async function cineNext(c){if(c.busy||performance.now()<c.retry)return;c.busy=tr
     if(!L.length)throw 0;const v=pick(L);cinePlay(c,v.id,v.title,ytLen(v.len));c.busy=false}
   catch(e){if((c.gen||0)===gen){c.retry=performance.now()+5000;c.busy=false}}}
 // E on the screen, host only
-function cineAimed(){if(!hostWand())return null;for(const c of CINE){if(!cineVol(c))continue;const h=raycaster.intersectObject(c.hole)[0];if(h&&h.distance<32+(fp?0:dist))return{c,pt:new THREE.Vector3(c.pos.x,c.pos.y-3,c.pos.z)}}return null}
+function cineAimed(){for(const c of CINE){if(!cineVol(c))continue;const h=raycaster.intersectObject(c.hole)[0];if(h&&h.distance<32+(fp?0:dist))return{c,pt:new THREE.Vector3(c.pos.x,c.pos.y-3,c.pos.z)}}return null}
 function cinePanel(c){const old=document.getElementById('scrPanel');if(old)old.remove();const p=document.createElement('div');p.id='scrPanel';p.className='tvpanel tvc tvcine';
   const mk=(tag,cls,txt,par)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;if(tag==='button')x.type='button';(par||p).appendChild(x);return x};
   mk('div','tvhead','Cinema screen');
@@ -23851,15 +23855,16 @@ function cinePanel(c){const old=document.getElementById('scrPanel');if(old)old.r
   const sk=mk('div','tvseek'),cur=mk('span',null,'0:00',sk),bar=mk('input',null,null,sk),tot=mk('span',null,'',sk);bar.type='range';bar.min=0;bar.setAttribute('aria-label','Position in video');let drag=false;
   const ts=x=>{x=Math.max(0,Math.floor(x));const h=Math.floor(x/3600),m=Math.floor(x/60)%60,s2=String(x%60).padStart(2,'0');return(h?h+':'+String(m).padStart(2,'0'):m)+':'+s2};
   const ar=mk('div','tvauto'),al=mk('span',null,'Autoplay',ar);mk('small',null,'play the next video when this one ends',al);const asw=mk('button','tvsw',null,ar);asw.setAttribute('role','switch');asw.setAttribute('aria-label','Autoplay');
-  const sync=()=>{ttl.textContent=c.title||'YouTube video';sub.textContent='Theme: '+(cineTheme(c)||'random mix');const src=c.id?'https://i.ytimg.com/vi/'+c.id+'/mqdefault.jpg':'';if(src&&th.getAttribute('src')!==src)th.src=src;
+  const sync=()=>{ttl.textContent=c.title||'YouTube video';sub.textContent=hostWand()?'Theme: '+(cineTheme(c)||'random mix'):'The host picks what plays';const src=c.id?'https://i.ytimg.com/vi/'+c.id+'/mqdefault.jpg':'';if(src&&th.getAttribute('src')!==src)th.src=src;
     pp.classList.toggle('pause',c.paused==null);pp.disabled=!c.id;bar.disabled=!c.id;asw.classList.toggle('on',cineAuto(c));asw.setAttribute('aria-checked',cineAuto(c));
     if(drag||!c.id)return;const D=c.dur>0&&c.dur<1e9?c.dur:0,t=tvStart(c);bar.max=D?Math.floor(D):Math.max(600,t+120);bar.value=Math.min(t,+bar.max);cur.textContent=ts(D?Math.min(t,D):t);tot.textContent=D?ts(D):''};
   pp.onclick=()=>{cinePause(c);sync()};asw.onclick=()=>{c.auto=!cineAuto(c);try{localStorage.setItem(cineKey(c)+'-auto',c.auto?'1':'0')}catch(e){}sync()};
   bar.oninput=()=>{drag=true;cur.textContent=ts(+bar.value)};bar.onchange=()=>{drag=false;cineSeek(c,+bar.value);sync()};
   const row=(ph,btn)=>{const r=mk('div','tvsearch'),i=mk('input',null,null,r),b=mk('button','tvgo',btn,r);i.placeholder=ph;i.setAttribute('aria-label',ph);return{i,b}};
   const T=row('Theme, e.g. space or cartoons','Set theme'),V=row('Play now: search or paste a link','Search'),res=mk('div','tvres');res.hidden=true;T.i.value=cineTheme(c);
-  const sl=mk('div','tvsl');mk('label',null,'Volume',sl);const vr=mk('input',null,null,sl),vv=mk('span',null,CINE_VOL+'%',sl);vr.type='range';vr.min=0;vr.max=100;vr.value=CINE_VOL;vr.setAttribute('aria-label','Volume');
+  const sl=mk('div','tvsl');mk('label',null,'This screen',sl);const vr=mk('input',null,null,sl),vv=mk('span',null,CINE_VOL+'%',sl);vr.type='range';vr.min=0;vr.max=100;vr.value=CINE_VOL;vr.setAttribute('aria-label','Volume');
   vr.oninput=()=>{CINE_VOL=+vr.value;vv.textContent=CINE_VOL+'%';try{localStorage.setItem('vv-cine-vol',CINE_VOL)}catch(e){}};
+  mk('label',null,'All screens',sl);const ar2=mk('input',null,null,sl),av=mk('span',null,SCR_VOL+'%',sl);ar2.type='range';ar2.min=0;ar2.max=100;ar2.value=SCR_VOL;ar2.setAttribute('aria-label','Volume of all screens');ar2.oninput=()=>{setScrVol(+ar2.value);av.textContent=SCR_VOL+'%'};
   const setTheme=t=>{c.theme=t.trim().slice(0,60);try{localStorage.setItem(cineKey(c),c.theme)}catch(e){}T.i.value=c.theme;cineSkip(c);c.title='finding one\u2026';sync()};
   T.b.onclick=()=>setTheme(T.i.value);
   const go=async()=>{const u=V.i.value.trim();if(!u)return;const id=ytId(u);res.textContent='';if(id){res.hidden=true;cinePlay(c,id,'your link');sync();return}res.hidden=false;mk('div','tvmsg','Searching\u2026',res);
@@ -23868,6 +23873,7 @@ function cinePanel(c){const old=document.getElementById('scrPanel');if(old)old.r
     catch(e){res.textContent='';mk('div','tvmsg','Search isn\u2019t available right now. Paste a YouTube link instead.',res)}};
   V.b.onclick=go;const foot=mk('div','tvfoot'),close=()=>{clearInterval(iv);p.remove();chatOpen=false;relockAfterUI()},iv=setInterval(()=>{if(!p.isConnected)clearInterval(iv);else sync()},400);
   mk('button','btn','Close',foot).onclick=close;mk('button','btn','Random mix',foot).onclick=()=>setTheme('');mk('button','btn go','Skip',foot).onclick=()=>{cineSkip(c);c.title='finding one\u2026';sync()};
+  if(!hostWand()){for(const x of[pp,sk,ar,T.i.parentNode,V.i.parentNode,res,...foot.children])if(x.textContent!=='Close')x.remove();np.style.gridTemplateColumns='96px 1fr';foot.style.gridTemplateColumns='1fr'}
   sync();p.addEventListener('mousedown',e=>e.stopPropagation());p.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')close();else if(e.key==='Enter'){if(e.target===T.i)setTheme(T.i.value);else if(e.target===V.i)go()}});
   document.body.appendChild(p);chatOpen=true;cancelCharge();if(locked)document.exitPointerLock()}
 function cineMsg(c,func,args){try{c.obj.element.firstChild.contentWindow.postMessage(JSON.stringify({event:'command',func,args:args||[]}),'*')}catch(e){}}
@@ -23882,7 +23888,7 @@ function cineTick(){const now=performance.now();if(now>cineScanAt){cineScanAt=no
     if(host){if(!c.id||c.want||c.paused==null&&cineAuto(c)&&(Date.now()-c.t0)/1000>c.dur+1)cineNext(c);else if(now-c.sent>3000)cineSend(c)}
     const to=camera.position.clone().sub(c.pos),d=to.length();if(!c.id||d>100){cineOff(c);continue}if(!c.obj){if(d>70)continue;cineMount(c);if(!c.obj)continue}
     const vis=to.x*Math.sin(c.yaw)+to.z*Math.cos(c.yaw)>0&&to.dot(new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion))<0;c.obj.visible=c.hole.visible=vis;
-    const vol=Math.round(cineVol(c)*CINE_VOL/100);if(vol!==c.vol||now>c.sndAt){c.vol=vol;c.sndAt=now+700;if(vol){cineMsg(c,'unMute');cineMsg(c,'setVolume',[vol])}else cineMsg(c,'mute')}
+    const vol=Math.round(cineVol(c)*CINE_VOL/100*SCR_VOL/100);if(vol!==c.vol||now>c.sndAt){c.vol=vol;c.sndAt=now+700;if(vol){cineMsg(c,'unMute');cineMsg(c,'setVolume',[vol])}else cineMsg(c,'mute')}
     if(c.state!=null&&now>c.nudge&&(c.paused!=null?c.state===1:c.state!==1&&c.state!==3&&c.state!==0)){c.nudge=now+2000;cineMsg(c,c.paused!=null?'pauseVideo':'playVideo')}}}
 addEventListener('message',ev=>{if(!/youtube\.com$/.test(String(ev.origin).replace(/^https?:\/\//,'').split(':')[0]))return;let d=ev.data;try{if(typeof d==='string')d=JSON.parse(d)}catch(e){return}if(!d)return;
   for(const c of CINE){const f=c.obj&&c.obj.element.firstChild;if(!f||f.contentWindow!==ev.source)continue;const st=d.info&&d.info.playerState;if(st!=null){c.state=st;c.vol=c.vol??-9}
@@ -23946,7 +23952,8 @@ function tvControls(par,e,after){const mk=(tag,cls,txt,p)=>{const x=document.cre
   const sliders=mk('div','tvsl');const slider=(label,min,max,v,fmt,on)=>{const lb=mk('label',null,label,sliders);const sl=mk('input',null,null,sliders);sl.type='range';sl.min=min;sl.max=max;sl.value=v;const val=mk('span',null,fmt(v),sliders);sl.oninput=()=>{val.textContent=fmt(+sl.value);on(+sl.value)};return sl};
   const toS=w=>Math.round(1000*Math.log(w/TV_MIN)/Math.log(TV_MAX/TV_MIN)),fromS=s=>TV_MIN*Math.pow(TV_MAX/TV_MIN,s/1000),fmt=w=>w<3.2?Math.round(w/.0221)+'″':(w<10?w.toFixed(1):Math.round(w))+' blocks';
   let tm=0;slider('Screen size',0,1000,toS(e.net.w),s=>fmt(fromS(s)),s=>{setScreenSize(e,fromS(s),false);clearTimeout(tm);tm=setTimeout(()=>tvSend(e),200)});
-  slider('Volume',0,100,TVVOL.has(e)?TVVOL.get(e):100,v=>v+'%',v=>{TVVOL.set(e,v);if(e.scr)e.scr.vol=-99});
+  slider('This screen',0,100,TVVOL.has(e)?TVVOL.get(e):100,v=>v+'%',v=>{TVVOL.set(e,v);if(e.scr)e.scr.vol=-99});
+  slider('All screens',0,100,SCR_VOL,v=>v+'%',setScrVol);
   const bt=mk('div','tvfoot');const B=(t,hi)=>{const b=mk('button','btn'+(hi?' go':''),t,bt);b.type='button';return b};
   const pu=B('Pick up');pu.onclick=()=>{pickUpProp(e);after&&after('pickup')};
   ppSync();upd();
@@ -28890,6 +28897,7 @@ addEventListener('keyup',e=>{if(e.code==='Escape'&&escRelock){escRelock=false;if
 // after a refresh the browser won't hand over the mouse until you do something, so the first step you take (or a click anywhere) is what takes it
 {let at=-1e9;const take=e=>{if(!e.isTrusted||coarse||locked||!started||!WREADY||menuOpen||invOpen||chatOpen||dlgOpen||typeof PHONE!=='undefined'&&PHONE.open||typeof PLAY!=='undefined'&&(PLAY.on||PLAY.freed)||typeof CAMM!=='undefined'&&CAMM.on||performance.now()-at<700)return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;at=performance.now();if(!softLock)return;requestLock(false)};
 addEventListener('keydown',e=>{if(!e.repeat&&/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Space|ShiftLeft)$/.test(e.code))take(e)},true);addEventListener('pointerdown',take,true)}
+$('scrSlider').value=SCR_VOL;$('scrSlider').addEventListener('input',e=>setScrVol(+e.target.value));
 $('musicSlider').value=Math.round(MUSIC.volume*100);$('musicSlider').addEventListener('input',e=>MUSIC.setVolume(+e.target.value/100));
 function closeMenu(viaEsc){if(!WREADY){ensureWorld().then(()=>closeMenu(viaEsc));return}try{MUSIC.start()}catch(e){}menuOpen=false;try{SAVES.close()}catch(e){}menu.hidden=true;document.body.classList.remove('menu-open');menuClosedAt=performance.now();if(!started){started=true;try{menuItems()}catch(e){}document.body.classList.remove('title');yaw=0;pitch=.3;dist=10;CAM_GLIDE=true}try{phoneBadge()}catch(e){}cnv.focus();if(viaEsc!==true&&!locked){requestLock(true);resumeHint(true)}}
 let started=false;document.body.classList.add('title');setTimeout(()=>{try{menuItems()}catch(e){}},0);

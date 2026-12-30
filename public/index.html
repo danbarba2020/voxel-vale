@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1085</div>
+<div class="lver">v1.1086</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -10562,6 +10562,15 @@ function ragPoseValid(p){return p&&[p.x,p.y,p.z,p.qx,p.qy,p.qz,p.qw].every(Numbe
 function ragMoved(b){b.aabbNeedsUpdate=true;world.broadphase.dirty=true;
   b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position);
   b.previousQuaternion.copy(b.quaternion);b.interpolatedQuaternion.copy(b.quaternion)}
+// is the straight line from a to b clear of blocks?
+function ragClear(ax,ay,az,bx,by,bz){const n=Math.ceil(Math.hypot(bx-ax,by-ay,bz-az)/.1);for(let i=1;i<=n;i++){const k=i/n;if(bodyPointSolid(ax+(bx-ax)*k,ay+(by-ay)*k,az+(bz-az)*k))return false}return true}
+// walls: a part that has crossed into a block since it was last clear goes back, sliding along whatever stopped it. This must run before
+// the floor check below, which would otherwise take a part inside a wall for one sunk in the ground and hoist the whole body up it
+function ragWallGuard(r){for(const e of r.bodies){const b=e.b,p=b.position,o=e.safePose;
+    if(!o||Math.hypot(p.x-o.x,p.y-o.y,p.z-o.z)>2.5||bodyPointSolid(o.x,o.y,o.z)||ragClear(o.x,o.y,o.z,p.x,p.y,p.z))continue; // a long jump is a deliberate move, and a block built over it is the floor check's job
+    const at={x:o.x,y:o.y,z:o.z};for(const a of['y','x','z']){const q={x:at.x,y:at.y,z:at.z};q[a]=p[a];if(ragClear(at.x,at.y,at.z,q.x,q.y,q.z))at[a]=q[a];else b.velocity[a]=0}
+    const T=r.torso;if(!r.broken&&T&&b!==T&&Math.hypot(at.x-T.position.x,at.y-T.position.y,at.z-T.position.z)>1.6&&!bodyPointSolid(T.position.x,T.position.y,T.position.z)){at.x=T.position.x;at.y=T.position.y;at.z=T.position.z} // left behind the other side of something: back to the body
+    p.set(at.x,at.y,at.z);ragMoved(b)}}
 function ragGroundGuard(r){if(!r.bodies.length)return;
   // Frozen bodies cannot fall while their poses are unchanged. Recheck after
   // terrain edits, any pose change, a world swap, or a short safety interval.
@@ -10578,6 +10587,7 @@ function ragGroundGuard(r){if(!r.bodies.length)return;
         const y=bodyFloor(x,z,0,H);b.position.set(x,(y==null?H:y)+1,z);b.quaternion.set(0,0,0,1)}
       b.velocity.set(0,0,0);b.angularVelocity.set(0,0,0);ragMoved(b)}
   }
+  ragWallGuard(r);
   let lift=0;const loose=[];
   for(const e of r.bodies){const b=e.b,p=b.position,extent=ragExtentY(b),bottom=p.y-extent,old=e.safePose;
     const oldQ=old&&{x:old.qx,y:old.qy,z:old.qz,w:old.qw};
@@ -10587,7 +10597,7 @@ function ragGroundGuard(r){if(!r.bodies.length)return;
   }
   if(lift>0){for(const e of r.bodies){const b=e.b;b.position.y+=lift;if(b.velocity.y<0)b.velocity.y=0;ragMoved(b)}}
   for(const [b,d] of loose){b.position.y+=d;if(b.velocity.y<0)b.velocity.y=0;ragMoved(b)}
-  for(const e of r.bodies){const p=ragPose(e.b);if(ragPoseValid(p))e.safePose=p}
+  for(const e of r.bodies){const p=ragPose(e.b);if(ragPoseValid(p)&&(!e.safePose||!bodyPointSolid(p.x,p.y,p.z)))e.safePose=p}
   r._guardWorld=worldGroup;r._guardRev=RAG_GREV;r._guardAt=now;
 }
 function removeRagdoll(r){RAGS.delete(r);for(const c of r.cons)world.removeConstraint(c);for(const e of r.bodies){const i=dyn.indexOf(e);if(i>=0)dyn.splice(i,1);world.removeBody(e.b);scene.remove(e.m)}}
@@ -10786,7 +10796,11 @@ function corpseHit(ox,oy,oz,dx,dy,dz,len,rad){let best=null;const L=Math.hypot(d
 function ragCap(r,max){for(const e of r.bodies){const v=e.b.velocity,h=Math.hypot(v.x,v.z);if(h>max){v.x*=max/h;v.z*=max/h}if(v.y>max*.6)v.y=max*.6}}
 function corpsePush(h,pow,lift,light){const[dx,dy,dz]=h.dir;if(h.r){ragShove(h.r,h.b,dx*pow,dy*pow+pow*.25,dz*pow,h.p[0],h.p[1],h.p[2],lift);ragCap(h.r,5)}else if(h.c){h.c.vx=(h.c.vx||0)+dx*pow*.9;h.c.vz=(h.c.vz||0)+dz*pow*.9;h.c.vy=Math.max(h.c.vy||0,pow*.4);h.c.spin=(h.c.spin||0)+(Math.random()-.5)*pow}if(!light)sparkBurst(h.p[0],h.p[1],h.p[2],'#c0302a',4,3);
   const s=(h.r&&h.r.src)||(h.c&&h.c.src);if(bloodOn()&&!(s&&bloodless({spec:s.spec})))bloodBurst(h.p[0],h.p[1],h.p[2],light?2:Math.min(18,6+Math.round(pow)),dx*.6,dz*.6)}
-function corpseClick(){if(!raycaster)return false;const o=raycaster.ray.origin,d=raycaster.ray.direction;const h=corpseHit(o.x,o.y,o.z,d.x,d.y,d.z,fp?4.5:8.5,.42);if(!h)return false;if(!fp&&Math.hypot(h.p[0]-P.pos.x,h.p[2]-P.pos.z)>3.2)return false;const it=inv[sel],mel=it&&(it.type==='sword'||it.type==='dagger'||it.mclass);if(mel&&h.r)return true;corpsePush(h,5.5,undefined,true);meleeImpactSnd(it&&it.type!=='food'?meleeInfo(it):{how:'blunt',kg:.4});return true} // a real weapon's own swing does the hitting (meleeStrike), with its own sound
+// a click only hops a body that's resting on something: lifting one already in the air let quick clicks float it up and away
+function clickPush(h){if(h.r){const on=h.r.bodies.some(e=>{const p=e.b.position,low=p.y-ragExtentY(e.b);return bodyFloor(p.x,p.z,low-.25,low+.1)!=null}),was=h.r.bodies.map(e=>e.b.velocity.y);
+    corpsePush(h,5.5,undefined,true);if(!on)h.r.bodies.forEach((e,i)=>{e.b.velocity.y=Math.min(e.b.velocity.y,was[i])})}
+  else{const was=h.c.vy||0;corpsePush(h,5.5,undefined,true);if(was||!bSolid(h.c.x,h.c.y-.05,h.c.z))h.c.vy=was}}
+function corpseClick(){if(!raycaster)return false;const o=raycaster.ray.origin,d=raycaster.ray.direction;const h=corpseHit(o.x,o.y,o.z,d.x,d.y,d.z,fp?4.5:8.5,.42);if(!h)return false;if(!fp&&Math.hypot(h.p[0]-P.pos.x,h.p[2]-P.pos.z)>3.2)return false;const it=inv[sel],mel=it&&(it.type==='sword'||it.type==='dagger'||it.mclass);if(mel&&h.r)return true;clickPush(h);meleeImpactSnd(it&&it.type!=='food'?meleeInfo(it):{how:'blunt',kg:.4});return true} // a real weapon's own swing does the hitting (meleeStrike), with its own sound
 // ---- carrying a body: E picks it up in both arms, E again lays it down, a click heaves it away from you ----
 const CARRY={pp:null,v:new THREE.Vector3(),r:null,t:0,own:0,off:new THREE.Vector3(),q:new THREE.Quaternion(),drip:0};
 const _cyU=new THREE.Vector3(),_cyF=new THREE.Vector3(),_cyR=new THREE.Vector3(),_cyM=new THREE.Matrix4(),_cyP=new THREE.Vector3();
@@ -10804,7 +10818,7 @@ function carryStart(r){if(!RAGS.has(r)||!r.torso)return;if(hook)releaseHook();ca
 function carryEnd(toss){const r=CARRY.r;if(!r)return;CARRY.r=null;r.carried=false;r.offV=null;for(const j of r.joints)if(j.arm){if(j.back)j.back=Math.PI/2;const d=j.A.quaternion.vmult(j.axA).dot(j.B.quaternion.vmult(j.axB));j.lim=Math.max(j.min,Math.acos(Math.max(-1,Math.min(1,d))));j.c.coneEquation.angle=j.lim;j.c.coneEquation.enabled=true} /* let go: the arms ease back inside their limit instead of snapping */if(RAGS.has(r)){r.born+=performance.now()-CARRY.t0;const p=r.torso.position,f=fp?yaw+Math.PI:P.face,dx=Math.sin(f),dz=Math.cos(f);
     // never let go of it inside a wall: bring the whole body back to where you're standing
     let bad=false;for(const e of r.bodies)if(bSolid(e.b.position.x,e.b.position.y,e.b.position.z))bad=true;if(bad){const mx=P.pos.x-p.x,mz=P.pos.z-p.z;for(const e of r.bodies){e.b.position.x+=mx;e.b.position.z+=mz}}
-    const up=toss?2.6:.2,go=toss?5.2:.5;for(const e of r.bodies){const b=e.b;b.collisionFilterMask=G_STATIC|G_BODY|G_RAG;b.velocity.set(CARRY.v.x+dx*go,up+Math.max(-20,Math.min(12,CARRY.v.y)),CARRY.v.z+dz*go);b.angularVelocity.set(0,0,0);e.t=0;b.linearDamping=.05;b.angularDamping=.6;b.wakeUp();b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position)}
+    const up=toss?2.6:.2,go=toss?5.2:.5;for(const e of r.bodies){const b=e.b;e.safePose=null;b.collisionFilterMask=G_STATIC|G_BODY|G_RAG;b.velocity.set(CARRY.v.x+dx*go,up+Math.max(-20,Math.min(12,CARRY.v.y)),CARRY.v.z+dz*go);b.angularVelocity.set(0,0,0);e.t=0;b.linearDamping=.05;b.angularDamping=.6;b.wakeUp();b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position)}
     // let go of high up, it turns over in the air: the whole body wheels round its middle, a different way each time
     {const fl=floorAt(Math.floor(p.x),Math.floor(p.z),p.y),h=fl==null?20:p.y-fl;if(toss||h>2.5){const w=(toss?2.4:0)+Math.min(3.6,h*.32)*(.7+Math.random()*.6),a=toss?0:Math.random()*6.283,ax=dz*Math.cos(a)-dx*Math.sin(a),az=-dx*Math.cos(a)-dz*Math.sin(a),ay=(Math.random()-.5)*.9,L=Math.hypot(ax,ay,az)||1,wx=ax/L*w,wy=ay/L*w,wz=az/L*w,c0=p.clone();
       for(const e of r.bodies){const b=e.b,x=b.position.x-c0.x,y=b.position.y-c0.y,z=b.position.z-c0.z;b.velocity.x+=wy*z-wz*y;b.velocity.y+=wz*x-wx*z;b.velocity.z+=wx*y-wy*x;b.angularVelocity.set(wx,wy,wz)}}}r.still=0;r.kickOff=performance.now()+700;if(r.nid&&MP.role)ragStream(r,true)}
@@ -11413,7 +11427,7 @@ function corpseTick(dt){{const life=corpseLife()*1000,now=performance.now();
   for(let i=CORPSES.length-1;i>=0;i--){const c=CORPSES[i],oldY=c.y;c.t+=dt;
     if(c.vx||c.vz){const nx=c.x+c.vx*dt,nz=c.z+c.vz*dt;if(!bSolid(nx,c.y+.3,c.z))c.x=nx;else c.vx*=-.3;if(!bSolid(c.x,c.y+.3,nz))c.z=nz;else c.vz*=-.3;const fr=Math.exp(-dt*(c.vy?1:4.5));c.vx*=fr;c.vz*=fr;if(Math.abs(c.vx)+Math.abs(c.vz)<.02)c.vx=c.vz=0}
     if(c.spin){c.g.rotation.y+=c.spin*dt;c.spin*=Math.exp(-dt*3);if(Math.abs(c.spin)<.02)c.spin=0}
-    if(!bSolid(c.x,c.y-.05,c.z)&&c.y>-5){c.vy-=24*dt;const ny=c.y+c.vy*dt;if(bSolid(c.x,ny,c.z)){c.y=Math.floor(ny)+1;c.vy=0}else c.y=ny}else c.vy=0;
+    if(!bSolid(c.x,c.y-.05,c.z)&&c.y>-5){c.vy-=24*dt;const ny=c.y+c.vy*dt;if(bSolid(c.x,ny,c.z)){if(c.vy<0)c.y=Math.floor(ny)+1;c.vy=0}else c.y=ny} /* rising into a ceiling stops under it, not on top of it */else c.vy=0;
     corpseGroundGuard(c,oldY);if(c.F){fallStep(c,dt);if(c.t>corpseLife()&&!isKept(c)){puff(c.x,c.y+.5,c.z,1.1);scene.remove(c.g);CORPSES.splice(i,1)}continue}
     c.lay=Math.min(1,c.lay+dt*3);c.g.position.set(c.x,c.y,c.z);c.g.rotation.z=c.side*Math.PI/2*c.lay;c.g.position.y+=c.lay*Math.min(.6,c.h*.25);
     if(c.rig&&c.rig.legs)for(const l of c.rig.legs)l.rotation.x*=.9;if(c.rig&&c.rig.wings)for(const w of c.rig.wings){w.rotation.z*=.9}

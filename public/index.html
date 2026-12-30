@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1109</div>
+<div class="lver">v1.1110</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -33044,6 +33044,10 @@ function risePose(){const R=P.rising;if(!R)return;const[,a,hy,hz,leg,arm]=riseAt
   const part=(k,o,x)=>{const n=o.rotation;_rl.set(x+(n.x-x)*w,n.y*w,n.z*w,n.order);if(e<1&&R.from[k])o.quaternion.slerpQuaternions(R.from[k],_rq2.setFromEuler(_rl),e);else o.rotation.copy(_rl)};
   part('legL',legL,leg);part('legR',legR,lag[4]);part('armL',armL,arm);part('armR',armR,lag[5]);
   const hd=player.userData.rag.head;if(hd&&R.head){if(e<1&&R.from.head)hd.quaternion.slerpQuaternions(R.from.head,R.head,e);else hd.quaternion.copy(R.head)}}
+// a vehicle that isn't going anywhere: parked, wrecked, or an engine that's arrived at a scene
+const lcParked=q=>{const a=q.ai;return a?!!(a.arrived||a.shotStop)&&!(a.v>.1):q!==P.drive&&!q.coast&&Math.abs(q.veh.v||0)<.6&&q.b.velocity.x**2+q.b.velocity.z**2<.6};
+// how far a vehicle reaches [along, across] somebody heading fx,fz
+const lcExt=(q,fx,fz)=>{const w=q.veh,h=q.ai?w.hd:vehHeading(q.b),al=Math.abs(Math.sin(h)*fx+Math.cos(h)*fz),ac=Math.sqrt(Math.max(0,1-al*al)),x=w.half.x||.9,z=w.half.z||1.5;return[al*z+ac*x,ac*z+al*x]};
 // NPC cars are moved by hand and only look ahead in a cone, so turns, merges, shoves and spawns used to let them drive straight through each other.
 // Every tick, a traffic car overlapping any other vehicle (oriented boxes) is pushed out of it and loses speed. Nothing drives through anything:
 // parked cars, wrecks and a crew's engine that has arrived don't budge, and traffic gives way to an emergency vehicle by being shoved most of the way.
@@ -33062,15 +33066,15 @@ function lcCarSep(c){
     const into=ax*sn+az*cs;if(into>0&&c.v>0)c.v*=Math.max(.2,1-into*Math.min(1,best)*.8)}}
 // someone who won't get out of the road: after a good while of waiting and honking the driver backs up, checks that it's clear, and goes round them. c.gr: {q: who, ph: 1 backing up, 2 going round, t, s: side}
 const GR_WAIT=9;
-// is there room to pass on side s (1 or -1) of someone standing 'al' ahead and 'sd' to the side? Road the whole way, nobody in it, and nothing coming
-function lcPassOk(c,s,al,sd,who){const v=c.e.veh,p=c.e.b.position,fx=Math.sin(v.hd),fz=Math.cos(v.hd),hx=v.half.x||.9,hz=v.half.z||1.5,off=sd+s*(hx+1.15),end=al+hz*2+3.5;if(Math.abs(off)>5.2)return null;
+// is there room to swing 'off' to one side, past something whose near and far ends are that far ahead? Road the whole way, nobody in it, and nothing coming
+function lcPassOk(c,off,near,far,who,skip){const v=c.e.veh,p=c.e.b.position,fx=Math.sin(v.hd),fz=Math.cos(v.hd),hx=v.half.x||.9,hz=v.half.z||1.5,end=far+hz*2+3.5;if(Math.abs(off)>5.2)return null;
   const W1=(a,b)=>[p.x+fx*a+fz*b,p.z+fz*a-fx*b];
-  for(let a=0;a<=end;a+=1)for(const b of[-hx-.1,0,hx+.1]){const[x,z]=W1(a,off*Math.min(1,a/Math.max(1,al-hz))+b);if(!lcRoad(Math.floor(x),Math.floor(z))||lcRoadGone(x,z))return null;const gy=Math.floor(lcGY(x,z)+.55);for(let y=gy;y<gy+2;y++){const k=get(Math.floor(x),y,Math.floor(z));if(k&&k!==38&&!NONSOLID.has(k))return null}}
+  for(let a=0;a<=end;a+=1)for(const b of[-hx-.1,0,hx+.1]){const[x,z]=W1(a,off*Math.min(1,a/Math.max(1,near-hz))+b);if(!lcRoad(Math.floor(x),Math.floor(z))||lcRoadGone(x,z))return null;const gy=Math.floor(lcGY(x,z)+.55);for(let y=gy;y<gy+2;y++){const k=get(Math.floor(x),y,Math.floor(z));if(k&&k!==38&&!NONSOLID.has(k))return null}}
   const rel=(x,z)=>{const dx=x-p.x,dz=z-p.z;return[dx*fx+dz*fz,dx*fz-dz*fx]};
   const foot=(x,y,z)=>{if(Math.abs(y-p.y)>3)return false;const[a,b]=rel(x,z);return a>-1&&a<end+1&&Math.abs(b-off)<hx+.75};
   if(who!=='me'&&foot(P.pos.x,P.pos.y,P.pos.z))return null;for(const m of mobs)if(!m.dead&&m!==who&&foot(m.pos.x,m.pos.y,m.pos.z))return null;
   if(MP.role==='host')for(const q of MP.players.values())if(q!==who&&foot(q.target.x,q.target.y,q.target.z))return null;
-  for(const q of dyn){if(!q.veh||q===c.e||!q.b)continue;const qp=q.b.position;if(Math.abs(qp.y-p.y)>4)continue;const[a,b]=rel(qp.x,qp.z),qh=q.veh.hd||0,al2=Math.sin(qh)*fx+Math.cos(qh)*fz,V=Math.abs(q.ai?q.ai.v||0:q.veh.v||0),R2=(q.veh.half.z||1.5)+hz;
+  for(const q of dyn){if(!q.veh||q===c.e||!q.b||skip&&skip.includes(q))continue;const qp=q.b.position;if(Math.abs(qp.y-p.y)>4)continue;const[a,b]=rel(qp.x,qp.z),qh=q.veh.hd||0,al2=Math.sin(qh)*fx+Math.cos(qh)*fz,V=Math.abs(q.ai?q.ai.v||0:q.veh.v||0),R2=(q.veh.half.z||1.5)+hz;
     if(Math.abs(b-off)>(Math.abs(al2)>.7?q.veh.half.x:q.veh.half.z)+hx+.5)continue; // not in the part of the road it needs
     const ahead=end+R2+(al2<.3&&V>.6?V*4.5:0),behind=-R2-(al2>.3&&V>1.5?V*1.6:0);if(a>behind&&a<ahead)return null}
   return off}
@@ -33078,20 +33082,26 @@ function lcRearOk(c){const v=c.e.veh,p=c.e.b.position,fx=Math.sin(v.hd),fz=Math.
   if(hit(P.pos.x,P.pos.y,P.pos.z,.3))return false;for(const m of mobs)if(!m.dead&&hit(m.pos.x,m.pos.y,m.pos.z,.3))return false;if(MP.role==='host')for(const q of MP.players.values())if(hit(q.target.x,q.target.y,q.target.z,.3))return false;
   for(const q of dyn)if(q.veh&&q!==c.e&&hit(q.b.position.x,q.b.position.y,q.b.position.z,(q.veh.half.z||1.5)*.85))return false;
   for(const b of[-hx*.8,hx*.8]){const x=p.x-fx*(hz+.8)+fz*b,z=p.z-fz*(hz+.8)-fx*b;if(!lcRoad(Math.floor(x),Math.floor(z)))return false;const k=get(Math.floor(x),Math.floor(lcGY(x,z)+.55),Math.floor(z));if(k&&k!==38&&!NONSOLID.has(k))return false}return true}
-const grAt=q=>q==='me'?(P.dead||P.drive?null:P.pos):q&&q.target&&!q.pos?q.target:q&&!q.dead&&(mobs.includes(q)||q.knock)?q.pos:null;
+const grAt=q=>q&&q.veh?(dyn.includes(q)&&lcParked(q)?q.b.position:null):q==='me'?(P.dead||P.drive?null:P.pos):q&&q.target&&!q.pos?q.target:q&&!q.dead&&(mobs.includes(q)||q.knock)?q.pos:null;
 // returns how fast to go (negative is backwards), or null when it's nothing to do with this
 function lcGoRound(c,dt,who,fx,fz){const v=c.e.veh,p=c.e.b.position,hz=v.half.z||1.5,G=c.gr;
-  if(!G){if(who&&c.stuckT>GR_WAIT&&(c.grN||0)<clock.elapsedTime&&!c.special&&!(c.talkT>performance.now())&&!c.sigWait){c.gr={q:who,ph:1,t:0,d:0}}return null}
+  if(!G){const pv=!!(who&&who.veh);if(who&&c.stuckT>(pv?(c.emerg?.8:3):GR_WAIT)&&(c.grN||0)<clock.elapsedTime&&(pv||!c.special)&&!(c.talkT>performance.now())&&!c.sigWait){c.gr={q:who,ph:1,t:0,d:0}}return null}
   const at=grAt(G.q);G.t+=dt;const end=k=>{c.gr=null;c.grN=clock.elapsedTime+k;c.stuckT=Math.min(c.stuckT,GR_WAIT-3);return null};if(!at||G.t>22)return end(4);
   const dx=at.x-p.x,dz=at.z-p.z,al=dx*fx+dz*fz,sd=dx*fz-dz*fx;
-  if(G.ph===1){if(al<-1||Math.abs(sd)>4)return end(2); // they've moved
-    if(al<hz+4.2&&G.d<5.5&&lcRearOk(c)){G.d+=1.7*dt;return -1.7}
-    c.v=Math.max(0,c.v);if(al<hz+2.2)return G.t>6?end(5):0; // no room to swing out: keep waiting
+  const veh=!!G.q.veh,hx=v.half.x||.9,[ol,ow]=veh?lcExt(G.q,fx,fz):[0,0];
+  if(G.ph===1){if(al<-1||Math.abs(sd)>(veh?6:4))return end(2); // they've moved
+    if(al<hz+(veh?ol+3:4.2)&&G.d<5.5&&lcRearOk(c)){G.d+=1.7*dt;return -1.7}
+    c.v=Math.max(0,c.v);if(al<hz+(veh?ol+.4:2.2))return G.t>6?end(5):0; // no room to swing out: keep waiting
     // the far side first (into the open road), then the near side
-    if((G.lk=(G.lk||0)-dt)>0)return 0;G.lk=.4;const near=sd>=0?-1:1;let s=0,off=null;for(const k of[near,-near]){off=lcPassOk(c,k,al,sd,G.q);if(off!=null){s=k;break}}if(off==null)return 0;
-    const wp=c.wps[0],W1=(a,b)=>({x:p.x+fx*a+fz*b,z:p.z+fz*a-fx*b,gr:1}),L=[W1(Math.max(2.2,al-hz*.6),off),W1(al+hz+1.6,off)],back=al+hz*2+7;
+    if((G.lk=(G.lk||0)-dt)>0)return 0;G.lk=.4;
+    // a row of parked vehicles is passed in one go: 'far' is where it ends, and lo/hi how far out each side has to be
+    const gap=veh?hx+.55:hx+1.15,skip=veh?[G.q]:null;let far=al+ol,lo=sd-ow-gap,hi=sd+ow+gap;
+    if(veh)for(let more=1;more;){more=0;for(const q of dyn){if(!q.veh||!q.b||q===c.e||skip.includes(q)||Math.abs(q.b.position.y-p.y)>3||!lcParked(q))continue;const[l,w]=lcExt(q,fx,fz),ax=q.b.position.x-p.x,az=q.b.position.z-p.z,a=ax*fx+az*fz,b=ax*fz-az*fx;if(a>al&&a-l<far+hz*2+3&&Math.abs(b)<hx+w+.2){skip.push(q);far=Math.max(far,a+l);lo=Math.min(lo,b-w-gap);hi=Math.max(hi,b+w+gap);more=1}}}
+    if(c.route&&c.wps.length){const z=c.wps[c.wps.length-1];if((z.x-p.x)*fx+(z.z-p.z)*fz<far+2&&Math.hypot(z.x-p.x,z.z-p.z)<far+6)return end(5)} // it's where we were heading anyway
+    let off=null;for(const o of sd>=0?[lo,hi]:[hi,lo])if(lcPassOk(c,o,al-ol,far,G.q,skip)!=null){off=o;break}if(off==null)return 0;
+    const wp=c.wps[0],W1=(a,b)=>({x:p.x+fx*a+fz*b,z:p.z+fz*a-fx*b,gr:1,tight:veh}),L=[W1(veh?Math.max(1.5,al-ol-hz-.3):Math.max(2.2,al-hz*.6),off),W1(far+hz+1.6,off)],back=far+hz*2+7;
     while(c.wps.length&&!c.wps[0].turn&&!c.wps[0].uturn){const q=c.wps[0],a=(q.x-p.x)*fx+(q.z-p.z)*fz;if(a<back+2)c.wps.shift();else break}
-    const nx=c.wps[0];if(!nx||(nx.x-p.x)*fx+(nx.z-p.z)*fz>back)L.push(W1(back,0));c.wps.unshift(...L);c.wpT=0;G.ph=2;G.t=0;G.d=0;c.stuckT=0;return 3.4}
+    const nx=c.wps[0];if(!nx||(nx.x-p.x)*fx+(nx.z-p.z)*fz>back)L.push(W1(back,0));c.wps.unshift(...L);c.wpT=0;G.ph=2;G.skip=skip;G.t=0;G.d=0;c.stuckT=0;return 3.4}
   if(!c.wps.length||!c.wps[0].gr)return end(1);return 3.4}
 function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes(e)||v.dead||P.drive===e){if(v.dead&&dyn.includes(e)&&P.drive!==e){c.flooded=disFloodY>.05&&p.y-(v.bottom||v.half.y)<WLS;if(c.flooded)DIS_WRECKS.push(e);lcDriverEject(c,!c.flooded)}lcCarRemove(c,true);return}
   if(v.tL){const T=tireDrive(v);if(T&&c.v>c.max*T.max)c.v=Math.max(c.max*T.max,c.v-dt*9)} // a shot-out tire slows anyone down
@@ -33100,19 +33110,23 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   if(!c.wps.length&&c.route){c.arrived=true;c.v=0;c.stuckT=0;return}
   if(!c.wps.length){if(c.next){Object.assign(c,{ax:c.next.ax,line:c.next.line,d:c.next.d});c.next=null}lcPlan(c)}
   const wp=c.wps[0];if(!wp)return;const dx=wp.x-p.x,dz=wp.z-p.z,dist=Math.hypot(dx,dz);if(c.v>.5)c.wpT=(c.wpT||0)+dt;const hfx=Math.sin(v.hd),hfz=Math.cos(v.hd),passed=!wp.uturn&&(dx*hfx+dz*hfz)<0&&dist<Math.max(4.5,c.v*1.1);
-  if(dist<(wp.turn||wp.uturn?2.4:1.8)||passed||c.wpT>16){c.wps.shift();c.wpT=0;return}
+  if(dist<(wp.turn||wp.uturn?2.4:wp.tight?1:1.8)||passed||c.wpT>16){c.wps.shift();c.wpT=0;return}
   const want=Math.atan2(dx,dz),err=Math.atan2(Math.sin(want-v.hd),Math.cos(want-v.hd));if(!(c.bumpT>0)&&!(c.gr&&c.gr.ph===1))v.hd+=Math.max(-dt*2.4,Math.min(dt*2.4,err))*Math.min(1,c.v/3+.3);if(c.spin){v.hd+=c.spin*dt;c.spin*=Math.pow(.05,dt);if(Math.abs(c.spin)<.02)c.spin=0}
   // look ahead: cars in front, crossing traffic, wrecks and parked cars, you, anyone on foot
   const fx=Math.sin(v.hd),fz=Math.cos(v.hd),reach=5+c.v*.7;let block=false,cb=false,wall=false; // wall: what's ahead is parked, so there's no edging through it
   const ahead=(x,z,r,ra)=>{const ax=x-p.x,az=z-p.z,along=ax*fx+az*fz,side=Math.abs(ax*fz-az*fx);return along>0&&along<reach+(ra!=null?ra:r)&&side<1.7+r};
-  c.blk=null;for(const o of LC.cars)if(o!==c&&ahead(o.e.b.position.x,o.e.b.position.z,1,(v.half.z||1.5)+((o.e.veh&&o.e.veh.half.z)||1.5)-1.2)){cb=true;c.blk=o;break}
+  c.blk=null;for(const o of LC.cars)if(o!==c&&!lcParked(o.e)&&ahead(o.e.b.position.x,o.e.b.position.z,1,(v.half.z||1.5)+((o.e.veh&&o.e.veh.half.z)||1.5)-1.2)){cb=true;c.blk=o;break}
   // cars on a crossing course: the one with the lower id has right of way, the other waits, so nobody T-bones at a junction
-  if(!cb)for(const o of LC.cars){if(o===c||(c.emerg&&!o.emerg)||(!(o.emerg&&!c.emerg)&&o.id>c.id))continue;const ov=o.e.veh,op=o.e.b.position,rx=op.x-p.x,rz=op.z-p.z;if(rx*rx+rz*rz>900)continue;
+  if(!cb)for(const o of LC.cars){if(o===c||lcParked(o.e)||(c.emerg&&!o.emerg)||(!(o.emerg&&!c.emerg)&&o.id>c.id))continue;const ov=o.e.veh,op=o.e.b.position,rx=op.x-p.x,rz=op.z-p.z;if(rx*rx+rz*rz>900)continue;
     const ofx=Math.sin(ov.hd),ofz=Math.cos(ov.hd);if(Math.abs(fx*ofz-fz*ofx)<.5)continue;
     const vx=ofx*o.v-fx*c.v,vz=ofz*o.v-fz*c.v,vv=vx*vx+vz*vz;let t=vv>.01?-(rx*vx+rz*vz)/vv:0;t=Math.max(0,Math.min(2.4,t));
     const qx=rx+vx*t,qz=rz+vz*t,thr=(v.half.z+ov.half.z)*.8;if(qx*qx+qz*qz<thr*thr&&(rx*fx+rz*fz)>-1.5){cb=true;break}}
-  if(!cb)for(const q of dyn){if(!q.veh||q===e||q.ai||bikeUnmanned(q))continue;const qp=q.b.position;if(Math.abs(qp.y-p.y)<4&&ahead(qp.x,qp.z,Math.max(q.veh.half.x,q.veh.half.z)*.9)){cb=wall=true;break}}
-  if(c.blk&&(c.blk.arrived||c.blk.shotStop))wall=true;
+  // something standing still is only in the way if it's in our strip of road, not just near it
+  let pk=null,pkA=1e9;if(!cb)for(const q of dyn){if(!q.veh||q===e||bikeUnmanned(q)||c.gr&&c.gr.skip&&c.gr.skip.includes(q))continue;const qp=q.b.position;if(Math.abs(qp.y-p.y)>=4)continue;
+    if(lcParked(q)){const[ol,ow]=lcExt(q,fx,fz),ax=qp.x-p.x,az=qp.z-p.z,al=ax*fx+az*fz;if(al>0&&al<pkA&&al<reach+ol+(v.half.z||1.5)-1.2&&Math.abs(ax*fz-az*fx)<(v.half.x||.9)+ow+.2){pk=q;pkA=al;cb=wall=true}}
+    else if(!q.ai&&ahead(qp.x,qp.z,Math.max(q.veh.half.x,q.veh.half.z)*.9))cb=true}
+  // queued behind someone who's working their way round: don't shove them
+  if(!c.emerg&&c.blk&&c.blk.held&&Math.cos(c.blk.e.veh.hd-v.hd)>.7)wall=true;c.held=cb&&wall;
   // going round somebody: only what's really in front of the bumper stops it, not everyone within a lane's width
   const G2=c.gr&&c.gr.ph===2,near=(x,z)=>{const ax=x-p.x,az=z-p.z,al=ax*fx+az*fz;return al>0&&al<(v.half.z||1.5)+.8+c.v*.45&&Math.abs(ax*fz-az*fx)<(v.half.x||.9)+.42},onFoot=(x,z)=>G2?near(x,z):ahead(x,z,.3);let who=null;
   if(onFoot(P.pos.x,P.pos.z)&&Math.abs(P.pos.y-p.y)<4){block=true;if(!P.drive&&!P.dead)who='me'}
@@ -33124,11 +33138,11 @@ function lcCarTick(c,dt){const e=c.e,b=e.b,v=e.veh,p=b.position;if(!dyn.includes
   // the road just ahead has been blown away: stop at the edge of the crater instead of driving off into it
   if(!block){const hz=(v.half.z||1.5)+1.2;if(lcRoadGone(p.x+fx*hz,p.z+fz*hz)||disFloodedRoad(p.x+fx*hz,p.z+fz*hz))block=true}
   if(c.talkT>performance.now()&&Math.abs(c.v)<3.4&&!flr)block=true;try{drvLook(c,dt)}catch(er){}
-  if(c.ghost>0){c.ghost-=dt;cb=false}
+  if(c.ghost>0){c.ghost-=dt;if(!wall)cb=false}
   if(c.sl){const k=Math.pow(.1,dt);c.sl.x*=k;c.sl.z*=k;if(Math.hypot(c.sl.x,c.sl.z)<.2)c.sl=null}
   const sgV=c.emerg||flr?(c.sigWait=false,Infinity):tlCarCheck(c,p,fx,fz,v);c.queued=!!(cb&&c.blk&&(c.blk.sigWait||c.blk.queued));
   const stop=block||cb,slowT=c.ghost>0?2.5:wp.turn&&dist<(flr?13:9)?(flr?8.5:6):c.max*(c.emerg?1.4:flr?1.85:c.hurry>performance.now()?1.35:1),tgt=Math.min(sgV,stop?0:Math.abs(err)>.9?(flr?5:3):Math.abs(err)>.5?(flr?6.5:4.5):slowT);
-  let grV=null;try{grV=flr||disIsOn&&disIsOn()&&DIS.ph==='active'?null:lcGoRound(c,dt,cb?null:who,fx,fz)}catch(er){c.gr=null;console.error(er)}
+  let grV=null;try{grV=flr||disIsOn&&disIsOn()&&DIS.ph==='active'?null:lcGoRound(c,dt,cb?pk:who,fx,fz)}catch(er){c.gr=null;console.error(er)}
   if(grV!=null&&grV<=0||c.gr&&c.gr.ph===1){c.v+=((grV||0)-c.v)*Math.min(1,dt*3.2)}
   else if(c.bumpT>0){c.bumpT-=dt;c.v*=Math.pow(.5,dt)}else if(grV!=null&&!stop){c.v+=(Math.min(sgV,grV)-c.v)*Math.min(1,dt*1.6)}else{c.v+=(tgt-c.v)*Math.min(1,dt*(tgt<c.v?4:flr?2.1:1.2));if(sgV<c.v)c.v=Math.max(sgV,c.v-10*dt);if(c.v<.05)c.v=0}
   // waiting at a red, or queued behind someone who is, isn't being stuck

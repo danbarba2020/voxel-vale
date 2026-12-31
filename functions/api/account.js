@@ -18,7 +18,10 @@ async function setup(db){if(ready)return;
 const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const rnd=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return hex(a)};
 const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
-async function pbk(pw,salt){const k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:20000},k,256))}
+// stored as "rounds$hash"; a bare hash is from when it was 20000, and is redone the next time its owner signs in. 100000 is the most Cloudflare allows
+const ROUNDS=100000;
+async function pbk(pw,salt,n=ROUNDS){const k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);return n+'$'+hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:n},k,256))}
+async function pwOk(pw,row){const old=!row.pw.includes('$'),n=old?20000:parseInt(row.pw,10);return await pbk(pw,row.salt,n)===(old?n+'$':'')+row.pw}
 async function pepper(db){let r=await db.prepare('SELECT v FROM config WHERE k=?').bind('ipsalt').first();if(r)return r.v;const v=rnd(24);await db.prepare('INSERT OR IGNORE INTO config (k,v) VALUES (?,?)').bind('ipsalt',v).run();r=await db.prepare('SELECT v FROM config WHERE k=?').bind('ipsalt').first();return r.v}
 // names: 3-16 letters, numbers, spaces, _ - ; no swearing; Guest/Player prefixes are reserved
 const BAD=['fuck','shit','cunt','bitch','nigg','faggot','retard','rapist','nazi','hitler','whore','slut','wank','twat','pussy','asshole','penis','vagina','porn','dildo','pedo','paedo','molest','kike','spastic','tranny','jizz','bollock','killyourself','motherf','cocksuck'];
@@ -48,7 +51,8 @@ export async function onRequest({request,env}){
       return json({ok:true,id:ID0+row.rid,name,token:await newSession(db,row.rid)})}
     if(op==='login'){if(await limited(db,ipk+':login',12,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
       const u=String(b.user||'').trim();let row=null;if(/^\d{3,9}$/.test(u))row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE rid=?').bind(+u-ID0).first();if(!row)row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE lname=?').bind(u.toLowerCase()).first();
-      if(!row||await pbk(String(b.password||''),row.salt)!==row.pw)return json({error:'Wrong name/ID or password'},401);
+      if(!row||!await pwOk(String(b.password||''),row))return json({error:'Wrong name/ID or password'},401);
+      if(parseInt(row.pw.includes('$')?row.pw:'0',10)!==ROUNDS)try{await db.prepare('UPDATE accounts SET pw=? WHERE rid=? AND pw=?').bind(await pbk(String(b.password),row.salt),row.rid,row.pw).run()}catch(e){} // failing to upgrade never stops a sign-in
       return json({ok:true,id:ID0+row.rid,name:row.name,own:OWN.has(row.rid),token:await newSession(db,row.rid)})}
     if(op==='me'){const w=await who(db,b.token);return w?json({ok:true,id:w.id,name:w.name,own:OWN.has(w.rid)}):json({error:'signed out'},401)}
     // everything this account has ever spawned, on any server. Sent new names, it adds them; either way it answers with the lot
@@ -67,7 +71,7 @@ export async function onRequest({request,env}){
     // a new password needs the old one, and signs every other computer out
     if(op==='password'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);if(await limited(db,'pw:'+w.rid,6,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
       const nx=String(b.next||'');if(nx.length<6||nx.length>100)return json({error:'Passwords need 6 to 100 characters'},400);const row=await db.prepare('SELECT pw,salt FROM accounts WHERE rid=?').bind(w.rid).first();
-      if(!row||await pbk(String(b.old||''),row.salt)!==row.pw)return json({error:'That is not your current password'},401);const salt=rnd(16);
+      if(!row||!await pwOk(String(b.old||''),row))return json({error:'That is not your current password'},401);const salt=rnd(16);
       await db.prepare('UPDATE accounts SET pw=?,salt=? WHERE rid=?').bind(await pbk(nx,salt),salt,w.rid).run();await db.prepare('DELETE FROM sessions WHERE rid=? AND tok<>?').bind(w.rid,await sha(b.token)).run();return json({ok:true})}
     if(op==='logout'){if(/^[a-f0-9]{64}$/.test(String(b.token||'')))await db.prepare('DELETE FROM sessions WHERE tok=?').bind(await sha(b.token)).run();return json({ok:true})}
     if(op==='rename'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);const[n,err]=checkName(b.name);if(err)return json({error:err},400);

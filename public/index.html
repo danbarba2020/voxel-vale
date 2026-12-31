@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1113</div>
+<div class="lver">v1.1114</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -19871,8 +19871,9 @@ function restoreEnts(s){const V=(cityInfo&&cityInfo.vspawns)||[];for(const i of 
   const prog=(e,p)=>{if(p.pid&&p.prog){e.pid=p.pid;PROGS[p.pid]=p.prog;ptRuntime(p.pid).started=false}};
   setTimeout(()=>{for(const p of s.props||[]){try{const e=p.net?spawnFromNet(Object.assign({},p.net,{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid:p.pid||p.net.pid,settled:1})):spawnPropFromText(p.t,p.x,p.y,p.z,p.fixed);if(!e)continue;if(!e.net)e.net={t:'pf',text:p.t,fixed:!!p.fixed,pid:e.pid};e.b.quaternion.set(p.q[0],p.q[1],p.q[2],p.q[3]);prog(e,p)}catch(e){console.error(e)}}
     const cs=curSpawn;curSpawn=null;for(const v of s.veh||[]){try{const e=spawnVehicle(v.st,{x:v.x,y:v.y,z:v.z,f:v.f,vid:v.vid,keep:v.keep,vname:v.vname});if(!e)continue;if(v.hp>0)e.veh.hp=v.hp;tireLoad(e,v.tw);if(v.paint&&paintEnt(e,v.paint))e.paint=v.paint;wheelPaintLoad(e,v.wp);e.parked=v.parked;if(v.display){e.display=true;e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}prog(e,v)}catch(e){console.error(e)}}curSpawn=cs},900)}
-async function loadWorld(id){if(MP.role==='client'||MP.cover){genDone('Only the host can load a world while you\'re in their game',true);return}const s=await IDB.get(id);if(!s){if(locked&&menuOpen)document.exitPointerLock();genDone('Save not found',true);return}
-  loadingOn();
+let LOADW=false; // a save is being loaded: a second Continue (Space or Enter on the focused button, a double click) must not start another
+async function loadWorld(id){if(MP.role==='client'||MP.cover){genDone('Only the host can load a world while you\'re in their game',true);return}if(LOADW)return;LOADW=true;let s;try{s=await IDB.get(id)}catch(e){LOADW=false;throw e}if(!s){LOADW=false;if(locked&&menuOpen)document.exitPointerLock();genDone('Save not found',true);return}
+  BOOTING=false;loadingOn();
   setTimeout(async()=>{try{
     if(s.bank)bankPut(s);garPut(s);seed=s.seed;forcedModeOnce=s.mode;forcedSize=s.sz||512;try{localStorage.setItem('vv-seed',seed);localStorage.setItem(LIFE_KEY0(s.seed,s.mode),JSON.stringify(s.life||[]));localStorage.setItem(BODY_KEY0(s.seed,s.mode),JSON.stringify(s.bodies||[]));localStorage.setItem('vv-prog-'+s.seed+'-'+s.mode,JSON.stringify(s.progs||{}))}catch(e){}
     await buildWorldAsync(); /* a slice at a time, so the percentage moves */forcedModeOnce=null;forcedSize=null;firstWorld();applyEdits(s.edits||[]);for(const[k,v]of s.edits||[])EDITS.set(k,v);try{ABIL=new Set((s.abil||[]).filter(k=>ABIL_DEF[k]));saveAbil()}catch(e){}try{setSpecies(s.species&&AN[s.species.a]?s.species:null,true)}catch(e){}MINE.clear();for(const k of(Array.isArray(s.mine)?s.mine:(s.edits||[]).filter(e=>decV(e[1])).map(e=>e[0])))MINE.add(k);if(MP.role==='host'){MP.log.clear();for(const[k,v]of s.edits||[])MP.log.set(k,v)}
@@ -19881,7 +19882,7 @@ async function loadWorld(id){if(MP.role==='client'||MP.cover){genDone('Only the 
     if(s.dayT!=null)dayT=s.dayT;
     restoreEnts(s);
     if(MP.role==='host'){const pg=Object.assign({},s.progs||{});const pl=[];for(const p of s.props||[]){const pid=p.pid||(p.net&&p.net.pid);if(pid&&p.prog)pg[pid]=p.prog;pl.push(Object.assign({},p.net||{t:'pf',text:p.t},{x:p.x,y:p.y,z:p.z,q:p.q,fixed:p.fixed,pid,settled:1}))}bcast({t:'world',seed,sz:s.sz||512,mode:s.mode,edits:s.edits||[],progs:pg,props:pl,vdone:s.vdone});for(const v of s.veh||[])bcast({t:'veh',st:v.st,vid:v.vid,x:v.x,y:v.y,z:v.z,f:v.f})}
-    await prewarmAsync(60000,5);genDone(isAuto(s.name)?'Autosave loaded':'Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}loadingOff();closeMenu()},40)}
+    await prewarmAsync(60000,5);genDone(isAuto(s.name)?'Autosave loaded':'Loaded '+s.name)}catch(e){console.error(e);genDone('Load failed',true)}LOADW=false;loadingOff();closeMenu()},40)}
 const LIFE_KEY0=(sd,md)=>'vv-life-'+sd+'-'+md;
 let forcedModeOnce=null;forcedSize=null;
 function spawnPropFromText(t,x,y,z,fixed){const tt=' '+String(t).toLowerCase()+' ';for(const[k,re]of PROP_RE)if(re.test(tt)){const r=PF[k](tt);let md=r.md||r.g.pack();md=modifyModel(md,parseMods(tt))||md;const sc=r.sc*(parseMods(tt).scale||1);const e=spawnProp(md,sc,x,y,z,0,false);e.saveT=t;if(fixed||r.fixed){e.b.type=CANNON.Body.STATIC;e.b.mass=0;e.b.updateMassProperties()}return e}return null}
@@ -30236,13 +30237,16 @@ const clouds=[],cloudMat=voxelMaterial({emissive:0x6a7682});
 let audioWarmed=false;function warmAudio(){if(audioWarmed)return;audioWarmed=true;const go=()=>{try{SFX.init()}catch(e){}try{MUSIC.warm()}catch(e){}};if(window.requestIdleCallback)requestIdleCallback(go,{timeout:1500});else setTimeout(go,400)}
 var BOOTING=true; // opening the page goes straight to the menu: the loading screen is for loading a world
 let LOADED1=false,GUESTBOOT=false;
-function loadingOn(){if(BOOTING)return;const was=document.body.classList.contains('noload');document.body.classList.remove('noload');const el=$('loading');if(!el)return;{const b=document.getElementById('phoneBadge');if(b)b.classList.remove('on')}LOAD_P=0;loadSet(0);
+let LOAD_HIDE=0; // loadingOff's pending hide: a load that starts before it fires must cancel it, or it takes the new screen away mid-load
+function loadingOn(){if(BOOTING)return;clearTimeout(LOAD_HIDE);const was=document.body.classList.contains('noload');document.body.classList.remove('noload');const el=$('loading');if(!el)return;{const a=document.activeElement;if(a&&a.tagName==='BUTTON')a.blur()}
+  if(!was&&el.classList.contains('in')&&!el.classList.contains('fin'))return; // already loading: fading it in again would show the menu through it
+  {const b=document.getElementById('phoneBadge');if(b)b.classList.remove('on')}LOAD_P=0;loadSet(0);
   // already up (the page was refreshed mid-game): it just carries on. Fading it in again would show the menu through it
   if(!LOADED1&&!was){LOADED1=true;return}LOADED1=true;el.classList.remove('done','run','fin','in');void el.offsetWidth;el.classList.add('in')}
 // resolves once the loading screen has finished fading in. Building a world holds the page up for long stretches, and started any sooner
 // it froze the fade before it had drawn, so the screen just flashed up afterwards (the time limit covers a tab that isn't being drawn)
 function loadingShown(){const el=$('loading'),a=el&&el.getAnimations?el.getAnimations().find(q=>q.animationName==='ldBack'):null;return Promise.race([a?a.finished.catch(()=>{}):new Promise(r=>setTimeout(r,600)),new Promise(r=>setTimeout(r,1500))])}
-function loadingOff(){loadSet(1);warmAudio();const el=$('loading');if(!el)return;el.classList.add('fin');setTimeout(()=>{el.classList.remove('in');void el.offsetWidth;/* the fade in lets go first, or it holds the screen up and it just vanishes */el.classList.add('done');try{phoneBadge()}catch(e){}},460)}
+function loadingOff(){loadSet(1);warmAudio();const el=$('loading');if(!el)return;el.classList.add('fin');clearTimeout(LOAD_HIDE);LOAD_HIDE=setTimeout(()=>{el.classList.remove('in');void el.offsetWidth;/* the fade in lets go first, or it holds the screen up and it just vanishes */el.classList.add('done');try{phoneBadge()}catch(e){}},460)}
 let FRESH_BOOT=true;
 // The title screen is only a menu: no world exists until you press Play, host, join or open a save. Then the first world is built once, whichever of those asked for it
 let WREADY=false,WSTART=null,BOOTED=false;
@@ -34808,12 +34812,12 @@ loadingOn();
   let solo=null,guest=null;if(!rh){solo=await soloLoad();if(solo)snap=solo;else guest=guestRead()}
   if(!snap)MGR=null;
   setTimeout(async()=>{
-    warmShaders();BOOTING=false;if(rh||solo||guest)loadingOn();else{document.body.classList.add('noload');if(document.body.classList.contains('mfade'))requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('mfgo')))}
+    warmShaders();BOOTING=false;if(rh||solo||guest)loadingOn();else if(!LOADW){document.body.classList.add('noload');if(document.body.classList.contains('mfade'))requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('mfgo')))}
     if(snap){seed=+snap.seed;forcedModeOnce=snap.mode;forcedSize=NAT_SIZES.includes(snap.sz)?snap.sz:null;try{localStorage.setItem('vv-seed',seed)}catch(e){}
       try{await buildWorldAsync()}catch(e){console.error(e)}forcedModeOnce=null;forcedSize=null;try{const b=CV.link&&CV.link.conn&&await coverAsk('get',9000);if(b)coverMerge(snap,b)}catch(e){console.error(e)}firstWorld();rehostApply(snap);if(solo){try{ABIL=new Set((solo.abil||[]).filter(k=>ABIL_DEF[k]));saveAbil()}catch(e){}try{setSpecies(solo.species&&AN[solo.species.a]?solo.species:null,true)}catch(e){}if(solo.player&&solo.player.avatar)try{applyAvatar(solo.player.avatar)}catch(e){}}CAM_SNAP=true;CAM_DD=0;
       try{await prewarmAsync(60000,5);fxRestore()}catch(e){console.error(e)}DYN.t0=performance.now()}
     else{worldMode=pickMode(seed);if(rh)await ensureWorld()}
-    if(guest)GUESTBOOT=true;else loadingOff();frame();detectAI();
+    if(guest)GUESTBOOT=true;else if(!LOADW)loadingOff();frame();detectAI();
     // the saved page has the title menu baked in as hidden, so open it here: this is what shows the Play button
     try{if(solo||rh&&snap){const y=yaw;closeMenu(true);yaw=y;resumeHint(true)}else if(!started&&!guest){openMenu();contShow()}}catch(e){console.error(e)}
     // back into a friend's game: the loading screen stays up until you're in. If they can't be reached for a while, the menu comes up and says so

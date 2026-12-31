@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1150</div>
+<div class="lver">v1.1151</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11849,7 +11849,7 @@ buildQuad=sculptOnce(buildQuad);buildBird3=sculptOnce(buildBird3);buildApe=sculp
 buildAnimal=living(buildAnimal);buildPerson=living(buildPerson);
 // what a person is built with, as against what's put on them later
 {const b=buildPerson;buildPerson=function(p,L){const r=b(p,L),R=p.userData&&p.userData.rag;if(R)for(const k in R)if(R[k]&&R[k].children)for(const ch of R[k].children)if(!ch.isMesh&&!ch.userData.isHand)ch.userData.own=1;return r}}
-function remoteMob(d){try{const m=spawnMob(d.spec,{x:+d.x,z:+d.z,f:+d.f,nid:d.nid});if(m)m.nspec=d.spec}catch(e){console.error(e)}}
+function remoteMob(d){try{const m=spawnMob(d.spec,{x:+d.x,z:+d.z,f:+d.f,nid:d.nid});if(m){m.nspec=d.spec;m.fired=!!d.shot}}catch(e){console.error(e)}}
 
 // ---------- armour: fitted plates that wrap the avatar's own body parts ----------
 const ARMOR_ANY=/armou?r|helmet|chest ?plate|breast ?plate|legging|greave|boots|sabaton|shield|buckler|cape|cloak|backpack|(?<!(chicken|buffalo|hot|bbq|spicy|fried) )wings/;
@@ -17467,7 +17467,7 @@ function ammoLand(o){
   const g=Math.max(groundAt(Math.floor(o.pos.x),Math.floor(o.pos.z)),0);if(groundAt(Math.floor(o.pos.x),Math.floor(o.pos.z))<=WL&&o.pos.y<WLS+.5){return}
   const spec=a.kind==='mob'?{k:'animal',a:a.a,t:a.t,seed:Math.floor(Math.random()*1e9),scale:a.scale}:{k:'person',t:a.t,seed:Math.floor(Math.random()*1e9),scale:a.scale};
   const cs=curSpawn;curSpawn=null;let m=null;try{m=spawnMob(spec,{x:o.pos.x,z:o.pos.z,f:Math.random()*6})}catch(e){}curSpawn=cs;
-  if(m){m.shotBy=o.srcName;m.vy=4;m.flee=2;puff(m.pos.x,m.pos.y+.4,m.pos.z,.6);shotMobs.push(m);while(shotMobs.length>24){const old=shotMobs.shift();if(old&&!old.dead&&mobs.includes(old)){mobs.splice(mobs.indexOf(old),1);puff(old.pos.x,old.pos.y+.5,old.pos.z,.8);scene.remove(old.g)}}}
+  if(m){m.shotBy=o.srcName;m.vy=4;m.flee=2;puff(m.pos.x,m.pos.y+.4,m.pos.z,.6);shotMobs.push(m);if(MP.role&&!MP.applying)sendUp({t:'mob',shot:1,nid:m.nid,spec,x:+m.pos.x.toFixed(2),z:+m.pos.z.toFixed(2),f:+(m.yaw||0).toFixed(2)});while(shotMobs.length>24){const old=shotMobs.shift();if(old&&!old.dead&&mobs.includes(old)){puff(old.pos.x,old.pos.y+.5,old.pos.z,.8);mobGone(old);if(MP.role)sendUp({t:'mgone',nid:old.nid})}}}
 }
 // ---- status effects on creatures ----
 function applyElem(m,fx,from,power=1){
@@ -30940,6 +30940,7 @@ function hostRecv2(conn,d,id){if(streamOld(d))return;
   else if(d.t==='ptn'){const nw=performance.now();if(nw-(conn._pn||0)>=1000){conn._pn=nw;conn._pc=0}if(++conn._pc>40)return;applyPtn(d);bcast(d,conn)}
   else if(d.t==='col'){const nw=performance.now();if(nw-(conn._cl||0)>1000){conn._cl=nw;conn._cn=0}if(++conn._cn>12)return;colNet(d);bcast(d,conn)}
   else if(d.t==='mobdie'){applyDie(d);bcast(d,conn)}
+  else if(d.t==='mgone'){const m=mobById(d.nid);if(m&&m.fired){mobGone(m);bcast(d,conn)}} // only what a joiner's gun put there
   else if(d.t==='mobq'&&Array.isArray(d.ids)){const l=netReply(d);if(l.length)conn.send({t:'ents',l})}
   else if(d.t==='hurt'){bcast(d,conn);applyHurt(d)}
   else if(d.t==='mobown'){applyClaims(d,id)}
@@ -31054,7 +31055,7 @@ function clientRecv(d){
     case'ptn':applyPtn(d);break;
     case'col':colNet(d);break;
     case'mob':remoteMob(d);break;
-    case'prog':case'progmv':applyProgMsg(d);break;case'holo':applyHolo(d);break;case'sea':applyEnt(d);break;case'drop':applyDrop(d);break;case'hurt':applyHurt(d);break;case'take':applyTake(d);break;case'mobdie':applyDie(d);break;case'mobs':applyMobs(d);break;case'ents':if(Array.isArray(d.l))d.l.slice(0,80).forEach(applyEnt);break;
+    case'prog':case'progmv':applyProgMsg(d);break;case'holo':applyHolo(d);break;case'sea':applyEnt(d);break;case'drop':applyDrop(d);break;case'hurt':applyHurt(d);break;case'take':applyTake(d);break;case'mobdie':applyDie(d);break;case'mgone':{const m=mobById(d.nid);if(m)mobGone(m);break}case'mobs':applyMobs(d);break;case'ents':if(Array.isArray(d.l))d.l.slice(0,80).forEach(applyEnt);break;
     case'veh':if(typeof d.vid==='string'&&[d.x,d.y,d.z,d.f].every(Number.isFinite)&&vehMove(d.vid,d.x,d.y,d.z,d.f))break;try{const ve=spawnVehicle(d.st,{x:+d.x,y:+d.y,z:+d.z,f:+d.f,vid:d.vid});if(ve)ve.fromNet=true}catch(e){}break;
     case'bx':fx48(d.x|0,d.y|0,d.z|0);break;
     case'fx':withFx(+d.sd||undefined,()=>explodeFx(+d.x,+d.y,+d.z,Math.min(8,+d.r||1),!!d.q));break;

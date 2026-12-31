@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1112</div>
+<div class="lver">v1.1113</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6018,8 +6018,9 @@ let spread=0,hitmT=0,pitchRec=0;
 // Every weapon sound is worked out once as a real waveform, a few takes of each, then played back. A gunshot is built the way one happens: the pressure spike of the muzzle blast and its
 // bounce off the ground, the crack of a supersonic bullet, burning gas, the thump you feel in your chest, the action cycling, and then the place you're standing in answering back:
 // slapback off buildings in the street, a long roll in the open, a hard ring indoors. Distance takes the top off and leaves the boom
-const WSND=(()=>{
-  const cache=new Map(),R=()=>Math.random()*2-1;let bus=null,tailG=null,lastTail=0,lastMech=0;
+// the waveform maker uses nothing from outside itself, so the very same code also runs on a second thread (see order below)
+function wsndSynth(){
+  const R=()=>Math.random()*2-1;
   const bq=(type,sr,f,q)=>{const w=2*Math.PI*Math.min(f,sr*.45)/sr,c=Math.cos(w),a=Math.sin(w)/(2*q);let b0,b1,b2,a0=1+a,a1=-2*c,a2=1-a;if(type==='lp'){b0=b2=(1-c)/2;b1=1-c}else if(type==='hp'){b0=b2=(1+c)/2;b1=-(1+c)}else{b0=a;b1=0;b2=-a}let x1=0,x2=0,y1=0,y2=0;return x=>{const y=(b0*x+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x;y2=y1;y1=y;return y}};
   // T blast length (s), bl blast level, ref ground bounce (s), n: gas noise [centre Hz, Q, level, decay s, delay s], th: thump [from Hz, to Hz, sweep s, level, decay s], cr: supersonic crack level, dr drive, len
   const G={
@@ -6160,8 +6161,21 @@ const WSND=(()=>{
   const mewSnd=sr=>voiceSnd(sr,.55,t=>560+260*Math.sin(Math.min(1,t/.42)*Math.PI*.8),t=>Math.min(1,t/.07)*Math.max(0,1-t/.55),1100,2700,.08,.3);
   const purrSnd=sr=>{const n=Math.floor(sr*2.1),d=new Float32Array(n),A=bq('bp',sr,130,.9),B=bq('bp',sr,340,1);let ph=0;for(let i=0;i<n;i++){const t=i/sr,inb=t%1.05<.5;ph+=(inb?26:23)/sr;const u=ph%1,e=Math.exp(-u*7)*(inb?.8:1);d[i]=(A(R()*e)*2.2+B(R()*e))*Math.min(1,t/.2)*Math.min(1,(2.1-t)/.3)*(.75+.25*Math.sin(t*6))}return norm(d,.34,.05,sr)};
   const GEN={yip:yipSnd,mew:mewSnd,purr:purrSnd,dog:dogSnd,car0:s=>panel(0,s),car1:s=>panel(1,s),car2:s=>panel(2,s),car3:s=>panel(3,s),car4:s=>panel(4,s),dead:deadHit,bullet:bulletHit,plate:sr=>{const d=new Float32Array(Math.floor(sr*.34));clank(d,sr,.002,{f:760,g:1,ring:.03,modes:7,knock:1.5,kf:170});return norm(d,.62,.05,sr)},ply:sr=>{const d=new Float32Array(Math.floor(sr*.2));clank(d,sr,.002,{f:430,g:.7,ring:.012,modes:4,knock:1.7,kf:230});return norm(d,.5,.03,sr)},latch:sr=>{const d=new Float32Array(Math.floor(sr*.2));clank(d,sr,.002,{f:1500,g:.6,ring:.012,modes:5,knock:.7,kf:260});clank(d,sr,.055,{f:1100,g:.8,ring:.014,modes:5,knock:.9,kf:200});return norm(d,.34,.03,sr)},cut:s=>flesh('cut',s),stab:s=>flesh('stab',s),blunt:s=>flesh('blunt',s),crush:s=>flesh('crush',s),bar:s=>flesh('bar',s),metal,stone,sw0:s=>whoosh(0,s),sw1:s=>whoosh(.35,s),sw2:s=>whoosh(.7,s),sw3:s=>whoosh(1,s),bw0:s=>whoosh(.1,s,1),bw1:s=>whoosh(.4,s,1),bw2:s=>whoosh(.7,s,1),bw3:s=>whoosh(1,s,1)};
+  const make=(k,sr)=>{const p=k.split(':');return p[0]==='g'?shot(G[p[1]],sr):p[0]==='t'?tail(+p[1],+p[2],sr):p[0]==='m'?mech(p[1],sr):GEN[p[1]](sr)};
+  return{G,MECH,shot,tail,mech,GEN,make,mechs:Object.keys({...MECH,...FOL})}}
+const WSND=(()=>{
+  const{G,MECH,shot,tail,mech,GEN,make,mechs}=wsndSynth(),cache=new Map();let bus=null,tailG=null,lastTail=0,lastMech=0;
   const takes=k=>k==='h:snow'?10:k[0]==='g'?4:k[0]==='t'?2:/^h:(cut|stab|blunt|crush|bar|car\d)$/.test(k)?6:3;
-  function get(k,fresh){const a=SFX.ac();if(!a)return null;let L=cache.get(k);if(!L)cache.set(k,L=[]);const N=takes(k);if(L.length<N&&(fresh||!L.length||Math.random()<.6)){const sr=a.ctx.sampleRate,p=k.split(':'),d=p[0]==='g'?shot(G[p[1]],sr):p[0]==='t'?tail(+p[1],+p[2],sr):p[0]==='m'?mech(p[1],sr):GEN[p[1]](sr),b=a.ctx.createBuffer(1,d.length,sr);b.getChannelData(0).set(d);L.push(b);return b}return L[Math.floor(Math.random()*L.length)]}
+  // takes are worked out on another thread, so a new one never costs a frame
+  let wk=null;const pend=new Map();
+  const keep=(k,d,a)=>{const b=a.ctx.createBuffer(1,d.length,a.ctx.sampleRate);b.getChannelData(0).set(d);let L=cache.get(k);if(!L)cache.set(k,L=[]);L.push(b);return b},owed=k=>takes(k)-(cache.get(k)||[]).length-(pend.get(k)||0);
+  function order(k,a){if(wk===false)return false;
+    try{if(!wk){wk=new Worker(URL.createObjectURL(new Blob([wsndSynth+';const S=wsndSynth();onmessage=e=>{const[k,sr]=e.data;let d=null;try{d=S.make(k,sr)}catch(x){}postMessage([k,d],d?[d.buffer]:[])}'],{type:'text/javascript'})));
+        wk.onmessage=e=>{const[k,d]=e.data,a=SFX.ac();pend.set(k,pend.get(k)-1);if(d&&a&&(cache.get(k)||[]).length<takes(k))keep(k,d,a)};wk.onerror=()=>{wk=false;pend.clear()}}
+      wk.postMessage([k,a.ctx.sampleRate]);pend.set(k,(pend.get(k)||0)+1);return true}catch(e){wk=false;pend.clear();return false}}
+  function get(k){const a=SFX.ac();if(!a)return null;const L=cache.get(k);
+    if(!L||!L.length)return keep(k,make(k,a.ctx.sampleRate),a); // wanted this instant and not back yet: work it out here, just this once
+    const b=L[Math.floor(Math.random()*L.length)];if(owed(k)>0&&Math.random()<.6&&!order(k,a))return keep(k,make(k,a.ctx.sampleRate),a);return b}
   function out(a){if(!bus||bus.context!==a.ctx){const c=a.ctx,cp=c.createDynamicsCompressor();cp.threshold.value=-9;cp.knee.value=8;cp.ratio.value=3.2;cp.attack.value=.006;cp.release.value=.14;const g=c.createGain();g.gain.value=.92;cp.connect(g).connect(a.master);bus=cp}return bus}
   function play(k,g,o={}){const a=SFX.ac();if(!a||g<.004)return null;const b=get(k);if(!b)return null;const c=a.ctx,t=c.currentTime+(o.at||0),s=c.createBufferSource(),gn=c.createGain();s.buffer=b;s.playbackRate.value=(o.rate||1)*(1+(Math.random()-.5)*(o.jit==null?.05:o.jit));gn.gain.value=g;let n=s;if(o.lp&&o.lp<17000){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=o.lp;f.Q.value=.4;s.connect(f);n=f}n.connect(gn);
     if(c.createStereoPanner&&o.pan){const p=c.createStereoPanner();p.pan.value=o.pan;gn.connect(p);p.connect(out(a))}else gn.connect(out(a));s.start(t);return gn}
@@ -6172,7 +6186,10 @@ const WSND=(()=>{
     const mk=MECH[k]?k:null;if(own&&mk&&t-lastMech>.05){lastMech=t;play('m:'+mk,.34,{rate})}
     if(e>=0){const gap=t-lastTail,g=(own?.62:.5+.4*v)*Math.pow(v,.7)*(gap<.18?.42:1);if(gap>.075){lastTail=t;const q=play('t:'+e+':'+P0.sz,g,{rate:rate*(.95+Math.random()*.1),lp:own?0:900+7000*v,at:own?.004:(1-v)*.11});if(tailG&&own&&gap<.3)try{tailG.gain.setTargetAtTime(.0001,t+.02,.07)}catch(x){}if(own)tailG=q}}}
   const swing=(kg=1,v=1,how='cut')=>play('h:'+(/blunt|crush/.test(how)?'bw':'sw')+(kg<.7?0:kg<1.7?1:kg<3?2:3),.8*v,{rate:1.08-Math.min(.25,kg*.045),jit:.12});
-  const warm=ks=>{let i=0;const f=()=>{if(i>=ks.length)return;try{get(ks[i++],true)}catch(e){}setTimeout(f,30)};setTimeout(f,60)};
+  // one take of everything, guns first. Without a second thread they're made one at a time here
+  function warm(){const a=SFX.ac();if(!a)return;const ks=[];for(const g in G)ks.push('g:'+g);for(const e of[0,1,2])for(const z of[1,2,3])ks.push('t:'+e+':'+z);for(const n of mechs)ks.push('m:'+n);for(const n in GEN)ks.push('h:'+n);
+    let i=0;while(i<ks.length&&(owed(ks[i])<=0||order(ks[i],a)))i++;
+    const f=()=>{if(i>=ks.length)return;try{get(ks[i++])}catch(e){}setTimeout(f,30)};if(i<ks.length)setTimeout(f,60)}
   return{G,gun,play,swing,warm,env,m:(k,v=1)=>play('m:'+k,.55*v),h:(k,v=1)=>play('h:'+k,.95*v,{jit:.1}),raw:{shot,tail,mech,GEN}}})();
 function hitMarker(q){hitmT=.14;document.body.classList.add('hitm');if(!q){const it=inv[sel];if(it&&(it.type==='gun'||it.type==='bow'))WSND.h('bullet',.6);else SFX.play('hit',.5)}}
 let WS_WARM=false; // the waveforms get worked out in the background once sound is on, so the first shot never hitches
@@ -6181,7 +6198,7 @@ function updateFx(dt){
   for(const m of shells)if(m.visible){const u=m.userData;u.life-=dt;u.v.y-=22*dt;m.position.addScaledVector(u.v,dt);m.rotation.x+=dt*14;m.rotation.y+=dt*9;
     if(get(Math.floor(m.position.x),Math.floor(m.position.y),Math.floor(m.position.z))&&u.v.y<0){m.position.y=Math.floor(m.position.y)+1.03;u.v.y*=-.3;u.v.x*=.45;u.v.z*=.45;if(u.bounced++===0)WSND.m('casing',.2)}
     if(u.life<.3)m.scale.setScalar(Math.max(.01,u.life/.3));if(u.life<=0)m.visible=false}
-  if(!WS_WARM&&SFX.ac()){WS_WARM=true;const q=[];for(const g in WSND.G)q.push('g:'+g);for(const e of[0,1,2])for(const z of[1,2,3])q.push('t:'+e+':'+z);WSND.warm(q.concat(['h:sw0','h:sw1','h:sw2','h:sw3','h:cut','h:stab','h:blunt','h:crush','h:bar','h:metal','m:rifle','m:pistol','m:magOut','m:magIn','m:bolt','m:pump','m:shellIn','m:casing']))}
+  if(!WS_WARM&&SFX.ac()){WS_WARM=true;WSND.warm()}
   if(muzzleT>0){muzzleT-=dt;muzzle.material.opacity=Math.max(0,muzzleT/.045)*.45;if(muzzleT<=0)muzzle.visible=false}
   spread=Math.max(0,spread-dt*2.2);{const bowTight=charging&&(chargeKind==='bow'||chargeKind==='sling')?charge:0;$('cross').style.setProperty('--g',(6+spread*16-bowTight*3).toFixed(1)+'px')}
   if(hitmT>0){hitmT-=dt;if(hitmT<=0)document.body.classList.remove('hitm')}
@@ -30219,19 +30236,13 @@ const clouds=[],cloudMat=voxelMaterial({emissive:0x6a7682});
 let audioWarmed=false;function warmAudio(){if(audioWarmed)return;audioWarmed=true;const go=()=>{try{SFX.init()}catch(e){}try{MUSIC.warm()}catch(e){}};if(window.requestIdleCallback)requestIdleCallback(go,{timeout:1500});else setTimeout(go,400)}
 var BOOTING=true; // opening the page goes straight to the menu: the loading screen is for loading a world
 let LOADED1=false,GUESTBOOT=false;
-function loadingOn(){if(BOOTING)return;const was=document.body.classList.contains('noload');document.body.classList.remove('noload');const el=$('loading');if(!el)return;{const b=document.getElementById('phoneBadge');if(b)b.classList.remove('on')}LOAD_GEN++;LOAD_P=0;loadSet(0);
+function loadingOn(){if(BOOTING)return;const was=document.body.classList.contains('noload');document.body.classList.remove('noload');const el=$('loading');if(!el)return;{const b=document.getElementById('phoneBadge');if(b)b.classList.remove('on')}LOAD_P=0;loadSet(0);
   // already up (the page was refreshed mid-game): it just carries on. Fading it in again would show the menu through it
   if(!LOADED1&&!was){LOADED1=true;return}LOADED1=true;el.classList.remove('done','run','fin','in');void el.offsetWidth;el.classList.add('in')}
 // resolves once the loading screen has finished fading in. Building a world holds the page up for long stretches, and started any sooner
 // it froze the fade before it had drawn, so the screen just flashed up afterwards (the time limit covers a tab that isn't being drawn)
 function loadingShown(){const el=$('loading'),a=el&&el.getAnimations?el.getAnimations().find(q=>q.animationName==='ldBack'):null;return Promise.race([a?a.finished.catch(()=>{}):new Promise(r=>setTimeout(r,600)),new Promise(r=>setTimeout(r,1500))])}
-// the first frames of a new world are slow (effects compiling, chunks still arriving, mostly in the city), so they run
-// behind the loading screen: it lifts once half a second or so of frames in a row have been smooth, or after 4 seconds at most
-let LOAD_GEN=0;function framesSettled(done){if(!WREADY||document.hidden)return done();const t0=performance.now();let last=t0,good=0,over=false;
-  const end=()=>{if(over)return;over=true;done()};setTimeout(end,4000);
-  const step=()=>{if(over)return;const n=performance.now();good=!PREWARM&&!WBUSY&&n-last<40?good+1:0;last=n;if(good>=30&&n-t0>900)return end();requestAnimationFrame(step)};requestAnimationFrame(step)}
-function loadingOff(){loadSet(1);warmAudio();const gen=LOAD_GEN;framesSettled(()=>{if(gen===LOAD_GEN)loadingLift()})}
-function loadingLift(){const el=$('loading');if(!el)return;el.classList.add('fin');setTimeout(()=>{el.classList.remove('in');void el.offsetWidth;/* the fade in lets go first, or it holds the screen up and it just vanishes */el.classList.add('done');try{phoneBadge()}catch(e){}},460)}
+function loadingOff(){loadSet(1);warmAudio();const el=$('loading');if(!el)return;el.classList.add('fin');setTimeout(()=>{el.classList.remove('in');void el.offsetWidth;/* the fade in lets go first, or it holds the screen up and it just vanishes */el.classList.add('done');try{phoneBadge()}catch(e){}},460)}
 let FRESH_BOOT=true;
 // The title screen is only a menu: no world exists until you press Play, host, join or open a save. Then the first world is built once, whichever of those asked for it
 let WREADY=false,WSTART=null,BOOTED=false;
@@ -30259,7 +30270,10 @@ function* buildWorldG(){
   editsOn=false;EDITS.clear();MINE.clear();ORIG.clear();STO.clear();STOW.who.clear();try{UNDO.length=0;REDO.length=0;undoRec=null}catch(e){}
   {const mode=pickMode(seed),sz=mode==='city'?CITY_W:(forcedSize||natSize(mode));if(sz!==W){W=D=sz;NCX=W/CS;NCZ=D/CS;chunkMeshes=new Array(NCX*NCZ).fill(null);chunkDecor=new Array(NCX*NCZ).fill(null);chunkWater=new Array(NCX*NCZ).fill(null);chunkTop=new Uint8Array(NCX*NCZ)}
    water.position.set(W/2,WL+.82,D/2);seabed.position.set(W/2,4.55,D/2);cityInfo=null}
-  yield .04;{const gg=generateG();let q;while(!(q=gg.next()).done)yield .05+.6*(+q.value||0)}yield .68;computeChunkTops();{const sp=worldMode==='space';water.visible=seabed.visible=!sp;planet.visible=sp;GRAVK=sp?.32:1;world.gravity.set(0,-24*GRAVK,0)}if(!farLand())buildHorizon(seed);horizon.visible=worldMode!=='space'&&worldMode!=='ultraplains'&&!farLand();try{buildCityLOD()}catch(e){console.error(e)}editsOn=true;setTimeout(()=>{try{loadAbil()}catch(e){}try{loadSpecies()}catch(e){}try{pvLoad()}catch(e){}try{if(MP.role!=='client')mgLoad()}catch(e){}if(FRESH_BOOT){FRESH_BOOT=false;try{for(const k of Object.keys(localStorage))if(k.startsWith('vv-species-'))localStorage.removeItem(k)}catch(e){}if(MP.role!=='client')try{localStorage.removeItem(LIFE_KEY());localStorage.removeItem(BODY_KEY());localStorage.removeItem(PKEY())}catch(e){}}try{restoreLife()}catch(e){console.error(e)}try{restoreBodies()}catch(e){console.error(e)}try{spawnGuide()}catch(e){console.error(e)}try{loadProgs()}catch(e){console.error(e)}},800);
+  yield .04;const cityWas=cityInfo;{const gg=generateG();let q;while(!(q=gg.next()).done)yield .05+.6*(+q.value||0)}yield .68;
+  // every lift shaft goes in now: working them out as you came near each building stalled play
+  if(cityInfo&&cityInfo!==cityWas){const L=cityInfo.lazy||[];for(let i=0;i<L.length;i++){const b=L[i];if(!b.lift){b.lift=true;try{liftColumn(b)}catch(e){console.error(e)}}if(i%4===3)yield .68+.09*i/L.length}}
+  computeChunkTops();{const sp=worldMode==='space';water.visible=seabed.visible=!sp;planet.visible=sp;GRAVK=sp?.32:1;world.gravity.set(0,-24*GRAVK,0)}if(!farLand())buildHorizon(seed);horizon.visible=worldMode!=='space'&&worldMode!=='ultraplains'&&!farLand();try{buildCityLOD()}catch(e){console.error(e)}editsOn=true;setTimeout(()=>{try{loadAbil()}catch(e){}try{loadSpecies()}catch(e){}try{pvLoad()}catch(e){}try{if(MP.role!=='client')mgLoad()}catch(e){}if(FRESH_BOOT){FRESH_BOOT=false;try{for(const k of Object.keys(localStorage))if(k.startsWith('vv-species-'))localStorage.removeItem(k)}catch(e){}if(MP.role!=='client')try{localStorage.removeItem(LIFE_KEY());localStorage.removeItem(BODY_KEY());localStorage.removeItem(PKEY())}catch(e){}}try{restoreLife()}catch(e){console.error(e)}try{restoreBodies()}catch(e){console.error(e)}try{spawnGuide()}catch(e){console.error(e)}try{loadProgs()}catch(e){console.error(e)}},800);
   clouds.length=0;
   for(let i=0;i<(worldMode==='space'?0:22);i++){
     const cw=10+Math.floor(rand()*14),cd=7+Math.floor(rand()*9),ch=4,g=new Uint8Array(cw*ch*cd),blobs=[];
@@ -34012,7 +34026,7 @@ function liftPanels(L,sdx,sdz){if(!LIFT_PM.plate){LIFT_PM.plate=new THREE.BoxGeo
   const out=new THREE.Group();for(const[mat,parts]of by){const mm=new THREE.Mesh(mergeGeos(parts),mat);mm.matrixAutoUpdate=false;mm.updateMatrix();out.add(mm)}
   out.matrixAutoUpdate=false;out.updateMatrix();scene.add(out);L.panels=out}
 // lift panels beyond the fog can't be seen: they leave the scene graph's per-frame work until you come back
-let LIFT_VT=0;function liftPanelVis(){const now=performance.now();if(now-LIFT_VT<1000)return;LIFT_VT=now;const far=(scene.fog&&scene.fog.far||165)+20;for(const L of LIFTS)if(L.panels){const v=!L.out&&Math.hypot(L.x-camera.position.x,L.z-camera.position.z)<far;if(L.panels.visible!==v)L.panels.visible=v}}
+let LIFT_VT=0;function liftPanelVis(){const now=performance.now();if(now-LIFT_VT<1000)return;LIFT_VT=now;const far=60;/* a call button can't be made out further off than this, and every building has its lift from the start */for(const L of LIFTS)if(L.panels){const v=!L.out&&Math.hypot(L.x-camera.position.x,L.z-camera.position.z)<far;if(L.panels.visible!==v)L.panels.visible=v}}
 // nothing gets furnished into the lift's doorway
 function liftKeepClear(L,y){const SIDE=[[0,-1],[1,0],[0,1],[-1,0]];const[d0,d1]=L.doors,dx=Math.sign(d1[0]-d0[0]),dz=Math.sign(d1[1]-d0[1]);for(const s of SIDE){if(s[0]===dx&&s[1]===dz||s[0]===-dx&&s[1]===-dz)continue;
     // the outward side is the one whose cells aren't inside the 2x2 cab

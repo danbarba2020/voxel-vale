@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1111</div>
+<div class="lver">v1.1112</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -11644,7 +11644,7 @@ function npcAlarm(x,z,r,t,except){if(except&&except.pos&&except.spec&&except.spe
 // upstairs and frightened: they get down to the street, by the stairs or a lift. Running straight away from trouble only pinned them against a wall
 // out from under the roof and well clear of the flames, on the same level
 function fireExit(m){const p=m.pos;let best=null,bs=1e9;
-  for(const R of[8,12,17,23,30])for(let a=0;a<16;a++){const x=Math.floor(p.x+Math.cos(a*.3927)*R),z=Math.floor(p.z+Math.sin(a*.3927)*R),s=R+Math.random()*5;if(s>=bs||x<4||z<4||x>W-5||z>D-5)continue;const y=floorAt(x,z,p.y);if(y==null||Math.abs(y-p.y)>3||y<=WLS||fireNear(x+.5,z+.5,10)||underRoof({pos:{x:x+.5,y,z:z+.5}}))continue;bs=s;best={x:x+.5,y,z:z+.5}}
+  for(const R of[8,12,17,23,30,38,46])for(let a=0;a<16;a++){const x=Math.floor(p.x+Math.cos(a*.3927)*R),z=Math.floor(p.z+Math.sin(a*.3927)*R),s=R+Math.random()*5;if(s>=bs||x<4||z<4||x>W-5||z>D-5)continue;const y=floorAt(x,z,p.y);if(y==null||Math.abs(y-p.y)>3||y<=WLS||fireNear(x+.5,z+.5,10)||underRoof({pos:{x:x+.5,y,z:z+.5}},30))continue;bs=s;best={x:x+.5,y,z:z+.5}}
   return best}
 function fearExit(m,from){const p=m.pos,x0=Math.floor(p.x),z0=Math.floor(p.z),hot=from.fire>clock.elapsedTime;let best=null,bs=1e9;
   for(const R of[7,13,20,28,38])for(let a=0;a<12;a++){const x=Math.floor(p.x+Math.cos(a*.5236)*R),z=Math.floor(p.z+Math.sin(a*.5236)*R);if(x<4||z<4||x>W-5||z>D-5)continue;const y=groundAt(x,z);if(y>p.y-2.5||y<=WLS||get(x,y,z)||get(x,y+1,z)||hot&&fireNear(x+.5,z+.5,8))continue;
@@ -11656,7 +11656,7 @@ function fearDown(m,dt){const p=m.pos,now=performance.now();let E=m.dn;
     const r=navPath(p.x,p.y,p.z,T.x,T.z,9000,T.y),last=r&&r.pts[r.pts.length-1],stairs=!!(r&&r.reached&&last&&Math.abs(last.y-T.y)<2),lift=!!liftFor(p.x,p.y,p.z,T.x,T.y,T.z);
     if(!stairs&&!lift)return false;
     E=m.dn={x:T.x,y:T.y,z:T.z,lift:lift&&(!stairs||Math.random()<.5),t:0};m.cmd=null;m.path=null;m.navFail=null;m.lp=null;m.breach=null;m.lookAt=null;m.sit=false}
-  E.t+=dt;let done=!m.lr&&(Math.abs(p.y-E.y)<1.5&&!underRoof(m)&&!(m.fear.fire>clock.elapsedTime&&fireNear(p.x,p.z,8))||E.t>45);
+  E.t+=dt;let done=!m.lr&&(Math.abs(p.y-E.y)<1.5&&!underRoof(m,m.fear.fire>clock.elapsedTime?30:14)&&!(m.fear.fire>clock.elapsedTime&&fireNear(p.x,p.z,8))||E.t>45);
   if(!done&&m.navFail){m.navFail=null;m.path=null;m.cmd=null} // a route that stalls part way is planned again from where they've got to
   if(!done){if(E.lift)done=sosMove(m,E.x,E.y,E.z,dt,1.5)!==false;
     else if(!m.cmd||m.cmd.type!=='goto')m.cmd={type:'goto',x:E.x,y:E.y,z:E.z,label:'scene'}}
@@ -11666,13 +11666,14 @@ function fearDown(m,dt){const p=m.pos,now=performance.now();let E=m.dn;
 function npcFearStep(m,dt,dpl){const f=m.fear||(m.dn?(m.fear={t:1,x:m.pos.x,z:m.pos.z,how:'flee'}):null);if(!f)return false;if(m.dn&&fearDown(m,dt))return true;if(!(f.t>0)){f.cower=f.crouch=false;return false}f.tk=tick;f.t-=dt;if(f.t<=0){f.cower=false;f.crouch=false;return false}
   // shop and stall workers don't bolt: running "directly away" inside a small shop only drove them into the back wall, where they jittered.
   // They put their hands up at the counter while threatened and carry on serving once it's over
-  if(f.fire>clock.elapsedTime){f.cower=f.crouch=false;f.how='flee';if(fearDown(m,dt))return true} // nobody stays at the counter in a burning building
+  const clear=f.fire>clock.elapsedTime&&!underRoof(m,30)&&!fireNear(m.pos.x,m.pos.z,8);
+  if(f.fire>clock.elapsedTime){f.cower=f.crouch=false;f.how='flee';if(!clear&&fearDown(m,dt))return true} // nobody stays at the counter in a burning building
   if(m.vend&&(dpl>16||f.t<.6)&&!(f.fire>clock.elapsedTime)){f.t=0;f.cower=false;f.crouch=false;m.flee=0;return false}
   const p=m.pos;if(f.cower){const O=f.o||P.pos;if((f.o?Math.hypot(O.x-p.x,O.z-p.z):dpl)>16||f.t<.6){f.cower=false;f.how='flee';f.t=Math.max(f.t,3)}else{m.walk=false;m.t=1;m.flee=0;const want=Math.atan2(O.x-p.x,O.z-p.z);if(!f.crouch||!((m._cr||0)>.5))m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*6);return true}}
   // bleeding badly there's no running: a few stumbling steps away, then they just stand and fold over it
   if(m.wd&&m.wd.out){const n=m.wd.out.t/m.wd.out.T;if(n>.4){m.walk=false;m.t=1;m.flee=0;return true}}
-  if(f.how==='flee'&&fearDown(m,dt))return true;
-  if(f.fire>clock.elapsedTime&&!underRoof(m)&&!fireNear(m.pos.x,m.pos.z,8)){m.walk=false;m.t=1;m.flee=0;const want=Math.atan2(f.x-m.pos.x,f.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);return true} // clear of it: they stop and watch
+  if(!clear&&f.how==='flee'&&fearDown(m,dt))return true;
+  if(clear){m.walk=false;m.t=1;m.flee=0;const want=Math.atan2(f.x-m.pos.x,f.z-m.pos.z);m.yaw+=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw))*Math.min(1,dt*5);return true} // clear of it: they stop and watch
   // run directly away from the danger, swerving a little so a crowd scatters. Turned aside by a wall, they keep to the new way for a moment instead of turning straight back into it
   if(m.swT>clock.elapsedTime){try{fearWater(m)}catch(e){}m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
   const away=Math.atan2(p.x-f.x,p.z-f.z)+Math.sin(clock.elapsedTime*1.7+p.x)*.35;m.yaw+=Math.atan2(Math.sin(away-m.yaw),Math.cos(away-m.yaw))*Math.min(1,dt*6);try{fearWater(m)}catch(e){}m.walk=true;m.t=1;m.flee=Math.max(m.flee,.3);return true}
@@ -18551,7 +18552,7 @@ const STATIONS=new Set();
 // a job only happens where that job is done: under the roof of their own kind of building, or out on real ground for the few whose work is outdoors.
 // Anywhere else they're just someone out and about: no bed, till or oven appearing on the pavement, and no miming the work
 const WORK_OUT={farmer:1,gardener:1,shepherd:1,painter:1,fisherman:1};
-function underRoof(m){const x=Math.floor(m.pos.x),y=Math.floor(m.pos.y+.1),z=Math.floor(m.pos.z),roof=(a,c)=>{for(let k=2;k<14;k++){const v=getRaw(a,y+k,c);if(v&&NAV_SOLID(v)&&v!==7&&v!==15&&!FURN.has(v))return true}return false};return roof(x,z)&&[[2,0],[-2,0],[0,2],[0,-2]].filter(([a,c])=>roof(x+a,z+c)).length>=3}
+function underRoof(m,top=14){const x=Math.floor(m.pos.x),y=Math.floor(m.pos.y+.1),z=Math.floor(m.pos.z),roof=(a,c)=>{for(let k=2;k<top;k++){const v=getRaw(a,y+k,c);if(v&&NAV_SOLID(v)&&v!==7&&v!==15&&!FURN.has(v))return true}return false};return roof(x,z)&&[[2,0],[-2,0],[0,2],[0,-2]].filter(([a,c])=>roof(x+a,z+c)).length>=3}
 function atOwnWork(m){const r=roleOf(m),R=m.rt,pl=R&&R.pl,own=WORK[r];if(!own||!pl||!own.some(k=>pl.name===k||pl.name.includes(k)))return false;if(Math.hypot(pl.x-m.pos.x,pl.z-m.pos.z)>(pl.r||8)+14)return false;
   if(WORK_OUT[r]){if(underRoof(m))return false;const g=getRaw(Math.floor(m.pos.x),Math.floor(m.pos.y-.1),Math.floor(m.pos.z));return r==='painter'||r==='fisherman'||blockMat(g)==='earth'}return underRoof(m)}
 // what each job works at. If the building has it, they walk up to the real thing (taking the lift to other floors) instead of bringing a prop
@@ -21663,10 +21664,21 @@ function douseStep(o){const x=o.pos.x,y=o.pos.y,z=o.pos.z,t=clock.elapsedTime;if
 const fireHot=(x,y,z)=>FIRE.m.has(I(x,y,z))||FIRE.m.has(I(x,y+1,z));
 function pathHot(m){const Q=m.path;if(!Q)return false;let a=m.pos;for(let i=Q.i;i<Math.min(Q.pts.length,Q.i+4);i++){const b=Q.pts[i],n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z))||1;for(let k=1;k<=n;k++)if(fireHot(Math.floor(a.x+(b.x-a.x)*k/n),Math.floor(b.y+.01),Math.floor(a.z+(b.z-a.z)*k/n)))return true;a=b}return false}
 const FIRE_SAY=['Fire!','Fire! Get out!','It\'s on fire!','Everybody out!','Call the fire brigade!','I can smell smoke!','Get back from the flames!','Somebody help, there\'s a fire!'];
+// the room a flame is in, as a box: spread from it across the floor under the same roof. In a big hall it's everybody's business, however far off they are
+function fireRoom(f){let y=f.y;while(y>1&&f.y-y<4&&!getRaw(f.x,y-1,f.z))y--;
+  const memo=new Map(),roof=(x,z)=>{const k=x*4096+z;let r=memo.get(k);if(r===undefined){r=false;for(let j=2;j<30&&!r;j++){const v=getRaw(x,y+j,z);r=!!v&&!!NAV_SOLID(v)&&v!==7&&v!==15&&!FURN.has(v)}memo.set(k,r)}return r}; // underRoof, remembering each column: a hall asks about the same ones over and over
+  const under=(x,z)=>roof(x,z)&&roof(x+2,z)+roof(x-2,z)+roof(x,z+2)+roof(x,z-2)>=3;if(!under(f.x,f.z))return null;
+  const B={f,x0:f.x,x1:f.x+1,z0:f.z,z1:f.z+1},seen=new Set([I(f.x,y,f.z)]),Q=[[f.x,f.z]];
+  for(let i=0;i<Q.length&&Q.length<4500;i++)for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=Q[i][0]+a,z=Q[i][1]+c,k=I(x,y,z);if(!inB(x,y,z)||seen.has(k)||Math.abs(x-f.x)>40||Math.abs(z-f.z)>40)continue;seen.add(k);
+    if(!NAV_PASS(getRaw(x,y,z))&&!NAV_PASS(getRaw(x,y+1,z))||!under(x,z))continue; // a wall, or out in the open
+    Q.push([x,z]);B.x0=Math.min(B.x0,x);B.x1=Math.max(B.x1,x+1);B.z0=Math.min(B.z0,z);B.z1=Math.max(B.z1,z+1)}
+  return B}
 // everyone near a fire takes fright, whatever they were doing and however brave they are with anything else. Firefighters, crews on a call and the cast of an emergency job have their own orders
 function fireWarn(){const T=clock.elapsedTime,F=[...FIRE.m.values()],crew=new Set();for(const S of SOS.calls)for(const m of S.crew||[])crew.add(m);
+  const rooms=[];for(const q of F)if(!rooms.some(B=>q.x>=B.x0&&q.x<B.x1&&q.z>=B.z0&&q.z<B.z1&&Math.abs(q.y-B.f.y)<4)){const B=fireRoom(q);if(B)rooms.push(B)}
   for(const m of mobs){if(m.dead||m.spec.k!=='person'||m.spec.zed||m===P.mount||m.jack||m.incT!=null||crew.has(m)||m.angry>0||m.mood==='aggressive'||/fire ?(fighter|man)/.test(roleOf(m)))continue;
     let f=null,bd=1e9;for(const q of F){const dx=q.x+.5-m.pos.x,dz=q.z+.5-m.pos.z,dy=q.y-m.pos.y;if(Math.abs(dx)>12||Math.abs(dz)>12||Math.abs(dy)>10)continue;const d=dx*dx+dy*dy+dz*dz;if(d<bd){bd=d;f=q}}
+    if(!f){const B=rooms.find(B=>Math.abs(B.f.y-m.pos.y)<=16&&Math.hypot(Math.max(B.x0-m.pos.x,0,m.pos.x-B.x1),Math.max(B.z0-m.pos.z,0,m.pos.z-B.z1))<=10);if(B)f=B.f} // in that room, or just outside it
     if(!f)continue;
     const say=()=>fearSay(m,FIRE_SAY[Math.floor(Math.random()*FIRE_SAY.length)]);
     if(m.cmd&&(m.cmd.type==='follow'||m.cmd.type==='heel')){say();continue} // with you: they shout, but stay with you

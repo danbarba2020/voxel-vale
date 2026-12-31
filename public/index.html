@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1138</div>
+<div class="lver">v1.1139</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -18858,6 +18858,8 @@ function wantedAdd(w){if(P.dead||wantedOff()||copGrace())return;WANT.heat=Math.m
 function wantedClear(){WANT.heat=0;WANT.stars=0;WANT.unseen=0; // helicopters peel off and fly away on their own
   for(const S of SOS.calls)if(S.chase&&S.pid==='h')S.chase=false;
   for(const m of WANT.units){if(m.dead||!mobs.includes(m)||m.wantFor!=='h')continue;m.angry=0;m.mood='neutral';m.cmd={type:'wander'};m.wantedGo=true}wantedHud();wantedSend(true)}
+// a server restarting or a session ending calls the chase off, so no stars or angry officers follow you into the next one
+function wantedReset(){try{policeStandDown();wantedClear();WANT.remote.clear()}catch(e){console.error(e)}}
 // a joiner tells the host its stars whenever they change, and every second while it has any
 // on a real-time clock, not the frame loop, so a slow frame rate or a tab in the background never lets it lapse
 function wantedSend(now){if(MP.role!=='client')return;if(!now&&!WANT.stars&&WANT.sent===0)return;WANT.sent=WANT.stars;try{sendUp({t:'wanted',s:WANT.stars})}catch(e){}}
@@ -30557,7 +30559,7 @@ function coverTell(){if(MP.role!=='host'||MP.cover||!CV.key||!MP.conns.size)retu
   if(ch||nw-CV.sentT>20000||heirs.some(c=>!c.cve)){CV.sentT=nw;const m={t:'cve',ents:netEnts(true),own:ownDump(),vd:vdList()};for(const c of heirs){c.cve=true;sendZip(c,m)}}}
 setInterval(()=>{try{coverTell()}catch(e){console.error(e)}},2000);
 // ---- a friend: the host has gone ----
-function hostLost(conn){if(MP.kicked||MP.gone)return;let ice='';try{ice=conn.peerConnection?conn.peerConnection.iceConnectionState:''}catch(e){}const clean=MP.quiet<2&&!/failed|disconnected/.test(ice); /* the line was fine and then hung up: they closed or refreshed the game, so there's no point ringing back */const code=MP.code,pw=MP.lastPw;
+function hostLost(conn){if(MP.kicked||MP.gone)return;wantedReset();let ice='';try{ice=conn.peerConnection?conn.peerConnection.iceConnectionState:''}catch(e){}const clean=MP.quiet<2&&!/failed|disconnected/.test(ice); /* the line was fine and then hung up: they closed or refreshed the game, so there's no point ringing back */const code=MP.code,pw=MP.lastPw;
   if(!CV.key||MP.role!=='client'||!WREADY||MP.building||WBUSY){leave(true);CV.sw=false;MP.rejoin={code,pw,until:Date.now()+90000};sysChat('The host disconnected. Trying to reconnect…');mpStatus('Host restarting… reconnecting');rejoinTry();return}
   if(MP.hostPid)CV.gone.add(MP.hostPid);else sysChat('The host disconnected.');coverSwitch(clean||CV.away&&performance.now()-CV.away<4000?0:1)}
 // between hosts: still a client, with nobody to talk to for a second or two
@@ -30651,7 +30653,7 @@ async function coverTake(){const L=CV.link;if(!L)return;L.stop=true;const b=awai
     CV.ret=b.ro||null;for(const h in b.ro||{})MP.seq=Math.max(MP.seq,pidNum(b.ro[h].i));CV.stash.clear();sysChat(cleanName(b.by)+' kept your server going while you were away.');rehostSnap()}catch(e){console.error(e)}
   setTimeout(()=>{try{L.peer&&L.peer.destroy()}catch(e){}CV.link=null},b?2500:0)}
 
-function leave(silent){const cov=!!MP.cover;MP.cover=null;MP.hostPid=null;CV.sw=false;for(const[k,r]of CV.stash){CV.stash.delete(k);MP.players.set('~',r);removeRemote('~')}if(!silent){MP.rejoin=null;NETGEN++}if(!silent&&MP.role==='host'&&!cov){rehostSnap();rehostClear()} // one last autosave, then drop the re-host marker
+function leave(silent){if(MP.role)wantedReset();const cov=!!MP.cover;MP.cover=null;MP.hostPid=null;CV.sw=false;for(const[k,r]of CV.stash){CV.stash.delete(k);MP.players.set('~',r);removeRemote('~')}if(!silent){MP.rejoin=null;NETGEN++}if(!silent&&MP.role==='host'&&!cov){rehostSnap();rehostClear()} // one last autosave, then drop the re-host marker
   if(MP.role==='client'){try{wxFromCfg()}catch(e){}setTimeout(()=>{try{mgLoad()}catch(e){}},50)}
   srvUnpublish();MP.kicked=false;
   if(MP.role==='client'&&MP.hostConn&&MP.hostConn.open){try{MP.hostConn.send({t:'bye'})}catch(e){}}

@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1131</div>
+<div class="lver">v1.1132</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -24503,7 +24503,7 @@ function pcScreenAt(src){const kind=pcKind(src),S=PC_SCR[kind];if(!S)return fals
   if(src.e){const md=src.e.md,q=src.e.m.children[0];if(!md||!q)return false;src.e.m.updateMatrixWorld(true);const mn=src.pcMin||(src.pcMin=PF[kind]('').g.pack());_pcO.position.set(S.x-mn.min[0]-mn.nx/2,S.y-mn.min[1]-mn.ny/2,S.z-mn.min[2]-mn.nz/2);_pcO.updateMatrix();_pcM.multiplyMatrices(q.matrixWorld,_pcO.matrix)}
   else{const[x,y,z]=src.block;_pcO.position.set(S.x*S.fs,S.y*S.fs,S.z*S.fs);_pcO.updateMatrix();_pcM.makeRotationY((furnRot.get(I(x,y,z))||0)*Math.PI/2).setPosition(x+.5,y,z+.5).multiply(_pcO.matrix)}
   return{w:src.e?S.w:S.w*S.fs,h:src.e?S.h:S.h*S.fs}}
-function pcWorldTick(){if(PCDEAD.length)pcDeadTick();const el=PCOS.el;if(!el||PCOS.open)return;let on=false;const src=PCOS.src;
+function pcWorldTick(){if(PCDEAD.length)pcDeadTick();pcUnderTick();const el=PCOS.el;if(!el||PCOS.open)return;let on=false;const src=PCOS.src;
   if(src&&PCOS.wins.length&&!menuOpen){if(!pcSrcOk(src)){PCOS.src=null;pcHush()}else{const S=pcScreenAt(src);if(S){camera.updateMatrixWorld(); /* this frame's camera, not the last one drawn: a frame behind and the picture slides about on the screen as you move */_pcV.setFromMatrixPosition(_pcM);const d=_pcV.distanceTo(camera.position);_pcN.setFromMatrixColumn(_pcM,2).normalize();const face=_pcN.dot(_pcA_v.copy(camera.position).sub(_pcV));
       pcVol(Math.round(100*pcFall(d)));if(d<18&&face>.02&&pcHoleFit(S)){const A=_pcA.multiplyMatrices(camera.matrixWorldInverse,_pcM).elements,r=PCOS.rect||(PCOS.rect=pcRect()),VW=innerWidth/2,VH=innerHeight/2,f=camera.projectionMatrix.elements[5]*VH,sx=S.w/r.w,sy=S.h/r.h,X0=-(r.x+r.w/2)*sx,Y0=(r.y+r.h/2)*sy,x0=A[0]*X0+A[4]*Y0+A[12],y0=A[1]*X0+A[5]*Y0+A[13],w0=-(A[2]*X0+A[6]*Y0+A[14]);
         if(-A[14]>.12){const m=[-VW*A[2]*sx+f*A[0]*sx,-VH*A[2]*sx-f*A[1]*sx,0,-A[2]*sx,VW*A[6]*sy-f*A[4]*sy,VH*A[6]*sy+f*A[5]*sy,0,A[6]*sy,0,0,1,0,VW*w0+f*x0,VH*w0-f*y0,0,w0];el.style.transform='matrix3d('+m.map(v=>v.toFixed(8)).join()+')';on=true}}}}}
@@ -24525,11 +24525,15 @@ function pcOff(){const src=PCOS.src,b=PCOS.boot;PCOS.menu.hidden=true;b.textCont
   setTimeout(()=>{for(const w of PCOS.wins.slice())try{w.close()}catch(e){}b.textContent=''},420);
   setTimeout(()=>{PCOS.once=false;if(src&&!PCDEAD.some(q=>pcSame(q.src,src)))PCDEAD.push({src,m:null});pcClose();PCOS.src=null;b.textContent='Lantern'},900)}
 const pcSame=(a,b)=>a&&b&&(a.e||'')===(b.e||'')&&String(a.block)===String(b.block);
-function pcDeadTick(){for(let i=PCDEAD.length-1;i>=0;i--){const q=PCDEAD[i];if(!pcSrcOk(q.src)){if(q.m)scene.remove(q.m);PCDEAD.splice(i,1);continue}const S=pcScreenAt(q.src);if(!S)continue;
-    const kind=pcKind(q.src),K=pcDark(kind),n=K.md;if(!q.m){q.m=new THREE.Mesh(K.g,pcDeadMat);q.m.matrixAutoUpdate=false;q.m.frustumCulled=false;scene.add(q.m)}
-    if(q.src.e)q.m.matrix.copy(q.src.e.m.children[0].matrixWorld).multiply(_pcA.makeTranslation(-n.nx/2,-n.ny/2,-n.nz/2));
-    else{const[x,y,z]=q.src.block,s=PC_SCR[kind].fs;q.m.matrix.makeRotationY((furnRot.get(I(x,y,z))||0)*Math.PI/2).setPosition(x+.5,y,z+.5).scale(_pcA_v.set(s,s,s)).multiply(_pcA.makeTranslation(n.min[0],n.min[1],n.min[2]))}
-    q.m.matrixWorld.copy(q.m.matrix)}}
+// lays black over the wallpaper built into one computer's blocks. Hands back the mesh, to use again next frame
+function pcBlack(src,m){const kind=pcKind(src),K=pcDark(kind),n=K.md;if(!m||m.geometry!==K.g){if(m)scene.remove(m);m=new THREE.Mesh(K.g,pcDeadMat);m.matrixAutoUpdate=false;m.frustumCulled=false;scene.add(m)}
+  if(src.e)m.matrix.copy(src.e.m.children[0].matrixWorld).multiply(_pcA.makeTranslation(-n.nx/2,-n.ny/2,-n.nz/2));
+  else{const[x,y,z]=src.block,s=PC_SCR[kind].fs;m.matrix.makeRotationY((furnRot.get(I(x,y,z))||0)*Math.PI/2).setPosition(x+.5,y,z+.5).scale(_pcA_v.set(s,s,s)).multiply(_pcA.makeTranslation(n.min[0],n.min[1],n.min[2]))}
+  m.matrixWorld.copy(m.matrix);return m}
+function pcDeadTick(){for(let i=PCDEAD.length-1;i>=0;i--){const q=PCDEAD[i];if(!pcSrcOk(q.src)){if(q.m)scene.remove(q.m);PCDEAD.splice(i,1);continue}if(pcScreenAt(q.src))q.m=pcBlack(q.src,q.m)}}
+// while you're using a computer, or have left windows up on it, only your own screen should show: the built-in picture goes black
+let pcUnder=null;
+function pcUnderTick(){const src=PCOS.src,on=!!src&&(PCOS.open||PCOS.wins.length>0)&&pcSrcOk(src)&&!!pcScreenAt(src);if(on)pcUnder=pcBlack(src,pcUnder);if(pcUnder)pcUnder.visible=on}
 const pcDeadMat=new THREE.MeshLambertMaterial({color:0x14171b,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),PCDK={};
 function pcDark(kind){if(PCDK[kind])return PCDK[kind];const md=PF[kind]('').g.pack(),k0=gcol('#14171b'),gr=new md.grid.constructor(md.grid.length),L=[];for(const v of md.list)if(GLOW.has(v[3])){gr[v[0]+md.nx*(v[2]+md.nz*v[1])]=k0;L.push([v[0],v[1],v[2],k0])}
   const g=modelMesh(Object.assign({},md,{grid:gr,list:L})).children[0].geometry;return PCDK[kind]={g,md}}

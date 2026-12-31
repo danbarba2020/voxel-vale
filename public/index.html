@@ -924,7 +924,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1129</div>
+<div class="lver">v1.1130</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -18677,9 +18677,35 @@ const NLINES={p:new Map(),ask:new Map(),busy:false};
 async function ownFetch(role){const n=performance.now();if(NLINES.busy||n-(NLINES.ask.get(role)||-1e9)<240000)return;NLINES.busy=true;NLINES.ask.set(role,n);
   try{const r=await aiFetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'lines',mode:'lines',role,heard:HEARD.list.s.slice(-400)})}),j=await r.json().catch(()=>({}));if(Array.isArray(j.lines)){const L=j.lines.filter(q=>q&&q.say&&!HEARD.list.s.includes(q.id)).map(q=>({id:+q.id||0,k:String(q.k),say:clipText(wholeWords(q.say),140)}));if(L.length)NLINES.p.set(role,L)}}catch(e){}finally{NLINES.busy=false}}
 // says something of their own (greet, work, rest, home). With nothing fresh to say they keep quiet: silence beats hearing the same line again
-function ownLine(m,kind){if(m.sj)return false; /* they've got a part to play */if(m.res&&kind==='greet'){if(m.houseSaid||voiceBusy(m)||m.conv||m.dead||npcScared(m)||m.angry>0)return false;m.houseSaid=1;mobSay(m,freshLine(HOUSE_SAY));return true}if(kind==='home'&&HL.q>.3&&!m.conv&&!m.dead&&m.pos&&m.pos.distanceTo(P.pos)<14&&!voiceBusy(m)&&!npcScared(m)&&!npcHurting(m)){mobSay(m,freshLine(HOME_SAY));return true}if(npcHurting(m)||npcOnDuty(m)||m.conv||m.talking||m.dead||npcScared(m)||m.angry>0||m.wd&&m.wd.out||!m.pos||m.pos.distanceTo(P.pos)>16||voiceBusy(m))return false;
+function ownLine(m,kind){if(m.sj||GRP)return false; /* they've got a part to play */if(m.res&&kind==='greet'){if(m.houseSaid||voiceBusy(m)||m.conv||m.dead||npcScared(m)||m.angry>0)return false;m.houseSaid=1;mobSay(m,freshLine(HOUSE_SAY));return true}if(kind==='home'&&HL.q>.3&&!m.conv&&!m.dead&&m.pos&&m.pos.distanceTo(P.pos)<14&&!voiceBusy(m)&&!npcScared(m)&&!npcHurting(m)){mobSay(m,freshLine(HOME_SAY));return true}if(npcHurting(m)||npcOnDuty(m)||m.conv||m.talking||m.dead||npcScared(m)||m.angry>0||m.wd&&m.wd.out||!m.pos||m.pos.distanceTo(P.pos)>16||voiceBusy(m))return false;
   if(!AI.ok||AI.mode!=='cloud'){if(kind==='greet')mobSay(m,smallTalk(m));return kind==='greet'}
   const role=roleOf(m),L=NLINES.p.get(role),i=L?L.findIndex(q=>q.k===kind):-1;if(!L||L.length<4||i<0)ownFetch(role);if(i<0)return false;const q=L.splice(i,1)[0];HEARD.add('s',q.id);mobSay(m,q.say);m.mem=m.mem||{facts:[],opinions:{},log:[]};m.mem.said=(m.mem.said||[]).concat(q.say).slice(-3);return true}
+// ---------- group talk: up to four people, strictly one voice at a time ----------
+var GRP=null,grpLast=null,grpNext=0;
+const grpOk=m=>m&&!m.dead&&mobs.includes(m)&&m.spec.k==='person'&&!m.vend&&!m.guide&&!cpNoChat(m)&&!(m.sleepT>0)&&!(m.angry>0)&&!(m.flee>0)&&m.mood!=='aggressive'&&!m.hostile&&!npcScared(m)&&!npcHurting(m)&&!npcOnDuty(m)&&!(m.cmd&&m.cmd.type==='fight');
+function grpEnd(G){for(const m of G.ms){m.replyT=0;if(m.conv&&m.conv.grp===G)m.conv=null}if(GRP===G){GRP=null;G.t=performance.now();grpLast=G}}
+async function aiGroup(G,text){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),16000);
+  try{if(text)G.ms.forEach(fitSync);const r=await aiFetch(CLOUD_URL,{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,body:JSON.stringify({mode:'group',prompt:text.slice(0,200)||'-',said:!!text,chat:{where_they_are:cineCtx(G.ms[0]),conversation_so_far:G.said.slice(-8),listener_wearing:text?fitLine()||undefined:undefined,PEOPLE:G.ms.map((m,i)=>({letter:'ABCD'[i],...chatSheet(m)}))}})});return(await r.json()).lines||[]}catch(e){return[]}finally{clearTimeout(to)}}
+// text: what you said out loud, or '' when they're chatting among themselves
+async function groupTalk(ms,text){if(GRP)grpEnd(GRP);const now=performance.now(),old=grpLast&&now-grpLast.t<60000&&ms.some(m=>grpLast.ms.includes(m))?grpLast.said:[],G=GRP={ms,said:old.slice(-8),t:now};
+  if(text)G.said.push({name:MP.name||'the one talking to you',said:text.slice(0,160)});
+  ms.forEach((m,i)=>{if(m.conv){if(m.conv.other)m.conv.other.conv=null;m.conv=null}m._lcT=m._lcLast=now;m.talking=false;m.path=null;m.chatCd=clock.elapsedTime+50;if(!m.seat&&!m.sit)m.conv={other:ms[i?0:1],lead:false,grp:G,join:!!text}});
+  if(text)mobSay(ms[0],'…');let spoke=0;const seen=new Set();
+  try{const L=await aiGroup(G,text);for(const l of L){if(GRP!==G)return;const m=ms[l.who];if(!m||!grpOk(m)||!l.say)continue;
+      for(const q of ms){q.replyT=performance.now()+20000;if(q!==m)bubbleOff(q)}m.replyT=0;bubbleOff(m);
+      const say=clipText(wholeWords(String(l.say)),150),T=mobSay(m,say)||2.5,name=m.name.replace(/^✦ /,'');m.replyT=performance.now()+20000;spoke++;
+      G.said.push({name,said:say});lcHeard(name,say,m.pos);
+      if(text){gchatAdd(name,say,'loc','#8fd16a');if(!seen.has(m)){seen.add(m);const M=m.mem=m.mem||{facts:[],opinions:{},log:[]};M.log=(M.log||[]).concat([{player:text.slice(0,140),me:say}]).slice(-12);relTalk(m,text)}}
+      await new Promise(ok=>setTimeout(ok,(T+.35)*1000))}}
+  finally{if(GRP===G){grpEnd(G);if(text&&!spoke&&grpOk(ms[0])){bubbleOff(ms[0]);lcAnswer(ms[0],text,200)}}}}
+// you said something out loud among several people (the cinema especially): they take it in turns to chime in
+function groupChime(text,NM){if(!AI.ok||AI.mode!=='cloud'||NM.length||/^\//.test(text))return false;
+  if(/^\s*\S*\s*\b(follow|come|stay|wait|go|fight|attack|dance)\b/i.test(text)&&mobs.some(m=>m.alive&&m.pos.distanceTo(P.pos)<9))return false;
+  const cine=!!cineAt(P),now=performance.now(),live=GRP||(grpLast&&now-grpLast.t<45000?grpLast:null),near=(m,d)=>grpOk(m)&&m.pos.distanceTo(P.pos)<d&&Math.abs(m.pos.y-P.pos.y)<(cine?5:3);
+  let ms=live?live.ms.filter(m=>near(m,10)):[],a=null;try{a=aimMob(6)}catch(e){}
+  if(!cine&&a&&a.spec.k==='person'&&!ms.includes(a))return false; // looking right at someone else: that's one to one
+  if(ms.length<2){ms=mobs.filter(m=>near(m,cine?12:7)).sort((x,y)=>x.pos.distanceTo(P.pos)-y.pos.distanceTo(P.pos));if(ms.length<(cine?2:3))return false}
+  groupTalk(ms.slice(0,4),text);return true}
 // ---------- NPC chit-chat ----------
 // every conversation is written fresh by the same AI the player talks to; with no AI available, people simply don't stop to chat
 let convCd=0,chatBusy=false,chatNext=0;const CHAT_SAID=[];
@@ -18722,12 +18748,13 @@ function joinConv(text,NM=[]){if(!AI.ok)return false;const now=performance.now()
 const seatSees=(m,o)=>!(m.seat||m.sit&&!m.walk&&(m.ride||m.trainRide||m.fair))||Math.cos(Math.atan2(o.pos.x-m.pos.x,o.pos.z-m.pos.z)-m.yaw)>-.17,canFace=(a,b)=>seatSees(a,b)&&seatSees(b,a);
 function convTick(dt){try{staffTick(dt)}catch(e){console.error(e)}if((sitT-=dt)<=0){sitT=.35;try{sitterTick()}catch(e){console.error(e)}}if((HL.t-=dt)<=0){HL.t=1;try{homeTick()}catch(e){console.error(e)}}convCd-=dt;for(const st of STATIONS){const o=st.userData.owner;if(!o||o.dead||!mobs.includes(o)||o.station!==st||!o.rt||o.rt.st!=='work'||o.pos.distanceTo(st.position)>4){STATIONS.delete(st);scene.remove(st);if(o&&o.station===st)o.station=null}}
   for(const m of mobs){const C=m.conv;if(!C)continue;const o=C.other;if(m.dead||o.dead||!mobs.includes(o)){m.conv=null;continue}if(!canFace(m,o)||npcScared(m)||npcScared(o)||npcOnDuty(m)||npcOnDuty(o)||npcHurting(m)||npcHurting(o)||cpNoChat(m)||cpNoChat(o)||!C.join&&(sprMess(m)||sprMess(o)||cineHush(m)||cineHush(o))){m.conv=null;o.conv=null;continue}const you=C.join&&P.pos.distanceTo(m.pos)<12,want=Math.atan2((you?P.pos.x:o.pos.x)-m.pos.x,(you?P.pos.z:o.pos.z)-m.pos.z),gd=Math.hypot(o.pos.x-m.pos.x,o.pos.z-m.pos.z),dy=Math.atan2(Math.sin(want-m.yaw),Math.cos(want-m.yaw));if(you||gd>.55||m.cvY==null){if(Math.abs(dy)>.09)m.yaw+=dy*Math.min(1,dt*5);m.cvY=1}if(gd<1.15&&!you&&!m.sit&&!o.sit){const k=dt*.9,ux=gd>.02?(m.pos.x-o.pos.x)/gd:Math.sin(m.nid||1),uz=gd>.02?(m.pos.z-o.pos.z)/gd:Math.cos(m.nid||1);if(!hit(m.pos.x+ux*(k+.2),m.pos.y+.1,m.pos.z+uz*(k+.2))&&floorAt(Math.floor(m.pos.x+ux*.4),Math.floor(m.pos.z+uz*.4),m.pos.y)!=null){m.pos.x+=ux*k;m.pos.z+=uz*k}} /* face to face they settle a step apart and stop correcting: standing on top of each other, the way to face changed with every nudge */m.walk=false;m.t=1;
-    if(C.lead&&!C.wait){C.t-=dt;if(C.t<=0){if(!C.join&&talkingToYou(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}if(C.join&&C.lines.length){const nx=C.lines[0].who===1?o:m;if(C.dots!==nx){C.dots=nx;bubbleOff(nx===m?o:m);mobSay(nx,'…');C.t=.7+Math.random()*.5;continue}C.dots=null}const ln=C.lines.shift();if(ln&&C.join){LCT.m=ln.who===1?o:m;LCT.t=performance.now()}if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m,say=clipText(wholeWords(ln.say),150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join){gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a');const M=sp.mem=sp.mem||{facts:[],opinions:{},log:[]},e=C.qs&&C.qs.get(sp);if(e)e.me=(e.me+' '+say).slice(0,280);else if(C.q){const e2={player:C.q,me:say};(C.qs=C.qs||new Map()).set(sp,e2);relTalk(sp,C.q);M.log=(M.log||[]).concat([e2]).slice(-12)}}}}}
+    if(C.lead&&!C.wait&&!(GRP&&m.pos.distanceTo(P.pos)<20)){C.t-=dt;if(C.t<=0){if(!C.join&&talkingToYou(m,o)){C.t=.6;if((C.held=(C.held||0)+1)>20){m.conv=null;o.conv=null}continue}if(C.join&&C.lines.length){const nx=C.lines[0].who===1?o:m;if(C.dots!==nx){C.dots=nx;bubbleOff(nx===m?o:m);mobSay(nx,'…');C.t=.7+Math.random()*.5;continue}C.dots=null}const ln=C.lines.shift();if(ln&&C.join){LCT.m=ln.who===1?o:m;LCT.t=performance.now()}if(!ln){if(C.join&&!C.end&&P.pos.distanceTo(m.pos)<12){C.end=1;C.t=9;continue}m.conv=null;o.conv=null;continue}const sp=ln.who===1?o:m,say=clipText(wholeWords(ln.say),150);bubbleOff(sp===m?o:m);C.t=(mobSay(sp,say)||2.5)+.35;chatNote(C,m,o,sp,say);if(C.join){gchatAdd(sp.name.replace(/^✦ /,''),say,'loc','#8fd16a');const M=sp.mem=sp.mem||{facts:[],opinions:{},log:[]},e=C.qs&&C.qs.get(sp);if(e)e.me=(e.me+' '+say).slice(0,280);else if(C.q){const e2={player:C.q,me:say};(C.qs=C.qs||new Map()).set(sp,e2);relTalk(sp,C.q);M.log=(M.log||[]).concat([e2]).slice(-12)}}}}}
   if(convCd>0)return;convCd=2.5;
-  if(!AI.ok||chatBusy||clock.elapsedTime<chatNext)return;
+  if(!AI.ok||GRP||chatBusy||clock.elapsedTime<chatNext)return;
   const idle=mobs.filter(m=>m.spec.k==='person'&&!m.dead&&!m.guide&&!m.vend&&!cpNoChat(m)&&!cineHush(m)&&!m.conv&&!m.talking&&!(m.angry>0)&&m.mood!=='aggressive'&&(!m.cmd||m.cmd.type==='wander'||m.cmd.type==='stay')&&(!m.rt||m.rt.st!=='walk')&&m.pos.distanceTo(P.pos)<15&&Math.abs(m.pos.y-P.pos.y)<4&&(m.chatCd||0)<clock.elapsedTime);
   if(idle.length<2||talkingToYou()||mobs.reduce((n,m)=>n+(m.conv&&m.conv.lead&&m.pos.distanceTo(P.pos)<20?1:0),0)>=3)return; // up to three conversations round you, well apart
   for(let i=0;i<idle.length;i++)for(let j=i+1;j<idle.length;j++){const a=idle[i],b=idle[j];if(a.pos.distanceTo(b.pos)>4.5||!canFace(a,b)||Math.random()<.5||voiceBusy(a,b)||voiceBusy(b,a))continue;
+    if(AI.mode==='cloud'&&clock.elapsedTime>grpNext){const more=idle.filter(m=>m!==a&&m!==b&&grpOk(m)&&m.pos.distanceTo(a.pos)<4.5&&canFace(a,m)&&!voiceBusy(a,m)).slice(0,2);if(more.length&&grpOk(a)&&grpOk(b)){grpNext=clock.elapsedTime+75+Math.random()*60;chatNext=clock.elapsedTime+15;groupTalk([a,b,...more],'');return}}
     a.chatCd=b.chatCd=clock.elapsedTime+45+Math.random()*40;const C={other:b,lead:true,t:.3,lines:[],wait:true},D={other:a,lead:false};a.conv=C;b.conv=D;
     chatBusy=true;chatNext=clock.elapsedTime+7+Math.random()*6;
     aiChat(a,b).catch(()=>null).then(L=>{chatBusy=false;if(a.conv!==C)return;
@@ -27491,7 +27518,7 @@ function calledByName(text){const L=[];for(const m of mobs){if(m.dead||!m.name||
     if(lcRx(nm).test(text))L.push({m,full:nm,d:m.pos.distanceTo(P.pos)});else{const h=w.find(q=>lcRx(q).test(text));if(h)L.push({m,part:h,d:m.pos.distanceTo(P.pos)})}}
   const F=L.filter(q=>q.full),K=L.filter(q=>q.full||!F.some(f=>f.full.split(/\s+/).includes(q.part))),seen=new Set(); // two people share a surname: the one whose whole name was said, or the nearer
   return K.sort((a,b)=>a.d-b.d).filter(q=>{const k=q.full||q.part;if(seen.has(k))return false;seen.add(k);return true}).map(q=>q.m)}
-function localChatNPCs(text){const now=performance.now(),lt=String(text).toLowerCase(),greet=LC_GREET.test(text),all=LC_ALL.test(text),q=/\?/.test(text),help=LC_HELP.test(text),NM=calledByName(text),joined=(lcHeard(MP.name||'the one talking to you',text,P.pos),joinConv(text,NM)),you=/\b(you|your|you're|youre|u|ur|yours)\b/i.test(text),cand=[];
+function localChatNPCs(text){const now=performance.now(),lt=String(text).toLowerCase(),greet=LC_GREET.test(text),all=LC_ALL.test(text),q=/\?/.test(text),help=LC_HELP.test(text),NM=calledByName(text),joined=(lcHeard(MP.name||'the one talking to you',text,P.pos),groupChime(text,NM)||joinConv(text,NM)),you=/\b(you|your|you're|youre|u|ur|yours)\b/i.test(text),cand=[];
   if(joined)return;const fx=-Math.sin(yaw),fz=-Math.cos(yaw),aimed=(()=>{try{return aimMob(14)}catch(e){return null}})();
   let crowd=0;for(const m of mobs)if(!m.dead&&m.spec&&m.spec.k==='person'&&m.pos.distanceTo(P.pos)<LC_HEAR)crowd++;
   // the one person in front of you and closest is the obvious addressee

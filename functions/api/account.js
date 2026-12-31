@@ -41,9 +41,9 @@ export async function onRequest({request,env}){
   const op=String(b.op||'');
   try{
     if(op==='register'){let want=null;if(b.name!==undefined){const[n,err]=checkName(b.name);if(err)return json({error:err},400);if(await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(n.toLowerCase()).first())return json({error:'Someone already has that name'},409);want=n}
-      if(String(b.password||'').length<6)return json({error:'Passwords need 6 to 100 characters'},400);
+      if(String(b.password||'').length<8)return json({error:'Passwords need 8 to 100 characters'},400);
       if(await limited(db,ipk+':reg',5,3600e3))return json({error:'Too many new accounts from here. Try again later.'},429);
-      const pw=String(b.password||'');if(pw.length<6||pw.length>100)return json({error:'Passwords need 6 to 100 characters'},400);
+      const pw=String(b.password||'');if(pw.length<8||pw.length>100)return json({error:'Passwords need 8 to 100 characters'},400);
       const salt=rnd(16),hash=await pbk(pw,salt),tmp='pending-'+rnd(8);
       await db.prepare('INSERT INTO accounts (name,lname,pw,salt,created) VALUES (?,?,?,?,?)').bind(tmp,tmp,hash,salt,Date.now()).run();
       const row=await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(tmp).first();const name=want||'Player'+(ID0+row.rid);
@@ -70,7 +70,7 @@ export async function onRequest({request,env}){
       if(!(r.meta&&r.meta.changes))return json(Object.assign(out(await db.prepare('SELECT v,n FROM campaign WHERE rid=?').bind(w.rid).first()),{old:true}));return json({ok:true,n:(cur?cur.n:0)+1})}
     // a new password needs the old one, and signs every other computer out
     if(op==='password'){const w=await who(db,b.token);if(!w)return json({error:'Sign in again'},401);if(await limited(db,'pw:'+w.rid,6,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
-      const nx=String(b.next||'');if(nx.length<6||nx.length>100)return json({error:'Passwords need 6 to 100 characters'},400);const row=await db.prepare('SELECT pw,salt FROM accounts WHERE rid=?').bind(w.rid).first();
+      const nx=String(b.next||'');if(nx.length<8||nx.length>100)return json({error:'Passwords need 8 to 100 characters'},400);const row=await db.prepare('SELECT pw,salt FROM accounts WHERE rid=?').bind(w.rid).first();
       if(!row||!await pwOk(String(b.old||''),row))return json({error:'That is not your current password'},401);const salt=rnd(16);
       await db.prepare('UPDATE accounts SET pw=?,salt=? WHERE rid=?').bind(await pbk(nx,salt),salt,w.rid).run();await db.prepare('DELETE FROM sessions WHERE rid=? AND tok<>?').bind(w.rid,await sha(b.token)).run();return json({ok:true})}
     if(op==='logout'){if(/^[a-f0-9]{64}$/.test(String(b.token||'')))await db.prepare('DELETE FROM sessions WHERE tok=?').bind(await sha(b.token)).run();return json({ok:true})}

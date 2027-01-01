@@ -1115,7 +1115,7 @@ body.stv #invUI{background:none!important;justify-content:flex-end;align-items:c
   </div>
   <script>/* a refresh goes back to the same world, so its picture and name are there from the first frame */try{if(!document.body.classList.contains('noload')){var _f=JSON.parse(sessionStorage.getItem('vv-face')||'null'),_l=document.getElementById('loading'),_n=document.getElementById('ldName');if(_f&&/^[a-z0-9_-]+$/i.test(_f[0])){_l.dataset.m=_f[0];var _k=JSON.parse(localStorage.getItem('vv-ldpic')||'null');if(_k&&_k[0]===_f[0]&&/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(_k[1]))_l.insertAdjacentHTML('afterbegin','<img class="ldnow" alt="" decoding="sync" src="'+_k[1]+'">');else _l.insertAdjacentHTML('afterbegin','<img class="ldnow" alt="" decoding="sync" src="menu/l-'+_f[0]+'.webp">');(function(u){var i=new Image(),on=function(){if(_l.dataset.m!==_f[0])return;_l.style.setProperty('--ldpic','url('+u+')');_l.classList.add('pic')};i.src=u;i.decode?i.decode().then(on,on):i.onload=on})('menu/l-'+_f[0]+'.webp');_n.textContent=_f[1];if(_f[2]){var _b=document.createElement('span');_b.className='ldby';_b.textContent=_f[2];_n.appendChild(_b)}}}}catch(e){}</script>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1247</div>
+<div class="lver">v1.1248</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -5087,12 +5087,12 @@ function ensureColliders(b){if(b.position.y<-4)return;
   x0=Math.max(0,x0);z0=Math.max(0,z0);y0=Math.max(0,y0);x1=Math.min(W-1,x1);z1=Math.min(D-1,z1);y1=Math.min(H-1,y1);
   for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
     const k=I(x,y,z);if(!vox[k]||vox[k]===38||NONSOLID.has(vox[k]))continue;
-    let c=colliders.get(k);const sc=SHP.size?(SHP.get(k)||0):0;
+    let c=colliders.get(k);const ff=FURN.has(vox[k])?furnFit(vox[k],x,y,z):null,sc=ff?ff.key:SHP.size?(SHP.get(k)||0):0;
     if(c&&c.sh!==sc){world.removeBody(c.b);colliders.delete(k);c=null} // the block was reshaped since its collider was made
     if(!c){if(!exposed(x,y,z))continue;let cb;
       if(sc){ // slabs, stairs, fences and the rest collide as their real shape, so wheels sit on a half-block road instead of floating above it
-        const bs=shBoxes(sc,x,y,z,true);cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,position:new CANNON.Vec3(x,y,z),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY|G_RAG});
-        for(const b of bs){const hx=(b[3]-b[0])/32,hy=(b[4]-b[1])/32,hz=(b[5]-b[2])/32;if(hx<=0||hy<=0||hz<=0)continue;const key=hx+','+hy+','+hz;let sh=COL_SHAPES.get(key);if(!sh){sh=new CANNON.Box(new CANNON.Vec3(hx,hy,hz));COL_SHAPES.set(key,sh)}cb.addShape(sh,new CANNON.Vec3(b[0]/16+hx,b[1]/16+hy,b[2]/16+hz))}
+        const bs=ff?ff.col:shBoxes(sc,x,y,z,true);cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,position:new CANNON.Vec3(x,y,z),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY|G_RAG});
+        for(const b of bs){const hx=(b[3]-b[0])/32,hy=(b[4]-b[1])/32,hz=(b[5]-b[2])/32;if(hx<=0||hy<=0||hz<=0||!b[1]&&b[4]<1.6&&get(x,y-1,z))continue; /* a rug or a dusting of snow: the floor under it does the work, and limbs don't catch on its edges */const key=hx+','+hy+','+hz;let sh=COL_SHAPES.get(key);if(!sh){sh=new CANNON.Box(new CANNON.Vec3(hx,hy,hz));COL_SHAPES.set(key,sh)}cb.addShape(sh,new CANNON.Vec3(b[0]/16+hx,b[1]/16+hy,b[2]/16+hz))}
         if(!cb.shapes.length){c={b:cb,t:tick,sh:sc,none:true};colliders.set(k,c);continue}}
       else cb=new CANNON.Body({mass:0,type:CANNON.Body.STATIC,shape:unitBox,position:new CANNON.Vec3(x+.5,y+.5,z+.5),collisionFilterGroup:G_STATIC,collisionFilterMask:G_DEBRIS|G_BODY|G_RAG});
       world.addBody(cb);c={b:cb,t:tick,sh:sc};colliders.set(k,c)}
@@ -6037,7 +6037,29 @@ function bunkAt(F,x,y,z,r){const[a,b]=[[0,1],[1,0],[0,-1],[-1,0]][r&3];F(x,y,z,3
 // the whole bed as one model, for icons and for beds spawned as props
 const bedPF=st=>({md:bedWhole(st),sc:1/16});
 function bedWhole(st){if(!BED_DBL[st])return st?bedModel(bedVar(st,0)):null;const g=G(),a=bedModel(bedVar(st,1)),b=bedModel(bedVar(st,2));for(const v of a.list)g.set(v[0]+a.min[0],v[1]+a.min[1],v[2]+a.min[2],v[3]);for(const v of b.list)g.set(v[0]+b.min[0]+16,v[1]+b.min[1],v[2]+b.min[2],v[3]);return g.pack()}
-function furnMesh(id,v=0){const key=id*1000+v;if(!furnProto.has(key)){const md=furnModel(id,v);if(!md){furnProto.set(key,null);return null}const m=modelMesh(md),fs=HID[hidKey(id,v)]?1/16:id===DECOR&&DEC_SC2[v]||(id===DECOR||id===DECOR_T)&&DEC_SC[v]||FURN_SC[id]||(id===36&&v?1/16:1/8);m.scale.setScalar(fs);m.traverse(o=>{o.castShadow=true;o.receiveShadow=true});const c=new THREE.Vector3(md.min[0]+md.nx/2,md.min[1]+md.ny/2,md.min[2]+md.nz/2).multiplyScalar(fs);if(id===71||id===73)m.scale.x*=SLIDE_IN;furnProto.set(key,{m,c})}return furnProto.get(key)}
+const furnScale=(id,v)=>HID[hidKey(id,v)]?1/16:id===DECOR&&DEC_SC2[v]||(id===DECOR||id===DECOR_T)&&DEC_SC[v]||FURN_SC[id]||(id===36&&v?1/16:1/8);
+// what a piece of furniture really takes up of its square. occ: which sixteenths are filled, for shots. col: its top, in a few boxes, for bodies, cars and feet (nothing lies under a table, so it's solid to the floor)
+const FBOX=new Map();
+function furnFit(id,x,y,z){const k=I(x,y,z);if(id===37||id===36)return FBED;if(isDoorId(id)||id===43)return null;let v=0,r=(furnRot.get(k)||0)&3;
+  if(id===DECOR||id===DECOR_T)v=furnVar.get(k)||0;else if(id===40||id===47)v=(furnVar.get(k)||0)&3;else if(id===48)v=(furnVar.get(k)||0)&31;
+  else if(id===57){r=0;for(const[bit,dx,dz]of[[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]]){const n=get(x+dx,y,z+dz);if(n===57||(n&&!FURN.has(n)))v|=bit}}
+  const key=(id*65536+v)*4+r;let f=FBOX.get(key);if(f===undefined){f=null;try{f=furnFitMake(id,v,r)}catch(e){console.error(e)}if(f)f.key=-1-key;FBOX.set(key,f)}return f}
+const FBED={key:-1,occ:null,col:[[0,0,0,16,9,16]]};
+function furnFitMake(id,v,r){const md=furnModel(id,v);if(!md||!md.list||!md.list.length)return null;const q=furnScale(id,v)*16,occ=new Uint8Array(4096),top=new Uint8Array(256);let n=0;
+  for(const e of md.list){const X=(e[0]+md.min[0])*q,Y=(e[1]+md.min[1])*q,Z=(e[2]+md.min[2])*q;let x0=X,x1=X+q,z0=Z,z1=Z+q;if(r===1){x0=Z;x1=Z+q;z0=-X-q;z1=-X}else if(r===2){x0=-X-q;x1=-X;z0=-Z-q;z1=-Z}else if(r===3){x0=-Z-q;x1=-Z;z0=X;z1=X+q}
+    const a0=Math.max(0,Math.floor(x0+8.01)),a1=Math.min(16,Math.ceil(x1+7.99)),b0=Math.max(0,Math.floor(Y+.01)),b1=Math.min(16,Math.ceil(Y+q-.01)),c0=Math.max(0,Math.floor(z0+8.01)),c1=Math.min(16,Math.ceil(z1+7.99));
+    for(let c=c0;c<c1;c++)for(let a=a0;a<a1;a++)for(let b=b0;b<b1;b++){occ[a+16*(c+16*b)]=1;n++;if(b+1>top[a+16*c])top[a+16*c]=b+1}}
+  if(!n)return null;
+  // quarter squares, each as tall as what fills a fair part of it, joined up where they're level
+  const T=new Uint8Array(16),used=new Uint8Array(16),col=[];for(let c=0;c<4;c++)for(let a=0;a<4;a++){const h=[];for(let j=0;j<4;j++)for(let i=0;i<4;i++){const t=top[a*4+i+16*(c*4+j)];if(t)h.push(t)}if(h.length){h.sort((p,s)=>s-p);T[a+4*c]=h[Math.min(h.length-1,3)]}}
+  for(let c=0;c<4;c++)for(let a=0;a<4;a++){const t=T[a+4*c];if(!t||used[a+4*c])continue;const same=i=>!used[i]&&Math.abs(T[i]-t)<=1&&T[i];let w=1;while(a+w<4&&same(a+w+4*c))w++;let d=1;o:while(c+d<4){for(let i=0;i<w;i++)if(!same(a+i+4*(c+d)))break o;d++}
+    let h=0,mx=16,mz=16,Mx=0,Mz=0;for(let j=0;j<d;j++)for(let i=0;i<w;i++){const u=a+i+4*(c+j);used[u]=1;h=Math.max(h,T[u])}for(let z=c*4;z<(c+d)*4;z++)for(let x=a*4;x<(a+w)*4;x++)if(top[x+16*z]){mx=Math.min(mx,x);Mx=Math.max(Mx,x+1);mz=Math.min(mz,z);Mz=Math.max(Mz,z+1)}col.push([mx,0,mz,Mx,h,Mz])}
+  return{occ,col}}
+// does a shot crossing this square touch what's standing in it? [how far along, the way the face it met points]
+function furnShot(occ,o,d,x,y,z,t){const px=(o.x-x)*16,py=(o.y-y)*16,pz=(o.z-z)*16;let la=-1,lb=-1,lc=-1;for(let s=t*16+.01,e=s+28;s<e;s+=.4){const fx=px+d.x*s,fy=py+d.y*s,fz=pz+d.z*s,a=Math.floor(fx),b=Math.floor(fy),c=Math.floor(fz);if(a<0||b<0||c<0||a>15||b>15||c>15){if(la>=0)return null;continue}
+    if(a===la&&b===lb&&c===lc)continue;if(occ[a+16*(c+16*b)]){const n=[0,0,0];if(la>=0){if(a!==la)n[0]=la-a;else if(b!==lb)n[1]=lb-b;else n[2]=lc-c}return[s/16,la>=0?n:null]}la=a;lb=b;lc=c}return null}
+const furnGap=(id,X,Y,Z)=>{const x=Math.floor(X),y=Math.floor(Y),z=Math.floor(Z),f=furnFit(id,x,y,z);return!!f&&!!f.occ&&!f.occ[((X-x)*16|0)+16*(((Z-z)*16|0)+16*((Y-y)*16|0))]};
+function furnMesh(id,v=0){const key=id*1000+v;if(!furnProto.has(key)){const md=furnModel(id,v);if(!md){furnProto.set(key,null);return null}const m=modelMesh(md),fs=furnScale(id,v);m.scale.setScalar(fs);m.traverse(o=>{o.castShadow=true;o.receiveShadow=true});const c=new THREE.Vector3(md.min[0]+md.nx/2,md.min[1]+md.ny/2,md.min[2]+md.nz/2).multiplyScalar(fs);if(id===71||id===73)m.scale.x*=SLIDE_IN;furnProto.set(key,{m,c})}return furnProto.get(key)}
 // ================= TRAFFIC SIGNALS =================
 // Every traffic light is the same placeable block (64), whether the city put it there or a player did. Lights register themselves when their
 // chunk is built; lights within a few blocks of each other form a junction that runs one cycle (one road green, then the other), a light on
@@ -12117,16 +12139,16 @@ function bodyFloor(x,z,low,high){if(![x,z,low,high].every(Number.isFinite)||x<0|
   const ix=Math.floor(x),iz=Math.floor(z),fx=(x-ix)*16,fz=(z-iz)*16;
   for(let y=Math.min(H-1,Math.floor(high));y>=Math.max(0,Math.floor(low)-1);y--){const id=getRaw(ix,y,iz);
     if(!id||id===38||NONSOLID.has(id))continue;
-    const sh=SHP.size?shGet(ix,y,iz):0;
-    if(sh){let top=null;for(const b of shBoxes(sh,ix,y,iz,true))if(fx>=b[0]&&fx<=b[3]&&fz>=b[2]&&fz<=b[5]){
+    const ff=FURN.has(id)?furnFit(id,ix,y,iz):null,sh=ff?1:SHP.size?shGet(ix,y,iz):0;
+    if(sh){let top=null;for(const b of ff?ff.col:shBoxes(sh,ix,y,iz,true))if(fx>=b[0]&&fx<=b[3]&&fz>=b[2]&&fz<=b[5]){
       const t=y+b[4]/16;if(t>=low-1e-5&&t<=high+1e-5&&(top==null||t>top))top=t}if(top!=null)return top}
     else{const t=y+1;if(t>=low-1e-5&&t<=high+1e-5)return t}}
   return null}
 function bodyPointSolid(x,y,z){if(![x,y,z].every(Number.isFinite))return false;
   const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),id=getRaw(ix,iy,iz);
-  if(!id||id===38||NONSOLID.has(id))return false;const sh=SHP.size?shGet(ix,iy,iz):0;if(!sh)return true;
+  if(!id||id===38||NONSOLID.has(id))return false;const ff=FURN.has(id)?furnFit(id,ix,iy,iz):null,sh=ff?1:SHP.size?shGet(ix,iy,iz):0;if(!sh)return true;
   const a=(x-ix)*16,b=(y-iy)*16,c=(z-iz)*16;
-  return shBoxes(sh,ix,iy,iz,true).some(q=>a>=q[0]&&a<q[3]&&b>=q[1]&&b<q[4]&&c>=q[2]&&c<q[5])}
+  return(ff?ff.col:shBoxes(sh,ix,iy,iz,true)).some(q=>a>=q[0]&&a<q[3]&&b>=q[1]&&b<q[4]&&c>=q[2]&&c<q[5])}
 // people walk through furniture (see NAV_PASS), so being in it isn't being stuck in a wall and mustn't pop them up on top of it
 const npcInSolid=(x,y,z)=>bodyPointSolid(x,y,z)&&!FURN.has(getRaw(Math.floor(x),Math.floor(y),Math.floor(z)));
 function npcGroundGuard(m){const p=m.pos,valid=q=>q&&[q.x,q.y,q.z].every(Number.isFinite)&&q.x>=1&&q.z>=1&&q.x<W-1&&q.z<D-1&&q.y>=-2&&q.y<H+100;
@@ -19742,9 +19764,9 @@ function fxTick(dt){
 }
 // steer / bounce projectiles (called from updateOrbs)
 function orbSteer(o,dt){
-  if(o.q.homing&&o.t>.08){let best=null,bd=45;const v=o.vel.clone().normalize();for(const m of mobs){if(m.dead||m.vend||m.guide||m.crew&&(m.crew.pal||m.crew.down)||m.shotBy&&m.shotBy===o.srcName)continue; /* nor on anyone a shot can't kill */ /* a weapon never homes on what it fired itself */const to=new THREE.Vector3(m.pos.x-o.pos.x,m.pos.y+1-o.pos.y,m.pos.z-o.pos.z),d=to.length();if(d<bd&&to.normalize().dot(v)>.2&&!voxelRay(o.pos,to,d)){bd=d;best=to} /* only what the shot can see: nothing behind a wall */}
+  if(o.q.homing&&o.t>.08){let best=null,bd=45;const v=o.vel.clone().normalize();for(const m of mobs){if(m.dead||m.vend||m.guide||m.crew&&(m.crew.pal||m.crew.down)||m.shotBy&&m.shotBy===o.srcName)continue; /* nor on anyone a shot can't kill */ /* a weapon never homes on what it fired itself */const to=new THREE.Vector3(m.pos.x-o.pos.x,m.pos.y+1-o.pos.y,m.pos.z-o.pos.z),d=to.length();if(d<bd&&to.normalize().dot(v)>.2&&!voxelRay(o.pos,to,d,true)){bd=d;best=to} /* only what the shot can see: nothing behind a wall */}
     // vehicles come last: only when there's nobody to chase. Never a wreck, a dealer's display model or what you're riding in
-    if(!best)for(const e of dyn){const V=e.veh;if(!V||V.dead||e.display||e===P.drive||P.seat&&e.ai&&P.seat.car===e.ai||RIDE.c&&RIDE.c.e===e)continue;const q=e.b.position,to=new THREE.Vector3(q.x-o.pos.x,q.y-o.pos.y,q.z-o.pos.z),d=to.length();if(d<bd&&to.normalize().dot(v)>.2&&!voxelRay(o.pos,to,d)){bd=d;best=to}}
+    if(!best)for(const e of dyn){const V=e.veh;if(!V||V.dead||e.display||e===P.drive||P.seat&&e.ai&&P.seat.car===e.ai||RIDE.c&&RIDE.c.e===e)continue;const q=e.b.position,to=new THREE.Vector3(q.x-o.pos.x,q.y-o.pos.y,q.z-o.pos.z),d=to.length();if(d<bd&&to.normalize().dot(v)>.2&&!voxelRay(o.pos,to,d,true)){bd=d;best=to}}
     if(best){const sp=o.vel.length();o.vel.lerp(best.multiplyScalar(sp),Math.min(1,dt*5)).setLength(sp)}}
   if(o.q.ammo&&o.m.userData.ammo){o.m.children[0].rotation.x+=dt*8;o.m.children[0].rotation.z+=dt*5}
 }
@@ -20558,7 +20580,7 @@ function npcWeapon(m){if(m.hunt&&m.look&&m.look.role==='tribehunter')return{kind
   const L=m.look&&m.look.held;if(L==='rifle'||L==='revolver'||L==='bow')return{kind:'gun',q:mkProj({rate:L==='rifle'?3:1.6,speed:L==='bow'?40:70,color:L==='bow'?'#c9a87a':'#ffd23f',size:.18,dmg:L==='rifle'?12:10}),dmg:10};
   if(L&&HELD_WEAPON[L])return{kind:'melee',dmg:HELD_WEAPON[L]};return{kind:'fists',dmg:m.dmg||6}}
 // a clear line between two points: solid blocks stop it, glass, open doors and non-solid bits don't. Checked from the shooter's own body, not the muzzle, so a gun poked into a wall can't see out the other side
-function sightClear(ax,ay,az,bx,by,bz,endSkip,hard){if(GAD.C.length&&smokeBlocks(ax,ay,az,bx,by,bz))return false;const L=Math.hypot(bx-ax,by-ay,bz-az),n=Math.max(2,Math.ceil(L*3)),e=endSkip==null?.3:endSkip;for(let k=1;k<n;k++){const f=k/n;if(L*(1-f)<e)break;const v=getRaw(Math.floor(ax+(bx-ax)*f),Math.floor(ay+(by-ay)*f),Math.floor(az+(bz-az)*f));if(v&&!NONSOLID.has(v)&&(hard||!GLASS_IDS.has(v))&&!isDoorOpenId(v))return false}return true}
+function sightClear(ax,ay,az,bx,by,bz,endSkip,hard){if(GAD.C.length&&smokeBlocks(ax,ay,az,bx,by,bz))return false;const L=Math.hypot(bx-ax,by-ay,bz-az),n=Math.max(2,Math.ceil(L*3)),e=endSkip==null?.3:endSkip;for(let k=1;k<n;k++){const f=k/n;if(L*(1-f)<e)break;const X=ax+(bx-ax)*f,Y=ay+(by-ay)*f,Z=az+(bz-az)*f,v=getRaw(Math.floor(X),Math.floor(Y),Math.floor(Z));if(v&&!NONSOLID.has(v)&&!(FURN.has(v)&&furnGap(v,X,Y,Z))&&(hard||!GLASS_IDS.has(v))&&!isDoorOpenId(v))return false}return true}
 // can this NPC actually see you (eyes to your head or chest)? Checked a few times a second; remembers when and where it last did
 function npcSeesP(m){const now=clock.elapsedTime;if(m._svT>now)return m._sv;m._svT=now+.25+Math.random()*.15;const sc=m.g&&m.g.scale?m.g.scale.y:1,ey=m.pos.y+1.45*sc,tp=P.drive&&P.drive.b?P.drive.b.position:P.pos,hs=P.drive?[.6,1.4]:[1.5,.9];let ok=false;
   for(const h of hs)if(sightClear(m.pos.x,ey,m.pos.z,tp.x,tp.y+h,tp.z,P.drive?1.6:.3)){ok=true;break}
@@ -31361,7 +31383,7 @@ function seatBlockBoxes(id,ix,iy,iz){const r=furnRot.get(I(ix,iy,iz))||0;return 
 function seatNear(x,y,z){for(let ix=Math.floor(x-PW);ix<=Math.floor(x+PW);ix++)for(let iy=Math.floor(y)-1;iy<=Math.floor(y+PH);iy++)for(let iz=Math.floor(z-PW);iz<=Math.floor(z+PW);iz++)if(seatAt(ix,iy,iz))return true;return false}
 function touchesWall(){return hit(P.pos.x+.35,P.pos.y+.6,P.pos.z)||hit(P.pos.x-.35,P.pos.y+.6,P.pos.z)||hit(P.pos.x,P.pos.y+.6,P.pos.z+.35)||hit(P.pos.x,P.pos.y+.6,P.pos.z-.35)}
 function hit(x,y,z){const shp=SHP.size>0;
-  for(let ix=Math.floor(x-PW);ix<=Math.floor(x+PW);ix++)for(let iy=Math.floor(y-(shp?.5:0));iy<=Math.floor(y+PH);iy++)for(let iz=Math.floor(z-PW);iz<=Math.floor(z+PW);iz++){const v=get(ix,iy,iz);if(v&&!NONSOLID.has(v)&&!(v===48&&pass48(ix,iy,iz))){if(seatAt(ix,iy,iz,v)){if(seatBlockBoxes(v,ix,iy,iz).some(b=>x+PW>b[0]&&x-PW<b[3]&&y+PH>b[1]&&y<b[4]&&z+PW>b[2]&&z-PW<b[5]))return true;continue}if(shp){const c=shGet(ix,iy,iz);if(c){if(shHit(c,ix,iy,iz,x-PW,y,z-PW,x+PW,y+PH,z+PW))return true;continue}if(iy<Math.floor(y))continue}return true}}
+  for(let ix=Math.floor(x-PW);ix<=Math.floor(x+PW);ix++)for(let iy=Math.floor(y-(shp?.5:0));iy<=Math.floor(y+PH);iy++)for(let iz=Math.floor(z-PW);iz<=Math.floor(z+PW);iz++){const v=get(ix,iy,iz);if(v&&!NONSOLID.has(v)&&!(v===48&&pass48(ix,iy,iz))){if(seatAt(ix,iy,iz,v)){if(seatBlockBoxes(v,ix,iy,iz).some(b=>x+PW>b[0]&&x-PW<b[3]&&y+PH>b[1]&&y<b[4]&&z+PW>b[2]&&z-PW<b[5]))return true;continue}const ff=FURN.has(v)?furnFit(v,ix,iy,iz):null;if(ff){if(ff.col.some(b=>x+PW>ix+b[0]/16&&x-PW<ix+b[3]/16&&y<iy+b[4]/16&&y+PH>iy&&z+PW>iz+b[2]/16&&z-PW<iz+b[5]/16))return true;continue}if(shp){const c=shGet(ix,iy,iz);if(c){if(shHit(c,ix,iy,iz,x-PW,y,z-PW,x+PW,y+PH,z+PW))return true;continue}if(iy<Math.floor(y))continue}return true}}
   return false;
 }
 // F8: fly straight through everything. Only for whoever runs the world: you on your own, the host, or a Super Admin
@@ -31370,6 +31392,7 @@ function toggleNoclip(){if(!started||menuOpen||P.dead)return;const ok=!MP.role||
 // all solid boxes touching the player box at (x,y,z): used to find the exact floor, ceiling and step height with partial blocks
 function solidBoxes(x,y,z,cb){for(let ix=Math.floor(x-PW);ix<=Math.floor(x+PW);ix++)for(let iy=Math.floor(y)-1;iy<=Math.floor(y+PH);iy++)for(let iz=Math.floor(z-PW);iz<=Math.floor(z+PW);iz++){const v=get(ix,iy,iz);if(!v&&RP.rub.size&&inB(ix,iy,iz)&&RP.rub.has(I(ix,iy,iz))){if(y+PH>iy&&y<iy+1)cb(iy,iy+1);continue}if(!v||NONSOLID.has(v)||v===48&&pass48(ix,iy,iz))continue;const c=SHP.size?shGet(ix,iy,iz):0;
   if(seatAt(ix,iy,iz,v)){for(const b of seatBlockBoxes(v,ix,iy,iz))if(x+PW>b[0]&&x-PW<b[3]&&y+PH>b[1]&&y<b[4]&&z+PW>b[2]&&z-PW<b[5])cb(b[1],b[4],true);continue}
+  const ff=FURN.has(v)?furnFit(v,ix,iy,iz):null;if(ff){for(const b of ff.col)if(x+PW>ix+b[0]/16&&x-PW<ix+b[3]/16&&y+PH>iy&&y<iy+b[4]/16&&z+PW>iz+b[2]/16&&z-PW<iz+b[5]/16)cb(iy,iy+b[4]/16);continue}
   if(c){for(const b of shBoxes(c,ix,iy,iz,true)){const b0=ix+b[0]/16,b1=iy+b[1]/16,b2=iz+b[2]/16,b3=ix+b[3]/16,b4=iy+b[4]/16,b5=iz+b[5]/16;if(x+PW>b0&&x-PW<b3&&y+PH>b1&&y<b4&&z+PW>b2&&z-PW<b5)cb(b1,b4)}}
   else if(y+PH>iy&&y<iy+1)cb(iy,iy+1)}}
 function pFloorAt(x,y,z){let t=-1e9;solidBoxes(x,y,z,(b,tp)=>{if(tp<=y+PH*.5&&tp>t)t=tp});return t>-1e9?t:Math.floor(y)+1}
@@ -31902,13 +31925,14 @@ tb('tBreak',()=>{SLG.touch=!!(inv[sel]&&inv[sel].gclass==='sling');primary();SAW
 // ---------- aiming & actions ----------
 const raycaster=new THREE.Raycaster(),aim={hit:null,e:null,point:null,t:0},hl=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)),new THREE.LineBasicMaterial({color:0x1d2b3a,transparent:true,opacity:.6}));
 scene.add(hl);
-function voxelRay(o,d,maxT){
+function voxelRay(o,d,maxT,fine){ // fine: a shot, which only stops on what's really there
   let x=Math.floor(o.x),y=Math.floor(o.y),z=Math.floor(o.z);
   const sx=Math.sign(d.x),sy=Math.sign(d.y),sz=Math.sign(d.z),tdx=sx?Math.abs(1/d.x):Infinity,tdy=sy?Math.abs(1/d.y):Infinity,tdz=sz?Math.abs(1/d.z):Infinity;
   let tx=sx>0?(x+1-o.x)*tdx:sx<0?(o.x-x)*tdx:Infinity,ty=sy>0?(y+1-o.y)*tdy:sy<0?(o.y-y)*tdy:Infinity,tz=sz>0?(z+1-o.z)*tdz:sz<0?(o.z-z)*tdz:Infinity;
   let nx=0,ny=0,nz=0,t=0;
   for(let i=0;i<400;i++){
-    if(y>=0&&get(x,y,z)){const c=SHP.size?shGet(x,y,z):0;
+    const gv=y>=0?get(x,y,z):0;let ff=null;if(fine&&gv&&FURN.has(gv)&&(isDoorOpenId(gv)||(ff=furnFit(gv,x,y,z))&&ff.occ)){const q=ff&&furnShot(ff.occ,o,d,x,y,z,t);if(q){if(q[0]>maxT)return null;const n=q[1]||[nx,ny,nz];return{x,y,z,nx:n[0],ny:n[1],nz:n[2],t:q[0],fy:o.y+d.y*q[0]-y,shaped:true}}}
+    else if(gv){const c=SHP.size?shGet(x,y,z):0;
       if(!c){const py=o.y+d.y*t;return{x,y,z,nx,ny,nz,t,fy:py-y}}
       let bt=Infinity,bn=null;for(const b of shBoxes(c,x,y,z,false)){const lo=[x+b[0]/16,y+b[1]/16,z+b[2]/16],hi=[x+b[3]/16,y+b[4]/16,z+b[5]/16],dd=[d.x,d.y,d.z],oo=[o.x,o.y,o.z];let t0=-Infinity,t1=Infinity,ax=-1;
         for(let a=0;a<3;a++){if(Math.abs(dd[a])<1e-9){if(oo[a]<lo[a]||oo[a]>hi[a]){t0=Infinity;break}continue}let ta=(lo[a]-oo[a])/dd[a],tb=(hi[a]-oo[a])/dd[a];if(ta>tb){const q=ta;ta=tb;tb=q}if(ta>t0){t0=ta;ax=a}if(tb<t1)t1=tb}
@@ -32090,7 +32114,7 @@ function arrowMesh(){
 const Z=new THREE.Vector3(0,0,1),tmpV=new THREE.Vector3(),tmpR=new THREE.Raycaster();
 tmpR.camera=camera; // a vehicle can have flat glows and tags on it, and testing a bullet against one of those throws without a camera
 // from the bow to the spot under the crosshair: it leaves your hands, not your eyes, so going parallel to the view always landed beside it
-function aimFrom(x,y,z){const o=raycaster.ray.origin,d=raycaster.ray.direction;let t=70;const h=voxelRay(o,d,70);if(h)t=h.t;for(const m of mobs){if(m.dead)continue;const dx=m.pos.x-o.x,dy=m.pos.y+(m.rig.height||1.9)*.5-o.y,dz=m.pos.z-o.z,k=dx*d.x+dy*d.y+dz*d.z;if(k<1||k>t)continue;if(Math.hypot(dx-d.x*k,dz-d.z*k)<m.r+.15&&Math.abs(dy-d.y*k)<(m.rig.height||1.9)*.55)t=k}const v=new THREE.Vector3(o.x+d.x*t-x,o.y+d.y*t-y,o.z+d.z*t-z);return v.length()>1.5&&v.dot(d)>0?v.normalize():d.clone()}
+function aimFrom(x,y,z){const o=raycaster.ray.origin,d=raycaster.ray.direction;let t=70;const h=voxelRay(o,d,70,true);if(h)t=h.t;for(const m of mobs){if(m.dead)continue;const dx=m.pos.x-o.x,dy=m.pos.y+(m.rig.height||1.9)*.5-o.y,dz=m.pos.z-o.z,k=dx*d.x+dy*d.y+dz*d.z;if(k<1||k>t)continue;if(Math.hypot(dx-d.x*k,dz-d.z*k)<m.r+.15&&Math.abs(dy-d.y*k)<(m.rig.height||1.9)*.55)t=k}const v=new THREE.Vector3(o.x+d.x*t-x,o.y+d.y*t-y,o.z+d.z*t-z);return v.length()>1.5&&v.dot(d)>0?v.normalize():d.clone()}
 // an arrow stays where it went in: it's fixed to that part of the body, so it moves with them and falls with them
 function stickArrow(m,p,dir,sc=1,hp=false){const R0=m.g&&m.g.userData.rag;if(!R0||m.knock)return;const hh=(m.rig.height||1.9)*(m.g.scale.y||1),y0=m.pos.y-(m.sit&&!m.walk?.5*(m.g.scale.y||1)*(m.seat?m.sitE:1):0),f=(p.y-y0)/hh,ry=m.g.rotation.y,lx=(p.x-m.pos.x)*Math.cos(ry)-(p.z-m.pos.z)*Math.sin(ry);
   const part=f>.77&&R0.head||f<.36&&(lx>0?R0.legL:R0.legR)||Math.abs(lx)>.24&&(lx>0?R0.armL:R0.armR)||R0.torso||R0.body||Object.values(R0).find(q=>q);if(!part)return;const a=hp?harpoonMesh():arrowMesh(),w=new THREE.Vector3(),q=new THREE.Quaternion(),v=new THREE.Vector3(),u=tmpV2.copy(dir).normalize();
@@ -32115,7 +32139,7 @@ function hpReload(){if(!hpOut)return;for(const[m,kids,n]of hpOut.L){m.remove(n);
 function fireArrow(sp,c,off=0,dmul=1,fx=null,hp=false){
   let[x,y,z]=launchOrigin();
   // a harpoon leaves the end of the barrel, unless that's poking into a wall
-  if(hp&&hpMuz(_hpA)){_hpB.copy(_hpA).sub(raycaster.ray.origin);const l=_hpB.length();if(!voxelRay(raycaster.ray.origin,_hpB.normalize(),l+1.6)){const q=aimFrom(_hpA.x,_hpA.y,_hpA.z);x=_hpA.x+q.x*.75;y=_hpA.y+q.y*.75;z=_hpA.z+q.z*.75}}
+  if(hp&&hpMuz(_hpA)){_hpB.copy(_hpA).sub(raycaster.ray.origin);const l=_hpB.length();if(!voxelRay(raycaster.ray.origin,_hpB.normalize(),l+1.6,true)){const q=aimFrom(_hpA.x,_hpA.y,_hpA.z);x=_hpA.x+q.x*.75;y=_hpA.y+q.y*.75;z=_hpA.z+q.z*.75}}
   const d=aimFrom(x,y,z).applyAxisAngle(new THREE.Vector3(0,1,0),off),m=hp?harpoonMesh():arrowMesh();scene.add(m);
   const a={m,pos:new THREE.Vector3(x,y,z),vel:new THREE.Vector3(d.x*sp+P.vel.x,d.y*sp,d.z*sp+P.vel.z),stuck:false,life:25,power:c,dmul,fx,hp};if(hp)hpLine(a);
   m.position.copy(a.pos);arrows.push(a);if(arrows.length>40){const o=arrows.shift();scene.remove(o.m)}
@@ -32348,7 +32372,7 @@ function applyShot(d){
 function rbTick(dt){
   for(let i=RBUL.length-1;i>=0;i--){const b=RBUL[i];b.life-=dt;b.t+=dt;b.vel.y-=b.g*dt;
     const step=b.vel.length()*dt;let done=b.life<=0||b.pos.y<-5;
-    if(!done&&step>1e-5){_rbd.copy(b.vel).normalize();const h=voxelRay(b.pos,_rbd,step+b.size*.5);if(b.st==='foamjet'){const q0=b.pos.clone(),q1=q0.clone().addScaledVector(_rbd,h?Math.min(step,h.t):step);if(foamHit(q0,q1,b.vel,b.sid)){scene.remove(b.m);RBUL.splice(i,1);continue}if(h)foamLand(q1,h)}
+    if(!done&&step>1e-5){_rbd.copy(b.vel).normalize();const h=voxelRay(b.pos,_rbd,step+b.size*.5,true);if(b.st==='foamjet'){const q0=b.pos.clone(),q1=q0.clone().addScaledVector(_rbd,h?Math.min(step,h.t):step);if(foamHit(q0,q1,b.vel,b.sid)){scene.remove(b.m);RBUL.splice(i,1);continue}if(h)foamLand(q1,h)}
       if(h){b.pos.addScaledVector(_rbd,Math.max(0,h.t-.05));done=true;if(b.tw&&!b.by){const n=b.ax?'Throwing Axes':b.nm||'Throwing Knives';if(stickIn({q:{thrown:true},m:b.m,srcName:n,pos:b.pos},_rbd.clone(),null)){RBUL.splice(i,1);continue}}sparkBurst(b.pos.x,b.pos.y,b.pos.z,b.col,4,3)}else b.pos.addScaledVector(_rbd,step)}
     if(done){scene.remove(b.m);RBUL.splice(i,1);continue}
     if(b.by){b.m.rotation.y+=dt*22;const r=MP.players.get(b.by),t=r&&r.g&&r.g.position;if(b.t>.75&&t){_rbd.set(t.x,t.y+1.1,t.z).sub(b.pos);const L=_rbd.length();if(L<1.1){scene.remove(b.m);RBUL.splice(i,1);continue}b.vel.lerp(_rbd.multiplyScalar(Math.max(12,b.vel.length())/L),Math.min(1,dt*6));b.g=0;b.life=Math.max(b.life,.1)}continue}
@@ -32370,7 +32394,7 @@ function tankFire(e){
   mz=new THREE.Vector3((-.5-md.min[0]+.5-md.nx/2)*sc,(11-md.min[1]+.5-md.ny/2)*sc,(40.5-md.min[2]+.5-md.nz/2)*sc);
   e.m.updateMatrixWorld(true);e.m.localToWorld(mz);
   // the shell goes toward whatever is under the crosshair, but the gun only traverses so far either side of the hull and elevates a little
-  const o=raycaster.ray.origin,d0=raycaster.ray.direction,h=voxelRay(o,d0,160),aimPt=o.clone().addScaledVector(d0,h?h.t:120);
+  const o=raycaster.ray.origin,d0=raycaster.ray.direction,h=voxelRay(o,d0,160,true),aimPt=o.clone().addScaledVector(d0,h?h.t:120);
   const want=aimPt.sub(mz).normalize(),hd=vehHeading(e.b);
   let dy=Math.atan2(want.x,want.z)-hd;dy=Math.atan2(Math.sin(dy),Math.cos(dy));dy=Math.max(-.8,Math.min(.8,dy))+hd;
   const pt=Math.max(-.12,Math.min(.5,Math.asin(Math.max(-1,Math.min(1,want.y)))));
@@ -32397,7 +32421,7 @@ const isMech=e=>!!(e&&e.veh&&e.veh.st&&e.veh.st.custom==='mech');
 // a point in the vehicle's model (voxel space) carried into the world
 function vehMuzzle(e,vx,vy,vz){const V=e.veh,md=V.md,sc=V.sc,p=new THREE.Vector3((vx-md.min[0]-md.nx/2)*sc,(vy-md.min[1]-md.ny/2)*sc,(vz-md.min[2]-md.nz/2)*sc);e.m.updateMatrixWorld(true);return e.m.localToWorld(p)}
 // aim at whatever is under the crosshair, within how far the weapon can traverse either side of the hull and how far it can elevate
-function vehAimDir(e,mz,yl,p0,p1){const o=raycaster.ray.origin,d0=raycaster.ray.direction,h=voxelRay(o,d0,160),aimPt=o.clone().addScaledVector(d0,h?h.t:120),want=aimPt.sub(mz).normalize(),hd=vehHeading(e.b);
+function vehAimDir(e,mz,yl,p0,p1){const o=raycaster.ray.origin,d0=raycaster.ray.direction,h=voxelRay(o,d0,160,true),aimPt=o.clone().addScaledVector(d0,h?h.t:120),want=aimPt.sub(mz).normalize(),hd=vehHeading(e.b);
   let dy=Math.atan2(want.x,want.z)-hd;dy=Math.atan2(Math.sin(dy),Math.cos(dy));dy=Math.max(-yl,Math.min(yl,dy))+hd;
   const pt=Math.max(p0,Math.min(p1,Math.asin(Math.max(-1,Math.min(1,want.y)))));return new THREE.Vector3(Math.sin(dy)*Math.cos(pt),Math.sin(pt),Math.cos(dy)*Math.cos(pt))}
 function mechShoot(e,q,it,mz,d){
@@ -32563,7 +32587,7 @@ function updateOrbs(dt){if(STICKS.length)stickTick(dt);
     o.life-=dt;o.t=(o.t||0)+dt;o.vel.y-=o.q.gravity*dt;
     if(o.q.returns&&o.t>.55){const back=new THREE.Vector3(P.pos.x,P.pos.y+1.3,P.pos.z).sub(o.pos);const bl=back.length();o.vel.lerp(back.normalize().multiplyScalar(o.q.speed),Math.min(1,dt*4));if(bl<1.2){scene.remove(o.m);orbs.splice(orbs.indexOf(o),1);SFX.play('place',.4);continue}}
     if(o.q.trail&&Math.random()<dt*30)puff(o.pos.x,o.pos.y,o.pos.z,.5,'#d8d2c8');const stepLen=o.vel.length()*dt,dir=tmpV.copy(o.vel).normalize();
-    const h=voxelRay(o.pos,dir,stepLen+o.q.size*.5);
+    const h=voxelRay(o.pos,dir,stepLen+o.q.size*.5,true);
     tmpR.set(o.pos,dir);tmpR.far=stepLen+o.q.size;const bh=tmpR.intersectObjects(dyn.filter(e=>e.kind!=='debris'&&e!==o.ignore&&!((!o.owner||o.owner===P)&&(e===P.drive||P.seat&&(e===P.seat.car||e===P.seat.pax)))).map(e=>e.m),true).find(q=>q.object.userData.e);
     let done=o.life<=0||o.pos.y<-5;if(!done&&!o.owner&&RNG.on&&!o.q.douse&&!o.fw){if(o.rg==null)o.rg=rgSafe();const t=rgRay(o.pos,dir,Math.min(stepLen,h?h.t:1e9,bh?bh.distance:1e9),true);if(t!=null){o.pos.addScaledVector(dir,t);done=true}}if(!o.soft&&!o.rg&&!o.q.douse&&!o.fw&&(o.q.dmg==null||o.q.dmg>0))bulletNear(o,p0,dir,Math.min(stepLen,h?h.t:1e9,bh?bh.distance:1e9),!!h);
     // riders you can see (bikes, open-top cars) can be shot off their seats

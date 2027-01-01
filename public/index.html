@@ -1104,7 +1104,7 @@ body #invUI .preview{background:var(--skyb)!important;box-shadow:none}body #invU
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1173</div>
+<div class="lver">v1.1174</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -6097,6 +6097,12 @@ let SH_TOP=-1e9,SH_BOT=1e9;
 function shHit(code,ix,iy,iz,x0,y0,z0,x1,y1,z1){let any=false;for(const b of shBoxes(code,ix,iy,iz,true)){const bx0=ix+b[0]/16,by0=iy+b[1]/16,bz0=iz+b[2]/16,bx1=ix+b[3]/16,by1=iy+b[4]/16,bz1=iz+b[5]/16;
   if(x1>bx0&&x0<bx1&&y1>by0&&y0<by1&&z1>bz0&&z0<bz1){any=true;if(by1>SH_TOP)SH_TOP=by1;if(by0<SH_BOT)SH_BOT=by0}}return any}
 const SH_CLIMB=c=>shType(c)===SH.LADDER;
+// the ladder you're touching: which way it faces and where its middle is
+function ladderAt(){const x0=P.pos.x-PW-.08,x1=P.pos.x+PW+.08,z0=P.pos.z-PW-.08,z1=P.pos.z+PW+.08;let b=null,bd=9;for(let ix=Math.floor(x0);ix<=Math.floor(x1);ix++)for(let iy=Math.floor(P.pos.y);iy<=Math.floor(P.pos.y+1.2);iy++)for(let iz=Math.floor(z0);iz<=Math.floor(z1);iz++){const c=shGet(ix,iy,iz);if(!c||!SH_CLIMB(c))continue;const o=[0,2,1,3][0],q=shRot(c)&3,B=shBoxes(c,ix,iy,iz,true);let lx=9,hx=-9,lz=9,hz=-9;for(const k of B){lx=Math.min(lx,k[0]);hx=Math.max(hx,k[3]);lz=Math.min(lz,k[2]);hz=Math.max(hz,k[5])}
+    const s=hx>1.01||hz>1.01?16:1,cx=ix+(lx+hx)/2/s,cz=iz+(lz+hz)/2/s,tx=hx-lx<hz-lz,d=Math.hypot(ix+.5-P.pos.x,iz+.5-P.pos.z);if(d>=bd)continue;bd=d;const s1=tx?Math.sign(cx-P.pos.x)||1:0,s2=tx?0:Math.sign(cz-P.pos.z)||1;b={dx:s1,dz:s2,x:ix+.5,z:iz+.5}}return b}
+// hand over hand up a ladder: the limbs follow how high you are, so they climb as fast as you do, go backwards on the way down and stop when you stop
+const CLB_R=.62;function climbJ(y){const c=Math.sin(y*Math.PI/CLB_R),u=Math.max(0,c),d=Math.max(0,-c);return{aL:-2.05-c*.72,aR:-2.05+c*.72,eL:-.18-d*1.15,eR:-.18-u*1.15,lL:-.22-d*1.05,lR:-.22-u*1.05,kL:.28+d*1.3,kR:.28+u*1.3,tw:c*.07}}
+function climbSet(J,q){J.armL.rotation.set(q.aL,0,.13);J.armR.rotation.set(q.aR,0,-.13);J.legL.rotation.set(q.lL,0,-.05);J.legR.rotation.set(q.lR,0,.05)}
 function onLadder(){const x0=P.pos.x-PW-.08,x1=P.pos.x+PW+.08,z0=P.pos.z-PW-.08,z1=P.pos.z+PW+.08;for(let ix=Math.floor(x0);ix<=Math.floor(x1);ix++)for(let iy=Math.floor(P.pos.y);iy<=Math.floor(P.pos.y+1.2);iy++)for(let iz=Math.floor(z0);iz<=Math.floor(z1);iz++){const c=shGet(ix,iy,iz);if(c&&SH_CLIMB(c))return true}return false}
 // ---- items ----
 function shapeItemModel(id,t){const g=G();const code=shCode(t,0,0,0);let boxes=shBoxes(code,0,0,0,false);
@@ -9632,7 +9638,7 @@ function tryGenerate0(text){
     const proj=mkProj(Object.assign({},GUN_CLASS.launcher,{color:cols[0]||'#ffcc44',breaks:false,count:1,rate:1.6,speed:30,gravity:5,size:.3,explode:0,knockback:4,spread:.015}));proj.dmg=14;proj.fw=1;proj.arc=.06;if(cols[0])proj.fwCol=cols[0];proj.breaks=false;
     const nm=(cols[0]?cap(Object.keys(COLOR_WORDS).find(k=>COLOR_WORDS[k]===cols[0]))+' ':'')+(/roman candle/.test(t)?'Roman Candle':'Firework Launcher');addItem({proj,name:nm,type:'gun',count:1,power:0,gclass:'launcher',model:genFwLauncher(cols)});log('✦ '+nm,'ok');return true}
   {const gv=GUN2.find(g=>g[1].test(t));if(gv&&!(creatureAt<firstIdx(gv[1])&&/\b(with|holding|carrying|wielding|armed)\b/.test(t))){const S2=gv[4],proj=mkProj(Object.assign({color:'#ffd23f',breaks:true,count:1,gravity:0,explode:0},GUN_CLASS[gv[2]],S2));proj.dmg=S2.dmg!=null?S2.dmg:(GUN_DMG[gv[2]]||20);if(S2.fx)proj.fx=S2.fx;if(S2.special)proj.special=S2.special;for(const k2 of['douse','range','lighter','foam'])if(S2[k2]!=null)proj[k2]=S2[k2];if(S2.gravity<0)proj.gravity=S2.gravity;if(cols[0]&&!S2.fx&&!S2.special)proj.color=cols[0];
-    const gtag=gunMods(t,proj),cw0=cols[0]?Object.keys(COLOR_WORDS).find(k=>COLOR_WORDS[k]===cols[0]):'',nm=(cw0&&!new RegExp('\\b'+cw0+'\\b','i').test(gv[3])&&!/lighter|extinguisher/.test(gv[0])?cap(cw0)+' ':'')+gunName(gtag,(proj.ammo?cap(proj.ammo.word)+' ':'')+gv[3]);{let md=typeof gv[5]==='function'?gv[5]():genGunP(gv[5],cols);if(cols[0]&&METAL_RE.test(t))md=metalTint(md,cols[0]);addItem(Object.assign({proj,name:nm,type:'gun',count:1,power:0,gclass:gv[2],model:md},typeof gv[5]==='function'?{}:{hsize:gunHs(gv[2],md)}))}log('✦ '+nm,'ok');return true}}
+    const gtag=gunMods(gv[0]==='extinguisher'?t.replace(/\bfire ?(?=exting)/g,''):t,proj),cw0=cols[0]?Object.keys(COLOR_WORDS).find(k=>COLOR_WORDS[k]===cols[0]):'',nm=(cw0&&!new RegExp('\\b'+cw0+'\\b','i').test(gv[3])&&!/lighter|extinguisher/.test(gv[0])?cap(cw0)+' ':'')+gunName(gtag,(proj.ammo?cap(proj.ammo.word)+' ':'')+gv[3]);{let md=typeof gv[5]==='function'?gv[5]():genGunP(gv[5],cols);if(cols[0]&&METAL_RE.test(t))md=metalTint(md,cols[0]);addItem(Object.assign({proj,name:nm,type:'gun',count:1,power:0,gclass:gv[2],model:md},typeof gv[5]==='function'?{}:{hsize:gunHs(gv[2],md)}))}log('✦ '+nm,'ok');return true}}
   if(!vehicleFirst&&!creatureFirst){const nm=tryWeapon2(text,cols);if(nm){log('✦ '+nm,'ok');return true}}
   // items
   if(!vehicleFirst&&!creatureFirst&&/\b(fishing )?rod\b|fishing pole/.test(t)){addItem({name:'Fishing Rod',type:'rod',count:1,power:0,model:genRodItem(cols)});log('✦ Fishing Rod','ok');return true}
@@ -10215,7 +10221,7 @@ function buildPerson(parent,L){
     case'nemes':{const B1=c('#e0b13a'),B2=c('#24458f'),st=(y)=>((y%2)+2)%2?B1:B2;vp(head,V,15,8,13,(x,y,z)=>{const q=Math.hypot((x-7)/7.2,(z-6)/6.6,Math.max(0,y-1)/6.6),i=Math.hypot((x-7)/5.9,(z-6)/5.3);if(q>1||y<3&&i<.98)return 0;return z>9&&y<2?B1:st(Math.round(Math.hypot(x-7,(y-9)*1.1)))},[0,0,0],[-2,6,-2]);for(const s of[0,1])vp(head,V,4,13,9,(x,y,z)=>{const X=s?x:3-x,w=1+Math.sin(Math.min(1,(12-y)/9)*1.7)*2.4;if(X>w||y<1&&(z<1||z>7)||y>9&&z>7)return 0;return st(y)},[0,0,0],[s?10:-3,-6,0]);vp(head,V,11,12,2,(x,y,z)=>z&&y<9?0:st(y),[0,0,0],[0,-4,-2]);vp(head,V,3,5,2,(x,y,z)=>x!==1&&(y<2||y>3)?0:y===3&&x===1&&z?c('#d8352a'):B1,[0,0,0],[4,8,10]);break}
     case'surgcap':vp(head,V,11,3,9,(x,y,z)=>y===2&&(x<2||x>8||z<1||z>7)?0:(x+z)%2?HC:tn(L.hatC,1.1),[0,0,0],[0,7,0]);break;
     case'sailor':vp(head,V,13,5,12,(x,y,z)=>{const d=Math.hypot((x-6)/6.4,(z-5.5)/5.8);if(y<2)return d>1||d<.72&&y===0?0:y===0?c('#1d2f6b'):HC;return d>1.08-(y===4?.12:0)?0:y===4?HC:HCL},[0,0,0],[-1,7,-1]);vp(head,V,7,1,1,()=>c('#e0b13a'),[0,0,0],[2,7,10]);for(const s of[0,1])vp(head,V,1,4,1,()=>c('#1d2f6b'),[0,0,0],[4+s*2,4,-1.4]);break;
-    case'horns':for(const sx of[0,1])vp(head,V,2,5,2,(x,y)=>y<4||x===(sx?1:0)?c('#3a0a0a'):0,[0,0,0],[sx?8:1,9,4]);break;
+    case'horns':{const A=c('#3a0a0a'),B2=c('#5a1616'),T=c('#1d0606');for(const sx of[0,1])vp(head,V,3,7,3,(x,y,z)=>{const u=sx?x:2-x;return y<4?(u<2?(y%2?B2:A):0):y<6?(u>0&&z<2?A:0):u===2&&z===1?T:0},[0,0,0],[sx?8:0,7,3]);break} // rooted down in the hair, so they never hang in the air over a short or tied-up style
     case'halo':vp(head,V,11,1,11,(x,y,z)=>{const rr=Math.hypot(x-5,z-5);return rr<=5.2&&rr>=3.8?gglow('#fff2a0'):0},[0,0,0],[0,12,-1]);break;
     case'headband':vp(head,V,11,1,9,(x,y,z)=>(x===0||x===10||z===0||z===8)?HC:0,[0,0,0],[0,6,0]);break;
     case'headphones':vp(head,V,15,7,3,(x,y,z)=>{const d=Math.hypot((x-7)/7.3,(y+1)/7.6);return d>1||d<.8?0:z===1||d>.9?HC:HCD},[0,0,0],[-2,5,3]);for(const s of[0,1]){vp(head,V,2,6,6,(x,y,z)=>Math.hypot(y-2.5,z-2.5)>3?0:(s?x:1-x)?HCD:c('#1d1f24'),[0,0,0],[s?10.4:-1.4,1.4,1.4]);vp(head,V,1,4,4,(x,y,z)=>Math.hypot(y-1.5,z-1.5)>2.1?0:Math.hypot(y-1.5,z-1.5)<1?c('#d81e2c'):HC,[0,0,0],[s?12.4:-2.4,2.4,2.4])}break;
@@ -10341,7 +10347,7 @@ function personMotion(m,rig,sp,p,dt,near,hostile,dpl){
   const g=m.g,robe=!!rig.skirt,T=clock.elapsedTime,sd=m._sd==null?(m._sd=Math.random()*20):m._sd;
   const jn=(m.look&&m.look.body!=='monk')&&(P.pos?dpl<24:true);jointsOn(rig,jn);
   if(rig.skirt){const v=!(m.sit&&!m.walk);if(rig.skirt.visible!==v)rig.skirt.visible=v}
-  const sleeping=m.sleepT>0,busy=m.swim||m.sit&&!m.walk||sleeping||m.rise||m.disSafe&&m.disSafe.climb;
+  const sleeping=m.sleepT>0,busy=m.swim||m.sit&&!m.walk||sleeping||m.rise||m.disSafe&&m.disSafe.climb||!!m.ladUp;
   let ln=0,bob=0,tw=0,rl=0,kL=0,kR=0,eL=-.1,eR=m.look&&m.look.held?-.3:-.1;
   const act=m.punchT>0||m._sw||m._aimPose||m.hose||m.sprA>0||m.cuffed||m.tagT>0||m.cufT>0||m.fear&&m.fear.cower;
   if(!busy&&sp>0){
@@ -10382,7 +10388,7 @@ function personMotion(m,rig,sp,p,dt,near,hostile,dpl){
   if(m.fear&&m.fear.cower&&!hostile)eL=eR=-.55;
   else if(m._sw){eR=0;eL=-1.1}else if(m.punchT>0){eR=-.1;eL=-1.4}else if(hostile&&dpl<4&&!(m.held&&m.held.type==='gun')){eL=eR=-1.1}
   else if(m._aimPose||m.hose)eL=eR=0;
-  if(m.disSafe&&m.disSafe.climb)eL=eR=-.5;if(m.atWork&&!act&&sp===0)eR=-.55;if(m.busk&&m.busk.on&&sp===0)[eL,eR]=buskPose(m,rig);
+  if(m.ladUp||m.disSafe&&m.disSafe.climb){const q=climbJ(m.ladUp?m.ladUp.s:p.y);eL=q.eL;eR=q.eR;kL=q.kL;kR=q.kR;tw=q.tw}if(m.atWork&&!act&&sp===0)eR=-.55;if(m.busk&&m.busk.on&&sp===0)[eL,eR]=buskPose(m,rig);
   if(m.wd&&!sleeping&&!m.rise&&!m.swim){const J={kL,kR,eL,eR,ln,rl,bob};const l0=ln;woundPose(m,rig,sp,J);({kL,kR,eL,eR,ln,rl,bob}=J);if(!m.wd.out&&ln>l0){const x=(ln-l0)*.92;rig.legL.rotation.x-=x;rig.legR.rotation.x-=x}}
   if(m.held&&m.held.type==='food'&&!act&&!sleeping&&!m.rise&&!m.swim&&!m.wd&&!m.dead&&!SMOKES.test(m.held.name||'')){const h=npcHand(m);if(h){const G=_gh,b=sp>0?Math.sin(m.phase)*.08:0;G.d.set(rig.armR.position.x>0?-.08:.08,jn?-.95+b*.2:-.7,(jn?.2:.68)+b*.5).normalize();rig.armR.quaternion.setFromUnitVectors(G.dn,G.d);eR=jn?-1.05:0;m._fhd=1}}
   else if(m.held&&twoGun(m.held)&&!act&&!sleeping&&!m.rise&&!m.swim&&!m.wd&&!m.dead&&!m.sit&&!(m.held.proj&&m.held.proj.thrown)&&!m._hoseHid){const h=npcHand(m);if(h&&h.parent===rig.armR){gunHold(rig.armR,rig.armL,h,1,{two:1,up:0,bob:sp>0?Math.sin(m.phase)*Math.min(.1,sp*.03):0});eL=eR=0;m._fhd=2;(m._fhq||(m._fhq=new THREE.Quaternion())).copy(h.quaternion)}}
@@ -12015,16 +12021,26 @@ function bailOut(e){const v=e.veh,spd=v.v||0,sp=Math.abs(spd),A=vanAt(e,drvSide(
   if(sp>BAIL_RAG){player.position.copy(P.pos);player.rotation.set(0,hd,0);for(const o of[legL,legR,armL,armR])o.rotation.set(0,0,0);
     if(floorPlayer(b.position,1.4,[fx*sp*.7+rx*sd*3,3.5,fz*sp*.7+rz*sd*3]))P.ragMax=performance.now()+6000;return}
   const m=Math.min(9,sp*.8);
-  P.van={k:'bail',e,t:0,d:.55+m*.05,hd,f:hd,sd,bike,m,vx:fx*m+rx*sd*1.6,vz:fz*m+rz*sd*1.6,vy:3+m*.12,px:P.pos.x,py:P.pos.y,pz:P.pos.z,ox:A.sx-P.pos.x,oy:A.sy-P.pos.y,oz:A.sz-P.pos.z,air:true,land:0,p1:new THREE.Vector3()};vanTick(0)}
+  P.van={k:'bail',e,t:0,d:.55+m*.05,hd,f:hd,sd,bike,m,vx:fx*m+rx*sd*1.6,vz:fz*m+rz*sd*1.6,vy:3+m*.12,px:P.pos.x,py:P.pos.y,pz:P.pos.z,ox:A.sx-P.pos.x,oy:A.sy-P.pos.y,oz:A.sz-P.pos.z,air:true,land:0,p1:new THREE.Vector3(),roll:bike&&m<4||m<3?0:m>6.4?2:1,tf:Math.atan2(fx*m+rx*sd*1.6,fz*m+rz*sd*1.6)};vanTick(0)}
 function bailTick(L,dt){L.t+=dt;P.vel.set(0,0,0);
-  const drag=Math.exp(-dt*(L.air?.6:3.4));L.vx*=drag;L.vz*=drag;
+  const rt=L.land?L.t-L.land:0,RL=L.roll*.44,drag=Math.exp(-dt*(L.air&&!L.land?.5:L.roll?rt<RL?1.15:5.2:3.4));L.vx*=drag;L.vz*=drag;
   const nx=L.px+L.vx*dt,nz=L.pz+L.vz*dt;if(!hit(nx,L.py+.05,nz)){L.px=nx;L.pz=nz}else if(!hit(nx,L.py+1.05,nz)){L.px=nx;L.pz=nz;L.py+=1}else L.vx=L.vz=0;
   const X=Math.floor(L.px),Z=Math.floor(L.pz),f=floorAt(X,Z,L.py+.6,true),fy=f==null?-1e9:surfY(L.px,L.pz,f);
-  L.vy-=18*dt;L.py+=L.vy*dt;if(L.py<=fy){L.py=fy;if(L.vy<=0){L.vy=0;if(L.air){L.air=false;L.land=L.t;SFX.play('hit',.2)}}}else if(L.py>fy+.3)L.air=true;
-  const k=1-smst(L.t/.2);L.x=L.px+L.ox*k;L.y=L.py+L.oy*k;L.z=L.pz+L.oz*k;P.pos.set(L.x,L.y,L.z);P.face=L.f;
+  L.vy-=18*dt;L.py+=L.vy*dt;if(L.py<=fy){L.py=fy;if(L.vy<=0){L.vy=0;if(L.air){L.air=false;if(!L.land){L.land=L.t;if(L.roll){L.d=L.t+L.roll*.44+.62;shake=Math.max(shake,.1);for(let i=0;i<5;i++)puff(L.px+(Math.random()-.5)*.6,L.py+.1,L.pz+(Math.random()-.5)*.6,.45,'#b9b2a4')}SFX.play(L.roll?'bodyHit':'hit',L.roll?.35:.2)}}}}else if(L.py>fy+.3)L.air=true;
+  const k=1-smst(L.t/.2);L.x=L.px+L.ox*k;L.y=L.py+L.oy*k;L.z=L.pz+L.oz*k;P.pos.set(L.x,L.y,L.z);if(L.roll)L.f=L.hd+Math.atan2(Math.sin(L.tf-L.hd),Math.cos(L.tf-L.hd))*smst(L.t/.3);P.face=L.f;
   // off the end of something: hand over to ordinary falling
   const drop=L.t>.35&&L.py-fy>1.5;if(drop||L.t>=L.d&&!L.air||L.t>2){L.p1.set(L.px,L.py,L.pz);const vx=L.vx,vz=L.vz,vy=L.vy;vanEnd();if(drop){P.vel.set(vx,vy,vz);P.ground=false}}}
-function bailPose(L){const air=L.air,w=Math.min(1,L.m/6),run=Math.max(0,1-(L.t-L.land)/Math.max(.2,L.d-L.land)),c=Math.sin(L.t*17);let lean,lg,rg,aL,aR,az;
+// thrown clear: out through the door shoulder first, tucked up, over and over along the road, then up off one knee
+function bailRoll(L){const t=L.t,land=L.land,K=P.sizeK||1,c=1.18*K,q={kL:0,kR:0,eL:0,eR:0};let a=0,rz=0,lx=0,rx=0,la=0,ra=0,laz=0,raz=0,dy=0;
+  const tuck=k=>{lx=-2.05*k;rx=-1.85*k;q.kL=2.15*k;q.kR=2*k;la=-1.75*k;ra=-1.95*k;laz=.5*k;raz=-.5*k;q.eL=-1.7*k;q.eR=-1.7*k};
+  if(!land){const u=smst(t/.16),v=smst((t-.12)/.26);rz=-L.sd*.75*u*(1-v*.5);a=.25*u+.75*v;lx=-.9*u+(-.2-.9*v)*v;rx=-.25*u-1.2*v;q.kL=.9*u+.8*v;q.kR=.5*u+1.1*v;la=-1.9*u-.5*v;ra=-1.3*u-.9*v;laz=.35*u;raz=-.35*u;q.eL=-.3*u-1*v;q.eR=-.5*u-.9*v}
+  else{const s=t-land,R=L.roll*.44;if(s<R){const k=s/R,e=1-Math.pow(1-k,1.35);a=1+(L.roll*Math.PI*2-1)*e;tuck(1);rz=-L.sd*.38*Math.sin(Math.min(1,k*1.2)*Math.PI);const n=Math.floor(e*L.roll*2);if(n!==L.rn){L.rn=n;if(n){puff(L.px,L.py+.1,L.pz,.4,'#b9b2a4');SFX.play('hit',.16)}}}
+    else{const k=smst((s-R)/.26),w=smst((s-R-.26)/.36);a=.55*(1-w)*k+(1-k)*0;tuck((1-k)*.9); // down on one knee, a hand to the road, and up
+      const z=k*(1-w);lx+=-1.45*z;q.kL+=1.5*z;rx+=-.05*z+.25*z;q.kR+=1.75*z;la+=-.95*z;q.eL+=-.35*z;ra+=-.15*z;raz+=.35*z;dy=-.34*(P.sizeK||1)*z}}
+  player.rotation.set(a,L.f,rz,'YXZ');const f=L.f;player.position.y+=dy;{ /* it turns about the middle of the tucked-up body, which sits low, so neither the head nor the feet go through the road */const w=land?1-smst((t-land-L.roll*.44)/.26):smst((t-.12)/.24);if(w>0){const r=.7*K;player.position.y+=(r-c*Math.cos(a))*w;player.position.x-=Math.sin(f)*c*Math.sin(a)*w;player.position.z-=Math.cos(f)*c*Math.sin(a)*w}}
+  legL.rotation.set(lx,0,.05);legR.rotation.set(rx,0,-.05);armL.rotation.set(la,0,laz);armR.rotation.set(ra,0,raz);L.jq=q;
+  if(fp){const s=land?t-land:0,k=land?Math.max(0,1-s/(L.roll*.44+.3)):smst(t/.2);fpRig.visible=true;fpRig.rotation.set(0,0,0);fpRig.position.set(0,0,0);fpItem.visible=false;fpArmL.visible=fpArmG.visible=k>.04;slimArm(fpArmL,.85);slimArm(fpArmG,.85);const y=-.6+.42*k,z=-.4-.12*k;fpReach(fpArmL,-.2+.1*k,y,z,-.75,-.5,.5);fpReach(fpArmG,.2-.1*k,y-.03,z,.75,-.5,.5);camera.rotation.z+=-L.sd*.3*Math.sin(Math.min(1,k)*Math.PI)}}
+function bailPose(L){if(L.roll)return bailRoll(L);const air=L.air,w=Math.min(1,L.m/6),run=Math.max(0,1-(L.t-L.land)/Math.max(.2,L.d-L.land)),c=Math.sin(L.t*17);let lean,lg,rg,aL,aR,az;
   if(!L.land){const u=smst(L.t/.3);lean=-.18*u;lg=-1.15*u;rg=-.35*u;aL=-1.1*u;aR=-.7*u;az=.7*u}
   else{lean=(.18+.32*w)*run;lg=c*(.4+.8*w)*run;rg=-lg;aL=(-.5-c*.6)*run;aR=(-.5+c*.6)*run;az=.45*run}
   player.rotation.set(lean,L.f,0,'YXZ');legL.rotation.set(lg,0,.04);legR.rotation.set(rg,0,-.04);armL.rotation.set(aL,0,-az);armR.rotation.set(aR,0,az);
@@ -12376,7 +12392,7 @@ function updateMobs(dt){
     npcGroundGuard(m);if(m.yaw!==m.yaw)m.yaw=0;if(!(Number.isFinite(m.pos.x)&&Number.isFinite(m.pos.y)&&Number.isFinite(m.pos.z))){if(m.seat)seatDrop(m);if(m.bed)bedDrop(m);m.path=null;m.vy=0;m.pos.copy(m._ok||m.home)}else(m._ok||(m._ok=new THREE.Vector3())).copy(m.pos); // one bad number must never spread from person to person
     if((m.emT=(m.emT||Math.random()*.3)-dt)<=0){m.emT=.3;try{mobFree(m)}catch(e){}}
     const p=m.pos,rig=m.rig;m.t-=dt;bubbleTick(m,dt);
-    if(m.ride||m.alight||m.crew)continue;if(m.fair){if(FAIR.m.has(m.fair.r.k)||m.fair.r===GDR&&GD.at)continue;m.fair=null}if(m.trainRide){if(RT.trains.includes(m.trainRide.T))continue;m.trainRide=null}
+    if(m.ladC){if(m.dead||m.knock)m.ladC=null;else if(ladStep(m,dt))continue}if(m.ride||m.alight||m.crew)continue;if(m.fair){if(FAIR.m.has(m.fair.r.k)||m.fair.r===GDR&&GD.at)continue;m.fair=null}if(m.trainRide){if(RT.trains.includes(m.trainRide.T))continue;m.trainRide=null}
     const dpl=Math.hypot(P.pos.x-p.x,P.pos.z-p.z),near=dpl<3.6&&!P.dead&&!m.disNav&&!(m.onJob>clock.elapsedTime)&&m.flee<=0&&!(m.wd&&m.wd.out)&&!(m.fear&&m.fear.t>0)&&!P.drive&&!P.mount&&!(m.mood==='aggressive'||m.angry>0);
     if(m.flee>0)m.flee-=dt;if(m.angry>0)m.angry-=dt;
     if(m.bed){if(m.hosted&&m.netOwner!==MP.id&&!(m.hosted.w&2)&&m.bed.ph!=='out'){m.bed.net=1;m.bed.ph='out'}if(bedStep(m,dt,dpl))continue}
@@ -12605,7 +12621,7 @@ function copAimed(m,d){if(m.dead||P.dead||wantedOff())return;const now=performan
 // NPC heads are built hanging off their back-left-bottom corner; rotating them as-is swings the head round that corner and off the neck. Shift the head so any turn or nod pivots about the middle of the neck instead.
 const _hpV=new THREE.Vector3();
 function headPivotFix(h){if(h&&h.userData&&h.parent===player&&!h.userData.pv){const q=player.userData.headRest||h.position;h.userData.pv={cx:-q.x,cz:-q.z,px:q.x,py:q.y,pz:q.z}} // your own head hangs the same way, centred over the neck
-  const k=h&&h.userData&&h.userData.pv;if(!k)return;_hpV.set(k.cx,0,k.cz).applyQuaternion(h.quaternion);h.position.set(k.px+k.cx-_hpV.x,k.py-_hpV.y,k.pz+k.cz-_hpV.z)}
+  const k=h&&h.userData&&h.userData.pv;if(!k)return;_hpV.set(k.cx,0,k.cz).applyQuaternion(h.quaternion);h.position.set(k.px+k.cx-_hpV.x,k.py-_hpV.y+Math.max(0,.29*Math.abs(Math.sin(h.rotation.x))-.045),k.pz+k.cz-_hpV.z)} // looking up or down tips the chin or the back of the head toward the shoulders: it rises just enough to clear a collar or a strap
 // frightened, hurt or running for it: the book, the tray, the shopping goes away until they've calmed down. Only people ready to use a weapon keep hold of it
 function handsFull(m){const n=clock.elapsedTime;if(m.fear&&(m.fear.t>0||m.fear.cower)||m.wd||m.flee>0||m.blind>0||m.sprF>0)m.putT=n+5;if(!(m.putT>n))return false;const h=m.held,w=h&&(/^(gun|bow|sword|dagger|bomb)$/.test(h.type)||h.mclass)||!h&&m.look&&/rifle|revolver|pistol|shotgun|sword|katana|cutlass|axe|spear|bow|dagger|club/.test(m.look.held||'');return!(w&&(m.angry>0||m.mood==='aggressive'||npcBrave(m)))}
 // sat down, whatever's in their hand is put away, unless it's something to eat or drink
@@ -12629,19 +12645,20 @@ function mobAnim(m,rig,sp,p,dt,near,hostile,dpl){
           m.lieA=(m.lieA||0)+(ta-(m.lieA||0))*k;m.lieB=(m.lieB||0)+(tb-(m.lieB||0))*k;if(!lie&&Math.abs(m.lieA)<.01&&Math.abs(m.lieB)<.01)m.lieA=m.lieB=0;rig.head.rotation.x=m.lieA;rig.head.rotation.y=m.lieB}}
       if(near&&m.bubbleT>2.6)rig.armR.rotation.set(-2.6+Math.sin(clock.elapsedTime*14)*.3,0,-.2);
       if(m.sit&&!m.walk){rig.legL.rotation.x=rig.legR.rotation.x=-1.45*(m.seat?m.sitE:1)}
-      if(m.disSafe&&m.disSafe.climb&&rig.armL){const c=Math.sin(clock.elapsedTime*7+(m.nid||0));rig.armL.rotation.set(-2.75+c*.45,0,.18);rig.armR.rotation.set(-2.75-c*.45,0,-.18);rig.legL.rotation.x=-.35-Math.max(0,c)*.85;rig.legR.rotation.x=-.35-Math.max(0,-c)*.85}
+      if(rig.armL&&(m.disSafe&&m.disSafe.climb||m.ladUp))climbSet(rig,climbJ(m.ladUp?m.ladUp.s:p.y));
       if(m.swim){const t=clock.elapsedTime*(sp>0?6:3.2)+(m.nid||0),k=sp>0?1:.55;rig.armL.rotation.set(-1.5+Math.sin(t)*1.3*k,0,.35+Math.cos(t)*.25);rig.armR.rotation.set(-1.5-Math.sin(t)*1.3*k,0,-.35-Math.cos(t)*.25);rig.legL.rotation.x=Math.sin(t*1.6)*.45*k+.25;rig.legR.rotation.x=-Math.sin(t*1.6)*.45*k+.25;rig.head.rotation.x=-.25}
       if(m.punchT>0&&!(m._pp>0)&&npcArmed(m)&&dpl<60){const L=NPC_SW[m.held&&m.held.mclass]||NPC_SW[(m.held?m.held.name:m.look&&m.look.held||'').toLowerCase()]||NPC_SW._;m._swN=((m._swN||0)+1)%L.length;const h=npcHand(m)||rig.hand;m._sw={t:.09,d:.5,k:L[m._swN],h,r:rig.armR.quaternion.clone(),l:rig.armL.quaternion.clone(),q:new THREE.Quaternion(),rq:h.quaternion.clone()}}
       m._pp=m.punchT;if(m._sw){const W=m._sw;if(m.punchT>0)m.punchT-=dt;W.t+=dt;const k=Math.min(1,W.t/W.d);if(k>=1||m.dead||m.sit||m.swim||m._aimPose){m._sw=null;rig.armR.rotation.y=rig.armR.rotation.z=rig.armL.rotation.y=rig.armL.rotation.z=0;W.h.quaternion.identity()}else{rig.armL.rotation.set(-.5-.4*Math.sin(k*Math.PI),0,0);if(meleePose(rig.armR,rig.armL,W.h,W.k,k,.62,{r:W.r,l:W.l,h:W.rq},null))W.q.copy(W.h.quaternion);else m._sw=null}}
       else if(m.punchT>0){m.punchT-=dt;rig.armR.rotation.set(-1.7,0,0);rig.armL.rotation.set(-1.2,0,0)}else if(hostile&&dpl<4&&!(m.held&&m.held.type==='gun')){rig.armL.rotation.x=-.9;rig.armR.rotation.x=-.9}
       // someone shooting a gun keeps it raised and steady between shots (each shot just kicks it a little), and lowers it a few seconds after the last one
       // a firefighter with a hose, spraying or just dragging it to the next spot, has their axe put away until they let go of it
-      {const hol=!hostile&&copAtRest(m),hs=!!(m.hose||m._hose&&m._hose.visible)||handsFull(m)||!hostile&&seatStows(m)||(MP.role&&!hldMine(m)?!!m._netHid:hol);if(hs!==!!m._hoseHid||hs||m.hose){m._hoseHid=hs;const hh=npcHand(m);if(hh)for(const c of hh.children)if(!m.seat||c!==m.seat.cup)c.visible=!hs}}
+      {const hol=!hostile&&copAtRest(m),hs=!!(m.ladK||m.hose||m._hose&&m._hose.visible)||handsFull(m)||!hostile&&seatStows(m)||(MP.role&&!hldMine(m)?!!m._netHid:hol);if(hs!==!!m._hoseHid||hs||m.hose){m._hoseHid=hs;const hh=npcHand(m);if(hh)for(const c of hh.children)if(!m.seat||c!==m.seat.cup)c.visible=!hs}}
       if(m.hose){const q=m.hose.p||0;rig.armR.rotation.set(-1.5-q,-.18,0);rig.armL.rotation.set(-1.45-q,.62,.05);m._aimPose=1}else{const bw=m.held&&m.held.type==='bow',aiming=m.held&&(m.held.type==='gun'||bw)&&!m.swim&&!(m.fear&&m.fear.cower)&&!(m.disSafe&&m.disSafe.climb)&&(m.gunAimTo>performance.now()||(hostile&&dpl<40)||(m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&!m.cmd.target.dead&&!(m.cmd.target.crim&&m.cmd.target.crim.st!=='fight')));
         if(aiming){const k=m.kickT>0?(m.kickT-=dt,Math.max(0,m.kickT)/.12):0,two=twoGun(m.held);// arms, gun and head all tip up or down to whoever they're aiming at, on a roof or down in the street
           const tg=m.cmd&&m.cmd.type==='fight'&&m.cmd.target&&m.cmd.target.pos&&!m.cmd.target.dead?m.cmd.target.pos:m.crim&&m.crim.v?m.crim.v.pos:P.pos,el=Math.max(-1.15,Math.min(1.25,Math.atan2(tg.y-p.y,Math.max(.6,Math.hypot(tg.x-p.x,tg.z-p.z)))));m._el=(m._el||0)+(el-(m._el||0))*Math.min(1,dt*9);const u=m._el;
           rig.armR.rotation.set(-1.55-u+k*.3,-.12,0);if(two)rig.armL.rotation.set(-1.5-u+k*.25,.78,.05);else rig.armL.rotation.set(-1.5-u+k*.25,.42,.12);{const hh=npcHand(m);if(bw&&hh){const G=_gh,sg=Math.sign(rig.armR.position.x)||1,c=Math.cos(u),s2=Math.sin(u),d=Math.min(1,.35+.65*Math.max(0,1-(m.atkT||0)*1.4));G.p.set(-sg*.18,s2,c).normalize();rig.armR.quaternion.setFromUnitVectors(G.dn,G.p);hh.quaternion.identity();G.t.copy(rig.armR.position).addScaledVector(G.p,.6);G.p.set(0,s2,c).multiplyScalar(-(.08+.3*d)).add(G.t).sub(rig.armL.position).normalize();rig.armL.quaternion.setFromUnitVectors(G.dn,G.p)}else if(hh&&hh.parent===rig.armR&&!(m.held.proj&&m.held.proj.thrown)&&!SLING_LIKE.test(m.held.gclass||''))gunHold(rig.armR,rig.armL,hh,1,{two,up:1,p:u,kick:k})}if(rig.head)rig.head.rotation.x=-u*.72;m._aimPose=1}
         else if(m._aimPose){m._aimPose=0;{const hh=npcHand(m);if(hh)hh.quaternion.identity()}rig.armR.rotation.y=rig.armR.rotation.z=rig.armL.rotation.y=rig.armL.rotation.z=0}}
+      if(m.ladK){rig.armL.rotation.set(-2.5,0,-.25);rig.armR.rotation.set(-1.9,0,-.5);m._cfd=1}
       if(m.cuffed){rig.armL.rotation.set(.62,0,.42);rig.armR.rotation.set(.62,0,-.42);m._cfd=1}else if(m._cfd){m._cfd=0;rig.armL.rotation.y=rig.armL.rotation.z=rig.armR.rotation.y=rig.armR.rotation.z=0}
       if(m.tagT>0){m.tagT-=dt;const q=clock.elapsedTime*3.1;rig.armR.rotation.set(-1.75-Math.sin(q*1.7)*.35,Math.sin(q)*.4,0);m._cfd=1}else if(m.cufT>0){m.cufT-=dt;const q=Math.sin(clock.elapsedTime*6)*.06;rig.armR.rotation.set(-.95+q,-.22,0);rig.armL.rotation.set(-.95-q,.22,0);m._cfd=1}
       if(m.sprA>0){m.sprA-=dt;const a=Math.min(1,m.sprA*5),q=Math.sin(clock.elapsedTime*16)*.05;rig.armL.rotation.set(rig.armL.rotation.x*(1-a)+(-1.75+q)*a,.55*a,0);rig.armR.rotation.set(rig.armR.rotation.x*(1-a)+(-1.6-q)*a,-.6*a,0)}
@@ -17976,7 +17993,7 @@ wheelchair(t){const C=propCols(t,['#3a3e46','#2a5ad1']),g=G();g.box(0,8,2,12,2,1
 hospitalbed(t){const g=G();g.box(0,10,0,16,3,34,pc_('#c9ced6'));g.box(0,13,0,16,3,34,pc_('#f4f4f4'));g.box(1,16,10,14,1,24,pc_('#9fd0f0'));g.box(2,16,1,12,2,6,pc_('#ffffff'));g.box(0,10,-1,16,12,1,pc_('#9aa3ad'));for(const x of[0,15])for(const z of[1,32]){g.box(x,2,z,1,8,1,pc_('#9aa3ad'));g.set(x,0,z,pc_('#22252b'));g.set(x,1,z,pc_('#22252b'))}g.box(18,0,30,1,34,1,pc_('#c9ced6'));g.box(15,11,30,3,1,1,pc_('#9aa3ad'));g.box(16,32,30,4,1,1,pc_('#c9ced6'));g.box(17,26,30,2,5,1,gglow('#dfeeff'));return{g,sc:1/16}},
 ivstand(t){const g=G(),S=pc_('#c9ced6'),Sd=pc_('#9aa3ad'),K=pc_('#22252b');for(let k=0;k<5;k++){const a=k/5*Math.PI*2,x=Math.round(Math.cos(a)*5),z=Math.round(Math.sin(a)*5);g.line([0,1,0],[x,1,z],Sd);g.set(x,0,z,K)}g.cyl('y',0,1,0,1.2,30,(a,b,k)=>k===14?Sd:S);g.box(-4,30,0,9,1,1,S);for(const x of[-4,4])g.set(x,29,0,S);g.box(-5,23,-1,3,6,2,gglow('#dfeeff'));g.box(-4,22,0,1,1,1,Sd);for(let y=10;y<22;y++)g.set(-4+Math.round((22-y)*.15),y,1,pc_('#e8f0f8'));return{g,sc:1/16}},
 firstaid(t){const g=G();g.box(0,0,0,12,8,4,pc_('#f4f4f4'));for(let k=-2;k<=2;k++){g.set(6+k,4,4,pc_('#d8352a'));g.set(6,4+k,4,pc_('#d8352a'))}g.box(4,8,1,4,2,2,pc_('#9aa3ad'));return{g,sc:1/16}},
-extinguisher(t){const g=G();g.cyl('y',0,0,0,3,14,pc_('#d8352a'));g.box(-1,14,-1,3,2,3,pc_('#22252b'));g.box(1,15,-1,4,1,2,pc_('#22252b'));g.line([0,15,0],[3,5,3],pc_('#22252b'));g.box(-2,9,3,5,3,1,pc_('#f4f4f4'));return{g,sc:1/16}},
+extinguisher(t){return{g:exgVox(G(),'all'),sc:1/36}},
 // tech
 laptop(t){const C=propCols(t,['#9aa3ad','#22252b']),g=G();g.box(0,0,0,16,1,11,pc_(C.a));for(let x=1;x<15;x++)for(let z=1;z<7;z++)if((x+z)%2)g.set(x,1,z,pc_(C.b));g.box(6,1,8,4,0,2,pc_(sh_?C.b:C.b));g.box(0,1,11,16,10,1,(x,y)=>(x===0||x===15||y===1||y===10)?pc_(C.a):gglow((x+y)%5===0?'#6ab8ff':'#2a5aa8'));return{g,sc:1/16}},
 computer(t){const C=propCols(t,['#22252b','#9aa3ad']),g=G();g.box(0,0,0,6,16,14,pc_(C.a));g.set(3,13,14,gglow('#5aff7a'));g.box(8,0,4,6,1,4,pc_(C.a));g.box(10,1,5,2,4,2,pc_(C.a));g.box(5,5,6,14,10,1,(x,y)=>(x===5||x===18||y===5||y===14)?pc_(C.a):gglow((x*3+y)%7===0?'#6ab8ff':'#1d3a8a'));g.box(6,0,10,12,1,4,pc_(C.b));return{g,sc:1/16}},
@@ -20235,7 +20252,7 @@ const GUN2=[
  ['firehose',/firefighting hose|firefighter'?s? hose/,'flamethrower','Fire Hose',{rate:18,automatic:true,speed:30,size:.3,color:'#a9dcf5',gravity:7,dmg:0,knockback:6,spread:.03,breaks:false,range:22,douse:true},()=>hoseModel('#b5382f','#c9a24a','#d8c89a')],
  ['gardenhose',/\b(garden|water) ?hose\b|\bhose ?pipes?\b|\bhoses?\b/,'pistol','Garden Hose',{rate:14,automatic:true,speed:17,size:.18,color:'#b8e4f8',gravity:9,dmg:0,knockback:1,spread:.05,breaks:false,range:9,douse:true},()=>hoseModel('#2f8a3a','#3a3e46','#3f9a4a')],
  ['watercannon',/water ?cannon/,'launcher','Water Cannon',{rate:16,automatic:true,speed:34,size:.42,color:'#9fd6f2',gravity:7,dmg:0,knockback:9,spread:.05,breaks:false,range:26,douse:true},{R:13,L:9,bore:3,stock:'solid',fore:'rail',c1:'#3a6f9a',c2:'#c9ced6'}],
- ['extinguisher',/fire ?extinguisher|extinguisher/,'pistol','Fire Extinguisher',{rate:20,automatic:true,speed:16,size:.2,color:'#eef4ff',gravity:4,dmg:0,knockback:3,spread:.09,breaks:false,range:7,douse:true,foam:true},()=>{const g=G(),R=gcol('#d8352a'),Rd=gcol('#a8262a'),K=gcol('#2a2d33'),S=gcol('#c9ced6');g.cyl('y',0,0,0,2.2,11,(a,b,k)=>k===0||k===10?Rd:R);g.box(-1,11,-1,3,2,3,S);g.box(0,13,-1,1,1,6,K);g.box(-1,12,2,3,1,4,K);return g.pack()}],
+ ['extinguisher',/fire ?extinguisher|extinguisher/,'pistol','Fire Extinguisher',{rate:20,automatic:true,speed:16,size:.2,color:'#eef4ff',gravity:4,dmg:0,knockback:3,spread:.09,breaks:false,range:7,douse:true,foam:true},()=>exgAll()],
  ['flaregun',/flare gun|flare pistol/,'pistol','Flare Gun',{rate:1,speed:34,gravity:6,size:.24,color:'#ff6a1a',fx:'fire',dmg:12},{R:6,L:5,bore:2,c1:'#f08a24',c2:'#d8352a'}],
  ['stungun',/\btasers?\b|\bstun ?-?guns?\b|cattle ?prod|electro ?shock|shock ?pistol/,'pistol','Stun Gun',{rate:.8,automatic:false,speed:52,size:.07,color:'#ffe26a',dmg:3,knockback:0,special:'stun',range:11,breaks:false},()=>{const g=G(),Y=gcol('#e2c23a'),YD=gcol('#c2a22c'),K=gcol('#23262c'),KL=gcol('#3a3e46');g.box(-2,6,-2,4,5,13,(x,y,z)=>y===6||z>8?K:(y===10?YD:Y));g.box(-2,-1,-2,4,8,4,(x,y)=>y%2?K:KL);g.box(-1,4,2,2,1,3,K);g.box(-2,7,11,4,3,1,gcol('#b8322a'));g.set(-1,8,12,gcol('#c9ced6'));g.set(0,8,12,gcol('#c9ced6'));g.set(0,11,3,gglow('#7aff7a'));return g.pack()}],
  ['tranq',/tranq(uili[sz]er)?( gun| rifle| dart)?|dart gun|sleep gun/,'rifle','Tranquiliser Gun',{rate:1.2,automatic:false,speed:60,size:.1,color:'#5ad1ff',dmg:2,special:'tranq'},{R:9,L:12,stock:'skel',scope:'dot',c1:'#5a6a7a'}],
@@ -22944,7 +22961,7 @@ function autoDispatchTick(dt){const A=AUTO_SOS;A.t-=dt;if(A.t>0)return;A.t=2;if(
 const SOS_MARK={police:['Police','#4a8aff'],ambulance:['Ambulance','#ff5a6a'],fire:['Fire brigade','#ff8a2a']};
 function sosMark(S){const c=S.c,m=SOS_MARK[S.k];if(!c||!c.e||!m)return;setWaypoint(c.e.b.position.x,c.e.b.position.z,m[0],{keep:true,col:m[1]});WPT.sos=S}
 function sosUnmark(S){if(WPT.sos===S)clearWaypoint()}
-function sosTick(dt){for(const S of SOS.calls.slice()){S.t+=dt;const c=S.c;if(S.air){try{airTick(S,dt)}catch(er){console.error(er);SOS.calls.splice(SOS.calls.indexOf(S),1);try{removeDyn(c.e)}catch(_){}}continue}if(!LC.cars.includes(c)){for(const m of S.crew)sosFxDrop(m);if(S._mj){scene.remove(S._mj);S._mj.geometry.dispose();S._mj=null}sosUnmark(S);SOS.calls.splice(SOS.calls.indexOf(S),1);continue}const p=c.e.b.position;
+function sosTick(dt){if(LADS.all.size){const live=new Set();for(const S of SOS.calls)if(S.lad){ladTidy(S);if(S.lad&&S.lad.g)live.add(S.lad.g)}for(const q of FFX.lads.values())live.add(q.g);for(const g of[...LADS.all])if(!live.has(g))ladDrop(g)}for(const S of SOS.calls.slice()){S.t+=dt;const c=S.c;if(S.air){try{airTick(S,dt)}catch(er){console.error(er);SOS.calls.splice(SOS.calls.indexOf(S),1);try{removeDyn(c.e)}catch(_){}}continue}if(!LC.cars.includes(c)){for(const m of S.crew)sosFxDrop(m);if(S._mj){scene.remove(S._mj);S._mj.geometry.dispose();S._mj=null}sosUnmark(S);SOS.calls.splice(SOS.calls.indexOf(S),1);continue}const p=c.e.b.position;
   if(WPT.sos===S){if(S.state==='coming'){WPT.at.x=p.x;WPT.at.z=p.z}else clearWaypoint()}
   const who=pidPos(S.pid)||S.sc;
   // held up within sight of it (someone in the road, a jam): get out and go the rest of the way on foot
@@ -23018,29 +23035,102 @@ function sosLos(ax,ay,az,bx,by,bz){const dx=bx-ax,dy=by-ay,dz=bz-az,L=Math.hypot
 const sosH=o=>(o.rig&&o.rig.height||1.7)*(o.g&&o.g.scale?o.g.scale.y:1);
 function sosNoz(o){const h=sosH(o);return{x:o.pos.x+Math.sin(o.yaw)*.55,y:o.pos.y+h*.62,z:o.pos.z+Math.cos(o.yaw)*.55}}
 function sosCanHit(o,T){const h=sosH(o),a=Math.atan2(T.x-o.pos.x,T.z-o.pos.z),nx=o.pos.x+Math.sin(a)*.55,ny=o.pos.y+h*.62,nz=o.pos.z+Math.cos(a)*.55;if(Math.hypot(T.x-nx,T.y-ny,T.z-nz)>12.5||T.y-ny>9.5)return false;return sosLos(nx,ny,nz,T.x,T.y,T.z)}
-// water: a stream of droplets along an arc from the nozzle to what it's aimed at
 const SOSFX={pm:null,hm:null};
-function jetMake(){if(!SOSFX.pm)SOSFX.pm=new THREE.PointsMaterial({color:0xd8eeff,size:.22,transparent:true,opacity:.85,depthWrite:false});const N=56,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(N*3),3));const p=new THREE.Points(g,SOSFX.pm);p.frustumCulled=false;p.N=N;p.ph=Math.random();scene.add(p);return p}
-function jetSet(j,ax,ay,az,bx,by,bz,dt){j.visible=true;j.ph=(j.ph+dt*1.5)%1;const a=j.geometry.attributes.position.array,L=Math.hypot(bx-ax,by-ay,bz-az),h=Math.min(2.6,L*.13),t=clock.elapsedTime;
-  for(let k=0;k<j.N;k++){const u=(k/j.N+j.ph)%1,s=.03+u*u*.45,jx=Math.sin(k*12.99+t*23)*s,jz=Math.sin(k*78.23+t*19)*s,jy=Math.sin(k*37.7+t*29)*s*.6;a[k*3]=ax+(bx-ax)*u+jx;a[k*3+1]=ay+(by-ay)*u+h*4*u*(1-u)+jy;a[k*3+2]=az+(bz-az)*u+jz}
-  j.geometry.attributes.position.needsUpdate=true}
+// ---- water with some weight to it: a solid stream that stretches out and breaks up, thrown drops, and a burst where it lands
+const JET_N=22,JET_D=70,_jm=new THREE.Matrix4(),_jq=new THREE.Quaternion(),_jp=new THREE.Vector3(),_js=new THREE.Vector3(),_jd=new THREE.Vector3(),_jy=new THREE.Vector3(0,1,0),_ju=new THREE.Vector3(),_jw=new THREE.Vector3();
+function jetMake(k=1){if(!SOSFX.pm){SOSFX.pm=new THREE.MeshBasicMaterial({color:0xbfe2f7,transparent:true,opacity:.72,depthWrite:false,fog:true});SOSFX.pw=new THREE.MeshBasicMaterial({color:0xf2faff,transparent:true,opacity:.9,depthWrite:false,fog:true})}
+  const g=new THREE.BufferGeometry(),n=JET_N+1,ix=[];g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*5*3),3).setUsage(THREE.DynamicDrawUsage));for(let i=0;i<JET_N;i++)for(let a=0;a<5;a++){const b=(a+1)%5,p=i*5;ix.push(p+a,p+5+a,p+b,p+b,p+5+a,p+5+b)}g.setIndex(ix);
+  const m=new THREE.Mesh(g,SOSFX.pm);m.frustumCulled=false;m.renderOrder=5;m.k=k;m.ph=Math.random();const d=m.drops=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),SOSFX.pw,JET_D);d.frustumCulled=false;d.renderOrder=6;d.raycast=()=>{};m.raycast=()=>{};m.add(d);scene.add(m);return m}
+function jetSet(j,ax,ay,az,bx,by,bz,dt){j.visible=true;const k=j.k||1,t=clock.elapsedTime,dx=bx-ax,dy=by-ay,dz=bz-az,L=Math.hypot(dx,dy,dz)||1,h=Math.min(2.4,L*.11),A=j.geometry.attributes.position.array;j.ph=(j.ph+dt*(2.1+7/L))%1;
+  const pt=(u,o)=>o.set(ax+dx*u,ay+dy*u+h*4*u*(1-u),az+dz*u);_ju.set(-dz,0,dx);if(_ju.lengthSq()<1e-4)_ju.set(1,0,0);_ju.normalize();
+  for(let i=0;i<=JET_N;i++){const u=i/JET_N;pt(u,_jp);_jd.set(dx,dy+h*4*(1-2*u),dz).normalize();_jw.crossVectors(_ju,_jd);const r=k*(.034+.085*u+.05*u*u)*(1+.28*Math.sin(u*L*3.1-t*46)*u)*(u>.97?.55:1);for(let a=0;a<5;a++){const q=a/5*6.283+u*3,c=Math.cos(q)*r*(1+.25*Math.sin(t*31+a*2+u*19)*u),s=Math.sin(q)*r,o=(i*5+a)*3;A[o]=_jp.x+_ju.x*c+_jw.x*s;A[o+1]=_jp.y+_ju.y*c+_jw.y*s;A[o+2]=_jp.z+_ju.z*c+_jw.z*s}}
+  j.geometry.attributes.position.needsUpdate=true;const D=j.drops,nb=Math.round(JET_D*.4);
+  for(let i=0;i<JET_D;i++){const a=Math.sin(i*12.99)*43758.5,r1=a-Math.floor(a),b=Math.sin(i*78.23)*12543.3,r2=b-Math.floor(b);let s;
+    if(i>=nb){const u=(r1+j.ph)%1;pt(u,_jp);const w=k*(.05+.34*u*u);_jp.x+=_ju.x*(r2-.5)*2*w;_jp.z+=_ju.z*(r2-.5)*2*w;_jp.y+=Math.sin(i*5.1)*w*.7-u*u*.1;s=k*(.03+.055*r2)*(1-.35*u)}
+    else{const u=(r1+j.ph*1.3)%1,q=r2*6.283,v=.35+1.15*r1;_jp.set(bx+Math.cos(q)*v*u*k,by+(1.5+r2)*u*k*.8-2.6*u*u*k,bz+Math.sin(q)*v*u*k);s=k*(.05+.07*r2)*(1-u)}
+    _jq.setFromAxisAngle(_jy,i+t*3);_jm.compose(_jp,_jq,_js.set(s,s,s));D.setMatrixAt(i,_jm)}
+  D.instanceMatrix.needsUpdate=true}
+// the branch: a brass and black nozzle with a pistol grip, held in both hands. Its tip is where the water leaves
+function nozMake(big){const g=G(),B=gcol('#c9a24a'),Bd=gcol('#9a7a34'),K=gcol('#2a2d33'),R=gcol('#a8262b'),S=gcol('#c9ced6'),n=big?1.7:1;g.cyl('z',0,0,-6,2,4,(a,b,k)=>k===0?R:K);g.cyl('z',0,0,-2,1.5,8,(a,b,k)=>k%3===2?Bd:B);g.cyl('z',0,0,6,2.3,3,(a,b,k)=>k===1?S:K);g.box(-1,-5,-3,2,4,2,K);g.box(-1,2,-3,2,1,5,S);g.box(-1,3,-3,2,2,1,S);
+  const md=g.pack(),m=modelMesh(md),s=(big?.9:.62)/Math.max(md.nx,md.ny,md.nz);m.scale.setScalar(s);m.traverse(o=>{o.castShadow=true});const h=new THREE.Group();h.add(m);h.tip=(big?.9:.62)*.42;h.rotation.order='YXZ';scene.add(h);return h}
+// put it where the hands are, pointing where it's aimed, and say where its tip is
+function nozSet(o,yw,p,x,y,z){if(!o._noz)o._noz=nozMake();const n=o._noz;n.visible=true;n.position.set(x,y,z);n.rotation.set(-p,yw,0);const c=Math.cos(p)*n.tip;return{x:x+Math.sin(yw)*c,y:y+Math.sin(p)*n.tip,z:z+Math.cos(yw)*c}}
+function ffNoz(o){const N=sosNoz(o);return nozSet(o,o.yaw+(o.hose&&o.hose.t||0),o.hose&&o.hose.p||0,N.x,N.y,N.z)}
+
+// ---- LADDERS. Fires above the ground floor and below about five storeys: one of the crew carries a ladder over from the engine, stands it up against the wall, runs it out, climbs it and works from the top
+const LADS={all:new Set()};
+function ladMesh(){const al=new THREE.MeshLambertMaterial({color:0xc4cad2}),dk=new THREE.MeshLambertMaterial({color:0x8d949e}),rd=new THREE.MeshLambertMaterial({color:0xc23a30}),g=new THREE.Group(),S=[];g.rotation.order='YXZ';
+  for(let i=0;i<3;i++){const w=.58-i*.08,s=new THREE.Group(),bx=(a,b,c,m,x,y,z)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(a,b,c),m);q.position.set(x,y,z);q.castShadow=true;s.add(q)};for(const x of[-w/2,w/2]){bx(.055,LAD_S,.085,al,x,LAD_S/2,0);bx(.07,.16,.1,i===2?rd:dk,x,i===2?LAD_S-.08:.08,0)}for(let y=.3;y<LAD_S-.1;y+=.31)bx(w,.04,.04,dk,0,y,0);s.position.z=-i*.075;g.add(s);S.push(s)}
+  g.S=S;scene.add(g);LADS.all.add(g);return g}
+const LAD_S=5.4,ladLen=(g,L)=>{const e=Math.max(0,L-LAD_S)/2;g.S[1].position.y=e;g.S[2].position.y=e*2};
+function ladDrop(g){if(!g)return;scene.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose()});LADS.all.delete(g)}
+// where it could stand: open air from the pavement to the fire, a wall to lean on, and a clear shot from the top
+function ladPick(S,cells,cp){const y0=Math.round(cp.y-.6),C=cells.filter(f=>f.y-y0>=3&&f.y-y0<=17&&!(S.ladBad&&S.ladBad.has(I(f.x,f.y,f.z)))).sort((a,b)=>(S.hot.has(I(b.x,b.y,b.z))?9:0)-(S.hot.has(I(a.x,a.y,a.z))?9:0)+(Math.hypot(a.x-cp.x,a.z-cp.z)-Math.hypot(b.x-cp.x,b.z-cp.z))*.2).slice(0,14);
+  const air=(x,y,z)=>{const v=getRaw(x,y,z);return!v||NONSOLID.has(v)};
+  for(const f of C){let best=null;for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]])for(let k=1;k<=8;k++){const x=f.x-dx*k,z=f.z-dz*k;if(!inB(x,1,z))break;const gy=floorAt(x,z,y0+1.2);if(gy==null||Math.abs(gy-y0)>2.2)continue;let ok=true;for(let y=gy;y<=f.y+3&&ok;y++)if(!air(x,y,z))ok=false;if(!ok)continue;if(!skyOpen(x,f.y+2,z))break;
+      const H2=Math.max(3,Math.min(15.5,f.y+1.5-gy)),b=Math.max(1,H2*.27),bx=x+.5-dx*(b-.5),bz=z+.5-dz*(b-.5),fx=Math.floor(bx),fz=Math.floor(bz),fy=floorAt(fx,fz,gy+1);if(fy==null||Math.abs(fy-gy)>.6||RT_RAIL(fx,fz))break;
+      for(let q=.15;q<1&&ok;q+=.08)if(!air(Math.floor(bx+dx*b*q),Math.floor(gy+H2*q+.4),Math.floor(bz+dz*b*q)))ok=false;if(!ok)break;const A0={x:bx,y:fy,z:bz,dx,dz,th:Math.atan2(b,H2)};ladAt(A0,Math.hypot(b,H2)-1.15,_lv);if(!sosLos(_lv.x+dx*.35,_lv.y+1.2,_lv.z+dz*.35,f.x+.5,f.y+.4,f.z+.5))break;
+      const c=k+Math.hypot(bx-cp.x,bz-cp.z)*.12;if(!best||c<best.c)best={c,f,x:bx,y:fy,z:bz,dx,dz,H:H2,b};break}
+    if(best){const L=Math.hypot(best.b,best.H)+.9;return Object.assign(best,{th:Math.atan2(best.b,best.H),L,yaw:Math.atan2(best.dx,best.dz)})}(S.ladBad||(S.ladBad=new Set())).add(I(f.x,f.y,f.z))}
+  return null}
+const skyOpen=(x,y,z)=>{for(let k=0;k<5;k++)if(getRaw(x,y+k,z))return false;return true},RT_RAIL=(x,z)=>railZone.has(x+W*z);
+// the climber's feet and lean at a point s along the ladder
+function ladAt(A,s,o){const st=Math.sin(A.th),ct=Math.cos(A.th);return o.set(A.x+A.dx*(s*st-ct*.34),A.y+s*ct+st*.34-.05,A.z+A.dz*(s*st-ct*.34))}
+const ladE=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)},_lv=new THREE.Vector3(),_le=new THREE.Euler(),_lq=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2);
+function ladPlace(A,g,o){const a=A.ang;g.visible=true;
+  if(A.st==='carry'||A.st==='back'){const h=sosH(o),y=o.g.rotation.y,c=Math.cos(y),n=Math.sin(y);g.quaternion.setFromEuler(_le.set(Math.PI/2-.05,y,0,'YXZ')).multiply(_lq);g.position.set(o.g.position.x-n*LAD_S*.46-c*.36,o.g.position.y+h*.8,o.g.position.z-c*LAD_S*.46+n*.36);ladLen(g,LAD_S);return}
+  g.rotation.set(a,A.yaw,0);g.position.set(A.x,A.y+.03,A.z);ladLen(g,A.len)}
+// takes the man's place in the ordinary movement while he's working the ladder. Poses are set here, over the top of whatever he was doing
+function ladStep(m,dt){const A=m.ladC;if(!A)return false;const rig=m.rig,g=m.g;m.walk=false;m.vy=0;m.flee=0;m.path=null;
+  const set=(x,y,z,yw,rx)=>{m.pos.set(x,y,z);g.position.copy(m.pos);m.yaw=yw;g.rotation.set(rx,yw,0)};let e=null,kL=0,kR=0,eL=-.2,eR=-.2;
+  if(A.up){const s=A.s;ladAt(A,s,_lv);const tw=A.tw||0;set(_lv.x,_lv.y,_lv.z,A.yaw+tw*.45,A.th*.9);const q=climbJ(s*1.06);rig.legL.rotation.set(q.lL,0,-.05);rig.legR.rotation.set(q.lR,0,.05);kL=q.kL;kR=q.kR;
+    if(A.st==='top'){rig.legL.rotation.x=-.95;kL=1.5;rig.legR.rotation.x=-.12;kR=.15;const p=(m.hose&&m.hose.p||0)+A.th*.9;rig.armR.rotation.set(-1.45-p,-.18+tw*.55,0);rig.armL.rotation.set(-1.4-p,.62+tw*.55,.05);eL=eR=0}
+    else{rig.armL.rotation.set(q.aL,0,.13);rig.armR.rotation.set(q.aR,0,-.13);eL=q.eL;eR=q.eR}}
+  else{const a=Math.PI/2+A.ang,d=A.st==='raise'||A.st==='lower'?Math.max(.62,Math.min(4.6,1.75/Math.max(.05,Math.tan(Math.min(1.52,Math.max(.02,a)))))):.62,x=A.x-A.dx*d,z=A.z-A.dz*d,y=floorAt(Math.floor(x),Math.floor(z),A.y+.6);set(x,y==null||Math.abs(y-A.y)>1?A.y:y,z,A.yaw,0);
+    const w=A.len*6+A.ang*5,c=Math.sin(w),hi=Math.max(0,Math.min(1,(a-.2)/1.1));rig.armL.rotation.set(-1.5-hi*.75-c*.22,0,.1);rig.armR.rotation.set(-1.5-hi*.75+c*.22,0,-.1);eL=-.35-Math.max(0,c)*.6;eR=-.35-Math.max(0,-c)*.6;
+    if(A.st==='ext'||A.st==='ret'){rig.armL.rotation.set(-2.2-c*.55,0,.06);rig.armR.rotation.set(-2.2+c*.55,0,-.06);eL=-.2-Math.max(0,-c)*1.1;eR=-.2-Math.max(0,c)*1.1}
+    const v=(A.pd||d)-d;A.pd=d;A.wk=(A.wk||0)+Math.abs(v)*3;const sw=Math.sin(A.wk)*(Math.abs(v)>.001?.45:0);rig.legL.rotation.set(sw-.1,0,0);rig.legR.rotation.set(-sw+.12,0,0);kL=.15;kR=.1}
+  jointsOn(rig,true);const J=rig.jt;if(J){jointSet(J.kL,kL);jointSet(J.kR,kR);jointSet(J.eL,eL);jointSet(J.eR,eR);handBend(rig,eR)}
+  if(rig.head){rig.head.rotation.set(A.st==='up'?-.35:A.st==='down'?.3:A.st==='top'?-.05:-.45,(A.tw||0)*.4,0);headPivotFix(rig.head)}const hh=npcHand(m);if(hh)for(const q of hh.children)q.visible=false;m._hoseHid=true;m._aimPose=1;return true}
+// the whole job, a step at a time. Returns false when there's nothing more to do with it
+function ladWork(S,o,dt,cp){const A=S.lad;if(!A||A.o!==o)return false;A.t+=dt;const go=(st)=>{A.st=st;A.t=0},kill=()=>{ladDrop(A.g);o.ladC=null;o.ladK=false;S.lad=null;S.ladT=S.t+6;o.g.rotation.x=0;sosFxOff(o);return false};
+  if(A.g==null)A.g=ladMesh();const side=S.c.e.veh.hd;
+  if(A.st==='get'){A.g.visible=false;const near=Math.hypot(o.pos.x-cp.x,o.pos.z-cp.z)<4.6,r=near||sosMove(o,cp.x-Math.sin(side)*2.4,cp.y-.6,cp.z-Math.cos(side)*2.4,dt,2.6);if(near){o.cmd={type:'stay'};o.path=null;const w=Math.atan2(cp.x-o.pos.x,cp.z-o.pos.z);o.yaw+=Math.atan2(Math.sin(w-o.yaw),Math.cos(w-o.yaw))*Math.min(1,dt*8)}if(r===null||A.t>30)return kill();if(r===true&&(A.w=(A.w||0)+dt)>1.1){sosSay(S,o,'lad','Ladder coming through!');go('carry');o.ladK=true}return true}
+  if(A.st==='carry'){ladPlace(A,A.g,o);const r=sosMove(o,A.x-A.dx*1.1,A.y,A.z-A.dz*1.1,dt,1.5);if(r===null){A.nul=(A.nul||0)+dt;if(A.nul>5)return kill();o.navFail=null;o.breach=null;o.path=null;o.cmd={type:'stay'}}if(A.t>100)return kill();if(r===true){A.ang=-Math.PI/2+.05;A.len=LAD_S;A.pd=0;o.ladK=false;o.ladC=A;go('raise');try{SFX.play('clank',.4)}catch(e){}}return true}
+  o.cmd={type:'stay'};if(o._hose)o._hose.visible=A.up&&A.st!=='down';
+  if(A.st==='raise'){const k=ladE(A.t/2.6);A.ang=-Math.PI/2+.05+(Math.PI/2-.05)*k+(A.t>2.6?A.th*ladE((A.t-2.6)/.6):0);if(A.t>3.2){A.ang=A.th;go(A.L>LAD_S+.2?'ext':'up');try{SFX.play('clank',.5)}catch(e){}}}
+  else if(A.st==='ext'){const T=.6+(A.L-LAD_S)*.28;A.len=LAD_S+(A.L-LAD_S)*ladE(A.t/T);if(A.t>T){go('up');try{SFX.play('latch',.6)}catch(e){}}}
+  if(A.st==='up'){if(!A.up){A.up=1;A.s=0}A.top=A.L-2.05;A.s=Math.min(A.top,A.s+dt*1.55);if(A.s>=A.top-.01){go('top');sosSay(S,o,'ladt','Water on, up here!')}}
+  else if(A.st==='top'){let T=A.tg;if(!T||!FIRE.m.has(T.k)||(A.re=(A.re||0)-dt)<0){A.re=1.2;T=A.tg=null;const nx=o.pos.x,ny=o.pos.y+1.15,nz=o.pos.z;let bd=1e9;for(const f of S.cells||[]){const k=I(f.x,f.y,f.z);if(!FIRE.m.has(k))continue;const ax=f.x+.5-nx,az=f.z+.5-nz,ay=f.y+.4-ny,d=Math.hypot(ax,ay,az);if(d>14||ax*A.dx+az*A.dz<-.2||d>=bd)continue;if(!sosLos(nx+A.dx*.35,ny+.05,nz+A.dz*.35,f.x+.5,f.y+.4,f.z+.5))continue;bd=d;T=A.tg={k,x:f.x+.5,y:f.y+.4,z:f.z+.5}}}
+    if(T){A.idle=0;const w=Math.atan2(T.x-o.pos.x,T.z-o.pos.z)-A.yaw,tw=Math.max(-1.15,Math.min(1.15,Math.atan2(Math.sin(w),Math.cos(w))));A.tw=(A.tw||0)+(tw-(A.tw||0))*Math.min(1,dt*6);const N=sosNoz(o);o.hose={p:Math.max(-.9,Math.min(1.1,Math.atan2(T.y-N.y,Math.hypot(T.x-N.x,T.z-N.z)))),t:A.yaw+A.tw-o.yaw};const M=ffNoz(o);
+      if(!o._jet)o._jet=jetMake(1.25);o._jt=T;jetSet(o._jet,M.x,M.y,M.z,T.x,T.y,T.z,dt);A.sp=(A.sp||0)+dt;if(A.sp>.25){A.sp=0;const ok=sosLos(M.x,M.y,M.z,T.x,T.y,T.z);if(Array.isArray(ok)&&MP.role!=='client')try{breakAt(ok[0],ok[1],ok[2],.3,false)}catch(e){}ffWet(T,2.6)}}
+    else{if(o._jet)o._jet.visible=false;o.hose={p:-.1,t:0};A.tw=(A.tw||0)*.9;ffNoz(o);if((A.idle=(A.idle||0)+dt)>2.2||A.t>90){go('down');A.tw=0;if(o._noz)o._noz.visible=false}}}
+  else if(A.st==='down'){A.s-=dt*1.7;o.hose=null;if(o._jet)o._jet.visible=false;if(A.s<=0){A.s=0;A.up=0;go(A.len>LAD_S+.1?'ret':'lower')}}
+  else if(A.st==='ret'){const T=.5+(A.L-LAD_S)*.2;A.len=A.L-(A.L-LAD_S)*ladE(A.t/T);if(A.t>T)go('lower')}
+  else if(A.st==='lower'){const k=ladE(A.t/2.2);A.ang=A.th+(-Math.PI/2+.05-A.th)*k;if(A.t>2.2){o.ladC=null;o.g.rotation.x=0;o.ladK=true;go('back')}}
+  else if(A.st==='back'){ladPlace(A,A.g,o);const r=Math.hypot(o.pos.x-cp.x,o.pos.z-cp.z)<4.6||sosMove(o,cp.x-Math.sin(side)*2.4,cp.y-.6,cp.z-Math.cos(side)*2.4,dt,2.6);if(r!==false||A.t>70){kill();S.ladT=S.t+1.5;return false}return true}
+  if(S.lad){ladPlace(A,A.g,o);if(A.up)ffHoseRun(S,o,cp)}return true}
+function ffWet(T,r){fireOut(T.x,T.y,T.z,r);for(let k=0;k<2;k++)puff(T.x+(Math.random()-.5)*.8,T.y+.2,T.z+(Math.random()-.5)*.8,.55,'#e6f1fb');try{SFX.play('squirt',.25*Math.max(.15,1-Math.hypot(T.x-P.pos.x,T.z-P.pos.z)/40))}catch(e){}}
+// whoever was carrying or climbing it is gone (hurt, called away): it doesn't hang about in mid-air
+function ladTidy(S){const A=S&&S.lad;if(!A)return;const o=A.o;if(!o||o.dead||o.knock||!mobs.includes(o)||S.leaving||!SOS.calls.includes(S)){ladDrop(A.g);if(o){o.ladC=null;o.ladK=false;if(o.g&&!o.dead&&!o.knock){o.g.rotation.x=0;if(A.up){const y=floorAt(Math.floor(A.x),Math.floor(A.z),A.y+1);o.pos.set(A.x-A.dx,y==null?A.y:y,A.z-A.dz)}}}S.lad=null}}
 // the hose: from the engine (or the riser by the lift on an upper floor) along the floor to the nozzle in their hands
 function hoseSet(o,ax,ay,az,ay0,bx,by,bz,by0){const now=clock.elapsedTime;if(o._hose&&now-(o._hose.t||0)<.15){o._hose.visible=true;return}
-  const key=[ax,az,bx,by,bz].map(v=>Math.round(v*3)).join();if(o._hose&&o._hose.k===key){o._hose.visible=true;return}
+  const LA=o.ladC&&o.ladC.up?o.ladC:null,ex=bx,ey=by,ez=bz;if(LA){bx=LA.x-LA.dx*.5;bz=LA.z-LA.dz*.5;by0=LA.y}
+  const key=[ax,az,ex,ey,ez].map(v=>Math.round(v*3)).join();if(o._hose&&o._hose.k===key){o._hose.visible=true;return}
   if(!SOSFX.hm)SOSFX.hm=new THREE.MeshLambertMaterial({color:0xa8262b});const V=THREE.Vector3,pts=[new V(ax,ay,az)],len=Math.hypot(bx-ax,bz-az)||1,nx=-(bz-az)/len,nz=(bx-ax)/len;
   // the ground route from one end to the other, found again when either end has moved a couple of blocks; only if there's no way round at all does it go as the crow flies
   const rk=[ax,az,bx,bz].map(v=>Math.round(v/2)).join();if(o._hrk!==rk&&now-(o._hrt||0)>.5){o._hrk=rk;o._hrt=now;let r=null;try{r=navPath(ax,ay0+.2,az,bx,bz,5000)}catch(e){}o._hr=r&&r.reached&&r.pts.length>1?r.pts:null}
   if(o._hr){const R2=[];let px=ax,pz=az;for(const q of o._hr){const d=Math.hypot(q.x-px,q.z-pz),k=Math.max(1,Math.ceil(d/2.2));for(let i=1;i<=k;i++)R2.push([px+(q.x-px)*i/k,pz+(q.z-pz)*i/k,q.y]);px=q.x;pz=q.z}while(R2.length&&Math.hypot(R2[R2.length-1][0]-bx,R2[R2.length-1][1]-bz)<1.1)R2.pop();const st=Math.max(1,Math.ceil(R2.length/46));for(let i=0;i<R2.length;i+=st){const q=R2[i],fy=floorAt(Math.floor(q[0]),Math.floor(q[1]),q[2]+.3,true);pts.push(new V(q[0]+Math.sin(i*1.3+ax)*.1,(fy!=null&&Math.abs(fy-q[2])<1.6?fy:q[2])+.07,q[1]+Math.cos(i*1.1+az)*.1))}}
   else for(let n=9,i=1;i<n;i++){const u=i/n,w=Math.sin(u*Math.PI)*Math.min(1.2,len*.12)*Math.sin(u*5+ax),x=ax+(bx-ax)*u+nx*w,z=az+(bz-az)*u+nz*w,yr=ay0+(by0-ay0)*u,fy=floorAt(Math.floor(x),Math.floor(z),yr+.5);pts.push(new V(x,(fy!=null&&Math.abs(fy-yr)<2.5?fy:yr)+.07,z))}
-  pts.push(new V(bx-(bx-ax)/len*.35,by0+.25,bz-(bz-az)/len*.35),new V(bx,by,bz));
-  const geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),Math.min(150,pts.length*3),.055,5,false);
+  if(LA){const st=Math.sin(LA.th),ct=Math.cos(LA.th);for(let s=.4;s<LA.s+.3;s+=1.3)pts.push(new V(LA.x+LA.dx*(s*st-.12)+LA.dz*.2,LA.y+s*ct,LA.z+LA.dz*(s*st-.12)-LA.dx*.2));pts.push(new V(ex-LA.dx*.25+LA.dz*.16,ey-.3,ez-LA.dz*.25-LA.dx*.16),new V(ex,ey,ez))}else pts.push(new V(bx-(bx-ax)/len*.35,by0+.25,bz-(bz-az)/len*.35),new V(bx,by,bz));
+  const geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),Math.min(150,pts.length*3),.07,6,false);
   if(!o._hose){o._hose=new THREE.Mesh(geo,SOSFX.hm);o._hose.frustumCulled=false;scene.add(o._hose)}else{o._hose.geometry.dispose();o._hose.geometry=geo}o._hose.k=key;o._hose.t=now;o._hose.visible=true}
-function sosFxOff(o){if(o._jet)o._jet.visible=false;if(o._hose)o._hose.visible=false;o.hose=null;o.ffNz=false}
+function sosFxOff(o){if(o._noz)o._noz.visible=false;if(o._jet)o._jet.visible=false;if(o._hose)o._hose.visible=false;o.hose=null;o.ffNz=false}
 // the hose run: from the engine when they're on its level, else from the riser by the lift they came up in
-function ffHoseRun(S,o,cp){const N=sosNoz(o),side=S.c.e.veh.hd;const h=o._hs=Math.abs(o.pos.y-(cp.y-.6))<2.4?[cp.x-Math.cos(side)*1.2,cp.y-.1,cp.z+Math.sin(side)*1.2,cp.y-.7]:o.sp&&Math.abs(o.pos.y-o.sp.y)<2.2?[o.sp.x,o.sp.y+.9,o.sp.z,o.sp.y]:null;if(h)hoseSet(o,h[0],h[1],h[2],h[3],N.x,N.y-.05,N.z,o.pos.y);else if(o._hose)o._hose.visible=false}
+function ffHoseRun(S,o,cp){const M0=o.hose?ffNoz(o):null,N=sosNoz(o),side=S.c.e.veh.hd;const h=o._hs=Math.abs(o.pos.y-(cp.y-.6))<2.4?[cp.x-Math.cos(side)*1.2,cp.y-.1,cp.z+Math.sin(side)*1.2,cp.y-.7]:o.sp&&Math.abs(o.pos.y-o.sp.y)<2.2?[o.sp.x,o.sp.y+.9,o.sp.z,o.sp.y]:null;if(h)hoseSet(o,h[0],h[1],h[2],h[3],N.x,N.y-.05,N.z,o.pos.y);else if(o._hose)o._hose.visible=false}
 // friends don't run the crews, so the host tells them where each hose starts, what it's spraying and where the deck gun is aimed.
 // Their game draws it all from the firefighter as they see them, so the nozzle stays in those hands
-const FFX={send:0,had:false,in:null,at:0,crew:new Map(),guns:[],pt:0,pup:new Map(),ropes:[]};
+const FFX={send:0,had:false,in:null,at:0,crew:new Map(),lads:new Map(),guns:[],pt:0,pup:new Map(),ropes:[]};
 function ffxNet(dt){if(MP.role!=='host'||(FFX.send-=dt)>0)return;FFX.send=.15;const c=[],g=[],r=v=>+v.toFixed(2);
   for(const S of SOS.calls){if(S.k!=='fire')continue;
     if(S._mj&&S._mj.visible&&S.mtg&&S.c.e){const p=S.c.e.b.position,T=S.mtg.T;g.push([p.x,p.y+2.3,p.z,T.x,T.y,T.z].map(r))}
@@ -23049,7 +23139,8 @@ function ffxNet(dt){if(MP.role!=='host'||(FFX.send-=dt)>0)return;FFX.send=.15;co
   const a=[],rp=[];for(const S of SOS.calls){if(!S.air)continue;if(S.rope){const q=S.rope.position;rp.push([q.x,q.y,q.z,S.rope.scale.y].map(r))}
     for(const m of[...(S.climb||[]).map(q=>q.m),S.w&&S.w.m,S.w&&S.w.p]){if(!m||!m.g||m.g.parent!==scene||mobs.includes(m))continue;const L=m.g.userData.rag||{},R=m.g.rotation,q=m.g.position;
       a.push([m.nid||(m.nid=Math.random().toString(36).slice(2,10)),String(m.spec.t||''),m.spec.seed|0,...[q.x,q.y,q.z,R.y,R.x,L.legL?L.legL.rotation.x:0,L.armL?L.armL.rotation.x:0].map(r)])}}
-  const any=c.length>0||g.length>0||a.length>0||rp.length>0;if(any||FFX.had)bcast({t:'ffx',c,g,a,rp});FFX.had=any}
+  const ld=[];for(const S of SOS.calls){const A=S.lad;if(A&&A.g&&A.st!=='get'&&A.o.nid)ld.push([A.o.nid,A.st,...[A.x,A.y,A.z,A.dx,A.dz,A.th,A.ang,A.len,A.s,A.up,A.tw||0].map(r)])}
+  const any=c.length>0||g.length>0||a.length>0||rp.length>0||ld.length>0;if(any||FFX.had)bcast({t:'ffx',c,g,a,rp,ld});FFX.had=any}
 function ffxRecv(d){if(MP.role!=='client'||!Array.isArray(d.c)||!Array.isArray(d.g))return;FFX.in=d;FFX.at=performance.now()}
 // the winch and the climb aboard take people off the `mobs` list, so friends get them as stand-ins posed from the host's numbers
 function ffxAir(d,dt){const seen=new Set(),k=Math.min(1,dt*14);
@@ -23082,19 +23173,21 @@ function ffxTick(dt){ffxNet(dt);hldNet(dt);
     const old=FFX.crew.get(nid);if(old&&old!==m)sosFxDrop(old);FFX.crew.set(nid,m);live.add(nid);
     m.hose=Number.isFinite(p)?{p}:null;const N=sosNoz(m);
     if(nums(h,4))hoseSet(m,h[0],h[1],h[2],h[3],N.x,N.y-.05,N.z,m.pos.y);else if(m._hose)m._hose.visible=false;
-    if(nums(T,3)){if(!m._jet)m._jet=jetMake();jetSet(m._jet,N.x,N.y,N.z,T[0],T[1],T[2],dt);if(splash)wet(T)}else if(m._jet)m._jet.visible=false}
+    const M2=m.hose?ffNoz(m):N;if(nums(T,3)){if(!m._jet)m._jet=jetMake();jetSet(m._jet,M2.x,M2.y,M2.z,T[0],T[1],T[2],dt);if(splash)wet(T)}else if(m._jet)m._jet.visible=false}
   for(const[nid,m]of FFX.crew)if(!live.has(nid)){sosFxDrop(m);FFX.crew.delete(nid)}
   const G=d?d.g.filter(q=>nums(q,6)).slice(0,4):[];
-  G.forEach((q,i)=>{const j=FFX.guns[i]||(FFX.guns[i]=jetMake());jetSet(j,q[0],q[1],q[2],q[3],q[4],q[5],dt);if(splash)wet(q.slice(3))});
+  G.forEach((q,i)=>{const j=FFX.guns[i]||(FFX.guns[i]=jetMake(1.9));jetSet(j,q[0],q[1],q[2],q[3],q[4],q[5],dt);if(splash)wet(q.slice(3))});
+  {const now=new Set();for(const q of d&&Array.isArray(d.ld)?d.ld.slice(0,4):[]){if(!Array.isArray(q)||q.length!==13||!q.slice(2).every(Number.isFinite))continue;const m=mobById(q[0]);if(!m||!m.g)continue;now.add(q[0]);let A=FFX.lads.get(q[0]);if(!A)FFX.lads.set(q[0],A={g:ladMesh(),ang:q[8],len:q[9],s:q[10]});const k=Math.min(1,dt*10);A.st=String(q[1]);[A.x,A.y,A.z,A.dx,A.dz,A.th]=q.slice(2,8);A.yaw=Math.atan2(A.dx,A.dz);A.ang+=(q[8]-A.ang)*k;A.len+=(q[9]-A.len)*k;A.s+=(q[10]-A.s)*k;A.up=q[11];A.tw=q[12];A.o=m;m.ladC=A.st==='carry'||A.st==='back'?null:A;m.ladK=!m.ladC;ladPlace(A,A.g,m)}
+    for(const[id,A]of FFX.lads)if(!now.has(id)){if(A.o){A.o.ladC=null;A.o.ladK=false;if(A.o.g)A.o.g.rotation.x=0}ladDrop(A.g);FFX.lads.delete(id)}}
   while(FFX.guns.length>G.length){const j=FFX.guns.pop();scene.remove(j);j.geometry.dispose()}
   ffxAir(d,dt)}
-function sosFxDrop(o){for(const k of['_jet','_hose']){const q=o[k];if(q){scene.remove(q);q.geometry.dispose();o[k]=null}}o.hose=null;o.ffNz=false}
+function sosFxDrop(o){if(o._noz){scene.remove(o._noz);o._noz.traverse(q=>{if(q.geometry)q.geometry.dispose()});o._noz=null}for(const k of['_jet','_hose']){const q=o[k];if(q){scene.remove(q);q.geometry.dispose();o[k]=null}}o.hose=null;o.ffNz=false}
 function sosAddCrew(S,p){const cs=curSpawn;let m=null;try{curSpawn=null;const a=Math.random()*6.28;m=spawnMob({k:'person',t:S.crewT||S.role,seed:Math.floor(Math.random()*999)},{x:p.x+Math.cos(a)*2.5,z:p.z+Math.sin(a)*2.5,f:0})}catch(e){m=null}finally{curSpawn=cs}if(m){m.ambient=true;m.noWarp=true;m.cmd={type:'stay'};S.crew.push(m)}return m}
 function sosSay(S,m,key,t){S.said=S.said||{};if(!m||S.said[key])return;S.said[key]=1;mobSay(m,t)}
 // spray what the nozzle's aimed at; breaking a window in the way first
 function ffSpray(S,o,T,dt,onHit){o.cmd={type:'stay'};o.path=null;const a=Math.atan2(T.x-o.pos.x,T.z-o.pos.z);o.yaw+=Math.atan2(Math.sin(a-o.yaw),Math.cos(a-o.yaw))*Math.min(1,dt*8);
   const N=sosNoz(o),hd=Math.hypot(T.x-N.x,T.z-N.z);o.hose={p:Math.max(-.5,Math.min(1.1,Math.atan2(T.y-N.y,hd)))};
-  if(!o._jet)o._jet=jetMake();o._jt=T;jetSet(o._jet,N.x,N.y,N.z,T.x,T.y,T.z,dt);
+  const M=ffNoz(o);if(!o._jet)o._jet=jetMake();o._jt=T;jetSet(o._jet,M.x,M.y,M.z,T.x,T.y,T.z,dt);
   o.sprT=(o.sprT||0)+dt;if(o.sprT>.3){o.sprT=0;const ok=sosLos(N.x,N.y,N.z,T.x,T.y,T.z);if(Array.isArray(ok)&&MP.role!=='client'){sosSay(S,o,'glass','Taking the window out!');try{breakAt(ok[0],ok[1],ok[2],.3,false)}catch(e){}}
     if(Math.random()<.6)puff(T.x+(Math.random()-.5)*.6,T.y+.2,T.z+(Math.random()-.5)*.6,.5,'#e6f1fb');onHit();try{SFX.play('squirt',.2)}catch(e){}}}
 // a firefighter picks the next burning cell: people in danger first, then whatever's closest, spread out from the rest of the crew
@@ -23171,12 +23264,13 @@ function sosScene(S,dt,cp){for(const m of S.crew)if((m.dead||!mobs.includes(m))&
     let op=S.mop&&act.includes(S.mop)?S.mop:null;if(S.mtg&&!op&&act.length>1){op=act.reduce((a,b)=>Math.hypot(a.pos.x-cp.x,a.pos.z-cp.z)<Math.hypot(b.pos.x-cp.x,b.pos.z-cp.z)&&Math.abs(a.pos.y-cp.y)<3?a:b);S.mop=op;op.ff=null;sosFxOff(op)}
     if(S.mtg)S.mSeen=S.t;else if(op&&S.t-(S.mSeen||0)>4){S.mop=op=null}
     if(op&&S.mtg){const there=sosMove(op,cp.x+Math.sin(S.c.e.veh.hd+1.57)*2.2,cp.y-.6,cp.z+Math.cos(S.c.e.veh.hd+1.57)*2.2,dt,1.6);if(there){op.cmd={type:'stay'};op.yaw=Math.atan2(S.mtg.T.x-op.pos.x,S.mtg.T.z-op.pos.z);sosSay(S,op,'mon','Deck gun on the upper floors!');
-        if(!S._mj)S._mj=jetMake();const T=S.mtg.T;jetSet(S._mj,cp.x,cp.y+2.3,cp.z,T.x,T.y,T.z,dt);S.mSp=(S.mSp||0)+dt;if(S.mSp>.3){S.mSp=0;fireOut(T.x,T.y,T.z,2.4);if(Math.random()<.6)puff(T.x,T.y+.2,T.z,.6,'#e6f1fb')}if(!FIRE.m.has(S.mtg.k))S.mT=0}
+        if(!S._mj)S._mj=jetMake(1.9);const T=S.mtg.T;jetSet(S._mj,cp.x,cp.y+2.3,cp.z,T.x,T.y,T.z,dt);S.mSp=(S.mSp||0)+dt;if(S.mSp>.22){S.mSp=0;ffWet(T,3.1)}if(!FIRE.m.has(S.mtg.k))S.mT=0}
       else if(S._mj)S._mj.visible=false}
     else if(S._mj)S._mj.visible=false;
     // riding a lift: nothing left hanging in mid-air behind them. Turned on someone (or otherwise off the job): they let go of it
     for(const o of crew)if(o.lr){if(o._hose)o._hose.visible=false;if(o._jet)o._jet.visible=false}else if(!act.includes(o)&&(o.hose||o.ffNz)){sosFxOff(o);o.ff=null}
-    for(const o of act){if(o===op)continue;o.hose=null;if(o._jet)o._jet.visible=false;
+    ladTidy(S);S.ladT=S.ladT||4;if(!S.lad&&cells.length&&S.t>S.ladT&&act.length>1&&MP.role!=='client'){S.ladT=S.t+2.5;const free=act.filter(o=>o!==op&&!(o.ff&&o.ff.mode==='spray'&&S.t<12));const pk=free.length?ladPick(S,cells,cp):null;if(pk){const o=free.reduce((a,b)=>Math.hypot(a.pos.x-cp.x,a.pos.z-cp.z)<Math.hypot(b.pos.x-cp.x,b.pos.z-cp.z)?a:b);sosFxOff(o);o.ff=null;S.lad=Object.assign(pk,{o,st:'get',t:0,len:LAD_S,ang:0,s:0,up:0})}}
+    for(const o of act){if(o===op)continue;if(S.lad&&S.lad.o===o&&ladWork(S,o,dt,cp))continue;o.hose=null;if(o._jet)o._jet.visible=false;
       if(o.ffNz&&!cells.length&&!burning.length)sosFxOff(o);
       // a person burning nearby: hose them down where they stand
       let bp=null,bdd=14;for(const m of burning){const q=m?m.pos:P.pos,d=Math.hypot(q.x-o.pos.x,q.z-o.pos.z);if(d<bdd&&Math.abs(q.y-o.pos.y)<3){bdd=d;bp=m||'P'}}
@@ -23190,7 +23284,7 @@ function sosScene(S,dt,cp){for(const m of S.crew)if((m.dead||!mobs.includes(m))&
       if(ff.mode==='go'){const r=sosMove(o,ff.sp.x,ff.sp.y,ff.sp.z,dt,.9);if(o.lr){const L=o.lr.L;sosSay(S,o,'lift'+L.x+','+L.z,'Fire\'s on floor '+o.lr.j+', taking the lift up!')}
         o.chk=(o.chk||0)-dt;if(o.chk<=0&&!o.lr){o.chk=.4;if(Math.abs(o.pos.y-ff.sp.y)<2.2&&sosCanHit(o,ff.T)){ff.mode='spray';ff.t=0}}
         if(ff.mode==='go'){if(r===true){if(sosCanHit(o,ff.T)){ff.mode='spray';ff.t=0}else{ffGiveUp(S,ff.k,10);o.ff=null}}else if(r===null||ff.t>45){ffGiveUp(S,ff.k,15);o.ff=null}}}
-      if(o.ff&&ff.mode==='spray'){sosSay(S,o,'on','Water on!');ffSpray(S,o,ff.T,dt,()=>{fireOut(ff.T.x,ff.T.y,ff.T.z,2);});
+      if(o.ff&&ff.mode==='spray'){sosSay(S,o,'on','Water on!');ffSpray(S,o,ff.T,dt,()=>{fireOut(ff.T.x,ff.T.y,ff.T.z,2.5);});
         // keep moving if someone shoves them off their line
         ff.lc=(ff.lc||0)+dt;if(ff.lc>1){ff.lc=0;if(!sosCanHit(o,ff.T))o.ff=null}}
       if(o.ffNz){if(!o.hose)o.hose={p:-.35};ffHoseRun(S,o,cp)}
@@ -27934,7 +28028,7 @@ function animPuppet0(r,dt){
   const sw=(r.flags&1)?Math.sin(r.phase)*Math.min(1,sp/5)*.8:0;
   r.legL.rotation.x=sw;r.legR.rotation.x=-sw;r.armL.rotation.x=-sw*.9;r.armR.rotation.x=sw*.9;r.g.rotation.x=0;
   {const j=r._jr||(r._jr={});if(j.legL!==r.legL){j.legL=r.legL;j.legR=r.legR;j.jt=null;j.jOn=undefined}const bare=!r.legL.children.some(o=>o.userData.armor),nr=bare&&!(r.flags&8)&&r.g.position.distanceTo(P.pos)<24;if(!j.jt&&nr)j.jt={kL:mkJoint(r.legL,11,5,4),kR:mkJoint(r.legR,11,5,4)};if(j.jt){jointsOn(j,nr);if(nr){const run=Math.min(1,sp/9),c=Math.cos(r.phase),K=.45+run*.85,on=(r.flags&1)&&sp>.4;jointSet(j.jt.kL,on?.1+run*.12+Math.max(0,-c)*K:0);jointSet(j.jt.kR,on?.1+run*.12+Math.max(0,c)*K:0)}}}
-  if(r.flags&128&&!(r.flags&4)){r.clPh=(r.clPh||0)+dt*(1.5+Math.abs(r.g.position.y-(r.lastY??r.g.position.y))/Math.max(dt,1e-3)*1.6);const c=Math.sin(r.clPh);r.armL.rotation.set(-2.75+c*.45,0,.18);r.armR.rotation.set(-2.75-c*.45,0,-.18);r.legL.rotation.x=-.35-Math.max(0,c)*.85;r.legR.rotation.x=-.35-Math.max(0,-c)*.85}r.lastY=r.g.position.y;
+  if(r.flags&128&&!(r.flags&4)){const q=climbJ(r.g.position.y);climbSet(r,q);const j=r._jr&&r._jr.jt;if(j){jointSet(j.kL,q.kL);jointSet(j.kR,q.kR)}}r.lastY=r.g.position.y;
   // death: the puppet goes limp as a real ragdoll (left behind as a corpse); on respawn the puppet reappears
   if(r.flags&8){if(!r.deadRag&&r.g.userData.rag&&r.g.visible!==false){try{r.g.rotation.x=0;r.g.updateMatrixWorld(true);const a=Math.random()*6.283,vx=(r.g.position.x-prev.x)/Math.max(dt,1e-3),vy=(r.g.position.y-prev.y)/Math.max(dt,1e-3),vz=(r.g.position.z-prev.z)/Math.max(dt,1e-3),cp=v=>Math.max(-20,Math.min(20,v)),gear=backGear(r.g,r.backG),regrip=letGo([...(r.letG||[]),...gear.holders],[cp(vx),cp(vy*.6),cp(vz)],r),rg=makeRagdoll(r.g.userData.rag,{vel:()=>[cp(vx*.75)+Math.cos(a)*1.5,cp(vy*.6)+.6,cp(vz*.75)+Math.sin(a)*1.5]});regrip();gear.done();rg.born=performance.now();r.deadRag=rg;if(r.flags&64){if(r.lastBody)bodyGone(r.lastBody);r.lastBody=rg}
       if(r.g.userData.skel||r.av==='skeleton'||r.avatar==='skeleton')setTimeout(()=>{if(RAGS.has(rg))ragShatter(rg,Math.cos(a)*.3,Math.sin(a)*.3)},140)}catch(e){console.error(e)}}
@@ -28879,8 +28973,8 @@ let invTab='gear';
 function invMeasure(){const g=$('tabGear');if(g&&!g.hidden&&g.offsetHeight)$('invUI').style.setProperty('--invH',g.offsetHeight+'px')}
 for(const b of document.querySelectorAll('#invUI .itab'))b.addEventListener('mousedown',e=>{e.stopPropagation();invMeasure();invTab=b.dataset.tab;for(const x of document.querySelectorAll('#invUI .itab'))x.classList.toggle('on',x===b);$('tabGear').hidden=invTab!=='gear';$('tabBuild').hidden=invTab!=='build';if(invTab==='build')buildCatalog();SFX.play('uiClick')});
 function openInv(){if(P.pilot)return; /* both hands are on the controls */cancelCharge();invOpen=true;$('invUI').hidden=false;for(const k in keys)keys[k]=false;if(locked)document.exitPointerLock();sortBag();renderInv();requestAnimationFrame(invMeasure)}
-function closeInv(){{const dp=document.getElementById('dyePop');if(dp)dp.hidden=true}
-  if(WD&&WD.open){WD.open=false;WD.el.hidden=true;cancelAnimationFrame(WD.raf);DYE_ANCHOR=null}
+function closeInv(){if(WD&&WD.open&&(WD.ask||wdDirty())){closeWardrobe();return} /* the avatar screen is in front, with changes you haven't saved: that gets dealt with first */{const dp=document.getElementById('dyePop');if(dp)dp.hidden=true}
+  if(WD&&WD.open){closeWardrobe(true);if(invOpen){SFX.play('uiClick');return}}
   if(cursor){let j=inv.findIndex(x=>!x);if(j>=0)inv[j]=cursor;else{j=bag.findIndex(x=>!x);if(j>=0)bag[j]=cursor}cursor=null}
   invOpen=false;$('invUI').hidden=true;afterInv();cnv.focus();relockAfterUI();
   try{if(SHOP.selling())SHOP.close()}catch(e){} // a selling shop opened the inventory beside it: they close together
@@ -29687,10 +29781,38 @@ const GRIPS=new WeakMap();function gunGrip(md){let r=GRIPS.get(md);if(r!==undefi
     let rb=0;while(rb<ny&&!runs(rb).some(q=>q[1]-q[0]+1>=Math.max(8,nz*.36)))rb++;
     for(const e=Math.min(ny,rb+7);!r&&rb<e;rb++)if(rb>3){const y0=Math.max(1,rb-3);for(const q of runs(y0)){const w=q[1]-q[0]+1;if(w<3||w>9)continue;let y=y0,a=q[0],b=q[1],lo=y0,z=0,n=0;for(;y>=0;y--){const c=runs(y).find(k=>k[0]<=b+1&&k[1]>=a-1);if(!c||c[1]-c[0]>w+3)break;a=c[0];b=c[1];lo=y;z+=(a+b+1)/2;n++}if(y0-lo>=3){r=[(rb+lo)/2-ny/2,z/n-nz/2,rb-lo];break}}}}
   GRIPS.set(md,r);return r}
+// ---- the fire extinguisher: carried by its handle with the bottle hanging at your side. To use it the other hand takes the horn off its clip and points it, the hose bending between the two, while the handle is squeezed
+const EXG_S=.025,EXG_Y=24;
+function exgVox(g,part){const R=gcol('#c4302b'),Rd=gcol('#96231f'),K=gcol('#22252b'),K2=gcol('#383d46'),S=gcol('#c9ced6'),B=gcol('#c9a24a'),W_=gcol('#eceae2'),Y=gcol('#e0b23a');
+  if(part!=='lever'&&part!=='clip'&&part!=='horn'){
+    g.cyl('y',0,0,0,4.1,1,K);g.cyl('y',0,1,0,4.3,15,(a,b,k)=>k===0||k===14?Rd:b>1&&k>3&&k<11?(k===10?Y:k===5||k===7?(Math.abs(a)<3&&(a*7+k)%5?K2:W_):W_):R);g.cyl('y',0,16,0,3.7,1,R);g.cyl('y',0,17,0,2.8,1,Rd);g.cyl('y',0,18,0,1.5,2,B);
+    g.box(-2,20,-2,4,3,5,K);g.cyl('z',0,21,3,1.5,1,(a,b)=>b>0&&a>=0?gcol('#4f9a4a'):W_); // gauge on the front
+    g.box(-3,21,0,1,1,1,B);g.box(-1,22,-10,2,1,10,K2);g.box(-1,21,-10,2,1,1,K2);g.box(2,23,0,1,2,1,Y)}
+  if(part==='lever'||part==='all'){g.box(-1,25,-3,2,1,5,S);g.box(-1,26,-10,2,1,7,S);g.box(-1,24,0,2,1,2,K)}
+  if(part==='clip'||part==='all'){for(const[x,y]of[[-4,21],[-5,21],[-6,20],[-7,19],[-7,18],[-7,17],[-7,16]])g.box(x,y,0,1,1,2,K);g.box(-5,12,-1,1,1,3,S);g.cyl('y',-7,10,0,1.5,6,K2);g.cyl('y',-7,7,0,1.9,3,K);g.cyl('y',-7,4,0,2.5,3,K)}
+  if(part==='horn'){g.cyl('z',0,0,-5,1.1,2,B);g.cyl('z',0,0,-3,1.5,7,K2);g.cyl('z',0,0,4,1.9,3,K);g.cyl('z',0,0,7,2.5,2,K);g.cyl('z',0,0,9,3.1,2,(a,b,k)=>k?K2:K)}
+  return g}
+const exgAll=()=>exgVox(G(),'all').pack(),EXG_MD={};
+function exgPiece(part,s,oy){const md=EXG_MD[part]||(EXG_MD[part]=exgVox(G(),part).pack()),m=modelMesh(md);m.scale.setScalar(s);m.position.set((md.min[0]+md.nx/2)*s,(md.min[1]+md.ny/2-oy)*s,(md.min[2]+md.nz/2)*s);return m}
+// hangs from the fist, which is round both levers: the origin is the middle of the grip
+function exgKit(s){const q={s,k:0,sq:0,root:new THREE.Group(),lev:new THREE.Group(),horn:new THREE.Group(),seg:[]},z0=5*s;const b=exgPiece('body',s,EXG_Y),c=exgPiece('clip',s,EXG_Y),l=exgPiece('lever',s,EXG_Y);q.clip=c;for(const m of[b,c])m.position.z+=z0;l.position.z-=1*s;l.position.y-=1*s;q.lev.position.set(0,s,z0+1*s);q.lev.add(l);q.root.add(b,c,q.lev);q.horn.add(exgPiece('horn',s,0));q.horn.visible=false;q.horn.userData.tip=new THREE.Vector3(0,0,11.5*s);
+  if(!EXG_MD.mat)EXG_MD.mat=new THREE.MeshLambertMaterial({color:0x22252b});for(let i=0;i<9;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),EXG_MD.mat);m.raycast=()=>{};m.visible=false;q.seg.push(m)}return q}
+const _xa=new THREE.Vector3(),_xb=new THREE.Vector3(),_xc=new THREE.Vector3(),_xp=new THREE.Vector3(),_xq=new THREE.Vector3(),_xz=new THREE.Vector3(0,0,1);
+// k: how far the horn is up off its clip. top is what the hose is drawn in; hornIn is the arm (or view) holding the horn
+function exgShow(q,k,squeeze,top,hornIn){q.k=k;q.sq+=((squeeze?1:0)-q.sq)*.35;q.lev.rotation.x=.16*q.sq;const on=k>.04;q.clip.visible=!on;q.horn.visible=on;if(on){if(q.horn.parent!==hornIn)hornIn.add(q.horn);if(q.seg[0].parent!==top)for(const m of q.seg)top.add(m)}for(const m of q.seg)m.visible=on;if(!on)return;
+  const s=q.s;wUp(_xa.set(-3*s,-2.5*s,5.5*s),q.root,top);wUp(_xb.set(0,0,-5*s),q.horn,top);wUp(_xc.set(0,0,-14*s),q.horn,top);const d=_xa.distanceTo(_xb),sag=Math.max(.04,.5*s*22-d*.25);_xq.copy(_xa);
+  for(let i=1;i<=9;i++){const u=i/9,v=1-u;_xp.set(0,0,0).addScaledVector(_xa,v*v*v).addScaledVector(_xb,u*u*u);_xp.x+=3*v*v*u*_xa.x+3*v*u*u*_xc.x;_xp.y+=3*v*v*u*(_xa.y-sag*.6)+3*v*u*u*(_xc.y-sag);_xp.z+=3*v*v*u*(_xa.z+sag*.25)+3*v*u*u*_xc.z;const m=q.seg[i-1],L=_xp.distanceTo(_xq);m.position.copy(_xp).add(_xq).multiplyScalar(.5);m.scale.set(s*1.9,s*1.9,L+s*.9);if(L>1e-5)m.quaternion.setFromUnitVectors(_xz,_xq.negate().add(_xp).divideScalar(L));_xq.copy(_xp)}}
+function exgOff(q){if(!q)return;for(const m of[q.horn,...q.seg])if(m.parent)m.parent.remove(m);q.horn.traverse(o=>{if(o.geometry)o.geometry.dispose()});for(const m of q.seg)m.geometry.dispose()}
+const isExg=it=>!!it&&it.type==='gun'&&/extinguisher/i.test(it.name||'');
+// third person: the bottle arm stays down with the bottle upright, the other arm goes out along the aim with the horn
+const _xd=new THREE.Vector3(),_xe=new THREE.Quaternion();
+function exgArms(aR,aL,k,py,bob){const sg=Math.sign(aR.position.x)||1,j=Math.sin(clock.elapsedTime*41)*.012*k;_xd.set(sg*.16,-.95,.26+bob*.3).normalize();aR.quaternion.slerp(_xe.setFromUnitVectors(_gh.dn,_xd),k);_xd.set(sg*.2,py-.06+j,Math.sqrt(Math.max(.1,1-py*py))).normalize();aL.quaternion.slerp(_xe.setFromUnitVectors(_gh.dn,_xd),k)}
+// keeps the bottle hanging straight whatever the arm is doing, with a little swing left in it
+function exgHang(h,arm){const g=h&&h.children[0];if(!g||!g.userData.exg)return;h.updateMatrix();arm.updateMatrix();_xe.copy(arm.quaternion).multiply(h.quaternion).invert();g.quaternion.slerp(_xe,.9)}
 // last word on how a thing sits in the hand, the same for you, other players and NPCs. g hangs from the hand: turned a quarter it points along the fist, unturned it stands upright
 function holdSet(it,m,g,md){const n=it.name||'',k=m.scale.x,gun=it.type==='gun',up=(y,z)=>{g.rotation.set(0,0,0);m.position.set(0,y,z)},fz=md.nz*k/2;
   if(it.type!=='gun'&&PISTOL_GRIP.test(n)&&md.nz>=md.ny){const q=gunGrip(md);g.rotation.set(Math.PI/2,0,0);m.position.set(0,q?-q[0]*k+.01:md.ny*k*.25,q?-q[1]*k+.01:-md.nz*k*.1)} // points at the ground until you use it
-  else if(/extinguisher/i.test(n)){up(-md.ny*k/2+.1,.05);g.userData.bomb=1;g.userData.at=0} // hangs by its handle, and stays upright when it's aimed
+  else if(isExg(it)){g.rotation.set(0,0,0);const q=exgKit(EXG_S);q.root.position.set(0,-.02,.02);q.root.traverse(o=>{o.castShadow=true});m.visible=false;g.add(q.root);g.userData.exg=q}
   else if(!gun&&it.type!=='bomb'&&/\b(bucket|pail|tool ?box|briefcase|suitcase|hand ?bag|shopping bag|basket|lunch ?box|kettle|watering can)\b/i.test(n))up(-md.ny*k/2+.07,.03); // carried by the handle
   else if(!gun&&/\blanterns?\b/i.test(n))up(-md.ny*k/2+.05,.02); // hangs from its handle
   else if(!gun&&/\bcamera\b/i.test(n)&&it.type!=='wearable')up(.02,.1+fz);
@@ -29716,6 +29838,7 @@ function updateHand(){hpReload();
   if(subOn&&(!inv[sel]||inv[sel].type!=='sub'))toggleSub(null);
   if(!instrTP.parent)player.add(instrTP);
   for(const h of[hand,handL,fpItem,back,instrTP])while(h.children.length){const c=h.children.pop();c.traverse(o=>o.geometry&&o.geometry.dispose())}
+  exgOff(P._exg);exgOff(P._exf);P._exg=P._exf=null;
   if(fpGloveL){fpRig.remove(fpGloveL);fpGloveL.traverse(o=>o.geometry&&o.geometry.dispose());fpGloveL=null}
   scytheHeldL=isScythe(inv[sel]);
   // nothing carried: put the off hand away and reset it, so a hand left over from a two-handed weapon can't hang beside (or clip into) the empty right hand
@@ -29733,6 +29856,7 @@ function updateHand(){hpReload();
     return;
   }
   if(isBoxGloves(it)||isKnuck(it)){wearGloves(it);return}
+  if(isExg(it)){const q=P._exf=exgKit(.0145),m=new THREE.Object3D(),g=new THREE.Group();q.root.rotation.y=Math.PI;fpItem.add(q.root);fpItem.rotation.set(0,0,0);FPH.on={k:'ext'};fpArmL.userData.two=true;fpGun=q.horn;FPTOP.it=null;m.scale.setScalar(EXG_S);holdSet(it,m,g,it.model);hand.add(g);P._exg=g.userData.exg;tpGun=P._exg.horn;return}
   if(it.type==='paint'&&!it.brush){canAttach(it);return}
   if(bulkIs(it)){const md=it.model;
     {const m=bulkMesh(md,.86,.62);bulkPut(m);instrTP.add(m)}
@@ -31466,11 +31590,15 @@ function netFlush(){clearTimeout(BWT);BWT=0;for(const c of MP.role==='host'?MP.c
 const PO_N=28,PO_Q=[20,22,23,24],q127=v=>Math.max(-127,Math.min(127,Math.round(v*127))),pa8=a=>Math.round(wrap1(a)*40.4),po8=v=>Math.max(-127,Math.min(127,Math.round(v*50)));
 // the last number is the weapon's own state: 1 to 100 is how far a bow or slingshot is drawn; below zero the magazine is out of the gun (which kind, and whether it's in the hand or still at the belt)
 const MAG_ST=['mag','pistol','box','bolt'];
-function weaponAct(){const it=inv[sel];if(!it)return 0;if(it.type==='bow'||it.gclass==='sling'){const c=it.type==='bow'?P._bce||0:SLG.k;return c>.004?1+Math.round(Math.min(1,c)*99):0}
+function weaponAct(){const it=inv[sel];if(!it)return 0;if(P._exg)return P._xk>.03?1+Math.round(Math.min(1,P._xk)*98)+(clock.elapsedTime-lastShot<.12?1:0):0;if(it.type==='bow'||it.gclass==='sling'){const c=it.type==='bow'?P._bce||0:SLG.k;return c>.004?1+Math.round(Math.min(1,c)*99):0}
   if(RLT.g&&RLT.g.visible){const i=MAG_ST.indexOf(RLT.st);if(i>=0)return-(1+i*2+(RLT.m.visible?1:0))}return 0}
 const _wv=[0,1,2,3,4].map(()=>new THREE.Vector3()),wUp=(v,o,root)=>{while(o&&o!==root){o.updateMatrix();v.applyMatrix4(o.matrix);o=o.parent}return v};
 // another player's bowstring and arrow, slingshot bands and magazine, from that number
-function weaponShow(r,v){const it=r.held;if(it&&r.handG&&r.mainArm)bombTurn(r.handG,r.mainArm);
+// first person: the top of the bottle low on the right, the horn brought up in the left hand while it's in use
+function exgFp(dt,bob){const q=P._exf;if(!q)return;const on=holdBtn===0&&gunCd<1||ads||clock.elapsedTime-lastShot<.7,sp=clock.elapsedTime-lastShot<.12,T=clock.elapsedTime;P._xf=(P._xf||0)+((on?1:0)-(P._xf||0))*(1-Math.exp(-dt*(on?17:9)));const k=P._xf,sw=Math.sin(T*1.5)*.003+Math.abs(bob)*.007,j=sp?Math.sin(T*47)*.0035:0;
+  fpItem.position.set(.27-.02*k+bob*.008,-.235+sw+.015*k,-.56-.02*k);fpItem.rotation.set(.1+bob*.03,.12,.05+bob*.02);slimArm(fpArmG,.6);fpReach(fpArmG,.27-.02*k+bob*.008,-.235+sw+.015*k,-.56-.02*k,.35,-.55,.76);
+  const x=-.15-.1*(1-k),y=-.5+.3*k+sw+j,z=-.46-.12*k;slimArm(fpArmL,.6);fpArmL.visible=k>.04;fpReach(fpArmL,x,y,z,-.5,-.62,.6);q.horn.position.set(x,y+.012,z);q.horn.rotation.set(.1+j*2,Math.PI-.16,0);fpItem.updateMatrix();q.horn.updateMatrix();exgShow(q,k,sp,fpRig,fpRig);q.root.traverse(o=>o.castShadow=false)}
+function weaponShow(r,v){const it=r.held;if(it&&r.handG&&r.mainArm)bombTurn(r.handG,r.mainArm);if(isExg(it)&&r.handG&&r.offArm){const g=r.handG.children[0],q=g&&g.userData.exg;if(q){r._exg=q;exgHang(r.handG,r.mainArm);r.offArm.updateMatrix();q.horn.rotation.set(Math.PI/2,0,0);q.horn.position.set(0,-.6,0);exgShow(q,v>0?(v-1)/99:0,v>98,r.g,r.offArm)}return}
   if(it&&it.type==='bow'&&r.offG&&it.model){const ce=v>0?(v-1)/99:0,md=it.model,s=.85/Math.max(md.nx,md.ny,md.nz),[a,b,c,h,g]=_wv;let F=r.bowFx;
     if(!F){const q=new THREE.BufferGeometry();q.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(9),3));F=r.bowFx={line:new THREE.Line(q,bowString.material),arr:tpArrow()};F.line.frustumCulled=false;F.line.raycast=()=>{};F.arr.traverse(o=>{o.raycast=()=>{}});r.g.add(F.line,F.arr)}
     wUp(bowTip(a,md,s,1),r.offG,r.g);wUp(bowTip(b,md,s,-1),r.offG,r.g);c.copy(a).add(b).multiplyScalar(.5);F.arr.visible=ce>0;
@@ -32502,7 +32630,7 @@ function mpHeldMesh(it){
    if(/flash ?light|torch ?light|lighter|remote|\bkeys?\b/i.test(n)&&it.type!=='gun')m.scale.setScalar(.5/mx)}
   holdSet(it,m,g,md);g.add(m);return{main:g,sl:it.gclass==='sling'?slingMesh(m,s,.24):null};
 }
-function mpClearGear(r){if(r.magS)rlClear(r.magS);if(r.bowFx){const F=r.bowFx;r.g.remove(F.line,F.arr);F.line.geometry.dispose();F.arr.traverse(c=>{if(c.geometry)c.geometry.dispose()});r.bowFx=null}r.offG=r.slM=null;r.slK=-1;
+function mpClearGear(r){if(r._exg){exgOff(r._exg);r._exg=null}if(r.magS)rlClear(r.magS);if(r.bowFx){const F=r.bowFx;r.g.remove(F.line,F.arr);F.line.geometry.dispose();F.arr.traverse(c=>{if(c.geometry)c.geometry.dispose()});r.bowFx=null}r.offG=r.slM=null;r.slK=-1;
   if(r.gearA)for(const o of r.gearA){o.parent&&o.parent.remove(o);o.traverse(c=>{if(c.geometry)c.geometry.dispose()})}
   r.gearA=[];
 }
@@ -32797,7 +32925,12 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
     const sp=Math.hypot(P.vel.x,P.vel.y,P.vel.z);if(sp>36){const f=36/sp;P.vel.x*=f;P.vel.y*=f;P.vel.z*=f}
     if(dd<2.3&&hook.t>.25)releaseHook(1.25)}
   P.vel.y=Math.max(P.vel.y,-68); // top falling speed: has to reach the deadly speed in fallLand
-  if(SHP.size&&!P.fly&&!P.drive&&!P.mount&&!sleep&&onLadder()){P.vel.y=(keys.KeyW||keys.Space)?3.6:keys.ShiftLeft?-3.2:Math.max(P.vel.y,-1.4);if(!P.ground)P.climbT=.2;P.vel.x*=.85;P.vel.z*=.85}
+  if(P.ladOff>0)P.ladOff-=dt;
+  if(SHP.size&&!P.fly&&!P.drive&&!P.mount&&!sleep&&!P.seat&&!(P.ladOff>0)){const L=ladderAt(),on=!P.ground,fw=L&&mx*L.dx+mz*L.dz>.35; // W or Space goes up, S or Shift goes down, nothing holds on where you are; Space with S jumps off
+    if(L&&(on||keys.Space||keys.KeyW&&fw||fw&&!keys.KeyS)){const dn=on&&(keys.ShiftLeft||keys.ShiftRight||keys.KeyS),up=!dn&&(keys.KeyW||keys.Space||fw);
+      if(on&&keys.KeyS&&keys.Space){P.ladOff=.45;P.climbT=0;P.vel.x=-L.dx*4.2;P.vel.z=-L.dz*4.2;P.vel.y=4.6}
+      else{P.vel.y=P.vel.y<-9?P.vel.y*.82:up?3.3:dn?-3:0;P.lad=L;if(on||up)P.climbT=.2;const sd=keys.KeyA||keys.KeyD,tx=L.dz,tz=L.dx,lt=sd?(P.vel.x*Math.abs(tx)+P.vel.z*Math.abs(tz))*.75:(Math.abs(tx)?L.x-P.pos.x:L.z-P.pos.z)*7;if(on){P.vel.x=L.dx*1.4+Math.abs(tx)*lt;P.vel.z=L.dz*1.4+Math.abs(tz)*lt}}}
+    else if(!L&&P.lad&&P.climbT>0&&on&&P.vel.y>0&&(keys.KeyW||keys.Space)){P.vel.x=P.lad.dx*3.4;P.vel.z=P.lad.dz*3.4;P.vel.y=Math.max(P.vel.y,3)}} // over the top
   if(P.dead||P.seat||P.floored||SEATR){P.vel.set(0,0,0)}else if(P.rising&&!P.rising.free)P.vel.x=P.vel.z=0; // getting up still falls onto the floor, so you're grounded
   if(SMASH&&!rag)try{ptGuard(SMASH.k,()=>smashTick(dt))}catch(e){console.error(e);SMASH=null}
   const fallV=P.fly?0:-P.vel.y; // how fast you're coming down, before the floor (or a roof, car or crate) stops you
@@ -32868,8 +33001,8 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
   else if(P.fly&&!P.drive){legL.rotation.x=.3;legR.rotation.x=.3;armL.rotation.x=-.4;armR.rotation.x=-.4;player.rotation.x=Math.min(.5,hs*.04)}
   else{player.rotation.x=0;if(airE>0&&!inWater&&!P.drive){const L=(o,v)=>{o.rotation.x+=(v-o.rotation.x)*airE};const h=P.hopE??1;L(legL,.1+.4*h);L(legR,.1-.4*h);L(armL,-2.4-.18*h);L(armR,-2.4+.18*h)}}
   // climbing (ladders, wall climb): hand over hand, knees stepping up in turn, speed set by how fast you're rising
-  if(P.climbT>0&&!P.ground&&!P.drive&&!inWater){P.climbT-=dt;P.climbPh=(P.climbPh||0)+dt*(1.5+Math.abs(P.vel.y)*1.6);const c=Math.sin(P.climbPh);
-    armL.rotation.set(-2.75+c*.45,0,.18);armR.rotation.set(-2.75-c*.45,0,-.18);legL.rotation.set(-.35-Math.max(0,c)*.85,0,-.06);legR.rotation.set(-.35-Math.max(0,-c)*.85,0,.06);player.rotation.x=-.06}else if(P.ground)P.climbT=0;
+  P.clQ=P.van&&P.van.jq||null;if(P.climbT>0&&!P.ground&&!P.drive&&!inWater){P.climbT-=dt;if(P.cling)P.lad={dx:P.cling[0],dz:P.cling[1]};const q=P.clQ=climbJ(P.pos.y);climbSet({armL,armR,legL,legR},q);player.rotation.x=0;if(P.lad){const w=Math.atan2(P.lad.dx,P.lad.dz);P.face+=Math.atan2(Math.sin(w-P.face),Math.cos(w-P.face))*Math.min(1,dt*14)}
+    if(Math.floor(P.pos.y/CLB_R)!==P.clS){P.clS=Math.floor(P.pos.y/CLB_R);if(Math.abs(P.vel.y)>.5)try{SFX.play('step',.35)}catch(e){}}}else if(P.ground)P.climbT=0;
   if(sleep)sleepBody();else eyesOpen(); // whatever else tried to pose you
   // ---- action animations (3rd person body + 1st person rig) ----
   try{gadTick(dt);vehWorkTick(dt)}catch(e){frameErr(e)}martialTick(dt);if(P.hiddenT>0)P.hiddenT-=dt;
@@ -32935,7 +33068,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
   // stopping or setting off while crouched: the arms ease from one pose into the other
   {const C=P._cra||(P._cra={v:null,t:0,c:false}),still=!!emCr,busy=act||charging||throwT>0||swingT>0||EAT||CARRY.r||P.emote||P.mart;if(still!==C.c){C.c=still;C.t=P.crouching||still?.34:.2}
     if(C.t>0&&C.v&&!busy){const k=1-Math.exp(-dt*11);[armR,armL].forEach((o,i)=>{const r=o.rotation,q=C.v;r.set(q[i*3]+(r.x-q[i*3])*k,q[i*3+1]+(r.y-q[i*3+1])*k,q[i*3+2]+(r.z-q[i*3+2])*k)});C.t-=dt}else C.t=0;C.v=[armR.rotation.x,armR.rotation.y,armR.rotation.z,armL.rotation.x,armL.rotation.y,armL.rotation.z]}
-  {const g=!!itH&&itH.type==='gun'&&!itH.wand&&!SLING_LIKE.test(itH.gclass||'')&&!(itH.proj&&itH.proj.thrown)&&hand.children.length&&(!charging||itH.gclass==='crossbow')&&!(throwT>0)&&!act&&!EAT&&!CARRY.r&&!P.mart&&!P.drive&&!P.emote&&!emN&&!P.roll&&!(inWater&&!P.ground)&&!hook&&!(pointT>0)&&!PET.m,rl=g&&(RL.it===itH||RL.pump>0&&RL.pumpIt===itH),two=g&&twoGun(itH),t=g&&(rl||two||gunUp)?1:0;
+  {const g=!!itH&&itH.type==='gun'&&!isExg(itH)&&!itH.wand&&!SLING_LIKE.test(itH.gclass||'')&&!(itH.proj&&itH.proj.thrown)&&hand.children.length&&(!charging||itH.gclass==='crossbow')&&!(throwT>0)&&!act&&!EAT&&!CARRY.r&&!P.mart&&!P.drive&&!P.emote&&!emN&&!P.roll&&!(inWater&&!P.ground)&&!hook&&!(pointT>0)&&!PET.m,rl=g&&(RL.it===itH||RL.pump>0&&RL.pumpIt===itH),two=g&&twoGun(itH),t=g&&(rl||two||gunUp)?1:0;
     P._gh=(P._gh||0)+(t-(P._gh||0))*(1-Math.exp(-dt*(t?16:14)));const rlF=rl&&RL.it===itH;if(!rlF)rlClear();if(rlF&&g)rlHold(armR,armL,hand,itH,P._gh);else if(P._gh>.01&&g){P._ghU=(P._ghU||0)+((gunUp?1:0)-(P._ghU||0))*(1-Math.exp(-dt*20));const q=P._ghU,o={two,p:pitch,kick,sl:rl&&!rlF&&RL.tp?Math.max(0,RL.tp.rack)*.15:0,bob:P.ground&&!(P.airK>.5)?Math.sin(P.phase)*Math.min(1,hs/5)*.09:0};
       if(q>.02&&q<.98&&two){o.up=0;gunHold(armR,armL,hand,P._gh,o);_ghA.copy(armR.quaternion);_ghB.copy(armL.quaternion);_ghC.copy(hand.quaternion);o.up=1;gunHold(armR,armL,hand,1,o);armR.quaternion.slerp(_ghA,1-q);armL.quaternion.slerp(_ghB,1-q);hand.quaternion.slerp(_ghC,1-q)}else{o.up=two?q>=.5:1;gunHold(armR,armL,hand,P._gh,o)}}else if(!g)P._gh=0}
   // food and drink are carried level, out in front, not hanging from the fist
@@ -32956,7 +33089,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
       M.b1.set(0,0,1).addScaledVector(M.b0,-M.b0.z);if(M.b1.lengthSq()>.02)M.b1.normalize().multiplyScalar(.2+.3*d);else M.b1.set(0,0,0);M.b1.add(M.b0).normalize();M.y.copy(M.b1).negate();M.z.set(0,1,0).addScaledVector(M.b1,-M.b1.y).normalize();M.x.crossVectors(M.y,M.z);A.quaternion.slerp(G.q.setFromRotationMatrix(M.m.makeBasis(M.x,M.y,M.z)),w);
       M.a.copy(A.position).addScaledVector(M.b1,.6).addScaledVector(M.b0,-(.08+(sl?.2:.46)*d)-(rel?.12:0));if(sl)M.a.y+=.12;M.a.sub(B.position).normalize();B.quaternion.slerp(G.q.setFromUnitVectors(G.dn,M.a),w);lean=0}
     P._bh=b?-twist*.92:0}
-  bombTurn(hand,armR);
+  bombTurn(hand,armR);if(P._exg){const on=isExg(itH)&&gunUp&&!P.drive&&!CARRY.r&&!act&&!P.mart&&!P.emote&&!P.roll&&!(inWater&&!P.ground)&&(holdBtn===0||ads||clock.elapsedTime-lastShot<1.1);P._xk=(P._xk||0)+((on?1:0)-(P._xk||0))*(1-Math.exp(-dt*(on?15:9)));if(P._xk>.01)exgArms(armR,armL,P._xk,Math.max(-.92,Math.min(.92,-Math.sin(pitch))),P.ground?Math.sin(P.phase)*Math.min(1,hs/5)*.3:0);exgHang(hand,armR);armL.updateMatrix();if(!fp||fpShadowOn)exgShow(P._exg,P._xk,clock.elapsedTime-lastShot<.12,player,armL);P._exg.horn.rotation.set(Math.PI/2,0,0);P._exg.horn.position.set(0,-.6,0)}else P._xk=0;
   // throwing
   let thOn=0;{const C=_tc,ok=!act&&!CARRY.r&&!P.mart&&!P.drive&&!P.emote&&!emN&&!P.roll&&!P.fly&&!(inWater&&!P.ground)&&!hook&&!(itH&&(itH.nuke||bulkIs(itH)))&&!P.dead,th=thrownIt(itH);C.t+=dt;if(throwT>0&&throwKind==='bomb'&&throwT>C.last+.05)C.t=0;C.last=throwT;const want=ok?charging&&chargeKind==='bomb'?ce:th&&gunUp&&!fp&&C.t>.3?1:0:0;C.k=charging&&chargeKind==='bomb'?Math.max(want,C.k*Math.exp(-dt*10)):C.k+(want-C.k)*(1-Math.exp(-dt*15));
     if(ok&&(C.k>.005||C.t<.5)){thOn=throwPose(armR,armL,hand,itH,P._mr,dt,C.k,pitch);if(th&&!(throwT>0))twist-=.4*C.k}
@@ -32976,7 +33109,7 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
     else{const wk=kL&&P.ground&&!(P.airK>.5)&&!P.dead&&!P.fly&&!P.drive&&!P.seat&&!P.emote&&!P.roll&&!sleep&&!P.mart&&!inWater&&hs>.4,rn=wk?Math.min(1,hs/9):0,K=.45+rn*.85,c=Math.cos(P.phase),d=Math.sign(legL.rotation.x*Math.sin(P.phase))||1; // walking and running fold the knee of whichever leg is swinging forward
       setKnee(kL,wk?.08+rn*.12+Math.max(0,-c*d)*K:0);setKnee(kR,wk?.08+rn*.12+Math.max(0,c*d)*K:0);if(P.stoopOn){headAbout(hd,0,player.userData.rag.neck,0);P.stoopOn=false}}}
   drinkTp();
-  emoteJoints(P,{legL,legR,armL,armR,hand},P.emQ);if(P.emQ&&P.emQ.dz&&!P.seat){const f=player.rotation.y;player.position.x+=Math.sin(f)*P.emQ.dz;player.position.z+=Math.cos(f)*P.emQ.dz}
+  emoteJoints(P,{legL,legR,armL,armR,hand},P.emQ||P.clQ);if(P.clQ)hand.visible=false,P.clH=1;else if(P.clH){P.clH=0;hand.visible=fpItem.visible=true;fpArmL.scale.setScalar(1);fpArmG.scale.setScalar(1);try{updateHand()}catch(e){}}if(P.emQ&&P.emQ.dz&&!P.seat){const f=player.rotation.y;player.position.x+=Math.sin(f)*P.emQ.dz;player.position.z+=Math.cos(f)*P.emQ.dz}
   if(P.roll){const k=Math.min(1,P.roll.t/.55),e2=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=e2*Math.PI*2,c=.62*(P.sizeK||1);player.rotation.x=a;
     // tumble around the waist, not the feet: tucked into a ball, low to the ground
     player.position.y+=c-c*Math.cos(a)-.05*Math.sin(k*Math.PI);player.position.x+=Math.sin(P.face)*-c*Math.sin(a);player.position.z+=Math.cos(P.face)*-c*Math.sin(a);
@@ -32993,10 +33126,10 @@ function step(dt){BORNU.value=performance.now()/1000;rideLatch();try{seatRestore
     {const c=FPH.cur||(FPH.cur=F.slice());const fast=FPH.on||act||swingT>0||throwT>0||charging||EAT,k=fast?1:1-Math.exp(-dt*(kick>.04||RL.it?38:13));for(let i=0;i<6;i++)c[i]+=(F[i]-c[i])*k;F=c}
     fpRig.rotation.set(F[0],F[1],F[2]);fpRig.position.set(F[3]+bob*.015,F[4]+Math.abs(bob)*.02,F[5]);fpArms(itH);
     drinkFp();
-    if(FPH.on){try{if(FPH.on.k==='spray')canPose(dt);else if(FPH.on.k==='lap'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006;fpItem.position.set(.2,-.235+sw,-.62);fpItem.rotation.set(1.02,-.3,-.1);slimArm(fpArmG,.72);fpReach(fpArmG,.33,-.3+sw,-.52,.42,-.62,.62)}else if(FPH.on.k==='palm')nukePose(ce,bob);else if(FPH.on.k==='carry'){const up=charging?.05*ce:0,sw=Math.sin(clock.elapsedTime*1.6)*.003;fpItem.position.y=-.21+up+sw;slimArm(fpArmL,.8);slimArm(fpArmG,.8);fpReach(fpArmL,-.1,-.29+up+sw,-.62,-.62,-.5,.6);fpReach(fpArmG,.14,-.29+up+sw,-.58,.62,-.5,.6)}else if(FPH.on.k==='bulk'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006,w=FPH.on.w/2,up=charging?.06*ce:0;fpItem.position.set(0,-.42+sw+up,-.72);fpItem.rotation.set(-.12,0,0);slimArm(fpArmL,.8);slimArm(fpArmG,.8);fpReach(fpArmL,-w-.015,-.36+sw+up,-.66,-.3,-.6,.7);fpReach(fpArmG,w+.015,-.36+sw+up,-.66,.3,-.6,.7)}else if(FPH.on.k==='body'){const sw=Math.sin(clock.elapsedTime*1.6)*.004;slimArm(fpArmL,.95);slimArm(fpArmG,.95);fpReach(fpArmL,-.24,-.42+sw,-.74,-.35,-.5,.75);fpReach(fpArmG,.24,-.42+sw,-.74,.35,-.5,.75)}else if(FPH.on.k==='bow'){const dr=charging&&chargeKind==='bow';fpBowPose(dt,dr?ce:0,dr||throwT>0&&throwKind==='bow')}else if(FPH.on.k==='sling')slingPose(dt,ce,bob);else fpInsPose()}catch(e){console.error(e)}}
+    if(FPH.on){try{if(FPH.on.k==='spray')canPose(dt);else if(FPH.on.k==='lap'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006;fpItem.position.set(.2,-.235+sw,-.62);fpItem.rotation.set(1.02,-.3,-.1);slimArm(fpArmG,.72);fpReach(fpArmG,.33,-.3+sw,-.52,.42,-.62,.62)}else if(FPH.on.k==='ext')exgFp(dt,bob);else if(FPH.on.k==='palm')nukePose(ce,bob);else if(FPH.on.k==='carry'){const up=charging?.05*ce:0,sw=Math.sin(clock.elapsedTime*1.6)*.003;fpItem.position.y=-.21+up+sw;slimArm(fpArmL,.8);slimArm(fpArmG,.8);fpReach(fpArmL,-.1,-.29+up+sw,-.62,-.62,-.5,.6);fpReach(fpArmG,.14,-.29+up+sw,-.58,.62,-.5,.6)}else if(FPH.on.k==='bulk'){const sw=Math.sin(clock.elapsedTime*1.5)*.003+Math.abs(bob)*.006,w=FPH.on.w/2,up=charging?.06*ce:0;fpItem.position.set(0,-.42+sw+up,-.72);fpItem.rotation.set(-.12,0,0);slimArm(fpArmL,.8);slimArm(fpArmG,.8);fpReach(fpArmL,-w-.015,-.36+sw+up,-.66,-.3,-.6,.7);fpReach(fpArmG,w+.015,-.36+sw+up,-.66,.3,-.6,.7)}else if(FPH.on.k==='body'){const sw=Math.sin(clock.elapsedTime*1.6)*.004;slimArm(fpArmL,.95);slimArm(fpArmG,.95);fpReach(fpArmL,-.24,-.42+sw,-.74,-.35,-.5,.75);fpReach(fpArmG,.24,-.42+sw,-.74,.35,-.5,.75)}else if(FPH.on.k==='bow'){const dr=charging&&chargeKind==='bow';fpBowPose(dt,dr?ce:0,dr||throwT>0&&throwKind==='bow')}else if(FPH.on.k==='sling')slingPose(dt,ce,bob);else fpInsPose()}catch(e){console.error(e)}}
   }
   // camera
-  if(P.lift)liftPose();else if(P.van)vanPose();else if(!fpItem.visible)fpItem.visible=true;if(P.vanEase&&!P.van)vanEase(dt);if(P.shvT){shovePose();shoveOff()}
+  if(P.lift)liftPose();else if(P.van)vanPose();else if(!fpItem.visible)fpItem.visible=true;if(fp&&P.clQ&&P.climbT>0&&!P.van&&!P.lift){const c=(P.clQ.aR+2.05)/.72;fpRig.visible=true;fpRig.rotation.set(0,0,0);fpRig.position.set(0,0,0);fpItem.visible=false;fpArmL.visible=fpArmG.visible=true;slimArm(fpArmL,.85);slimArm(fpArmG,.85);fpReach(fpArmL,-.21,-.27+c*.2,-.5-Math.max(0,-c)*.06,-.14,-.86,.5);fpReach(fpArmG,.21,-.27-c*.2,-.5-Math.max(0,c)*.06,.14,-.86,.5)}if(P.vanEase&&!P.van)vanEase(dt);if(P.shvT){shovePose();shoveOff()}
   if(P.seat&&P.seat.ride)ridePose();RDT=dt;vehGlide(dt);if(RIDEA.b&&!P.drive&&!P.mount)riderReset();else if(!RIDEA.b)headLevel();if(P.drive)seatPlayer();if(P.mount)seatMount();
   if(!started){yaw+=dt*.05;pitch=.62;dist=34}
   const cp=Math.cos(pitch);want.set(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);

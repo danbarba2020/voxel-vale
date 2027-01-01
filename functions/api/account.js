@@ -40,7 +40,7 @@ async function limited(db,key,max,win){const now=Date.now(),r=await db.prepare('
 async function who(db,tok){if(!/^[a-f0-9]{64}$/.test(String(tok||'')))return null;const s=await db.prepare('SELECT a.rid,a.name FROM sessions s JOIN accounts a ON a.rid=s.rid WHERE s.tok=?').bind(await sha(tok)).first();return s?{id:ID0+s.rid,rid:s.rid,name:s.name}:null}
 async function newSession(db,rid){const tok=rnd(32);await db.prepare('INSERT INTO sessions (tok,rid,created) VALUES (?,?,?)').bind(await sha(tok),rid,Date.now()).run();return tok}
 // shared with avatars.js
-export{setup,who,sha,pepper,limited,checkName,ID0,OWN};
+export{setup,who,sha,pepper,limited,checkName,badName,ID0,OWN};
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:'Accounts need the DB binding'},503);
   if(request.method!=='POST')return json({error:'method not allowed'},405);
@@ -60,7 +60,7 @@ export async function onRequest({request,env}){
       return json({ok:true,id:ID0+row.rid,name,token:await newSession(db,row.rid)})}
     if(op==='login'){if(await limited(db,ipk+':login',12,600e3))return json({error:'Too many tries. Wait a few minutes.'},429);
       const u=String(b.user||'').trim();let row=null;if(/^\d{3,9}$/.test(u))row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE rid=?').bind(+u-ID0).first();if(!row)row=await db.prepare('SELECT rid,name,pw,salt FROM accounts WHERE lname=?').bind(u.toLowerCase()).first();
-      if(!row||!await pwOk(String(b.password||''),row,env.PW_PEPPER))return json({error:'Wrong name/ID or password'},401);
+      if(!row||row.pw.length<20||!await pwOk(String(b.password||''),row,env.PW_PEPPER))return json({error:'Wrong name/ID or password'},401);
       if(stale(row.pw,env.PW_PEPPER))try{await db.prepare('UPDATE accounts SET pw=? WHERE rid=? AND pw=?').bind(await seal(String(b.password),row.salt,env.PW_PEPPER),row.rid,row.pw).run()}catch(e){} // failing to upgrade never stops a sign-in
       return json({ok:true,id:ID0+row.rid,name:row.name,own:OWN.has(row.rid),token:await newSession(db,row.rid)})}
     if(op==='me'){const w=await who(db,b.token);return w?json({ok:true,id:w.id,name:w.name,own:OWN.has(w.rid)}):json({error:'signed out'},401)}

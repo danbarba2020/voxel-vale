@@ -3,12 +3,34 @@
 import{setup as acctSetup,who,sha,pepper,limited,checkName,OWN}from'./account.js';
 const H={'content-type':'application/json','cache-control':'no-store'},DAY=864e5,WEEK=7,MAXEACH=12;
 const json=(o,s=200,h)=>new Response(JSON.stringify(o),{status:s,headers:{...H,...h}});
+// What the lists start with, so nobody opens the game to empty ones. They belong to accounts of the game's own: real player IDs, next in line when this first ran, whose
+// password is not a hash of anything, so nobody can sign in to them, register their names or be given their numbers. They start with no wears and no plays, like anyone else's.
+const STARTERS=[['Marlow','Lion Keeper',{body:'human',skin:'#d9a066',hair:'#5a3622',hairStyle:'short',beard:'full',hat:'pith',hatC:'#c9a14a',top:'uniform',topC:'#8a7a4a',top2:'#5a3622',bottom:'shorts',botC:'#6b6238',shoes:'#3a2b1a',belt:'#3a2b1a',eyes:'happy',mouth:'grin'},'zoo'],
+  ['Wrenna','Moth Queen',{body:'human',skin:'#f4f4f4',hair:'#1d1f24',hairStyle:'long',hat:'tiara',hatC:'#9aa3ad',top:'dress',topC:'#3a3e46',top2:'#7d3cc8',bottom:'dress',botC:'#1d1f24',shoes:'#1d1f24',cape:'#26357a',eye:'#7d3cc8',eyes:'lashes',mouth:'smirk',lip:'#8c1a2a'},'haunted'],
+  ['Aldous','Ember Knight',{body:'human',skin:'#8d5524',hair:'#1d1f24',hairStyle:'short',beard:'moustache',hat:'roman',hatC:'#8c1a2a',top:'armor',topC:'#9aa3ad',top2:'#8c1a2a',bottom:'armor',botC:'#3a3e46',shoes:'#3a3e46',cape:'#8c1a2a',belt:'#c9a14a',eyes:'normal',mouth:'neutral'},'castle'],
+  ['Juniper Moss','Mushroom Hunter',{body:'human',skin:'#f0bf93',hair:'#a0522d',hairStyle:'ponytail',hat:'straw',hatC:'#c9a14a',top:'cardigan',topC:'#2f7a4a',top2:'#f4f4f4',bottom:'overalls',botC:'#5a3622',shoes:'#3a2b1a',glasses:true,eyes:'big',mouth:'smile',freckles:true}],
+  ['Kestrel','Night Courier',{body:'human',skin:'#5c3a21',hair:'#5ad1ff',hairStyle:'spiky',hat:'headphones',hatC:'#1d1f24',top:'hoodie',topC:'#1d1f24',top2:'#5ad1ff',bottom:'pants',botC:'#26357a',shoes:'#f4f4f4',mask:'#22252b',eye:'#5ad1ff',eyes:'normal',mouth:'neutral'}],
+  ['Odalys','Storm Captain',{body:'human',skin:'#a0522d',hair:'#3a2b1a',hairStyle:'long',hat:'tricorn',hatC:'#26357a',top:'coat',topC:'#26357a',top2:'#e0b13a',bottom:'pants',botC:'#f4f4f4',shoes:'#3a2b1a',belt:'#5a3622',scar:true,eyes:'normal',brows:'angry',mouth:'smirk'}],
+  ['Barnaby Brick','Tin Gardener',{body:'robot',skin:'#9aa3ad',hair:'#9aa3ad',hairStyle:'bald',hat:'straw',hatC:'#e0b13a',top:'apron',topC:'#4cbb3c',top2:'#f4f4f4',bottom:'pants',botC:'#3a3e46',shoes:'#5a3622',eye:'#5ad1ff',eyes:'glow',mouth:'smile'}],
+  ['Tove','Frost Warden',{body:'human',skin:'#f4f4f4',hair:'#f4f4f4',hairStyle:'bun',ears:'pointy',hat:'none',hatC:'#9aa3ad',top:'robe',topC:'#5ad1ff',top2:'#f4f4f4',bottom:'robe',botC:'#2a6bd1',shoes:'#9aa3ad',cape:'#f4f4f4',belt:'#9aa3ad',eye:'#2a6bd1',eyes:'normal',mouth:'neutral'}],
+  ['Rocco P','Midnight Chef',{body:'skeleton',skin:'#f4f4f4',hair:'#1d1f24',hairStyle:'bald',hat:'chef',hatC:'#f4f4f4',top:'chef',topC:'#f4f4f4',top2:'#d8352a',bottom:'pants',botC:'#1d1f24',shoes:'#1d1f24',eye:'#f39a2b',eyes:'glow',mouth:'teeth'}],
+  ['Suki Vale','Sunset Drifter',{body:'human',skin:'#f0bf93',hair:'#e05aa8',hairStyle:'mohawk',hat:'none',hatC:'#e05aa8',top:'vest',topC:'#f39a2b',top2:'#8c1a2a',bottom:'pants',botC:'#26357a',shoes:'#8c1a2a',belt:'#1d1f24',glasses:'dark',eyes:'wink',mouth:'grin'}]];
+export const LOCKED='!';
+export async function starters(db){if(await db.prepare("SELECT v FROM config WHERE k='starters'").first())return;
+  const now=Date.now(),q=[db.prepare("INSERT INTO config (k,v) VALUES ('starters','1')")]; // all in one go, and only once: a second copy of the site doing this at the same moment trips over this row and undoes the lot
+  await db.prepare('CREATE TABLE IF NOT EXISTS worlds (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, name TEXT NOT NULL, mode TEXT NOT NULL, tpl TEXT, data TEXT, thumb TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)').run();
+  const WN={zoo:'Hollow Creek Zoo',haunted:'Blackthorn Manor',castle:'Ravenhold'};
+  for(let i=0;i<STARTERS.length;i++){const[name,av,look,w]=STARTERS[i];let n=name;for(let k=2;k<20&&await db.prepare('SELECT rid FROM accounts WHERE lname=?').bind(n.toLowerCase()).first();k++)n=name+' '+k;const l=n.toLowerCase();
+    q.push(db.prepare('INSERT INTO accounts (name,lname,pw,salt,created) VALUES (?,?,?,?,?)').bind(n,l,LOCKED,LOCKED,now));
+    q.push(db.prepare('INSERT INTO avatars (rid,name,look,created) SELECT rid,?,?,? FROM accounts WHERE lname=?').bind(av,JSON.stringify(look),now-i,l));
+    if(w)q.push(db.prepare('INSERT INTO worlds (rid,name,mode,tpl,created,updated) SELECT rid,?,?,?,?,? FROM accounts WHERE lname=?').bind(WN[w],w,w,now-i,now-i,l))}
+  try{await db.batch(q)}catch(e){if(!await db.prepare("SELECT v FROM config WHERE k='starters'").first())throw e}}
 let ready=false;
 async function setup(db){if(ready)return;await acctSetup(db);
   await db.prepare('CREATE TABLE IF NOT EXISTS avatars (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, name TEXT NOT NULL, look TEXT NOT NULL, created INTEGER NOT NULL)').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS avatars_rid ON avatars(rid)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS avatar_wear (k TEXT NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (k,w,day))').run();
-  await db.prepare('CREATE INDEX IF NOT EXISTS avatar_wear_day ON avatar_wear(day)').run();ready=true}
+  await db.prepare('CREATE INDEX IF NOT EXISTS avatar_wear_day ON avatar_wear(day)').run();await starters(db);ready=true}
 // a look is a flat list of short names, colors and yes/nos; the game checks every value again before it draws one
 function cleanLook(o){if(!o||typeof o!=='object'||Array.isArray(o))return null;const r={};let n=0;for(const k of Object.keys(o)){if(!/^[A-Za-z0-9]{2,12}$/.test(k))continue;const v=o[k];if(v===null||typeof v==='boolean'||typeof v==='string'&&/^#?[A-Za-z0-9]{0,16}$/.test(v)){r[k]=v;if(++n>40)return null}}return n>=6?r:null}
 const row=(x,me)=>{let look=null;try{look=JSON.parse(x.look)}catch(e){}return{id:x.id,name:x.name,by:x.by||null,look,wears:x.n||0,mine:me?x.rid===me:undefined}};
@@ -16,6 +38,7 @@ async function gallery(db,me){const from=Math.floor(Date.now()/DAY)-WEEK+1;
   const top=(await db.prepare('SELECT k,COUNT(DISTINCT w) AS n FROM avatar_wear WHERE day>=? GROUP BY k ORDER BY n DESC,MAX(day) DESC LIMIT 60').bind(from).all()).results||[];
   const shared=(await db.prepare("SELECT v.id,v.rid,v.name,v.look,v.created,a.name AS by,(SELECT COUNT(DISTINCT w) FROM avatar_wear WHERE k='s:'||v.id AND day>=?) AS n FROM avatars v LEFT JOIN accounts a ON a.rid=v.rid ORDER BY n DESC,v.created DESC LIMIT 120").bind(from).all()).results||[];
   return{presets:top.filter(t=>t.k.startsWith('p:')).map(t=>({id:t.k.slice(2),wears:t.n})),shared:shared.map(x=>row(x,me))}}
+export{setup as avatarSetup};
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:'no-db'},503);const db=env.DB;
   try{await setup(db)}catch(e){return json({error:'db setup failed'},500)}

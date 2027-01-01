@@ -1115,7 +1115,7 @@ body.stv #invUI{background:none!important;justify-content:flex-end;align-items:c
   </div>
   <script>/* a refresh goes back to the same world, so its picture and name are there from the first frame */try{if(!document.body.classList.contains('noload')){var _f=JSON.parse(sessionStorage.getItem('vv-face')||'null'),_l=document.getElementById('loading'),_n=document.getElementById('ldName');if(_f&&/^[a-z0-9_-]+$/i.test(_f[0])){_l.dataset.m=_f[0];var _k=JSON.parse(localStorage.getItem('vv-ldpic')||'null');if(_k&&_k[0]===_f[0]&&/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(_k[1]))_l.insertAdjacentHTML('afterbegin','<img class="ldnow" alt="" decoding="sync" src="'+_k[1]+'">');(function(u){var i=new Image(),on=function(){if(_l.dataset.m!==_f[0])return;_l.style.setProperty('--ldpic','url('+u+')');_l.classList.add('pic')};i.src=u;i.decode?i.decode().then(on,on):i.onload=on})('menu/l-'+_f[0]+'.webp');_n.textContent=_f[1];if(_f[2]){var _b=document.createElement('span');_b.className='ldby';_b.textContent=_f[2];_n.appendChild(_b)}}}}catch(e){}</script>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1225</div>
+<div class="lver">v1.1226</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -33871,12 +33871,16 @@ function batFree(b){const g=b.geometry,L=new Map(),none=a=>{a.array=new a.array.
   for(const[a,n]of L)a.onUpload(()=>{b.userData.freed=true;none(a);for(const m of b.userData.ms){m.userData.gone=true;const q=n===null?m.geometry.index:m.geometry.attributes[n];none(q.isInterleavedBufferAttribute?q.data:q)}})}
 function batGroups(b,mask){const g=b.geometry,R=b.userData.rng;g.clearGroups();let s=-1,e=0;for(let j=0;j<R.length;j++){if(mask&(1<<j)){if(s<0)s=R[j][0];e=R[j][0]+R[j][1]}else if(s>=0){g.addGroup(s,e-s,0);s=-1}}if(s>=0)g.addGroup(s,e-s,0)}
 // Shaped blocks (trims, fences, panes) and street furniture are batched the same way: in the city they were ~100 more draws a frame. Each kind
-// keeps its own tiles, so furniture growing back doesn't break up the merged buildings. Glass is left out on purpose: see-through glass from
-// different chunks has to blend in the right order, and merging it changed how overlapping glass looks from up high.
-let BAT_NOW=0,BAT_FORCE=false,BAT_IDLE=false,BAT_PEND=false;const BAT_KINDS=[ci=>chunkMeshes[ci],ci=>chunkShp[ci],ci=>chunkFurn[ci]],BAT_LIVE=new Set(),_batTodo=new Set();
-function batBuild(t,whole){const kept=[];for(const b of t.batches){if(b.userData.freed){kept.push(b);continue}for(const m of b.userData.ms){m.userData.inBat=false;m.userData.bt=null;m.visible=m.userData.cv!==false}if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches=kept;
+// keeps its own tiles, so furniture growing back doesn't break up the merged buildings. Glass blends over whatever is behind it, so its chunks are put
+// in the merged list furthest first, and the list is rewritten when you've moved far enough for that order to change; whole tiles are drawn furthest first too.
+function glassOrder(b,mask){const U=b.userData,g=b.geometry,cx=camera.position.x,cz=camera.position.z;if(!U.gl){U.gl=U.ms.map((m,j)=>{const q=m.geometry.boundingBox;return{j,x:(q.min.x+q.max.x)/2,z:(q.min.z+q.max.z)/2,d:0}});U.full=g.index.array.slice();g.index.setUsage(THREE.DynamicDrawUsage)}
+  const s=g.boundingSphere.center;U.gd=(s.x-cx)**2+(s.z-cz)**2;for(const q of U.gl)q.d=(q.x-cx)**2+(q.z-cz)**2;U.gl.sort((a,b)=>b.d-a.d);let k='';for(const q of U.gl)if(mask&(1<<q.j))k+=q.j+',';if(k===U.gk)return;U.gk=k;
+  const A=g.index.array;let o=0;for(const q of U.gl)if(mask&(1<<q.j)){const[i,n]=U.rng[q.j];A.set(U.full.subarray(i,i+n),o);o+=n}g.index.needsUpdate=true;g.clearGroups();g.addGroup(0,o,0)}
+renderer.setTransparentSort((a,b)=>a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||b.z-a.z||(b.object.userData.gd||0)-(a.object.userData.gd||0)||a.id-b.id);
+let BAT_NOW=0,BAT_FORCE=false,BAT_IDLE=false,BAT_PEND=false;const BAT_KINDS=[ci=>chunkMeshes[ci],ci=>chunkShp[ci],ci=>chunkFurn[ci],ci=>chunkGlass[ci]],BAT_LIVE=new Set(),_batTodo=new Set();
+function batBuild(t,whole,glass){const kept=[];for(const b of t.batches){if(b.userData.freed){kept.push(b);continue}for(const m of b.userData.ms){m.userData.inBat=false;m.userData.bt=null;m.visible=m.userData.cv!==false}if(b.parent)b.parent.remove(b);b.geometry.dispose()}t.batches=kept;
   const by=new Map();for(const m of t.sig)if(m&&!m.userData.gone){m.userData.inBat=false;const key=batKey(m);if(!by.has(key))by.set(key,[]);by.get(key).push(m)}
-  for(const ms of by.values()){if(ms.length<2){for(const m of ms)m.visible=m.userData.cv!==false;continue}const b=batMerge(ms);worldGroup.add(b);t.batches.push(b);if(whole)batFree(b);
+  for(const ms of by.values()){if(ms.length<2){for(const m of ms)m.visible=m.userData.cv!==false;continue}const b=batMerge(ms);worldGroup.add(b);t.batches.push(b);if(glass)b.userData.glass=1;else if(whole)batFree(b);
     for(const m of ms){m.visible=false;m.userData.inBat=true;m.userData.bt=b;m.geometry.dispose()}} // dispose frees the GPU copy only: the mesh can be shown again at any time
   t.built=true;t.msig=t.sig.slice()}
 function batTile(k,tx,tz,kd,n,budget){const src=BAT_KINDS[kd],t=BAT.tiles[k]||(BAT.tiles[k]={sig:[],batches:[],built:false,at:0,msig:null});let changed=false,i=0,any=false,whole=true;
@@ -33889,13 +33893,14 @@ function batTile(k,tx,tz,kd,n,budget){const src=BAT_KINDS[kd],t=BAT.tiles[k]||(B
   // batch up and showed the originals again, which had to be re-sent to the graphics card, then merged and sent again 20 frames later: while
   // travelling that was millions of vertices a second, and it got worse the higher the frame rate
   if(changed)t.at=BAT_NOW;
-  if(BAT_FORCE||BAT_NOW-t.at>=700){let grew=!t.built&&any;if(t.built)for(let j=0;j<t.sig.length;j++)if(t.sig[j]&&t.sig[j]!==t.msig[j]){grew=true;break}if(grew){if(budget>0){budget--;batBuild(t,whole)}else BAT_PEND=true}}else if(changed||!t.built&&any)BAT_PEND=true;
+  if(BAT_FORCE||BAT_NOW-t.at>=700){let grew=!t.built&&any;if(t.built)for(let j=0;j<t.sig.length;j++)if(t.sig[j]&&t.sig[j]!==t.msig[j]){grew=true;break}if(grew){if(budget>0){budget--;batBuild(t,whole,kd===3)}else BAT_PEND=true}}else if(changed||!t.built&&any)BAT_PEND=true;
   // A batch leaves out chunks that are gone or past their draw distance, exactly as the separate meshes were hidden before (so nothing past the
   // distance shows and nothing out there casts a shadow). It's skipped only when the occlusion test has hidden every chunk in it
   for(let bi=t.batches.length-1;bi>=0;bi--){const b=t.batches[bi],ms=b.userData.ms;let occ=true,mask=0,live=0;
     for(let j=0;j<ms.length;j++){const m=ms[j];if(m.parent!==worldGroup)continue;live++;if(!m.userData.occ)occ=false;if(m.userData.cv!==false)mask|=1<<j}
     if(!live){if(b.parent)b.parent.remove(b);b.geometry.dispose();t.batches.splice(bi,1);continue}
-    b.userData.occ=occ;b.visible=mask!==0;if(mask!==b.userData.mask){b.userData.mask=mask;batGroups(b,mask)}}
+    b.userData.occ=occ;b.visible=mask!==0;if(b.userData.glass)glassOrder(b,mask);else if(mask!==b.userData.mask){b.userData.mask=mask;batGroups(b,mask)}}
+  if(kd===3)for(const m of t.sig)if(m&&!m.userData.inBat&&m.geometry.boundingSphere){const s=m.geometry.boundingSphere.center;m.userData.gd=(s.x-camera.position.x)**2+(s.z-camera.position.z)**2}
   if(!t.batches.length&&!any)t.built=false;
   if(any||t.batches.length)BAT_LIVE.add(k);else BAT_LIVE.delete(k);
   return budget}

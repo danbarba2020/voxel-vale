@@ -1,5 +1,6 @@
 // Worlds players have published. Anyone can pick one and host their own copy; nobody's copy changes the original. Uses the same D1 database (binding DB) as accounts.
-// A play counts once a day for each network, like a wear does, and is kept as a salted hash. Trending is the last seven days.
+// A play counts once a day for each network, like a wear does, and is kept as a salted hash. A like is one for each account, or for each network when nobody's signed in.
+// Trending is the last seven days of both, with a like worth three plays.
 import{who,sha,pepper,limited,badName,OWN,ID0}from'./account.js';
 import{avatarSetup}from'./avatars.js';
 const H={'content-type':'application/json','cache-control':'no-store'},DAY=864e5,WEEK=7,MAXEACH=5,MAXDATA=1500000,MAXTHUMB=60000;
@@ -10,10 +11,11 @@ async function setup(db){if(ready)return;await avatarSetup(db);
   await db.prepare('CREATE TABLE IF NOT EXISTS worlds (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, name TEXT NOT NULL, mode TEXT NOT NULL, tpl TEXT, data TEXT, thumb TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS worlds_rid ON worlds(rid)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS world_play (id INTEGER NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (id,w,day))').run();
-  await db.prepare('CREATE INDEX IF NOT EXISTS world_play_day ON world_play(day)').run();ready=true}
+  await db.prepare('CREATE INDEX IF NOT EXISTS world_play_day ON world_play(day)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS world_like (id INTEGER NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (id,w))').run();ready=true}
 async function list(db,me){const from=Math.floor(Date.now()/DAY)-WEEK+1;
-  const r=(await db.prepare("SELECT v.id,v.rid,v.name,v.mode,v.tpl,v.updated,v.thumb IS NOT NULL AS pic,a.name AS by,(SELECT COUNT(DISTINCT w) FROM world_play p WHERE p.id=v.id AND p.day>=?) AS n FROM worlds v LEFT JOIN accounts a ON a.rid=v.rid ORDER BY n DESC,v.created DESC LIMIT 100").bind(from).all()).results||[];
-  return{worlds:r.map(x=>({id:x.id,name:x.name,by:x.by||null,pid:ID0+x.rid,mode:x.mode,tpl:x.tpl||null,plays:x.n||0,pic:x.pic?x.updated:0,mine:me?x.rid===me:undefined}))}}
+  const r=(await db.prepare("SELECT v.id,v.rid,v.name,v.mode,v.tpl,v.updated,v.thumb IS NOT NULL AS pic,a.name AS by,(SELECT COUNT(DISTINCT w) FROM world_play p WHERE p.id=v.id AND p.day>=?) AS n,(SELECT COUNT(*) FROM world_like l WHERE l.id=v.id) AS lk,(SELECT COUNT(*) FROM world_like l WHERE l.id=v.id AND l.day>=?) AS lr,EXISTS(SELECT 1 FROM world_like l WHERE l.id=v.id AND l.w=?) AS ld FROM worlds v LEFT JOIN accounts a ON a.rid=v.rid ORDER BY n+3*lr DESC,lk DESC,v.created DESC LIMIT 100").bind(from,from,me?'a'+me:'').all()).results||[];
+  return{worlds:r.map(x=>({id:x.id,name:x.name,by:x.by||null,pid:ID0+x.rid,mode:x.mode,tpl:x.tpl||null,plays:x.n||0,likes:x.lk||0,liked:me?!!x.ld:undefined,pic:x.pic?x.updated:0,mine:me?x.rid===me:undefined}))}}
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:'no-db'},503);const db=env.DB;
   try{await setup(db)}catch(e){return json({error:'db setup failed'},500)}
@@ -29,6 +31,10 @@ export async function onRequest({request,env}){
     if(op==='play'){const id=b.id|0,w=(await sha((await pepper(db))+'play'+ip)).slice(0,20);if(await limited(db,'play:'+w,40,3600e3))return json({ok:true});
       if(!await db.prepare('SELECT id FROM worlds WHERE id=?').bind(id).first())return json({error:'gone'},404);const day=Math.floor(Date.now()/DAY);
       await db.prepare('INSERT OR IGNORE INTO world_play (id,w,day) VALUES (?,?,?)').bind(id,w,day).run();if(Math.random()<.02)await db.prepare('DELETE FROM world_play WHERE day<?').bind(day-30).run();return json({ok:true})}
+    if(op==='like'){const id=b.id|0,u=b.token?await who(db,b.token):null,w=u?'a'+u.rid:(await sha((await pepper(db))+'like'+ip)).slice(0,20);if(await limited(db,'like:'+w,60,3600e3))return json({error:'Too many at once. Try again later.'},429);
+      if(!await db.prepare('SELECT id FROM worlds WHERE id=?').bind(id).first())return json({error:'That world is gone'},404);
+      if(b.on)await db.prepare('INSERT OR IGNORE INTO world_like (id,w,day) VALUES (?,?,?)').bind(id,w,Math.floor(Date.now()/DAY)).run();else await db.prepare('DELETE FROM world_like WHERE id=? AND w=?').bind(id,w).run();
+      const c=await db.prepare('SELECT COUNT(*) AS n FROM world_like WHERE id=?').bind(id).first();return json({ok:true,likes:c&&c.n||0})}
     const me=await who(db,b.token);if(!me)return json({error:'Sign in to publish worlds'},401);
     if(op==='list')return json(await list(db,me.rid));
     if(op==='publish'){const nm=String(b.name||'').replace(/[^A-Za-z0-9 _-]/g,'').replace(/\s+/g,' ').trim();let n=null;
@@ -41,7 +47,7 @@ export async function onRequest({request,env}){
       const c=await db.prepare('SELECT COUNT(*) AS n FROM worlds WHERE rid=?').bind(me.rid).first();if(c&&c.n>=MAXEACH)return json({error:'You can publish up to '+MAXEACH+'. Remove one first.'},409);
       const r=await db.prepare('INSERT INTO worlds (rid,name,mode,data,thumb,created,updated) VALUES (?,?,?,?,?,?,?) RETURNING id').bind(me.rid,n,b.mode,data,thumb,now,now).first();return json({ok:true,id:r&&r.id})}
     if(op==='remove'){const id=b.id|0,x=await db.prepare('SELECT rid FROM worlds WHERE id=?').bind(id).first();if(!x)return json({ok:true});if(x.rid!==me.rid&&!OWN.has(me.rid))return json({error:'That one isn\'t yours'},403);
-      await db.prepare('DELETE FROM worlds WHERE id=?').bind(id).run();await db.prepare('DELETE FROM world_play WHERE id=?').bind(id).run();return json({ok:true})}
+      await db.prepare('DELETE FROM worlds WHERE id=?').bind(id).run();await db.prepare('DELETE FROM world_play WHERE id=?').bind(id).run();await db.prepare('DELETE FROM world_like WHERE id=?').bind(id).run();return json({ok:true})}
     return json({error:'bad op'},400);
   }catch(e){return json({error:String(e&&e.message||e).slice(0,160)},500)}
 }

@@ -39,6 +39,8 @@ function checkName(n){n=String(n||'').replace(/\s+/g,' ').trim();if(n.length<3)r
 async function limited(db,key,max,win){const now=Date.now(),r=await db.prepare('SELECT n,t FROM attempts WHERE k=?').bind(key).first();if(r&&now-r.t<win&&r.n>=max)return true;if(!r||now-r.t>=win)await db.prepare('INSERT INTO attempts (k,n,t) VALUES (?,1,?) ON CONFLICT(k) DO UPDATE SET n=1,t=excluded.t').bind(key,now).run();else await db.prepare('UPDATE attempts SET n=n+1 WHERE k=?').bind(key).run();return false}
 async function who(db,tok){if(!/^[a-f0-9]{64}$/.test(String(tok||'')))return null;const s=await db.prepare('SELECT a.rid,a.name FROM sessions s JOIN accounts a ON a.rid=s.rid WHERE s.tok=?').bind(await sha(tok)).first();return s?{id:ID0+s.rid,rid:s.rid,name:s.name}:null}
 async function newSession(db,rid){const tok=rnd(32);await db.prepare('INSERT INTO sessions (tok,rid,created) VALUES (?,?,?)').bind(await sha(tok),rid,Date.now()).run();return tok}
+// shared with avatars.js
+export{setup,who,sha,pepper,limited,checkName,ID0,OWN};
 export async function onRequest({request,env}){
   if(!env.DB)return json({error:'Accounts need the DB binding'},503);
   if(request.method!=='POST')return json({error:'method not allowed'},405);

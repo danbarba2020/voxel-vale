@@ -4,6 +4,8 @@ const H={'content-type':'application/json','cache-control':'no-store'};
 const json=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:H});
 const LIVE=75000;let ready=false;
 async function setup(db){if(ready)return;await db.prepare('CREATE TABLE IF NOT EXISTS servers (id TEXT PRIMARY KEY, secret TEXT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, host TEXT, mode TEXT, players INTEGER, max INTEGER, locked INTEGER, updated INTEGER NOT NULL)').run();
+  // visits: how many people have come in since it opened (every rise in the head count)
+  for(const c of['visits INTEGER DEFAULT 1','since INTEGER'])try{await db.prepare('ALTER TABLE servers ADD COLUMN '+c).run()}catch(e){}
   await db.prepare('CREATE INDEX IF NOT EXISTS servers_updated ON servers(updated)').run();ready=true}
 const clean=(s,n)=>String(s||'').replace(/[<>&`\u0000-\u001f]/g,'').trim().slice(0,n);
 export async function onRequest({request,env}){
@@ -11,8 +13,8 @@ export async function onRequest({request,env}){
   const db=env.DB,now=Date.now();
   try{await setup(db)}catch(e){return json({error:'db setup failed'},500)}
   if(request.method==='GET'){
-    const r=await db.prepare('SELECT code,name,host,mode,players,max,locked FROM servers WHERE updated>? ORDER BY players DESC, updated DESC LIMIT 100').bind(now-LIVE).all();
-    return json({servers:(r.results||[]).map(x=>({code:x.code,name:x.name,host:x.host,mode:x.mode,players:x.players,max:x.max,locked:!!x.locked}))})}
+    const r=await db.prepare('SELECT code,name,host,mode,players,max,locked,visits,since FROM servers WHERE updated>? ORDER BY players DESC, updated DESC LIMIT 100').bind(now-LIVE).all();
+    return json({servers:(r.results||[]).map(x=>({code:x.code,name:x.name,host:x.host,mode:x.mode,players:x.players,max:x.max,locked:!!x.locked,visits:x.visits||1,up:x.since?Math.max(0,Math.round((now-x.since)/60000)):0}))})}
   if(request.method!=='POST')return json({error:'method not allowed'},405);
   let b;try{b=JSON.parse((await request.text()).slice(0,4000))}catch(e){return json({error:'bad json'},400)}
   const id=String(b.id||''),secret=String(b.secret||'');
@@ -24,7 +26,7 @@ export async function onRequest({request,env}){
   const ex=await db.prepare('SELECT secret FROM servers WHERE id=?').bind(id).first();
   if(ex&&ex.secret!==secret)return json({error:'forbidden'},403);
   if(!ex){const c=await db.prepare('SELECT COUNT(*) AS n FROM servers WHERE updated>?').bind(now-LIVE).first();if(c&&c.n>=300)return json({error:'the server list is full'},429)}
-  await db.prepare('INSERT INTO servers (id,secret,code,name,host,mode,players,max,locked,updated) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET code=excluded.code,name=excluded.name,host=excluded.host,mode=excluded.mode,players=excluded.players,max=excluded.max,locked=excluded.locked,updated=excluded.updated')
-    .bind(id,secret,code,clean(b.name,32)||'Bimajin world',clean(b.host,16)||'Monk',['city','village','plains','ultraplains','disaster','desert','jungle','space'].includes(b.mode)?b.mode:'village',players,max,b.locked?1:0,now).run();
+  await db.prepare('INSERT INTO servers (id,secret,code,name,host,mode,players,max,locked,updated,visits,since) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET visits=COALESCE(servers.visits,1)+MAX(0,excluded.players-servers.players),since=COALESCE(servers.since,excluded.since),code=excluded.code,name=excluded.name,host=excluded.host,mode=excluded.mode,players=excluded.players,max=excluded.max,locked=excluded.locked,updated=excluded.updated')
+    .bind(id,secret,code,clean(b.name,32)||'Blockwise world',clean(b.host,16)||'Monk',['city','village','plains','ultraplains','disaster','desert','jungle','space'].includes(b.mode)?b.mode:'village',players,max,b.locked?1:0,now,players,now).run();
   if(Math.random()<.05)await db.prepare('DELETE FROM servers WHERE updated<?').bind(now-600000).run();
   return json({ok:true})}

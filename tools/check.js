@@ -15,6 +15,8 @@ async function code(name,src,line,node){for(const r of await lint(node).lintText
 async function statics(){
   const re=/<script([^>]*)>([\s\S]*?)<\/script>/g;let m;while(m=re.exec(html))if(m[2].trim())await code('public/index.html',m[2],html.slice(0,m.index+m[0].indexOf('>')+1).split('\n').length-1,false);
   const api=path.join(ROOT,'functions/api');for(const f of fs.readdirSync(api))if(f.endsWith('.js'))await code('functions/api/'+f,fs.readFileSync(path.join(api,f),'utf8'),0,true);
+  // a building or model generator nothing uses any more means its entry in a table was deleted by accident
+  for(const[,n]of html.matchAll(/^function (gen[A-Z]\w*)/gm))if(html.match(new RegExp('\\b'+n+'\\b','g')).length<2)errs.push('nothing uses '+n+': was its table entry removed?');
   // 2. version bump
   const v=t=>+(/class="lver">v1\.(\d+)/.exec(t)||[])[1];if(!v(html))errs.push('no version number in public/index.html');
   try{const old=cp.execSync('git show origin/main:public/index.html',{cwd:ROOT,maxBuffer:5e7,stdio:['ignore','pipe','ignore']}).toString();if(old!==html&&v(html)<=v(old))errs.push('version not bumped: still v1.'+v(html))}catch(e){}}

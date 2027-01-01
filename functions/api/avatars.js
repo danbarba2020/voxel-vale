@@ -32,7 +32,7 @@ async function setup(db){if(ready)return;await acctSetup(db);
   await db.prepare('CREATE TABLE IF NOT EXISTS avatar_wear (k TEXT NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (k,w,day))').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS avatar_wear_day ON avatar_wear(day)').run();await starters(db);ready=true}
 // a look is a flat list of short names, colors and yes/nos; the game checks every value again before it draws one
-function cleanLook(o){if(!o||typeof o!=='object'||Array.isArray(o))return null;const r={};let n=0;for(const k of Object.keys(o)){if(!/^[A-Za-z0-9]{2,12}$/.test(k))continue;const v=o[k];if(v===null||typeof v==='boolean'||typeof v==='string'&&/^#?[A-Za-z0-9]{0,16}$/.test(v)){r[k]=v;if(++n>40)return null}}return n>=6?r:null}
+function cleanLook(o){if(!o||typeof o!=='object'||Array.isArray(o))return null;const r={};let n=0;for(const k of Object.keys(o)){if(!/^[A-Za-z0-9]{2,12}$/.test(k))continue;const v=o[k];if(v===null||typeof v==='boolean'||typeof v==='string'&&/^#?[A-Za-z0-9]{0,16}$/.test(v)){r[k]=v;if(++n>60)return null}}return n>=6?r:null}
 const row=(x,me)=>{let look=null;try{look=JSON.parse(x.look)}catch(e){}return{id:x.id,name:x.name,by:x.by||null,look,wears:x.n||0,mine:me?x.rid===me:undefined}};
 async function gallery(db,me){const from=Math.floor(Date.now()/DAY)-WEEK+1;
   const top=(await db.prepare('SELECT k,COUNT(DISTINCT w) AS n FROM avatar_wear WHERE day>=? GROUP BY k ORDER BY n DESC,MAX(day) DESC LIMIT 60').bind(from).all()).results||[];

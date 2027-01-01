@@ -509,7 +509,7 @@ body.noworld #game,body.noworld #compassBar,body.noworld #fpsMeter,body.noworld 
 #menu:not(.ingame):not(.sub) .pm{justify-content:space-between;width:min(380px,100%);flex:none;gap:36px}
 #menu:not(.ingame):not(.sub) .logo{font-size:clamp(46px,5.1vw,74px)}
 body.noworld #menu:not(.ingame){background:none}body.noworld #menu.sub:not(.ingame){background:rgba(12,20,30,.5)}
-#menu #pg-main{gap:8px}#menu>.bars,#menu>.grain{position:absolute}
+#menu #pg-main{gap:8px}#menu:not(.ingame):not(.sub) #pg-main .mb span{min-width:0}#menu>.bars,#menu>.grain{position:absolute}
 #menu #pg-main .mb,#menu #pg-main .mb.primary{min-height:58px;padding:0 20px 0 0;gap:18px;justify-content:flex-start;text-align:left;overflow:hidden;font:600 23px 'Pixelify Sans',sans-serif;letter-spacing:.6px;color:var(--chalk);text-shadow:none;background:linear-gradient(180deg,#2a3443,#202834);clip-path:var(--notch-sm);box-shadow:inset 0 2px 0 rgba(255,255,255,.09),inset 0 -4px 0 #131820;transition:background .12s,padding .16s ease-out}
 #menu #pg-main .mb::before,#menu #pg-main .mb::after{display:none}
 #menu #pg-main .mb .mi{display:grid;place-items:center;flex:none;align-self:stretch;width:58px;background:var(--c);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),inset 0 -4px 0 rgba(0,0,0,.28)}
@@ -970,7 +970,7 @@ body.plagued::after{content:'';position:fixed;inset:0;z-index:5;pointer-events:n
     </div>
   </div>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1160</div>
+<div class="lver">v1.1161</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -31366,7 +31366,7 @@ async function srvRefresh(quiet){const L=$('srvList');if(!quiet){L.textContent='
     go.onclick=()=>{if(pw&&!pw.value){pw.focus();return}$('srvNote').textContent='Joining '+srvClean(s.name,32)+'…';joinWithPw(s.code,pw?pw.value:'')};r.appendChild(go);L.appendChild(r)}}
 // ================= AVATARS PLAYERS SHARE: the Players tab, and what's popular on the title menu =================
 // worn: the shared avatar you have on, if any. Your own custom look is put by while you wear somebody else's, and "My Avatar" brings it back
-// ---- published worlds: what the trending list is made of. Pick one and you're hosting your own copy; publish one of yours and it joins the list ----
+// ---- published worlds: what the trending list is made of. Pick one and your own copy opens, to play alone or host; publish one of yours and it joins the list ----
 const WLD={data:null,at:0,err:'',busy:null,going:false,
   api(b,u=''){return fetch('/api/worlds'+u,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{}).then(async r=>{let j=null;try{j=await r.json()}catch(e){}if(!r.ok||!j||j.error)throw new Error(j&&j.error&&j.error!=='no-db'?j.error:"Couldn't reach the world list");return j})},
   // the three that come with the game are always there, even with no connection
@@ -31378,10 +31378,10 @@ const WLD={data:null,at:0,err:'',busy:null,going:false,
   on(q){return q.tpl?'Plains':modeLabel(q.mode)},
   plays(q){return q.plays>0?q.plays+(q.plays===1?' play':' plays'):''},
   played(q){if(q.id>0)this.api({op:'play',id:q.id}).catch(()=>{})},
-  // pick a build, host your own copy of it
+  // pick a build and your own copy of it opens. It's yours alone until you choose to host it
   async host(q,say=()=>{}){if(this.going||WBUSY||LOADW)return;if(MP.role==='client'||MP.cover){genDone('Leave this server first',true);return}this.going=true;
     try{let s=null;if(!q.tpl){say('Loading\u2026');s=await this.unpack((await this.api(null,'?id='+q.id)).data);if(!s)throw new Error("Couldn't open that world");s.mode=q.mode}
-      SRV.cfg.name=q.name;srvSaveCfg();SRV.pickMode=null;const go=()=>{this.going=false;this.played(q);if(MP.role!=='host')hostGame();else srvPublish(true);if(s)try{localStorage.removeItem('vv-wpub')}catch(e){}};
+      SRV.cfg.name=q.name;srvSaveCfg();SRV.pickMode=null;const go=()=>{this.going=false;this.played(q);if(MP.role==='host')srvPublish(true);if(s)try{localStorage.removeItem('vv-wpub')}catch(e){}};
       if(q.tpl){const was=forcedMode;hostResetWorld(q.tpl,()=>{setWorldType(WORLD_TYPES.some(w=>w[0]===was)?was:null);go()})}else{resetPerks();bankPut(null);loadWorld(s,go)}
       setTimeout(()=>{this.going=false},20000)}catch(e){this.going=false;say('');genDone(e.message,true)}},
   async zip(t){const r=new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip')));const b=new Uint8Array(await r.arrayBuffer());let o='';for(let i=0;i<b.length;i+=32768)o+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(o)},
@@ -31594,8 +31594,8 @@ const MSIDE={sig:'',
   draw(){const B=$('mside');if(!B||started)return;if(!B.classList.contains('up')){B.classList.add('up');B.style.animation='none';void B.offsetWidth;B.style.animation=''}const mk=(t,c,x,p)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;if(p)p.appendChild(e);return e};
     {const a=$('msAcct'),im=a.querySelector('img'),key=avatarId==='custom'?JSON.stringify(CUSTOM_LOOK||CUSTOM_MIX):avatarId+JSON.stringify(dyeOf(avatarId));a.querySelector('b').textContent=acctName();a.querySelector('small').textContent=ACCT.tok?'Player ID '+ACCT.id:'Sign in or register';if(im._k!==key){im._k=key;try{edLoad(im,edLook(),'head')}catch(e){}}}
     const S=$('msSrv'),list=(WLD.data||WLD.base()).slice(0,3),sig=JSON.stringify(list);
-    if(sig!==this.sig){this.sig=sig;S.textContent='';for(const q of list){const r=mk('button','msrow',null,S);r.type='button';r.title='Host '+q.name;const im=mk('img','',null,r);im.alt='';im.src=WLD.img(q);im.onerror=()=>{im.onerror=null;im.src='menu/t-'+(q.tpl?'ultraplains':q.mode)+'.jpg'};const d=mk('div','',null,r);mk('b','',q.name,d);const line=[q.by&&'by '+q.by,WLD.on(q)].filter(Boolean).join(' \u00b7 '),sm=mk('small','',line,d);
-        const e=mk('em','','Host',r),pl=WLD.plays(q);if(pl)mk('small','',pl,e);r.onclick=()=>{SFX.init();SFX.play('uiClick');WLD.host(q,t=>{sm.textContent=t||line})}}}
+    if(sig!==this.sig){this.sig=sig;S.textContent='';for(const q of list){const r=mk('button','msrow',null,S);r.type='button';r.title='Play '+q.name;const im=mk('img','',null,r);im.alt='';im.src=WLD.img(q);im.onerror=()=>{im.onerror=null;im.src='menu/t-'+(q.tpl?'ultraplains':q.mode)+'.jpg'};const d=mk('div','',null,r);mk('b','',q.name,d);const line=[q.by&&'by '+q.by,WLD.on(q)].filter(Boolean).join(' \u00b7 '),sm=mk('small','',line,d);
+        const e=mk('em','','Play',r),pl=WLD.plays(q);if(pl)mk('small','',pl,e);r.onclick=()=>{SFX.init();SFX.play('uiClick');WLD.host(q,t=>{sm.textContent=t||line})}}}
     const A=$('msAv'),D=AVG.data||{shared:[],presets:[]},T=[...D.shared.map(q=>({s:q,w:q.wears,n:q.name})),...D.presets.map(q=>({p:q.id,w:q.wears,n:avById(q.id).label}))].filter(q=>q.w>0||q.s).sort((a,b)=>b.w-a.w).slice(0,10);
     for(let i=0,d=Math.floor(Date.now()/864e5);T.length<10&&i<AVATARS.length;i++){const a=AVATARS[(d*8+i*17)%AVATARS.length];if(!T.some(q=>q.p===a.id))T.push({p:a.id,w:0,n:a.label})}
     const k2=JSON.stringify(T.map(q=>[q.p||q.s.id,q.w]));if(A._k!==k2){A._k=k2;A.textContent='';for(const q of T){const b=mk('button','mst',null,A);b.type='button';b._q=q;const im=mk('img','',null,b);im.alt='';im.src=WD_BLANK;mk('b','',q.n,b);mk('small','',q.w?q.w+' wearing':q.s&&q.s.by?'by '+q.s.by:'',b);b.title=q.s&&q.s.by?q.n+' by '+q.s.by:q.n;if(q.s)edLoad(im,q.s.look,'full');else wdLoadImg(im,q.p,'full');

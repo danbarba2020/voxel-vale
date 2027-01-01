@@ -129,6 +129,9 @@ function menuScene(canvas,opt){opt=opt||{};const S=.5,R=new THREE.WebGLRenderer(
   let T=0,mx=0,my=0,cx=0,cy=0;const fm=new THREE.Matrix4();
   const A={R,sc,cam,V,who,sun,faces:M.faces,mx:0,my:0,mouse(x,y){mx=A.mx=x;my=A.my=y},size(w,h,pr){R.setPixelRatio(pr||1);R.setSize(w,h,false);cam.aspect=w/h;const a=w/h;cam.fov=a>1.2?30:a>.8?40:52;cam.updateProjectionMatrix()},
     shade(){sun.shadow.needsUpdate=true},
+    // where everything has got to, so a refresh can carry on from the same moment
+    state(){return{T,c:[cx,cy,mx,my],cl:clouds.map(c=>c.position.x),sp:spray.map(b=>b._t),pf:puffs.map(b=>b._t)}},
+    restore(q){if(!q||!isFinite(q.T)||!q.c||!q.c.every(isFinite))return;T=q.T;[cx,cy,mx,my]=q.c;A.mx=mx;A.my=my;const put=(L,v,f)=>{if(Array.isArray(v)&&v.length===L.length)L.forEach((o,i)=>{if(isFinite(v[i]))f(o,v[i])})};put(clouds,q.cl,(o,v)=>{o.position.x=v});put(spray,q.sp,(o,v)=>{o._t=v});put(puffs,q.pf,(o,v)=>{o._t=v})},
     frame(dt){T+=dt;cx+=(mx-cx)*Math.min(1,dt*2);cy+=(my-cy)*Math.min(1,dt*2);wu.t.value=T;sails.rotation.z=.5-T*.28;
       const a=Math.sin(T*.05)*.035+cx*.03,r=112;cam.position.set(54+Math.sin(a)*r-7,23+cy*-1.2+Math.sin(T*.07)*.5,36+Math.cos(a)*r);cam.lookAt(54.5,25.5,34);sky.position.copy(cam.position);
       boat.position.y=sea.position.y+.1+Math.sin(T*.9)*.07;boat.rotation.z=Math.sin(T*.7)*.03;boat.rotation.x=Math.sin(T*.6+1)*.02;bal.position.set(74+Math.sin(T*.05)*2.5,45+Math.sin(T*.24)*.8,4);bal.rotation.y=T*.04;
@@ -142,7 +145,7 @@ function menuScene(canvas,opt){opt=opt||{};const S=.5,R=new THREE.WebGLRenderer(
 // ================= on a thread of its own, so nothing the game is doing can hold the picture up =================
 // The page starts this from the first lines of the HTML, long before the game's own script has been read. The build and whoever was standing in it last time are kept in the browser, so there's nothing to work out on a refresh
 if(typeof importScripts==='function'&&typeof document==='undefined')(()=>{
-  let A=null,av=null,run=true,wave=0,hx=0,last=0,n=0,slow=0,live=false,t0=0,px=0,py=0,F=null,box=null,size=null,mouse=null,wait=null;
+  let A=null,av=null,run=true,wave=0,hx=0,last=0,n=0,slow=0,live=false,t0=0,px=0,py=0,sn=0,F=null,box=null,size=null,mouse=null,wait=null,was=null;
   const post=m=>self.postMessage(m),db=new Promise(ok=>{try{const r=indexedDB.open('vv-menu',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=r.onblocked=()=>ok(null)}catch(e){ok(null)}}),
     get=async k=>{const d=await db;if(!d)return null;return new Promise(ok=>{try{const q=d.transaction('k').objectStore('k').get(k);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)}catch(e){ok(null)}})},
     put=async(k,v)=>{const d=await db;if(d)try{d.transaction('k','readwrite').objectStore('k').put(v,k)}catch(e){}};
@@ -161,15 +164,15 @@ if(typeof importScripts==='function'&&typeof document==='undefined')(()=>{
     hx+=((A.mx||0)*.5-hx)*Math.min(1,dt*3);nod(av,(A.my||0)*.14,hx+Math.sin(T*.35)*.12)}
   // the picture on your name card: head and shoulders, drawn small in a corner of the same canvas just before the big picture and copied across
   function card(c){const sc=new THREE.Scene(),q=mkCv(8,128),x=q.getContext('2d'),g=x.createLinearGradient(0,0,0,128);g.addColorStop(0,'#5f9bd0');g.addColorStop(.7,'#b7d6e6');g.addColorStop(1,'#d9e6df');x.fillStyle=g;x.fillRect(0,0,8,128);const t=new THREE.CanvasTexture(q);t.encoding=THREE.sRGBEncoding;sc.background=t;const d=new THREE.DirectionalLight('#ffe9c8',1.9);d.position.set(-2,3,4);sc.add(d,new THREE.HemisphereLight('#cfe2f6','#8a7f6a',.95));
-    F={sc,c,x:c.getContext('2d'),cam:new THREE.PerspectiveCamera(26,1,.1,20),yaw:0,pit:0,shot:performance.now()+900};F.cam.position.set(0,1.68,3.1);F.cam.lookAt(0,1.64,0);if(wait){F.g=build(wait);F.sc.add(F.g)}}
+    F={sc,c,x:c.getContext('2d'),cam:new THREE.PerspectiveCamera(26,1,.1,20),yaw:was&&was.fy||0,pit:was&&was.fp||0,shot:performance.now()+900};F.cam.position.set(0,1.68,3.1);F.cam.lookAt(0,1.64,0);if(wait){F.g=build(wait);F.sc.add(F.g)}}
   const url=(c,t,q)=>c.convertToBlob({type:t,quality:q}).then(b=>new FileReaderSync().readAsDataURL(b));
   function face(dt){const b=box;if(!F||!F.g||!b||!b[2])return;const R=A.R,ty=px?Math.atan2(px-(b[0]+b[2]/2),420):-.5,tp=px?Math.atan2(py-(b[1]+b[3]/2),620):.1,k=Math.min(1,dt*7);F.yaw+=(ty*.52-F.yaw)*k;F.pit+=(tp*.3-F.pit)*k;nod(F.g,F.pit,F.yaw);F.g.rotation.y=F.yaw*.22;
-    const s=160,z=s/R.getPixelRatio();R.setViewport(0,0,z,z);R.setScissor(0,0,z,z);R.setScissorTest(true);R.render(F.sc,F.cam);F.x.drawImage(R.domElement,0,R.domElement.height-s,s,s,0,0,s,s);R.setScissorTest(false);R.setViewport(0,0,size[0],size[1]);if(F.shot&&performance.now()>F.shot){F.shot=0;url(F.c,'image/png').then(d=>post({t:'face',d,k:av&&av.key}),()=>{})}}
+    const s=160,z=s/R.getPixelRatio();R.setViewport(0,0,z,z);R.setScissor(0,0,z,z);R.setScissorTest(true);R.render(F.sc,F.cam);F.x.drawImage(R.domElement,0,R.domElement.height-s,s,s,0,0,s,s);R.setScissorTest(false);R.setViewport(0,0,size[0],size[1]);if(!F.up&&F.g){F.up=1;post({t:'card'})}if(F.shot&&performance.now()>F.shot){F.shot=0;url(F.c,'image/png').then(d=>post({t:'face',d,k:av&&av.key}),()=>{})}}
   const raf=self.requestAnimationFrame?f=>self.requestAnimationFrame(f):f=>setTimeout(f,32);
-  function loop(){raf(loop);const t=performance.now(),d=t-last;if(d<15||!run||!A){if(!run)last=t;return}last=t;const dt=Math.min(.1,d/1000);try{face(dt)}catch(e){F=null}A.frame(dt);if(!live&&++n>=2&&(av||t-t0>2500)){live=true;post({t:'live'})}
+  function loop(){raf(loop);const t=performance.now(),d=t-last;if(d<15||!run||!A){if(!run)last=t;return}last=t;const dt=Math.min(.1,d/1000);try{face(dt)}catch(e){F=null}A.frame(dt);if(live&&++sn%6===0)post({t:'st',s:Object.assign(A.state(),{hx,px,py,fy:F?F.yaw:0,fp:F?F.pit:0})});if(!live&&++n>=2&&(av||t-t0>2500)){live=true;post({t:'live'})}
     if(++n>60&&d<400){slow=d>75?slow+1:0;if(slow>20){post({t:'slow'});run=false}}}
   importScripts('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js');const ready=Promise.all([scene(),get('av')]); // off the mark before the page has even got as far as the canvas
-  async function init(m){size=m.size;const[o,q]=await ready;A=menuScene(m.c,Object.assign({tick:pose},o));A.size(...size);if(mouse)A.mouse(...mouse);if(!wait&&q&&q.v===2)wait=q;if(wait)dress(wait,true);if(wait)post({t:'key',k:wait.key});t0=last=performance.now();A.frame(0);loop();if(o.keep)setTimeout(o.keep,1500)}
+  async function init(m){size=m.size;const[o,q]=await ready;A=menuScene(m.c,Object.assign({tick:pose},o));A.size(...size);if(m.st&&m.st.T!=null){was=m.st;A.restore(was);if(isFinite(was.hx))hx=was.hx;if(!px&&isFinite(was.px)){px=was.px;py=was.py}}if(mouse)A.mouse(...mouse);if(!wait&&q&&q.v===2)wait=q;if(wait)dress(wait,true);if(wait)post({t:'key',k:wait.key});t0=last=performance.now();A.frame(0);loop();if(o.keep)setTimeout(o.keep,1500)}
   self.onmessage=e=>{const m=e.data;if(m.t==='init')init(m).catch(er=>post({t:'err',m:String(er&&er.stack||er)}));else if(m.t==='size'){size=m.size;if(A)A.size(...size)}else if(m.t==='mouse'){px=m.x;py=m.y;mouse=[px/m.w*2-1,py/m.h*2-1];if(A)A.mouse(...mouse)}
-    else if(m.t==='av'){const first=!av;wait=m.av;dress(m.av,first);put('av',m.av)}else if(m.t==='card'){try{card(m.c)}catch(er){}}else if(m.t==='box')box=m.b;else if(m.t==='run')run=m.on;
+    else if(m.t==='av'){if(av&&av.key===m.av.key)return;const first=!av;wait=m.av;dress(m.av,first);put('av',m.av)}else if(m.t==='card'){try{card(m.c)}catch(er){}}else if(m.t==='box')box=m.b;else if(m.t==='run')run=m.on;
     else if(m.t==='still'&&A&&av)url(A.still(true),'image/webp',.9).then(d=>post({t:'still',k:m.k,a:m.a,d}),()=>{})}})();

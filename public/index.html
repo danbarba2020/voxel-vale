@@ -1111,7 +1111,7 @@ body.stv #invUI{background:none!important;justify-content:flex-end;align-items:c
   </div>
   <script>/* a refresh goes back to the same world, so its picture and name are there from the first frame */try{if(!document.body.classList.contains('noload')){var _f=JSON.parse(sessionStorage.getItem('vv-face')||'null'),_l=document.getElementById('loading'),_n=document.getElementById('ldName');if(_f&&/^[a-z0-9_-]+$/i.test(_f[0])){_l.style.setProperty('--ldpic','url(menu/l-'+_f[0]+'.webp)');_l.dataset.m=_f[0];_n.textContent=_f[1];if(_f[2]){var _b=document.createElement('span');_b.className='ldby';_b.textContent=_f[2];_n.appendChild(_b)}}}}catch(e){}</script>
   <!-- IMPORTANT FOR CLAUDE: bump this version number in EVERY commit that changes the game, and match it in the commit message. Last bumped in v1.561. -->
-<div class="lver">v1.1195</div>
+<div class="lver">v1.1196</div>
 </div>
 <div id="under"></div><div id="sleep"><span>Sleeping…</span><em>Press any key to get up</em></div><div id="cross"><b></b><i class="t"></i><i class="r"></i><i class="bt"></i><i class="l"></i></div><div id="hitm"><i></i><i></i><i></i><i></i></div><div id="charge"><i id="chargeFill"></i></div>
 <div id="gen"></div>
@@ -9185,6 +9185,11 @@ function alSay(e,m,t){if(!m||!t)return;mobSay(m,t);const on=P.seat&&P.seat.cab==
 function alGone(e){if(!e.al||e.al.gone)return;e.al.gone=1;if(P.seat&&P.seat.cab===e){P.seat=null;P.emote=null;P.emoteDy=0}const pr=alPairOf(e);for(const m of[...e.al.crew]){if(m.airE!==e)continue;if(m===pr){e.al.crew.delete(m);alMobGone(m)}else alLeave(m)}}
 // ---- with other players: whoever hosts flies it, and everyone else is told what it's up to
 let AL_Q=0;const AL_W=new Map(),AL_FLY=/\b(fly|land|take ?off|airport|higher|lower|circle|north|south|east|west|turn|go|take (me|us))\b/i;
+// anyone who flies for a living will come and fly yours if you ask; anyone else owns up that they can't
+function alRecruit(m,msg){if(!m.spec||m.spec.k!=='person'||m.guide||m.cp||!/\b(fly|pilot|captain|co-?pilot|crew)\b/i.test(msg)||!/\b(me|us|this|that|my|our|plane|airliner|jet|it|thing)\b/i.test(msg)||/\b(what|why|when|how|did|does|who|were|was)\b/i.test(msg))return null;
+  let e=null,bd=160;for(const q of dyn){if(!q.al||q.veh.dead)continue;const d=Math.hypot(q.b.position.x-m.pos.x,q.b.position.z-m.pos.z);if(d<bd){bd=d;e=q}}if(!e)return null;const r=alRole(m);
+  if(r==='pilot')return{say:alPilot(e)?dealPick(['You\u2019ve got a pilot, but I\u2019ll take the other seat. Lead the way.','Second seat\u2019s fine by me. After you.']):dealPick(['That one? I can fly that. Lead the way.','I thought you\u2019d never ask. After you.','Sure. Get me aboard and I\u2019ll take it from there.']),action:'follow',crew:1};
+  if(r==='cabin')return{say:'I\u2019ll look after the cabin. Lead the way.',action:'follow',crew:1};return{say:dealPick(['Me? I can\u2019t fly a plane. Find someone with the hat.','I get nervous on ladders. You want a pilot.','I\u2019d come along for the ride, but you don\u2019t want me at the front.']),action:'none'}}
 async function alAsk(m,msg){const e=m.airE;if(!e||!e.al)return null;if(MP.role==='client'&&!(m.aboardJ.r==='cabin'&&!AL_FLY.test(msg))){const q=++AL_Q;const a=await new Promise(ok=>{AL_W.set(q,ok);sendUp({t:'alo',nid:m.nid,msg:String(msg).slice(0,200),q});setTimeout(()=>ok(null),2500)});AL_W.delete(q);return a?{say:a,action:'none'}:null}const a=alOrder(m,msg);return a?{say:a,action:'none'}:null}
 function alHear(d,conn){const m=mobById(d.nid);let a=null;if(m&&m.airE&&typeof d.msg==='string')try{a=alOrder(m,d.msg.slice(0,200))}catch(er){console.error(er)}conn.send({t:'als',q:d.q,a})}
 function alMode(d){const e=dyn.find(q=>q.vid===d.vid&&q.al);if(!e||!['park','go','orbit','line','final','roll','drop'].includes(d.m))return;if(Array.isArray(d.c))for(const[nid,r]of d.c.slice(0,40)){const m=mobById(nid);if(!m||m.dead)continue;if(m.airE!==e)alJoin(e,m);if(m.aboardJ.r!==r&&/^(pilot|copilot|cabin|pax)$/.test(r)){m.aboardJ.r=r;m.aboardJ.px=null;m.aboardJ.seat=null}}const w=e.al.m;e.al.m=d.m;if(w!==d.m&&(w==='park'||d.m==='final'||d.m==='drop'))for(const q of alCrew(e,'cabin'))q.aboardJ.job={k:w==='park'?'demo':'rest'}}
@@ -19458,13 +19463,13 @@ async function talkToNPC(m,msg,opts={}){
     else if(m._done>performance.now())T='done';
     if(T&&T!=='words')r={say:T==='fight'&&npcAngry(m)?angryLine(m):dealPick(T_LINES[T]),action:'none'}}
   if(!r)r=await medAsk(m,msg);
-  if(!r&&m.airE)r=await alAsk(m,msg);
+  if(!r&&m.airE)r=await alAsk(m,msg);else if(!r)r=alRecruit(m,msg);
   let ROMR=null;if(!r)try{ROMR=romTalk(m,msg,opts)}catch(e){console.error(e)}
   if(ROMR&&ROMR.ai){m._romA=ROMR.ai;try{r=AI.ok?await askNPC(m,msg):null}finally{m._romA=null}if(!r||!r.say)r=ROMR.fb;else{if(ROMR.must&&!/\?/.test(r.say))r.say=r.say.replace(/\s+$/,'')+' '+ROMR.must;r.action='none'}}else if(ROMR)r=ROMR;
   if(!r&&!m.guide&&m.spec.k==='person'&&/^\W*(hi+|hey+|hiya|hello+|howdy|yo|greetings|good (morning|afternoon|evening))( there| mate)?\W*$/i.test(msg)&&!npcGrudgeOn(m)&&!cpWhoIs(m)&&!/aggressive|defensive/.test(m.mood||'')&&!/Hates|Dislikes/.test(relTier(relOf(m))[1]))r={say:dealPick(['Hey.','Hi there.','Hello.','Oh, hi.','Hey, how are you?']),action:'none'};
   if(!r){m._words=T==='words';try{r=m.guide?(aiSpent()?null:await askGuide(m,msg)):AI.ok?await askNPC(m,msg):null}finally{m._words=false}}if(!r||!r.say){const k=cpWhoIs(m);r=k?{say:cpLine(k),action:'none'}:offlineNPC(m,msg,opts.casual)}if(m.date&&r.action&&r.action!=='none')r={...r,action:'none',place:''};
   if(opts.casual&&!m.alive&&!m.guide&&r.action&&r.action!=='none'&&!/\b(follow|come|go|stay|wait|fight|attack|hit|punch|dance|wander|walk|run|meet|bring|take me|move|stop|leave)\b/i.test(msg))r={say:r.say,action:'none'}; // a plain chat message never becomes an order, keep the AI's own reply
-  if(!m.alive&&!m.guide&&opts.casual&&r.action&&r.action!=='none')r={...r,action:'none',place:''}; // ordinary people answer in their own words, but only a Spark-lit one takes orders
+  if(!m.alive&&!m.guide&&opts.casual&&!r.crew&&r.action&&r.action!=='none')r={...r,action:'none',place:''}; // ordinary people answer in their own words, but only a Spark-lit one takes orders
   if(r.action==='stay'&&!/\b(stay|wait|stop|here|still|halt)\b/i.test(msg))r={...r,action:'none'};
   if(cpWhoIs(m))r={say:r.say,action:'none'};
   if(npcGrudgeOn(m)&&!m.guide&&(!T||T==='words')&&(!AI.ok||!r.say||/^(okay|hmm|nice|interesting)/i.test(r.say))){const sorry=/\b(sorry|apolog|my bad|forgive)/i.test(msg);const gw=(m.grudge.what.match(/\bmy (scooter|bike)\b/)||m.grudge.what.match(/\bstole my ([a-z -]+?):/)||[])[1]||'car';r={say:!grudgeTheft(m)?(sorry?'Sorry doesn\u2019t undo it. Keep your hands to yourself.':['Stay away from me!','You attacked me. Why would I talk to you?','Get away from me!'][Math.floor(Math.random()*3)]):sorry?['Sorry? You took my '+gw+'! ...Fine. But I\'m watching you.','Hmph. An apology doesn\'t bring my '+gw+' back.'][Math.floor(Math.random()*2)]:['You\'ve got some nerve talking to me after that!','Thief! Give me back my '+gw+'!','I\'m not helping you. You stole my '+gw+'!','Get away from me, you '+gw+' thief!','Oh, NOW you want to chat?'][Math.floor(Math.random()*5)],action:'none'}}if(m.guide&&r.action!=='follow')r.action='none';

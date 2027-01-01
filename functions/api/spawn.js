@@ -2,7 +2,8 @@
 // Setup: Cloudflare dashboard > your Pages project > Settings > Bindings > Add > Workers AI, variable name: AI
 // Model: quality vs. free daily allowance (Workers AI gives 10,000 free Neurons per day, then $0.011 per 1,000).
 const MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast'; // best shapes; roughly 25-30 free spawns/day
-// const MODEL='@cf/meta/llama-3.1-8b-instruct';          // cheaper and faster, simpler shapes, many more free spawns/day
+// Everyone's talk. Tried side by side with MODEL on twelve fixed conversations (Jan 2027): as good or better at answering what was said, quicker, and about a third of the cost. If it's ever unavailable, MODEL answers instead
+const CHAT='@cf/google/gemma-4-26b-a4b-it',COST={[CHAT]:[9091/1e6,27273/1e6]}; // neurons per token in, out
 
 const SYS=`You are a master voxel artist for a bright, cheerful voxel game in the style of Trove. The player types a request; you reply with ONE JSON object describing a highly detailed voxel model that is instantly recognisable. Quality matters far more than speed: picture the real thing's silhouette, proportions, colours and signature details first, then build it with many parts (usually 60-250; big buildings can use more).
 
@@ -184,7 +185,7 @@ First, the one named in answers_first (whoever the remark concerns most, if it i
 personality and way_of_talking decide how each one speaks. Play them, never mention them. Never call anyone "the player". Mention the listener's clothes only as given in THE LISTENER IS WEARING. Real spoken American English, specific and funny. No polite filler, no "not this again", no stage directions, no emojis.
 Write only the lines, each starting with A: or B:`;
 const pick=a=>a[Math.floor(Math.random()*a.length)],ids=a=>(Array.isArray(a)?a:[]).map(Number).filter(n=>Number.isInteger(n)&&n>0).slice(-400),day=()=>new Date().toISOString().slice(0,10);
-const ask=async(env,sys,user,max)=>{const out=await ai(env,MODEL,{messages:[{role:'system',content:sys},{role:'user',content:user}],max_tokens:max,temperature:.95});return String(out&&out.response||'')};
+const ask=async(env,sys,user,max)=>{const out=await ai(env,CHAT,{messages:[{role:'system',content:sys},{role:'user',content:user}],max_tokens:max,temperature:.95});return String(out&&out.response||'')};
 // the character sheet is standing information; the conversation goes in as turns, so an answer is read as an answer
 // what you have on is only put in front of them when you bring up clothes. Given it every time, they all ended up talking about it
 const CLOTHES_RE=/\b(wear(ing)?|outfit|dress(ed|es)?|clothes|cloth(ing)?|costume|hat|cap|helmet|crown|hood|mask|glasses|shirt|top|jacket|coat|hoodie|suit|armou?r|robe|cape|belt|trousers|pants|shorts|skirt|shoes|boots|look(ing)? (good|great|nice|smart|cool|silly|stupid|weird|like)|how do i look|style|fashion)\b/i;
@@ -240,13 +241,13 @@ const GROUP_ACT={fight:'A has had enough of them and is about to take a swing at
 // A whole round of talk takes a few seconds to write. Each line goes out the moment it's finished, so the first person can start speaking while the rest is still being written
 async function groupTalk(env,body,prompt){const c=body.chat||{},n=Math.max(1,Math.min(5,Array.isArray(c.PEOPLE)?c.PEOPLE.length:2)),by=String(body.by||'A visitor').replace(/[^\p{L}\p{N} _.'-]/gu,'').slice(0,24)||'A visitor';
   const messages=[{role:'system',content:GROUP_SYS},{role:'user',content:JSON.stringify(c).slice(0,7500)+(body.wind?'\nIt has gone quiet. Write 1 or 2 lines in which they bring this to a natural close: one of them notices the time, remembers something they have to do and says they are heading off, or says what they will do about it all. No new subject.':body.said?'\n'+by+' SAYS: '+prompt+(body.bye?'\n'+by+' is leaving now. Write just 1 or 2 short goodbyes that fit what was being talked about, and no BYE line.':GROUP_ACT[body.act]?'\n'+GROUP_ACT[body.act]+' The others react to that.':''):'\nThey are chatting among themselves.')}],u=await used(env);if(u.out&&Date.now()-u.out<9e5)throw new Error('out of neurons');
-  let src;try{src=await env.AI.run(MODEL,{messages,max_tokens:230,temperature:.9,stream:true})}catch(e){if(GONE.test(String(e&&e.message||e)))await spend(env,0,Date.now());throw e}
+  let src,mdl=CHAT;try{const o={messages,max_tokens:230,temperature:.9,stream:true};try{src=await env.AI.run(CHAT,{...o,...PLAIN})}catch(e){if(GONE.test(String(e&&e.message||e)))throw e;console.error(e);mdl=MODEL;src=await env.AI.run(MODEL,o)}}catch(e){if(GONE.test(String(e&&e.message||e)))await spend(env,0,Date.now());throw e}
   const enc=new TextEncoder(),dec=new TextDecoder(),tin=JSON.stringify(messages).length/4;let raw='',text='',all=0,k=0,us=null;
   const lines=(put,end)=>{const L=text.split('\n');text=end?'':L.pop();L.forEach((l,i)=>{const bye=/^\W*BYE\b/i.test(l),m=l.replace(/^\W*BYE\b\W*/i,'').match(/^\W*([A-E])\b[^:]{0,24}:\s*(.+)$/);if(!m||!bye&&k>=5)return;const who='ABCDE'.indexOf(m[1]),say=cutW(clean(m[2]),150);if(who>=n||!say||end&&i===L.length-1&&!whole(say))return;k++;put(enc.encode(JSON.stringify(bye?{who,say,bye:1}:{who,say})+'\n'))})};
   const bit=q=>{const t=q.response!=null?q.response:q.choices&&q.choices[0]&&(q.choices[0].delta&&q.choices[0].delta.content||q.choices[0].text);if(q.usage)us=q.usage;if(t){text+=t;all+=String(t).length}};
-  const done=()=>spend(env,(us&&+us.prompt_tokens||tin)*N_IN+(us&&+us.completion_tokens||all/4)*N_OUT,0).catch(()=>{});
+  const done=()=>spend(env,neurons(mdl,us,tin,all/4),0).catch(()=>{});
   const head={'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
-  if(!src||typeof src.getReader!=='function'){const out=[];text=String(src&&src.response||'');all=text.length;us=src&&src.usage;lines(q=>out.push(q),true);await done();return new Response(new Blob(out),{headers:head})}
+  if(!src||typeof src.getReader!=='function'){const out=[];text=said(src);all=text.length;us=src&&src.usage;lines(q=>out.push(q),true);await done();return new Response(new Blob(out),{headers:head})}
   const rd=src.getReader();
   return new Response(new ReadableStream({async pull(ctl){try{for(;;){const r=await rd.read(),k0=k;if(!r.done){raw+=dec.decode(r.value,{stream:true});const L=raw.split('\n');raw=L.pop();for(const l of L){const d=l.replace(/^data:\s*/,'').trim();if(!d||d==='[DONE]'||d[0]!=='{')continue;try{bit(JSON.parse(d))}catch(e){}}}
         lines(q=>ctl.enqueue(q),r.done);if(r.done){await done();ctl.close();return}if(k>k0)return}}catch(e){console.error(e);await done();try{ctl.close()}catch(_){}}},cancel(){try{rd.cancel()}catch(e){}return done()}}),{headers:head})}
@@ -259,9 +260,12 @@ async function dayTable(db){if(dayUp)return;await db.prepare('CREATE TABLE IF NO
 async function used(env){const d=day(),now=Date.now();if(DAYU.d!==d){DAYU={d,n:0,out:0};dayT=0}if(env.DB&&now-dayT>20000){dayT=now;try{await dayTable(env.DB);const r=await env.DB.prepare('SELECT n,out FROM ai_day WHERE d=?').bind(d).first();if(r){DAYU.n=Math.max(DAYU.n,+r.n||0);DAYU.out=Math.max(DAYU.out,+r.out||0)}}catch(e){console.error(e)}}return DAYU}
 async function spend(env,n,out){const u=await used(env);u.n+=n;u.out=out;if(env.DB)try{await dayTable(env.DB);await env.DB.prepare('INSERT INTO ai_day (d,n,out) VALUES (?1,?2,?3) ON CONFLICT(d) DO UPDATE SET n=n+?2,out=?3').bind(u.d,n,out).run()}catch(e){console.error(e)}}
 const left=async env=>{const u=await used(env);return u.out?0:Math.max(.04,Math.min(1,1-u.n/NEURONS))};
+// what one call cost: Cloudflare says so itself for the newer models
+const PLAIN={chat_template_kwargs:{enable_thinking:false}},neurons=(m,q,ti,to)=>q&&+q.neurons||(q&&+q.prompt_tokens||ti)*(COST[m]||[N_IN])[0]+(q&&+q.completion_tokens||to)*(COST[m]||[0,N_OUT])[1],
+  said=r=>{if(!r)return'';if(r.response!=null)return typeof r.response==='string'?r.response:JSON.stringify(r.response);const c=r.choices&&r.choices[0];return String(c&&c.message&&c.message.content||'')};
 async function ai(env,model,opt){const u=await used(env);if(u.out&&Date.now()-u.out<9e5)throw new Error('out of neurons');
-  try{const r=await env.AI.run(model,opt),q=r&&r.usage||{},ti=+q.prompt_tokens||JSON.stringify(opt.messages||'').length/4,to=+q.completion_tokens||String(r&&r.response||'').length/4;await spend(env,ti*N_IN+to*N_OUT,0);return r}
-  catch(e){if(GONE.test(String(e&&e.message||e)))await spend(env,0,Date.now());throw e}}
+  try{const r=await env.AI.run(model,model===CHAT?{...opt,...PLAIN}:opt);await spend(env,neurons(model,r&&r.usage,JSON.stringify(opt.messages||'').length/4,said(r).length/4),0);return model===CHAT?{...r,response:said(r)}:r}
+  catch(e){if(GONE.test(String(e&&e.message||e))){await spend(env,0,Date.now());throw e}if(model===CHAT){console.error(e);return ai(env,MODEL,opt)}throw e}}
 // ---- limits ----
 // The game only uses the chat modes. The shape modes (spec, kit, route) are by far the most expensive, so they stay off until they're listed here.
 const MODES_ON=new Set(['npc','group','chat2','guide','join','lines']);
@@ -297,7 +301,7 @@ async function answer({request,env}){
   if(body.mode==='chat2'||body.mode==='lines'){try{return json(body.mode==='lines'?await townLines(request,env,body):await townChat(request,env,body))}catch(e){console.error(e);return json({lines:[]})}}
   if(body.mode==='group'){try{return await groupTalk(env,body,prompt)}catch(e){return json({error:String(e&&e.message||e).slice(0,200)},502)}}
   if(body.mode==='join'){try{const c=body.chat||{};return json({lines:talk(await ask(env,JOIN_SYS,JSON.stringify({A:c.a,B:c.b,...c,a:undefined,b:undefined}).slice(0,4500)+(c.listener_wearing?'\nTHE LISTENER IS WEARING: '+String(c.listener_wearing).slice(0,400):'')+'\nSOMEONE SAYS TO THEM: '+String(body.prompt||'').slice(0,300),220),4,180)})}catch(e){return json({error:String(e&&e.message||e).slice(0,200)},502)}}
-  if(body.mode==='npc'){try{const out=await ai(env,MODEL,{messages:npcTurns(body.npc,body.prompt),max_tokens:240,temperature:.7});return json({npc:npcReply(String(out&&out.response||''))})}catch(e){return json({error:String(e&&e.message||e).slice(0,200)},502)}}
+  if(body.mode==='npc'){try{const out=await ai(env,CHAT,{messages:npcTurns(body.npc,body.prompt),max_tokens:240,temperature:.7});return json({npc:npcReply(String(out&&out.response||''))})}catch(e){return json({error:String(e&&e.message||e).slice(0,200)},502)}}
   if(body.mode==='route'){try{const out=await ai(env,MODEL,{messages:[{role:'system',content:ROUTE_SYS},{role:'user',content:prompt}],max_tokens:200,temperature:.3,response_format:{type:'json_schema',json_schema:ROUTE_SCHEMA}});let r=out&&out.response;if(typeof r==='string'){const a=r.indexOf('{'),b=r.lastIndexOf('}');r=JSON.parse(r.slice(a,b+1))}return json({route:r})}catch(e){return json({error:String(e&&e.message||e).slice(0,200)},502)}}
   try{
     const out=await ai(env,MODEL,{messages:[{role:'system',content:SYS},{role:'user',content:prompt}],max_tokens:6000,temperature:.5,response_format:{type:'json_schema',json_schema:SCHEMA}});

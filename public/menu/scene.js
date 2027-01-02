@@ -22,8 +22,8 @@ function msVox(small){const W=small?64:210,H=small?34:118,D=small?40:150,g=new U
   const pine=(x,z,h,r)=>{const y0=topAt(x,z)+1;for(let y=0;y<h;y++){set(x,y0+y,z,'#5a4230');if(y<h*.16)continue;const t=(y-h*.16)/(h*.84),q=(1-t)*r*(.72+.28*((h-y)%4)/3)+.5;for(let b=-r;b<=r;b++)for(let a=-r;a<=r;a++)if(Math.hypot(a,b)<q-(h3(x+a,y,z+b)*.7))set(x+a,y0+y,z+b,pick(['#2f5f3c','#376b43','#2a5536'],h3(x+a,y,z+b)))}set(x,y0+h,z,'#376b43')};
   // the ledge in front, where you are
   if(small){stack(32,16,20,12,24,{hill:.25,fall:3});blob(46,topAt(46,16)+1,16,4,GRN0,1.6);blob(17,topAt(17,20)+1,20,3,GRN0,1.4);
-    for(let i=0;i<150;i++){const x=10+Math.floor(h3(i,1,1)*44),z=4+Math.floor(h3(i,2,2)*26),q=topAt(x,z);if(q>18&&GRASS.includes(pal[get(x,q,z)])&&Math.hypot(x-31,z-22)>4)set(x,q+1,z,i%3?pick(['#56873d','#7cab57','#67994a'],h3(i,3,3)):pick(['#e9e2d0','#e8b64c','#d9738a','#8a7fd0'],h3(i,4,4)))}
-    return{g,W,H,D,pal,get,topAt,SEA:3,stand:[31,topAt(31,22)+1,22],glow:new Set()}}
+    for(let i=0;i<150;i++){const x=10+Math.floor(h3(i,1,1)*44),z=4+Math.floor(h3(i,2,2)*26),q=topAt(x,z);if(q>18&&GRASS.includes(pal[get(x,q,z)])&&Math.hypot(x-28,z-22)>4)set(x,q+1,z,i%3?pick(['#56873d','#7cab57','#67994a'],h3(i,3,3)):pick(['#e9e2d0','#e8b64c','#d9738a','#8a7fd0'],h3(i,4,4)))}
+    return{g,W,H,D,pal,get,topAt,SEA:3,stand:[28,topAt(28,22)+1,22],glow:new Set()}}
   // ---------------- the land
   stack(104,62,40,33,46,{hill:.5,fall:10});stack(166,84,19,17,38,{hill:.6,fall:7});stack(72,98,15,11,21,{fall:3});stack(128,112,11,9,17,{fall:2});stack(31,64,13,11,27,{fall:4});stack(188,40,12,12,30,{fall:4});
   for(const[x,z,r,t]of[[52,120,4,15],[95,122,5,14],[150,114,4,16],[16,98,4,15],[182,112,5,15]])stack(x,z,r,r,t,{hill:0,fall:0});
@@ -127,13 +127,13 @@ function menuScene(canvas,opt){opt=opt||{};const S=.5,R=new THREE.WebGLRenderer(
   const who=new THREE.Group();who.position.set((V2.stand[0]+.5)*S,V2.stand[1]*S,(V2.stand[2]+.5)*S);near.add(who);
   {const c=mkCv(64,64),x=c.getContext('2d'),g=x.createRadialGradient(32,32,4,32,32,31);g.addColorStop(0,'rgba(20,30,15,.6)');g.addColorStop(1,'rgba(20,30,15,0)');x.fillStyle=g;x.fillRect(0,0,64,64);const b=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));b.position.set(who.position.x+.12,who.position.y+.02,who.position.z-.15);near.add(b)}
   let T=0,mx=0,my=0,cx=0,cy=0;const fm=new THREE.Matrix4();
-  const A={R,sc,cam,V,who,sun,faces:M.faces,mx:0,my:0,mouse(x,y){mx=A.mx=x;my=A.my=y},size(w,h,pr){R.setPixelRatio(pr||1);R.setSize(w,h,false);cam.aspect=w/h;const a=w/h;cam.fov=a>1.2?30:a>.8?40:52;cam.updateProjectionMatrix()},
+  const A={R,sc,cam,V,who,sun,faces:M.faces,mx:0,my:0,mouse(x,y){const k=v=>isFinite(v)?Math.max(-1,Math.min(1,v)):0;mx=A.mx=k(x);my=A.my=k(y)},size(w,h,pr){R.setPixelRatio(pr||1);R.setSize(w,h,false);cam.aspect=w/h;const a=w/h;cam.fov=a>1.2?30:a>.8?40:52;cam.updateProjectionMatrix()},
     shade(){sun.shadow.needsUpdate=true},
     // where everything has got to, so a refresh can carry on from the same moment
     state(){return{T,c:[cx,cy,mx,my],cl:clouds.map(c=>c.position.x),sp:spray.map(b=>b._t),pf:puffs.map(b=>b._t)}},
-    restore(q){if(!q||!isFinite(q.T)||!q.c||!q.c.every(isFinite))return;T=q.T;[cx,cy,mx,my]=q.c;A.mx=mx;A.my=my;const put=(L,v,f)=>{if(Array.isArray(v)&&v.length===L.length)L.forEach((o,i)=>{if(isFinite(v[i]))f(o,v[i])})};put(clouds,q.cl,(o,v)=>{o.position.x=v});put(spray,q.sp,(o,v)=>{o._t=v});put(puffs,q.pf,(o,v)=>{o._t=v})},
+    restore(q){if(!q||!isFinite(q.T)||!q.c||!q.c.every(isFinite))return;T=q.T;[cx,cy,mx,my]=q.c.map(v=>Math.max(-1,Math.min(1,v)));A.mx=mx;A.my=my;const put=(L,v,f)=>{if(Array.isArray(v)&&v.length===L.length)L.forEach((o,i)=>{if(isFinite(v[i]))f(o,v[i])})};put(clouds,q.cl,(o,v)=>{o.position.x=v});put(spray,q.sp,(o,v)=>{o._t=v});put(puffs,q.pf,(o,v)=>{o._t=v})},
     frame(dt){T+=dt;cx+=(mx-cx)*Math.min(1,dt*2);cy+=(my-cy)*Math.min(1,dt*2);wu.t.value=T;sails.rotation.z=.5-T*.28;
-      const a=Math.sin(T*.05)*.035+cx*.03,r=112;cam.position.set(54+Math.sin(a)*r-7,23+cy*-1.2+Math.sin(T*.07)*.5,36+Math.cos(a)*r);cam.lookAt(54.5,25.5,34);sky.position.copy(cam.position);
+      const a=Math.sin(T*.05)*.014+cx*.018,r=112;cam.position.set(54+Math.sin(a)*r-7,23+cy*-1.2+Math.sin(T*.07)*.5,36+Math.cos(a)*r);cam.lookAt(54.5,25.5,34);sky.position.copy(cam.position);
       boat.position.y=sea.position.y+.1+Math.sin(T*.9)*.07;boat.rotation.z=Math.sin(T*.7)*.03;boat.rotation.x=Math.sin(T*.6+1)*.02;bal.position.set(74+Math.sin(T*.05)*2.5,45+Math.sin(T*.24)*.8,4);bal.rotation.y=T*.04;
       clouds.forEach((c,i)=>{c.position.x+=dt*(.35+i*.05);if(c.position.x>190)c.position.x=-170});foam.material.opacity=.6+Math.sin(T*1.1)*.14;
       for(const b of spray){b._t=(b._t+dt*.55)%1;const s=.3+b._t*.7;b.position.set(b._x,sea.position.y+b._t*1.5,b._z+b._t*.5);b.scale.setScalar(s);b.material.opacity=.75*(1-b._t)}for(const p of puffs){p._t=(p._t+dt*.07)%1;const t=p._t,s=.5+t*1.5;p.position.set(V.chim[0]*S+t*4.5+Math.sin(t*9)*.3,V.chim[1]*S+t*8,V.chim[2]*S);p.scale.set(s,s,s);p.rotation.y=t*2;p.material.opacity=.62*Math.sin(Math.min(1,t*6)*Math.PI/2)*(1-t)}

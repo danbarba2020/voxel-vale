@@ -49,19 +49,22 @@ window.FLOAT=function(){const A=W*D,N=A*H,V=new Uint8Array(N),t0=performance.now
  const FUL=[[0,0,0,16,16,16]],isF=k=>FURN.has(vox[k]);
  const X=k=>k%W,Y=k=>Math.floor(k/A),Z=k=>Math.floor(k%A/W);
  const bx=k=>{const v=vox[k];if(isF(k)){const fv=furnVar.get(k)||0,d=(typeof settleBy==='function'?settleBy(v,fv,X(k),Y(k),Z(k)):0)*16;const L=fb(v,fv&255,(furnRot.get(k)||0)&3);return d?L.map(b=>[b[0],b[1]-d,b[2],b[3],b[4]-d,b[5]]):L}const c=SHP.get(k);if(c===undefined)return FUL;return shUp(X(k),Y(k),Z(k),c,shBoxes(c,X(k),Y(k),Z(k),false))};
- const touch=(k,n)=>{const a=bx(k),b=bx(n),dx=(X(n)-X(k))*16,dy=(Y(n)-Y(k))*16,dz=(Z(n)-Z(k))*16,g=1.01;for(const p of a)for(const q of b){const ox=Math.min(p[3],q[3]+dx)-Math.max(p[0],q[0]+dx),oy=Math.min(p[4],q[4]+dy)-Math.max(p[1],q[1]+dy),oz=Math.min(p[5],q[5]+dz)-Math.max(p[2],q[2]+dz);if(ox>-g&&oy>-g&&oz>-g&&(ox>0)+(oy>0)+(oz>0)>=2)return true}return false};
+ const LN=new Set([SH.SLOPE,SH.SCORNER,SH.CORNER,SH.ICORNER,SH.RIDGE,SH.STAIRS,SH.HANDRAIL,SH.STEP]); // sloping pieces meet along an edge
+ const touch=(k,n,edge)=>{const a=bx(k),b=bx(n),dx=(X(n)-X(k))*16,dy=(Y(n)-Y(k))*16,dz=(Z(n)-Z(k))*16,g=1.01;for(const p of a)for(const q of b){const ox=Math.min(p[3],q[3]+dx)-Math.max(p[0],q[0]+dx),oy=Math.min(p[4],q[4]+dy)-Math.max(p[1],q[1]+dy),oz=Math.min(p[5],q[5]+dz)-Math.max(p[2],q[2]+dz);if(ox>-g&&oy>-g&&oz>-g&&(ox>0)+(oy>0)+(oz>0)>=(edge?1:2))return true}return false};
  const liq=new Set([0,38]);try{if(typeof WATER!=='undefined')liq.add(WATER)}catch(e){}
  const solid=k=>{const v=vox[k];return v&&!liq.has(v)},S=new Int32Array(N);let sp=0;
  for(let k=0;k<A;k++)if(vox[k]){V[k]=1;S[sp++]=k}
  const run=()=>{while(sp){const k=S[--sp],y=Math.floor(k/A),q=k-y*A,z=Math.floor(q/W),x=q-z*W,pk=SHP.has(k)||isF(k);
    const go=n=>{if(V[n]||!solid(n))return;if((pk||SHP.has(n)||isF(n))&&!touch(k,n))return;V[n]=1;S[sp++]=n};
+   if(SHP.has(k)&&LN.has(shType(SHP.get(k))))for(const a of[-1,0,1])for(const b of[-1,0,1])for(const c of[-1,0,1]){if(!a&&!b&&!c||!inB(x+a,y+b,z+c))continue;const n=k+a+b*A+c*W;if(!V[n]&&SHP.has(n)&&LN.has(shType(SHP.get(n)))&&touch(k,n,1)){V[n]=1;S[sp++]=n}}
    if(y<H-1)go(k+A);if(y)go(k-A);if(x)go(k-1);if(x<W-1)go(k+1);if(z)go(k-W);if(z<D-1)go(k+W)}};run();
  // wide furniture reaches past the next block
  for(let it=0;it<12;it++){let c=0;for(const k of furnVar.keys())if(1){if(!isF(k))continue;const b=fbb(vox[k],(furnVar.get(k)||0)&255,(furnRot.get(k)||0)&3);if(b[0]>b[3])continue;const x=X(k),y=Y(k),z=Z(k);if(V[k]){for(let a=Math.floor((b[0]-1)/16);a<=Math.floor((b[3]+1)/16);a++)for(let d=Math.floor((b[1]-1)/16);d<=Math.floor((b[4]+1)/16);d++)for(let e=Math.floor((b[2]-1)/16);e<=Math.floor((b[5]+1)/16);e++){if(!inB(x+a,y+d,z+e))continue;const n=k+a+d*A+e*W;if(V[n]||!solid(n))continue;if(touch(k,n)){V[n]=1;S[sp++]=n;c++}}continue}
    let ok=false;for(let a=Math.floor((b[0]-1)/16);a<=Math.floor((b[3]+1)/16)&&!ok;a++)for(let d=Math.floor((b[1]-1)/16);d<=Math.floor((b[4]+1)/16)&&!ok;d++)for(let e=Math.floor((b[2]-1)/16);e<=Math.floor((b[5]+1)/16)&&!ok;e++){if(!a&&!d&&!e||!inB(x+a,y+d,z+e))continue;const n=k+a+d*A+e*W;if(V[n]&&touch(k,n))ok=true}
    if(ok){V[k]=1;S[sp++]=k;c++}}run();if(!c)break}
  // what's left, in clumps
- const out=[];for(let k=A;k<N;k++)if(!V[k]&&solid(k)){const C=[k];V[k]=1;for(let i=0;i<C.length;i++){const q=C[i];for(const d of[1,-1,W,-W,A,-A]){const n=q+d;if(n>0&&n<N&&!V[n]&&solid(n)&&((!SHP.has(q)&&!SHP.has(n)&&!isF(q)&&!isF(n))||touch(q,n))){V[n]=1;C.push(n)}}}
+ for(let k=A;k<N;k++)if(!V[k]&&vox[k]&&(vox[k-A]===38||vox[k]&&SHP.has(k)&&[1,-1,W,-W].some(d=>vox[k+d]===38)))V[k]=1; // lilies and reeds
+ const out=[];for(let k=A;k<N;k++)if(!V[k]&&solid(k)){if(isF(k)&&!bx(k).length)continue; /* the far half of a bed or a door has no shape of its own */const C=[k];V[k]=1;for(let i=0;i<C.length;i++){const q=C[i];for(const d of[1,-1,W,-W,A,-A]){const n=q+d;if(n>0&&n<N&&!V[n]&&solid(n)&&((!SHP.has(q)&&!SHP.has(n)&&!isF(q)&&!isF(n))||touch(q,n))){V[n]=1;C.push(n)}}}
   const ids=new Map();for(const q of C){const v=vox[q],n=isF(q)?'f'+v+':'+((furnVar.get(q)||0)&255):SHP.has(q)?'s'+v+':'+shType(SHP.get(q)):'b'+v;ids.set(n,(ids.get(n)||0)+1)}out.push([X(k),Y(k),Z(k),C.length,[...ids].sort((a,b)=>b[1]-a[1]).slice(0,4).map(a=>a.join('x')).join(' ')])}
  return{ms:performance.now()-t0|0,out}};
 

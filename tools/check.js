@@ -6,11 +6,13 @@ const ROOT=path.join(__dirname,'..'),PAGE=path.join(ROOT,'public/index.html'),DI
 fs.mkdirSync(DIR,{recursive:true});
 const has=m=>fs.existsSync(path.join(DIR,'node_modules',m)),need=['eslint@8',...(boot?['three@0.128.0','cannon-es@0.20.0','peerjs@1.5.5','playwright-core']:[])].filter(p=>!has(p.replace(/@[\d.]+$/,'')));
 if(need.length){console.log('installing '+need.join(' '));if(!fs.existsSync(DIR+'/package.json'))fs.writeFileSync(DIR+'/package.json','{"private":true}');cp.execSync('npm i --no-audit --no-fund '+need.join(' '),{cwd:DIR,stdio:'pipe'})}
+// 0. the loading pictures are kept by browsers for a day, so their address carries a stamp of what's in them
+{const M=path.join(ROOT,'public/menu'),h=require('crypto').createHash('sha1');for(const f of fs.readdirSync(M).filter(f=>f.startsWith('l-')).sort())h.update(f).update(fs.readFileSync(path.join(M,f)));const v="var LPV='?"+h.digest('hex').slice(0,8)+"'",p=fs.readFileSync(PAGE,'utf8'),q=p.replace(/var LPV='[^']*'/,v);if(q!==p){fs.writeFileSync(PAGE,q);console.log('loading pictures stamped')}}
 const req=m=>require(path.join(DIR,'node_modules',m)),errs=[],html=fs.readFileSync(PAGE,'utf8');
 
 // 1. syntax and scope
 const {ESLint}=req('eslint'),rules={'no-undef':2,'no-const-assign':2,'no-dupe-args':2,'no-dupe-else-if':2,'no-duplicate-case':2,'use-isnan':2,'valid-typeof':2,'no-unsafe-negation':2};
-const lint=es=>new ESLint({useEslintrc:false,cwd:DIR,allowInlineConfig:false,overrideConfig:{env:{browser:true,es2022:true,node:es},globals:{THREE:'readonly',Peer:'readonly',HTMLRewriter:'readonly'},parserOptions:{ecmaVersion:2022,sourceType:'module'},rules}});
+const lint=es=>new ESLint({useEslintrc:false,cwd:DIR,allowInlineConfig:false,overrideConfig:{env:{browser:true,es2022:true,node:es},globals:{THREE:'readonly',Peer:'readonly',HTMLRewriter:'readonly',LPV:'readonly'},parserOptions:{ecmaVersion:2022,sourceType:'module'},rules}});
 async function code(name,src,line,node){for(const r of await lint(node).lintText(src))for(const m of r.messages)if(m.severity===2)errs.push(name+':'+(m.line+line)+' '+m.message)}
 async function statics(){
   const re=/<script([^>]*)>([\s\S]*?)<\/script>/g;let m;while(m=re.exec(html))if(m[2].trim())await code('public/index.html',m[2],html.slice(0,m.index+m[0].indexOf('>')+1).split('\n').length-1,false);

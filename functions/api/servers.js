@@ -27,6 +27,6 @@ export async function onRequest({request,env}){
   if(ex&&ex.secret!==secret)return json({error:'forbidden'},403);
   if(!ex){const c=await db.prepare('SELECT COUNT(*) AS n FROM servers WHERE updated>?').bind(now-LIVE).first();if(c&&c.n>=300)return json({error:'the server list is full'},429)}
   await db.prepare('INSERT INTO servers (id,secret,code,name,host,mode,players,max,locked,updated,visits,since) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET visits=COALESCE(servers.visits,1)+MAX(0,excluded.players-servers.players),since=COALESCE(servers.since,excluded.since),code=excluded.code,name=excluded.name,host=excluded.host,mode=excluded.mode,players=excluded.players,max=excluded.max,locked=excluded.locked,updated=excluded.updated')
-    .bind(id,secret,code,clean(b.name,32)||'Blockwise world',clean(b.host,16)||'Monk',['city','village','plains','ultraplains','disaster','desert','jungle','space','zoo','haunted','castle','pirate','gulch','candy'].includes(b.mode)?b.mode:'village',players,max,b.locked?1:0,now,players,now).run();
+    .bind(id,secret,code,clean(b.name,32)||'Blockwise world',clean(b.host,16)||'Monk',['city','village','plains','ultraplains','disaster','desert','jungle','space','zoo','haunted','castle','pirate','gulch','candy','cloud'].includes(b.mode)?b.mode:'village',players,max,b.locked?1:0,now,players,now).run();
   if(Math.random()<.05)await db.prepare('DELETE FROM servers WHERE updated<?').bind(now-600000).run();
   return json({ok:true})}

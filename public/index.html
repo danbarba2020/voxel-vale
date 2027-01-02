@@ -9607,101 +9607,171 @@ function packMap(m){
   for(const v of list){v[0]-=mn[0];v[1]-=mn[1];v[2]-=mn[2];grid[v[0]+nx*(v[2]+nz*v[1])]=v[3]}
   return{nx,ny,nz,grid,list};
 }
+// ---- how each kind is built. Lengths are parts of the body from nose (0) to where the tail starts (1).
+// h, w: how deep and how wide; pk: where it's deepest; ped: how thin it gets at the tail; bl: how blunt the nose; uf: how much of the depth is above the middle
+// D, A: fins along the back and under the belly, [from, to, height, shape, sweep]; T: tail [shape, length, half its height]; P: side fins [along, up or down, length, width]; V: the pair under the belly, the same
+const FB={
+ Minnow:{h:.2,w:.12,pk:.34,ped:.34,bl:.3,D:[[.46,.62,.12,'tri',.5]],A:[[.64,.76,.09,'tri',.5]],T:['fork',.24,.15],P:[.26,-.35,.13,.05],V:[.5,.09]},
+ Guppy:{h:.25,w:.15,pk:.36,ped:.42,bl:.26,uf:.42,D:[[.5,.68,.2,'round',.9]],A:[[.6,.7,.09,'tri',.4]],T:['veil',.62,.3],P:[.28,-.2,.13,.06],V:[.44,.08]},
+ Tetra:{h:.36,w:.12,pk:.38,ped:.27,bl:.24,D:[[.44,.6,.17,'tri',.5]],A:[[.56,.92,.12,'tri',.2]],T:['fork',.24,.2],P:[.3,-.3,.12,.05],V:[.44,.1],X:['adipose']},
+ Goldfish:{h:.46,w:.26,pk:.42,ped:.3,bl:.34,D:[[.3,.74,.2,'long',.3]],A:[[.68,.82,.15,'round',.6]],T:['veil',.66,.34],P:[.3,-.35,.18,.09],V:[.44,.17]},
+ Perch:{h:.3,w:.14,pk:.36,ped:.28,bl:.22,uf:.56,D:[[.28,.56,.15,'spine',.25],[.58,.8,.11,'long',.3]],A:[[.62,.78,.11,'tri',.3]],T:['fork',.2,.16],P:[.28,-.3,.14,.06],V:[.36,.12],N:'bars'},
+ Bass:{h:.3,w:.16,pk:.38,ped:.34,bl:.26,D:[[.34,.56,.11,'spine',.3],[.58,.78,.14,'round',.4]],A:[[.64,.8,.11,'round',.4]],T:['fork',.19,.18],P:[.28,-.35,.14,.07],V:[.36,.12],M:.1,N:'blotch'},
+ Trout:{h:.23,w:.13,pk:.38,ped:.4,bl:.3,D:[[.42,.58,.13,'tri',.3]],A:[[.7,.82,.1,'tri',.4]],T:['fan',.17,.15],P:[.24,-.55,.13,.05],V:[.54,.1],X:['adipose'],M:.1,N:'trout'},
+ Salmon:{h:.25,w:.13,pk:.4,ped:.34,bl:.26,D:[[.42,.56,.13,'tri',.3]],A:[[.7,.84,.1,'tri',.4]],T:['fork',.17,.16],P:[.23,-.55,.13,.05],V:[.54,.1],X:['adipose','kype'],M:.12},
+ Carp:{h:.36,w:.2,pk:.38,ped:.34,bl:.3,uf:.56,D:[[.36,.74,.14,'long',.35]],A:[[.74,.84,.12,'tri',.4]],T:['fork',.22,.2],P:[.27,-.6,.15,.06],V:[.44,.13],X:['barbel2','scales']},
+ Koi:{h:.32,w:.21,pk:.38,ped:.34,bl:.32,uf:.54,D:[[.36,.72,.13,'long',.35]],A:[[.74,.84,.12,'tri',.4]],T:['fork',.24,.18],P:[.27,-.6,.17,.09],V:[.46,.13],X:['barbel2'],N:'koi'},
+ Cod:{h:.25,w:.16,pk:.32,ped:.24,bl:.34,D:[[.26,.42,.13,'round',.35],[.45,.64,.1,'round',.35],[.68,.86,.08,'round',.35]],A:[[.48,.64,.09,'round',.35],[.68,.85,.08,'round',.35]],T:['fan',.14,.12],P:[.26,-.2,.14,.06],V:[.24,.1],X:['barbel1'],M:.09},
+ Snapper:{h:.38,w:.15,pk:.32,ped:.24,bl:.2,uf:.62,D:[[.28,.84,.13,'spine',.25]],A:[[.66,.82,.12,'tri',.35]],T:['fork',.2,.19],P:[.3,-.3,.2,.05],V:[.36,.13],M:.1},
+ Grouper:{h:.37,w:.22,pk:.36,ped:.36,bl:.34,D:[[.3,.6,.1,'spine',.25],[.6,.84,.13,'round',.4]],A:[[.68,.84,.13,'round',.45]],T:['round',.18,.17],P:[.3,-.3,.17,.1],V:[.34,.14],M:.15,N:'blotch'},
+ Tuna:{h:.3,w:.2,pk:.4,ped:.1,bl:.14,D:[[.3,.44,.12,'tri',.4],[.52,.6,.16,'tri',.9]],A:[[.56,.64,.16,'tri',.9]],T:['lunate',.2,.27],P:[.28,.05,.2,.035],V:[.33,.08],X:['finlets','keel'],M:.07},
+ Mackerel:{h:.21,w:.14,pk:.4,ped:.14,bl:.12,D:[[.3,.42,.12,'tri',.4],[.58,.68,.08,'tri',.5]],A:[[.58,.68,.08,'tri',.5]],T:['fork',.17,.17],P:[.27,.05,.1,.04],V:[.32,.07],X:['finlets'],M:.08,N:'waves'},
+ Catfish:{h:.25,w:.22,pk:.28,ped:.28,bl:.46,uf:.48,D:[[.3,.4,.16,'tri',.4]],A:[[.56,.86,.1,'long',.35]],T:['fork',.18,.15],P:[.24,-.6,.16,.06],V:[.5,.09],X:['adipose','whiskers'],M:.06},
+ Clownfish:{h:.38,w:.2,pk:.38,ped:.42,bl:.34,D:[[.3,.56,.1,'round',.2],[.56,.84,.14,'round',.35]],A:[[.62,.82,.13,'round',.4]],T:['round',.22,.17],P:[.32,-.2,.17,.13],V:[.4,.14],N:'clown'},
+ Lionfish:{h:.32,w:.18,pk:.36,ped:.32,bl:.26,D:[[.26,.6,.34,'quill',.3],[.62,.84,.15,'round',.4]],A:[[.64,.8,.13,'round',.4]],T:['round',.22,.14],P:[.3,-.25,.4,.3],V:[.38,.24],X:['fanfins','horns'],M:.1,N:'lion'},
+ Angelfish:{h:.74,w:.11,pk:.5,ped:.2,bl:.1,D:[[.34,.86,.34,'scythe',.9]],A:[[.4,.88,.32,'scythe',.9]],T:['fan',.24,.2],P:[.34,-.15,.14,.07],V:[.36,.44,'thread'],N:'angel'},
+ Tang:{h:.62,w:.12,pk:.42,ped:.15,bl:.16,D:[[.26,.9,.12,'long',.3]],A:[[.42,.9,.11,'long',.3]],T:['lunate',.2,.22],P:[.3,-.05,.17,.06],V:[.34,.1],X:['spine'],N:'tang'},
+ Butterflyfish:{h:.68,w:.11,pk:.46,ped:.17,bl:.07,D:[[.28,.94,.13,'long',.2]],A:[[.56,.94,.14,'round',.2]],T:['fan',.15,.13],P:[.34,-.1,.14,.06],V:[.38,.14],X:['snout'],N:'butter'},
+ Lanternfish:{h:.27,w:.15,pk:.3,ped:.27,bl:.42,D:[[.44,.58,.13,'tri',.4]],A:[[.6,.8,.09,'tri',.35]],T:['fork',.22,.17],P:[.28,-.3,.12,.05],V:[.46,.08],X:['adipose','photo'],E:1.5,M:.12},
+ Swordfish:{h:.25,w:.18,pk:.32,ped:.12,bl:.2,D:[[.22,.34,.26,'tri',.6],[.88,.93,.05,'tri',.5]],A:[[.62,.74,.12,'tri',.5],[.89,.93,.04,'tri',.5]],T:['lunate',.2,.27],P:[.28,-.6,.22,.05],X:['bill','keel'],E:1.3},
+ Marlin:{h:.27,w:.15,pk:.28,ped:.11,bl:.16,uf:.56,D:[[.16,.72,.22,'sail',.3],[.82,.88,.05,'tri',.5]],A:[[.6,.7,.12,'tri',.5],[.83,.88,.05,'tri',.5]],T:['lunate',.2,.28],P:[.27,-.5,.24,.05],V:[.3,.2,'thread'],X:['bill','keel'],N:'bars'},
+ Shark:{h:.22,w:.18,pk:.36,ped:.17,bl:.12,uf:.54,D:[[.36,.5,.17,'tri',.55],[.78,.84,.05,'tri',.5]],A:[[.8,.86,.05,'tri',.5]],T:['hetero',.24,.26],P:[.3,-.55,.3,.13],V:[.68,.08],X:['gills','jaws'],shark:1},
+ Hammerhead:{h:.2,w:.16,pk:.4,ped:.17,bl:.18,uf:.54,D:[[.34,.48,.22,'tri',.5],[.78,.84,.05,'tri',.5]],A:[[.79,.86,.06,'tri',.5]],T:['hetero',.24,.28],P:[.28,-.55,.24,.11],V:[.66,.08],X:['gills','hammer'],shark:1},
+ Pike:{h:.17,w:.12,pk:.5,ped:.38,bl:.2,D:[[.74,.9,.12,'round',.4]],A:[[.76,.9,.11,'round',.4]],T:['fork',.14,.13],P:[.28,-.65,.1,.05],V:[.56,.09],X:['duck'],M:.14,N:'pikespot'},
+ Barracuda:{h:.15,w:.11,pk:.44,ped:.34,bl:.18,D:[[.4,.5,.09,'tri',.3],[.7,.8,.09,'tri',.5]],A:[[.7,.8,.09,'tri',.5]],T:['fork',.16,.15],P:[.3,-.2,.1,.05],V:[.4,.08],X:['teeth'],M:.16,N:'topbars'},
+ Needlefish:{h:.09,w:.07,pk:.45,ped:.5,bl:.55,D:[[.76,.94,.08,'tri',.4]],A:[[.74,.93,.08,'tri',.4]],T:['fork',.11,.1],P:[.24,.1,.1,.03],V:[.56,.05],X:['beak']},
+ Sturgeon:{h:.17,w:.15,pk:.34,ped:.24,bl:.26,D:[[.78,.88,.1,'tri',.5]],A:[[.82,.9,.08,'tri',.5]],T:['hetero',.2,.15],P:[.24,-.7,.14,.08],V:[.66,.08],X:['shovel','scutes','barbel4']}
+};
+const FISH_R=new Map();
+// the outline of a fin: how tall it is this far along it, as a part of its full height
+const finH={tri:s=>s<.18?s/.18*.55+.45*(s/.18)*(s/.18):Math.pow(1-(s-.18)/.82,.9),round:s=>Math.pow(Math.sin(Math.PI*Math.min(1,.14+s*.8)),.6),long:s=>Math.min(1,.45+s*4)*(1-s*.35),spine:s=>Math.pow(Math.sin(Math.PI*(.1+s*.84)),.6),sail:s=>s<.12?.35+s/.12*.65:s<.35?1-(s-.12)/.23*.62:.38*(1-(s-.35)/.65*.6),scythe:s=>s<.3?.3+s*.5:.45+.55*Math.pow((s-.3)/.55,1.5)*(s<.85?1:Math.max(0,1-(s-.85)/.15)),quill:s=>.55+.45*Math.sin(Math.PI*(.15+s*.75))};
+const fishKey=(x,y,z)=>Math.round(x)+128+256*(Math.round(y)+128+256*(Math.round(z)+128)),fishAt=k=>[(k&255)-128,(k>>8&255)-128,(k>>16)-128];
+// every part has to touch the rest. Anything that came out a step away is joined back on by the shortest way, and specks are dropped
+function fishJoin(m){const id=new Set(),G=[],D6=[1,-1,256,-256,65536,-65536];for(const k0 of m.keys()){if(id.has(k0))continue;const g=[k0];id.add(k0);for(let i=0;i<g.length;i++)for(const d of D6){const k=g[i]+d;if(m.has(k)&&!id.has(k)){id.add(k);g.push(k)}}G.push(g)}
+  if(G.length>1){G.sort((a,b)=>b.length-a.length);const M=G[0].map(fishAt);for(const g0 of G.slice(1)){const g=g0.map(fishAt);let bd=1e9,A,E;for(const p of g)for(const q of M){const d=Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2]);if(d<bd){bd=d;A=p;E=q}}if(g.length<3&&bd>3){for(const k of g0)m.delete(k);continue}const c=m.get(fishKey(...A));let[x,y,z]=A;while(Math.abs(x-E[0])+Math.abs(y-E[1])+Math.abs(z-E[2])>1){if(z!==E[2]&&Math.abs(z-E[2])>=Math.max(Math.abs(x-E[0]),Math.abs(y-E[1])))z+=Math.sign(E[2]-z);else if(y!==E[1]&&Math.abs(y-E[1])>=Math.abs(x-E[0]))y+=Math.sign(E[1]-y);else x+=Math.sign(E[0]-x);const k=fishKey(x,y,z);if(!m.has(k))m.set(k,c);M.push([x,y,z])}for(const p of g)M.push(p)}}
+  let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];const list=[];for(const[k,c]of m){const p=fishAt(k);for(let i=0;i<3;i++){if(p[i]<mn[i])mn[i]=p[i];if(p[i]>mx[i])mx[i]=p[i]}p.push(c);list.push(p)}
+  const nx=mx[0]-mn[0]+1,ny=mx[1]-mn[1]+1,nz=mx[2]-mn[2]+1,grid=gridFor(nx*ny*nz,list);for(const v of list){v[0]-=mn[0];v[1]-=mn[1];v[2]-=mn[2];grid[v[0]+nx*(v[2]+nz*v[1])]=v[3]}return{nx,ny,nz,grid,list}}
 function fishModel(sp){
   if(sp.md)return sp.md;
-  const m=new Map(),r=mulberry(sp.seed),put=(x,y,z,c)=>m.set(Math.round(x)+','+Math.round(y)+','+Math.round(z),c),L=sp.L;
-  const C=(l,alt)=>sp.neutral==='silver'?fishNeutral(l===2?'white':l===0?'grey':'silver'):sp.neutral==='pearl'?fishNeutral(l===0?'silver':'cream'):sp.neutral==='shadow'?(l===2?fishCol(9,0):fishNeutral('black')):fishCol(alt?sp.hue2:sp.hue,l);
-  const accent=sp.glow>=0?fishGlow(sp.glow):C(2,true),eye=sp.glow>=0&&sp.rar===4?fishGlow(sp.glow):fishNeutral('black');
-  const skin=(x,y,z,hy,t)=>{
-    if(y<-hy*.35)return C(2);                                       // light belly
-    let c=y>hy*.45?C(0):C(1);
-    switch(sp.pat){
-      case'stripes':if(Math.floor(z/2)%2===0&&t>.15&&t<.85)c=C(sp.neutral?0:0,true);break;
-      case'spots':if(((x*73856093^y*19349663^z*83492791)>>>0)%7===0)c=accent;break;
-      case'band':if(Math.abs(t-.62)<.09)c=fishNeutral('white');break;
-      case'gradient':if(t<.45)c=C(1,true);break;
-      case'lateral':if(Math.round(y)===0)c=accent;break;
-      case'rainbow':c=fishCol(Math.floor(t*11.99),1);if(y>hy*.45)c=fishCol(Math.floor(t*11.99),0);break;
-    }
-    return c;
-  };
-  const prof=t=>t<.72?Math.sin(t/.72*Math.PI/2):Math.pow(Math.cos((t-.72)/.28*Math.PI/2),.55);
-  const body=(H,Wd,tail,opt={})=>{
-    const BL=L-tail;
-    for(let z=0;z<BL;z++){const t=(z+.5)/BL,p=Math.max(.25,prof(t)),hy=H*p,wx=Wd*p;
-      for(let y=-Math.ceil(hy);y<=Math.ceil(hy);y++)for(let x=-Math.ceil(wx);x<=Math.ceil(wx);x++)
-        if((y/(hy+.35))**2+(x/(wx+.35))**2<=1)put(x,y,tail+z,skin(x,y,z,hy,t));
-      if(opt.dorsal&&t>.3&&t<.7){const fh=Math.round(opt.dorsal*Math.sin((t-.3)/.4*Math.PI));for(let k=1;k<=fh;k++)put(0,Math.ceil(hy)+k,tail+z,C(0,true))}
-      if(opt.belly&&t>.35&&t<.55)put(0,-Math.ceil(hy)-1,tail+z,C(1,true));
-      if(opt.spiky&&t>.2&&t<.8&&z%2===0)for(let k=1;k<=3;k++)put(0,Math.ceil(hy)+k,tail+z,k===3?accent:C(2,true));
-    }
-    // tail fin
-    for(let z=0;z<tail;z++){const spread=(tail-z)*(opt.fork?1.1:.8)+1;for(let y=-Math.round(spread);y<=Math.round(spread);y++){if(opt.fork&&Math.abs(y)<spread-1.6&&z<tail-1)continue;put(0,y,z,C(0,true))}}
-    // pectoral fins + eye
-    const ez=tail+Math.round(BL*.78),eh=Math.max(.25,prof(.78)),ey=Math.max(0,Math.round(H*eh*.3)),ex=Math.ceil(Wd*eh);
-    for(const sx of[-1,1]){put(sx*ex,ey,ez,eye);if(BL>5){put(sx*(ex+1),-1,ez-2,C(1,true));put(sx*(ex+1),-1,ez-3,C(1,true))}}
-    return{tail,BL,ez,ey,H};
-  };
-  const sh=sp.shape;
-  if(sh==='fish'||sh==='shark'){
-    const H=sh==='shark'?Math.max(2,L*.13):Math.max(1.4,L*.17),Wd=Math.max(1,H*.65),tail=Math.max(2,Math.round(L*.22));
-    const b=body(H,Wd,tail,{dorsal:sh==='shark'?Math.round(L*.18):Math.max(1,Math.round(L*.1)),belly:true,fork:sh==='shark'||r()<.5,spiky:sp.opt==='spiky'});
-    if(sp.opt==='bill')for(let k=1;k<=Math.round(L*.35);k++)put(0,0,L-1+k,C(0));
-    if(sp.opt==='whiskers')for(const sx of[-1,1])for(let k=0;k<4;k++)put(sx*(1+k*.6),-1-k*.4,L-1+k*.5,fishNeutral('grey'));
-    if(sp.opt==='lure'){for(let k=0;k<3;k++)put(0,Math.ceil(H)+1+k,L-2+k,C(0));put(0,Math.ceil(H)+3,L+1,fishGlow(sp.glow>=0?sp.glow:1))}
-    if(sp.opt==='hammer'){const z=L-1;for(let x=-4;x<=4;x++)for(let y=-1;y<=0;y++)put(x,y,z,C(1));put(-4,0,z,eye);put(4,0,z,eye)}
-    if(sh==='shark')for(let z=L-4;z<L-1;z++)put(0,-Math.ceil(H*.4),z,fishNeutral('white'));
-  }else if(sh==='flat'){
-    const H=L*.55,Wd=1,tail=Math.max(2,Math.round(L*.22));body(H,Wd,tail,{dorsal:Math.round(L*.35),belly:true});
-    const BL=L-tail;for(let z=0;z<BL;z++){const t=z/BL;if(t>.2&&t<.75){const fh=Math.round(L*.3*Math.sin((t-.2)/.55*Math.PI));for(let k=1;k<=fh;k++)put(0,-Math.ceil(H*prof(t))-k,tail+z,C(0,true))}}
-  }else if(sh==='long'){
-    const H=Math.max(1,L*.07),Wd=H,tail=Math.max(2,Math.round(L*.12));
-    for(let z=0;z<L;z++){const t=z/(L-1),wob=sp.fam==='Eel'?Math.round(Math.sin(t*Math.PI*2)*1):0,hy=Math.max(.8,H*(t<.9?1:1-(t-.9)*6));
-      for(let y=-Math.ceil(hy);y<=Math.ceil(hy);y++)for(let x=-1;x<=1;x++)if((y/(hy+.4))**2+(x/(Wd+.4))**2<=1)put(x+wob,y,z,skin(x,y,z,hy,t));
-      if(sp.fam!=='Eel'&&t>.55&&t<.7)put(wob,Math.ceil(hy)+1,z,C(0,true))}
-    for(let k=0;k<tail;k++)for(let y=-(tail-k);y<=tail-k;y++)put(0,y,-k,C(0,true));
-    for(const sx of[-1,1])put(sx*2,1,L-2,eye);
-    if(sp.fam==='Needlefish'||sp.fam==='Sturgeon')for(let k=1;k<=3;k++)put(0,0,L-1+k,C(0));
-  }else if(sh==='puffer'){
-    const R=L*.42;for(let x=-Math.ceil(R);x<=R;x++)for(let y=-Math.ceil(R);y<=R;y++)for(let z=-Math.ceil(R);z<=R;z++){const d=Math.hypot(x,y*1.05,z);if(d<=R+.2)put(x,y,z+R,skin(x,y,z,R,(z+R)/(2*R)))}
-    if(sp.opt!=='lure')for(let i=0;i<22;i++){const u=r()*2-1,a=r()*6.283,q=Math.sqrt(1-u*u),x=q*Math.cos(a),y=u,z=q*Math.sin(a);put(x*(R+1.2),y*(R+1.2),z*(R+1.2)+R,C(2,true))}
-    else{for(let k=0;k<4;k++)put(0,R+k*.7,R*2-1+k*.6,C(0));put(0,R+3,R*2+2,fishGlow(sp.glow>=0?sp.glow:1));for(let x=-2;x<=2;x++)put(x,-1,R*2,fishNeutral('white'))}
-    for(let k=0;k<3;k++)for(let y=-(2-k);y<=2-k;y++)put(0,y,-k-1,C(0,true));
-    for(const sx of[-1,1])put(sx*Math.round(R*.6),Math.round(R*.35),Math.round(R*1.7),eye);
-  }else if(sh==='ray'){
-    const Wd=L*.6;for(let z=0;z<L;z++){const t=z/(L-1),w=Wd*(1-Math.abs(t-.45)/.55);for(let x=-Math.round(w);x<=w;x++){const edge=Math.abs(x)>w-1.5;put(x,0,z,edge?C(0,true):skin(x,1,z,1,t));if(Math.abs(x)<w*.35)put(x,1,z,C(0))}}
-    for(let k=1;k<=Math.round(L*.8);k++)put(0,0,-k,k===Math.round(L*.8)?accent:C(0));
-    for(const sx of[-1,1])put(sx*2,2,L-3,eye);
-    if(sp.fam==='Manta')for(const sx of[-1,1])for(let k=0;k<3;k++)put(sx*2,0,L+k,C(0));
-  }else if(sh==='jelly'){
-    const R=L*.45;for(let x=-Math.ceil(R);x<=R;x++)for(let z=-Math.ceil(R);z<=R;z++)for(let y=0;y<=R;y++){const d=Math.hypot(x,y*1.2,z);if(d<=R+.2&&d>=R-1.2)put(x,y+R*1.4,z,y>R*.6?accent:C(2))}
-    for(let i=0;i<8;i++){const a=i/8*6.283,tx=Math.round(Math.cos(a)*R*.6),tz=Math.round(Math.sin(a)*R*.6),len=Math.round(R*1.4+r()*3);for(let k=0;k<len;k++)put(tx+Math.round(Math.sin(k*.8+i)*.6),R*1.4-k,tz,k%3===0?accent:C(1))}
-  }else if(sh==='squid'){
-    const octo=sp.opt==='octo',R=octo?L*.3:L*.18,ML=octo?R*2:L*.55;
-    for(let z=0;z<ML;z++){const t=z/ML,rr=octo?R*Math.sin(Math.min(1,t*1.3)*Math.PI/2+.25):R*(t<.8?1:1-(t-.8)*4)+.3;for(let x=-Math.ceil(rr);x<=rr;x++)for(let y=-Math.ceil(rr);y<=rr;y++)if(x*x+y*y<=rr*rr+.3)put(x,y,Math.round(L-ML+z),skin(x,y,z,rr,1-t))}
-    if(!octo)for(const sx of[-1,1])for(let k=0;k<3;k++)put(sx*(R+1),0,L-2-k,C(0,true));
-    const arms=octo?8:10,AL=Math.round(L-ML+(octo?4:0));for(let i=0;i<arms;i++){const a=i/arms*6.283;for(let k=0;k<AL+(i<2&&!octo?3:0);k++){const rr=R*.6*(1-k/(AL+4))+.4;put(Math.cos(a)*rr+(octo?Math.cos(a)*k*.35:0),Math.sin(a)*rr+(octo?-k*.25:0),Math.round(L-ML)-k,k%4===2?accent:C(1))}}
-    for(const sx of[-1,1])put(sx*Math.ceil(R),1,Math.round(L-ML+1),eye);
-  }else if(sh==='crab'){
-    if(sp.opt==='lobster'){for(let z=0;z<L;z++){const t=z/L,rr=Math.max(.8,1.6*(1-Math.abs(t-.55)));for(let x=-Math.ceil(rr);x<=rr;x++)for(let y=0;y<=rr*1.2;y++)if(x*x+(y-rr*.4)**2<=rr*rr+.4)put(x,y,z,z%2?C(1):C(0))}
-      for(let k=0;k<3;k++)for(let y=-(2-k);y<=2-k;y++)put(y,0,-k,C(0));
-      for(const sx of[-1,1]){for(let k=0;k<4;k++)put(sx*(2+k*.6),0,L+k,C(1));put(sx*4,0,L+4,C(0));put(sx*5,0,L+4,C(0));put(sx*4,0,L+5,C(0));for(let k=0;k<5;k++)put(sx*(1+k*.3),2+k*.3,L+k,C(2,true));for(let i=0;i<3;i++)for(let k=1;k<=2;k++)put(sx*(1.5+k),-k*.5,L*.4+i*1.5,C(0))}
-    }else{const R=L*.5;for(let x=-Math.ceil(R);x<=R;x++)for(let z=-Math.ceil(R*.75);z<=R*.75;z++)for(let y=0;y<=2;y++)if((x/R)**2+(z/(R*.75))**2<=1-(y===2?.35:0))put(x,y,z,y===2?C(0):C(1));
-      for(const sx of[-1,1]){for(let i=0;i<3;i++)for(let k=1;k<=3;k++)put(sx*(R+k*.6),1-k*.6,-1.5+i*1.5,C(0));for(let k=0;k<3;k++)put(sx*(R*.6+k*.4),1,R*.75+k,C(1));put(sx*(R*.6+1),2,R*.75+3,C(0));put(sx*(R*.6+1),1,R*.75+3,C(0));put(sx*1,3,R*.6,eye)}}
-  }else if(sh==='star'){
-    const R=L*.5;for(let i=0;i<5;i++){const a=i/5*6.283;for(let k=0;k<=R;k++){const w=Math.max(0,(R-k)*.28);for(let q=-Math.ceil(w);q<=w;q++){put(Math.cos(a)*k-Math.sin(a)*q,0,Math.sin(a)*k+Math.cos(a)*q,(k+i)%3===0?accent:C(1));if(k<R*.5)put(Math.cos(a)*k,1,Math.sin(a)*k,C(0))}}}
-  }else if(sh==='seahorse'){
-    for(let k=0;k<L*1.4;k++){const t=k/(L*1.4),y=L*.9-t*L*1.2,z=Math.sin(t*3.6)*2*(t>.5?1-(t-.5)*1.6:1),rr=t<.15?1.4:t<.7?1.6*(1-t*.6):.6;
-      for(let x=-1;x<=1;x++)for(let q=-Math.ceil(rr);q<=rr;q++)if(x*x+q*q<=rr*rr+.5)put(x,y,z+q,skin(x,q,k,rr,1-t))}
-    for(let k=1;k<=3;k++)put(0,L*.9,k+1,C(0));put(-1,L*.9+.5,0,eye);put(1,L*.9+.5,0,eye);for(let k=0;k<3;k++)put(0,L*.6-k,-2,C(0,true));
-  }else if(sh==='turtle'){
-    const R=L*.42;for(let x=-Math.ceil(R);x<=R;x++)for(let z=-Math.ceil(R*1.15);z<=R*1.15;z++){const d=(x/R)**2+(z/(R*1.15))**2;if(d>1)continue;const h=Math.round((1-d)*R*.55);for(let y=0;y<=h;y++)put(x,y,z,y===h?((Math.abs(x)+Math.abs(z))%4<1?C(2,true):C(0)):C(1))}
-    for(let k=0;k<3;k++)for(let x=-1;x<=1;x++)put(x,1,Math.round(R*1.15)+k,fishCol(5,1));put(-1,2,Math.round(R*1.15)+2,eye);put(1,2,Math.round(R*1.15)+2,eye);
-    for(const sx of[-1,1])for(const sz of[-1,1])for(let k=1;k<=Math.round(R*.5);k++)put(sx*(R+k*.4),0,sz*R*.6+sz*k*.3,fishCol(5,1));
-  }
-  return(sp.md=packMap(m));
+  const m=new Map(),r=mulberry(sp.seed),K=fishKey,put=(x,y,z,c)=>m.set(K(x,y,z),c),has=(x,y,z)=>m.has(K(x,y,z)),add=(x,y,z,c)=>{const k=K(x,y,z);if(!m.has(k))m.set(k,c)};
+  // colors: 0 dark, 1 the main one, 2 pale, 3 palest. Fins are the same family of color or, on some, the second one
+  const shade=(h,l)=>{const sat=[.5,.52,.5,.42][l],li=[.24,.42,.62,.82][l],k=h*4+l;if(!FISH_R.has(k))FISH_R.set(k,colorId('#'+new THREE.Color().setHSL(HUES[h]/360,sat,li).getHexString()));return FISH_R.get(k)};
+  const nt=(n)=>colorId({ink:'#1b1d22',coal:'#31353d',slate:'#5a626d',steel:'#8d96a1',silver:'#bcc4cc',pale:'#dfe3e6',cream:'#ece5d4',bone:'#f3eee2',sand:'#cbbfa3'}[n]);
+  const C=(l,alt)=>sp.neutral==='silver'?nt(['slate','steel','silver','pale'][l]):sp.neutral==='pearl'?nt(['steel','cream','cream','bone'][l]):sp.neutral==='shadow'?(alt?shade(9,Math.max(0,l-1)):nt(['ink','coal','slate','steel'][l])):shade(alt?sp.hue2:sp.hue,l);
+  const twoTone=!sp.neutral&&r()<.4,Fn=l=>C(l,twoTone),glow=sp.glow>=0?fishGlow(sp.glow):0,acc=glow||C(2,true),ink=nt('ink'),white=nt('bone');
+  const ln=(a,b,c,keep)=>{let[x,y,z]=a.map(Math.round);const e=b.map(Math.round),n=Math.abs(e[0]-x)+Math.abs(e[1]-y)+Math.abs(e[2]-z),d=[e[0]-x,e[1]-y,e[2]-z],o=[x,y,z];(keep?add:put)(x,y,z,typeof c==='function'?c(0):c);const g=[0,0,0];for(let i=1;i<=n;i++){let bi=0,bv=-1;for(let k=0;k<3;k++){const v=Math.abs(d[k])*(i/n)-g[k];if(Math.abs(d[k])>g[k]&&v>bv){bv=v;bi=k}}g[bi]++;[x,y,z]=[0,1,2].map(k=>o[k]+Math.sign(d[k])*g[k]);(keep?add:put)(x,y,z,typeof c==='function'?c(i/n):c)}};
+  const wl=(sp.shape==='shark'||sp.fam==='Manta'||sp.fam==='Sunfish'?1/13:1/16)*sp.L,size=n=>{sp.vs=wl/n};
+  const eyeCol=sp.rar===4&&glow?glow:nt('bone');
+  const cell=(x,y,z,n,p)=>{let h=(Math.floor(x/n)*73856093^Math.floor(y/n)*19349663^Math.floor(z/n)*83492791^sp.seed)>>>0;h=Math.imul(h^h>>>13,1274126177)>>>0;return(h%1000)/1000<p};
+  const B=FB[sp.fam];
+  if(B){
+    const BL=Math.round(Math.min(50,30+sp.L*.9)),uf=B.uf||.5,T=B.T,tl=T[1]*BL,prof=(t,bl,ped,pk)=>t<pk?bl+(1-bl)*Math.pow(Math.sin(Math.PI/2*t/pk),.85):ped+(1-ped)*Math.pow(Math.max(0,Math.cos(Math.PI/2*(t-pk)/(1-pk))),1.25);
+    size(BL*(1+T[1]));
+    const S=t=>prof(t,B.bl,B.ped,B.pk),up=t=>B.h*BL*S(t)*uf,dn=t=>B.h*BL*S(t)*(1-uf),wd=t=>Math.max(.7,B.w*BL*.5*prof(t,B.bl*1.1,B.ped*.55,B.pk*.92)),T_=z=>(-z+.5)/BL;
+    const back=C(0),main=C(1),pale=C(2),belly=C(3);
+    // ---- the coat: dark along the back, pale underneath, and whatever marks it has
+    const N=B.N,coat=(x,y,z,t)=>{const v=y>0?y/(up(t)+.4):y/(dn(t)+.4),j=((x*7+z*13+y*5)%3-1)*.05;let c=v>.55+j?back:v>-.3+j?main:v>-.62+j?pale:belly;const tr=t*BL;
+      if(sp.pat==='rainbow'&&v>-.55)return shade(Math.floor(Math.min(.999,t)*12),v>.5?0:1);
+      if(N==='clown'){for(const[a,w]of[[.27,.055],[.57,.065],[.94,.04]]){const q=Math.abs(t-a-.03*(1-Math.abs(v))*(a===.57?-1:0));if(q<w)return white;if(q<w+.03)return ink}return v>.55?back:main}
+      if(N==='koi'){const q=Math.sin(t*9+sp.seed%7)+Math.sin(t*4+x*.5+sp.seed%5)*.7;return v>-.15&&q>.45?main:v>.1&&q<-1.25?ink:v<-.4?white:white}
+      if(N==='lion'){const q=(tr+Math.abs(y)*.25)%5;return q<1?white:q<3?back:main}
+      if(N==='angel'&&[.17,.45,.74].some(a=>Math.abs(t-a)<.035+(a===.45?.015:0)))return ink;
+      if(N==='butter'){if(Math.abs(t-.15)<.04)return ink;if(t>.86&&t<.93)return ink;if(Math.hypot((t-.72)*BL,y-up(t)*.55)<BL*.055)return ink}
+      if(N==='tang')return t>.93?C(2,true):v>.72?back:Math.sin(t*3.1+.2)*.5-.05<v&&v<Math.sin(t*3.1+.2)*.5+.2&&t>.3?back:main;
+      if(N==='trout'){if(Math.abs(v+.02)<.16&&t>.18)return C(2,true);if(v>-.1&&cell(x,y,z,1,.13))return ink}
+      if(N==='waves'&&v>.05&&t>.2&&(tr+Math.sin(y*1.6)*1.4)%4<1.5)return back;
+      if(N==='bars'&&v>-.45&&t>.2&&t<.92&&(tr*6/BL+.1)%1<.36)return v>.55?ink:back;
+      if(N==='topbars'&&v>.15&&t>.28&&(tr*9/BL)%1<.4)return back;
+      if(N==='pikespot'&&t>.2&&cell(x>0?1:0,y+(z>>2),z,2,.3)&&v>-.5)return pale;
+      if(N==='blotch'&&t>.2&&v>-.35&&Math.sin(tr*.55+y*.4)+Math.sin(tr*.31-y*.7+sp.seed%9)>.85)return back;
+      if(B.shark)return v>-.18+j?(v>.5?back:main):belly;
+      switch(sp.pat){case'stripes':if(!N&&v>-.55&&t>.2&&t<.93&&(tr*7/BL)%1<.4)c=C(0,true);break;case'spots':if(v>-.35&&t>.16&&cell(0,y,z,2,.2))c=acc;break;case'band':if(t>.44&&t<.56)c=white;break;case'gradient':if(t>.5+j*2&&v>-.62)c=v>.55?C(0,true):C(1,true);break;case'lateral':if(t>.2&&Math.abs(y-Math.round((up(t)-dn(t))*.5))<.6)c=acc;break}
+      return c};
+    for(let z=0;z>-BL;z--){const t=T_(z),U=up(t),L=dn(t),w=wd(t);for(let y=-Math.ceil(L);y<=Math.ceil(U);y++){const q=Math.abs(y)/((y>0?U:L)+.45);if(q>1)continue;const hw=(w+.35)*Math.pow(1-Math.pow(q,2.3),.55);for(let x=0;x<=hw;x++){const c=coat(x,y,z,t);put(x,y,z,c);if(x)put(-x,y,z,coat(-x,y,z,t))}if(hw<0)put(0,y,z,coat(0,y,z,t))}}
+    const topY=z=>{for(let y=40;y>-20;y--)if(has(0,y,z))return y;return 0},botY=z=>{for(let y=-40;y<20;y++)if(has(0,y,z))return y;return 0},sideX=(y,z)=>{let x=0;while(has(x+1,y,z))x++;return x},zt=t=>Math.round(-t*BL+.5),skin=(y,z,c)=>{const x=sideX(y,z);if(!has(0,y,z))return;put(x,y,z,c);put(-x,y,z,c)};
+    if(B.X&&B.X.includes('scales'))for(let z=zt(.22);z>-BL;z--)for(let y=-12;y<=12;y++)if(has(0,y,z)&&y>-dn(T_(z))*.5&&(z+(y&1))%3===0){const x=sideX(y,z);if(x>0)skin(y,z,C(y>up(T_(z))*.4?1:2))}
+    // ---- fins in the middle: each column starts inside the body, so there's never a gap
+    const fin=(t0,t1,ht,kind,sw,d)=>{const z0=zt(t0),z1=zt(t1),n=Math.max(1,z0-z1),H=ht*BL,base=new Map();for(let z=z0;z>=z1;z--)base.set(z,d>0?topY(z):botY(z));
+      for(let z=z0;z>=z1;z--){const s=(z0-z)/n,q=kind==='quill',spk=kind==='spine'||q,ray=(z0-z)%(q?3:2);let h=H*(finH[kind]||finH.round)(s);if(spk)h=ray===0?h:h*(q?.3:.72);h=Math.max(1,Math.round(h));let px=null;for(let k=0;k<=h;k++){const Z=Math.round(z-k*sw),Y=base.get(z)+d*k,c=spk&&k>=h-1&&ray===0?(q?white:acc):kind==='sail'&&((z0-z)*3+k*5)%11===0?acc:k<h*.3?Fn(1):ray?Fn(0):q?(k%4<2?white:C(0)):Fn(1);if(px!=null&&Z!==px){for(let e=px;e!==Z;e-=1)add(0,Y-d,e-1,c)}add(0,Y,Z,c);px=Z}}};
+    for(const[a,b,h,k,s]of B.D||[])fin(a,b,h,k,s,1);for(const[a,b,h,k,s]of B.A||[])fin(a,b,h,k,s,-1);
+    // ---- the tail
+    {const ph=Math.max(1,(up(1)+dn(1))/2),ty=Math.round((up(1)-dn(1))/2),z9=-BL+2,[kind]=T,H=T[2]*BL,top=kind==='hetero'?H*1.15:H,low=kind==='hetero'?H*.55:H;for(let y=-Math.round(low);y<=Math.round(top);y++){const u=Math.abs(y)/(y>0?top:low),o=Math.max(0,Math.abs(y)-ph);let a,b;
+        if(kind==='fork'){a=o*.85;b=tl*(.5+.5*Math.pow(u,.9))}else if(kind==='lunate'){a=o*.62;b=Math.max(a+1.6,tl*(.32+.5*Math.pow(u,1.5))+1.2)}else if(kind==='fan'){a=o*1.1;b=tl*(.94+.06*u)}else if(kind==='round'){a=o*.9;b=tl*Math.sqrt(Math.max(0,1-u*u*.72))}else if(kind==='veil'){a=o*.75;b=tl*(.62+.38*Math.sin(u*2.2))-(y>0?u*u*tl*.1:0)}else{a=o*(y>0?.85:.7);b=y>0?tl*(.42+.62*u):tl*(.42+.18*u)}
+        for(let k=-3;k<=Math.max(b,a);k++){if(k<a-.5&&k>0||k<=0&&Math.abs(y)>ph)continue;const edge=k>=b-1.2,c=edge?Fn(sp.pat==='plain'?0:0):(y%3===0?Fn(0):Fn(1));add(0,ty+y,z9-3-k+2,N==='clown'&&edge?ink:c)}}
+      // the roots of the top and bottom rays join back onto the body
+      for(const d of[1,-1])for(let y=0;y<=ph+1;y++)add(0,ty+d*y,z9-2,Fn(1))}
+    // ---- side fins, from just behind the gills, folded back along the body
+    const pair=(t,v,len,wdh,o={})=>{const z0=zt(t),y0=Math.round(v>0?v*up(t):v*dn(t)),n=Math.max(2,Math.round(wdh*BL*(o.flat?3.5:2))),Ln=len*BL;for(const s of[-1,1])for(let i=0;i<=n;i++){const f=i/n,z=z0-Math.round(f*Math.min(3,wdh*BL*.6)),y=y0-Math.round(f*Math.max(1,wdh*BL*.35)),x=sideX(y,z),l=Ln*(o.flat?1-f*.55:1-f*.45);if(!has(0,y,z))continue;ln([s*x,y,z],[s*(x+l*(o.out||.45)),y-l*(o.down==null?.25+f*.35:o.down),z-l*(o.back||.8)-f*wdh*BL*(o.flat?.9:.25)],q=>o.col?o.col(q,i):i%2?Fn(0):Fn(1),true)}};
+    if(B.P){const[t,v,l,w]=B.P;if(B.X&&B.X.includes('fanfins')){const z0=zt(t),y0=Math.round(v*dn(t));for(const s of[-1,1])for(let i=0;i<8;i++){const a=-.9+i*.3,y=y0+Math.round((i-3)*.4),x=sideX(y,z0-(i>>2)),L9=l*BL*(1-Math.abs(i-3)*.05);ln([s*x,y,z0-(i>>2)],[s*(x+L9*.62),y+L9*Math.sin(a)*.75,z0-L9*.55-i*.6],q=>(q*L9|0)%4<2?white:C(0),true);if(i)for(let q=.1;q<.62;q+=.5/L9)add(s*(x+L9*.62*q),y+L9*Math.sin(a-.15)*.75*q,z0-(i>>2)-L9*.55*q-i*.6*q,C(1))}}
+      else pair(t,v,l,w,B.shark?{out:.85,down:.28,back:.55,flat:1,col:(q,i)=>q>.85?C(0):i<2?C(0):C(1)}:{})}
+    if(B.V){const[t,l,k]=B.V,z0=zt(t),n=k?1:Math.max(2,Math.round(l*BL*.45));for(const s of[-1,1])for(let i=0;i<n;i++){const z=z0-i,y=botY(z),x=Math.min(1,sideX(y+1,z));const L9=l*BL*(1-i/n*.5);ln([s*x,y+1,z],[s*(x+(k?1:L9*.3)),y-L9*(k?.85:.62),z-L9*(k?.8:.7)],q=>k?(q>.7?acc:Fn(0)):i%2?Fn(0):Fn(1),true)}}
+    // ---- the head: an eye set into each side, the line of the mouth, and the edge of the gill
+    const et=B.shark?.09:sp.fam==='Hammerhead'?.1:Math.max(.1,Math.min(.17,.1+B.w*.25)),ez=zt(et),ey=Math.max(1,Math.round(up(et)*.42)),er=Math.max(1,BL*.03*(B.E||1))+(B.h>.5?.4:0);
+    const X=B.X||[];if(!X.includes('hammer')){for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){const d=Math.hypot(a,b),big=er>=1.3&&B.h>=.24&&!B.shark;if(big?d<1.5:d<.6)skin(ey+a,ez+b,ink);else if(d<=(big?2.3:1.5)&&!B.shark)skin(ey+a,ez+b,N==='butter'||N==='clown'?C(3):eyeCol)}if(er>=1.1&&!B.shark)skin(ey+1,ez+1,nt('bone'))}
+    if(B.M){const my=-Math.max(1,Math.round(dn(.05)*.45));for(let z=0;z>=zt(B.M);z--)skin(my+(z<zt(B.M)+2?-1:0),z,z>-1?ink:C(0))}else if(!X.includes('snout')&&!B.shark&&!X.includes('beak')&&!X.includes('bill')&&!X.includes('shovel'))for(const z of[0,-1])skin(-1,z,z?C(0):ink);
+    if(X.includes('gills'))for(let k=0;k<5;k++){const z=zt(.215+k*.022);for(let y=Math.round(-dn(.24)*.45);y<=up(.24)*.35;y++)if(k%1===0&&(BL>36||k<4))skin(y,z,k%2?C(1):C(0))}
+    else{const gz=zt(et+.11);for(let y=Math.round(-dn(.25)*.6);y<=up(.25)*.45;y++){const q=y/(up(.25)+dn(.25))*2;skin(y,gz+Math.round(q*q*3),N==='clown'||N==='koi'?C(1):C(0))}}
+    // ---- the extras each kind is known for
+    if(X.includes('adipose'))fin(.83,.88,.05,'round',.7,1);
+    if(X.includes('finlets'))for(let t=.72;t<.96;t+=.065){const z=zt(t);for(const[y,d]of[[topY(z),1],[botY(z),-1]]){add(0,y+d,z,acc);add(0,y+d,z-1,acc)}}
+    if(X.includes('keel'))for(const s of[-1,1])for(let t=.9;t<1;t+=.02){const z=zt(t),x=sideX(0,z);add(s*(x+1),0,z,C(0))}
+    if(X.includes('bill')){const n=Math.round(BL*(sp.fam==='Swordfish'?.4:.3));for(let k=1;k<=n;k++){put(0,0,k,C(0));if(k<n*.55){put(1,0,k,C(0));put(-1,0,k,C(0))}if(k<n*.25&&sp.fam!=='Swordfish')put(0,1,k,C(0))}for(let z=0;z>=-3;z--)skin(-2,z,ink)}
+    if(X.includes('beak')){const n=Math.round(BL*.26);for(let k=1;k<=n;k++){put(0,0,k,C(0));put(0,-1,k,k>n-3?C(1):C(2));if(k<n*.3){put(1,0,k,C(0));put(-1,0,k,C(0))}}}
+    if(X.includes('snout')){const y=-1;for(let k=0;k<=3;k++){put(0,y,k,C(2));if(k<2){put(0,y+1,k,C(2));put(0,y-1,k,C(3))}}put(0,y,3,ink)}
+    if(X.includes('duck'))for(let k=-4;k<=2;k++){const w=k>1?1:Math.min(2,2);for(let x=-w;x<=w;x++){add(x,0,k,x?C(1):C(0));add(x,-1,k,C(2))}if(k>-3){for(const s of[-1,1])put(s*w,-1,k,ink)}}
+    if(X.includes('teeth'))for(let z=-1;z>=-4;z--){const y=-Math.max(1,Math.round(dn(.05)*.45));if(z&1)skin(y,z,white)}
+    if(X.includes('shovel')){const n=Math.round(BL*.11);for(let k=1;k<=n;k++){const w=k<n*.6?1:0;for(let x=-w;x<=w;x++){put(x,Math.round(k*.2),k,C(0));put(x,Math.round(k*.2)-1,k,C(2))}}}
+    if(X.includes('scutes'))for(let t=.26;t<.96;t+=.055){const z=zt(t);add(0,topY(z)+1,z,C(2));const x=sideX(0,z);put(x,0,z,C(2));put(-x,0,z,C(2));put(x,0,z-1,C(2));put(-x,0,z-1,C(2))}
+    const whisk=(list)=>{for(const[t,x,y,dx,dy,dz]of list)for(const s of x?[-1,1]:[1]){const z=zt(t),Y=Math.round(y<0?-dn(t)*-y:up(t)*y),X0=x?sideX(Y,z):0;let yy=Y;while(!has(X0,yy,z)&&yy<0)yy++;ln([s*X0,yy,z],[s*(X0+dx),yy+dy,z+dz],C(0),true)}};
+    if(X.includes('whiskers'))whisk([[.03,1,.2,5,3,2],[.05,1,-.25,8,-4,-3],[.07,1,-.7,3,-4,-1],[.1,1,-.8,2,-3,-3]]);if(X.includes('barbel2'))whisk([[.04,1,-.6,1,-3,0],[.07,1,-.7,2,-2,-1]]);if(X.includes('barbel1'))whisk([[.05,0,-.9,0,-3,-1]]);if(X.includes('barbel4')){const y=botY(1);for(const s of[-1,1])for(const z of[1,2])ln([s*(z>1?0:1),y,z],[s*(z>1?1:2),y-3,z],C(0),true)}
+    if(X.includes('horns'))for(const s of[-1,1]){const z=zt(.1),y=topY(z)-1,x=Math.min(1,sideX(y,z));ln([s*x,y,z],[s*(x+1),y+4,z-1],q=>q<.5?C(0):white,true)}
+    if(X.includes('spine'))for(const s of[-1,1]){const z=zt(.93),x=sideX(0,z);for(let k=0;k<3;k++)add(s*(x+1),0,z-k,white)}
+    if(X.includes('kype')){put(0,-1,1,C(1));put(0,0,1,C(0))}
+    if(X.includes('photo')){const g=fishGlow(sp.glow>=0?sp.glow:0);for(let t=.3;t<.92;t+=.07){const z=zt(t),y=Math.round(-dn(t)*.55);skin(y,z,g)}skin(-1,zt(.2),g)}
+    if(X.includes('jaws')){const y=botY(zt(.1));for(let z=zt(.07);z>=zt(.17);z--){const t=(-z/BL-.07)/.1,Y=Math.round(-dn(-z/BL)*(.55-.25*t));skin(Y,z,ink);if(z&1)skin(Y-1,z,white)}}
+    if(X.includes('hammer')){const q=Math.round(BL*.17);for(let x=-q;x<=q;x++){const a=Math.abs(x)/q,z0=1-Math.round(a*a*2.5),n=3;for(let k=0;k<=n;k++){put(x,1,z0-k,C(0));put(x,0,z0-k,C(1));if(Math.abs(x)<q)put(x,-1,z0-k,C(3))}}for(const s of[-1,1]){put(s*(q+1),0,-2,nt('bone'));put(s*(q+1),1,-2,C(0));put(s*(q+1),0,-3,ink);put(s*(q+1),1,-3,C(0))}for(let x=-3;x<=3;x++)put(x,-1,-4,ink)}
+    return(sp.md=fishJoin(m))}
+  const fm=sp.fam,sk=(v,x,y,z)=>{let c=v>.5?C(0):v>-.35?C(1):C(3);if(sp.pat==='spots'&&v>-.3&&cell(x,y,z,2,.2))c=acc;else if(sp.pat==='rainbow'&&v>-.5)c=shade(((z%24)+24)%24>>1,v>.5?0:1);return c};
+  const ball=(cx,cy,cz,rx,ry,rz,f)=>{for(let x=-Math.ceil(rx);x<=rx;x++)for(let y=-Math.ceil(ry);y<=ry;y++)for(let z=-Math.ceil(rz);z<=rz;z++)if((x/(rx+.3))**2+(y/(ry+.3))**2+(z/(rz+.3))**2<=1)put(cx+x,cy+y,cz+z,typeof f==='function'?f(x,y,z):f)};
+  const eyeAt=(y,z,rr)=>{for(const s of[-1,1])for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){const d=Math.hypot(a,b);if(d>(rr>=1.5?rr+.35:rr+.45)||!has(0,y+a,z+b))continue;let x=0;while(has(s*(x+1),y+a,z+b))x++;put(s*x,y+a,z+b,(rr>=1.5?d<1.5&&!(a===1&&b===1):d<.5)?ink:eyeCol)}};
+  const wedge=(y0,z0,len,hh,c0)=>{for(let k=0;k<=len;k++){const h=Math.round(1+(hh-1)*Math.pow(k/len,.8));for(let y=-h;y<=h;y++){if(k===len&&Math.abs(y)===h&&h>2)continue;add(0,y0+y,z0-k,(y+k*0)%2?Fn(1):k>=len-1?Fn(0):Fn(c0||1))}}};
+  const flap=(x0,y0,z0,l,w,dy)=>{for(const s of[-1,1])for(let i=0;i<=w;i++){ln([s*x0,y0-i+(w>>1),z0],[s*(x0+l*.5),y0-i+(w>>1)+dy,z0-l*(1-i/w*.3)],i%2?Fn(0):Fn(1),true)}};
+  if(fm==='Pufferfish'){const R=Math.round(8+sp.L*.45);size(R*2.7);ball(0,0,0,R,R*.94,R*1.06,(x,y,z)=>sp.pat==='stripes'&&y>-R*.3&&(z+50)%5<2?C(0):sk(y/R,x,y,z));for(let i=0;i<64;i++){const u=1-2*(i+.5)/64,a=i*2.4,q=Math.sqrt(1-u*u),d=[q*Math.cos(a),u,q*Math.sin(a)];if(d[2]>.72||d[2]<-.86)continue;ln([d[0]*(R-1),d[1]*R*.9,d[2]*(R)],[d[0]*(R+2.2),d[1]*(R*.94+2.2),d[2]*(R*1.06+2.2)],q2=>q2>.4?C(3):C(2),true)}
+    wedge(0,-R-0,Math.round(R*.55),R*.42);{for(let z=0;z<5;z++)for(let k=0;k<5-Math.abs(z-2);k++){add(0,Math.round(R*.78)+k,-Math.round(R*.55)-z-k*.5,Fn(z%2));add(0,-Math.round(R*.78)-k,-Math.round(R*.55)-z-k*.5,Fn(z%2))}}flap(R-1,0,1,R*.6,5,1);eyeAt(Math.round(R*.42),Math.round(R*.62),2);for(let x=-2;x<=2;x++){put(x,-1,R+1,C(2));put(x,-2,R+1,x?C(2):C(0));put(x,-3,R+1,C(2))}for(let x=-1;x<=1;x++){put(x,-1,R+2,white);put(x,-2,R+2,ink);put(x,-3,R+2,white)}}
+  else if(fm==='Anglerfish'){const R=Math.round(8+sp.L*.35);size(R*3);ball(0,0,0,R*.8,R*.92,R*1.05,(x,y,z)=>cell(x,y,z,2,.16)?C(0):y>R*.5?C(0):y>-R*.5?C(1):C(0));for(let k=1;k<R;k++){const q=1-k/R;ball(0,0,-R*.9-k*.55,Math.max(1,R*.55*q),Math.max(1.4,R*.62*q),1,(x,y)=>y>0?C(0):C(1))}wedge(0,-Math.round(R*1.38),Math.round(R*.55),R*.45);
+    // a mouth that goes most of the way round, with the teeth it's famous for
+    const g=fishGlow(sp.glow>=0?sp.glow:1);for(let x=-Math.round(R*.7);x<=R*.7;x++){const z9=R*1.05*Math.sqrt(Math.max(0,1-(x/(R*.8+.4))**2)),yb=-Math.round(R*.3)+Math.round(Math.abs(x)/R*4);for(let y=yb;y<yb+Math.max(2,R*.34-Math.abs(x)*.25);y++)for(let z=R+2;z>z9*.55;z--)if(has(x,y,z)){if(z>z9*.55)m.delete(K(x,y,z))}for(let y=yb;y<yb+Math.max(2,R*.34-Math.abs(x)*.25);y++)put(x,y,Math.round(z9*.55),ink);if(x%2===0){let z=Math.round(z9*.82);while(z>0&&!has(x,yb-1,z))z--;put(x,yb,z,white);if(x%4===0)put(x,yb+1,z,white);const yt=yb+Math.ceil(Math.max(2,R*.34-Math.abs(x)*.25));let q=Math.round(z9*.8);while(q>0&&!has(x,yt,q))q--;put(x,yt-1,q,white)}}
+    eyeAt(Math.round(R*.5),Math.round(R*.5),1.2);flap(Math.round(R*.7),-2,-2,R*.55,4,-1);{let p=[0,Math.round(R*.86),Math.round(R*.3)];for(const q of[[0,R*1.5,R*.55],[0,R*1.75,R*1.05],[0,R*1.55,R*1.5]]){ln(p,q,C(0));p=q}ball(0,Math.round(p[1])-1,Math.round(p[2])+1,1.2,1.2,1.2,g)}for(let z=0;z<4;z++)for(let k=0;k<4-z*.6;k++)add(0,Math.round(R*.75)+k-1,-Math.round(R*.6)-z-k*.5,Fn(z%2))}
+  else if(fm==='Sunfish'){const R=Math.round(13+sp.L*.35);size(R*2.3);for(let z=-Math.round(R*.95);z<=R;z++)for(let y=-R;y<=R;y++){const e=Math.hypot(y/(R*.78),z/(z>0?R:R*1.25));if(e>1)continue;const w=Math.round(R*.2*Math.sqrt(1-e*e)+.4);for(let x=-w;x<=w;x++)put(x,y,z,sk(y/(R*.78),x,y,z))}
+    const zb=-Math.round(R*.95);for(const d of[1,-1])for(let k=0;k<=R*.95;k++){const w=Math.max(1,Math.round(R*.34*(1-k/(R*1.25))));for(let i=0;i<=w;i++)add(0,d*(Math.round(R*.42)+k),zb+Math.round(R*.42)-i-Math.round(k*.28),i===w||k>R*.9?Fn(0):(i%3?Fn(1):Fn(0)))}
+    for(let y=-Math.round(R*.5);y<=R*.5;y++){const n=Math.round(R*.2*(1-Math.abs(y)/(R*.62)))+(Math.abs(y)%4<2?1:0);for(let k=0;k<=n+1;k++)add(0,y,zb+1-k,k>n?Fn(0):Fn(1))}flap(Math.round(R*.18),0,Math.round(R*.28),R*.26,4,1);eyeAt(Math.round(R*.2),Math.round(R*.66),1.7);for(let y=-1;y<=1;y++)put(0,y,R,y?C(3):ink);put(0,0,R+1,C(3));put(0,1,R+1,C(3));put(0,-1,R+1,C(3))}
+  else if(fm==='Eel'){const n=58,H=2.6;size(n+3);const cx=t=>Math.sin(t*Math.PI*2.4)*4.2*Math.min(1,t*3);for(let i=0;i<=n*2;i++){const t=i/(n*2),z=-t*n,rr=t<.06?1.5+t*18:t>.7?H*(1-(t-.7)/.3*.75):H,x0=cx(t);for(let x=-3;x<=3;x++)for(let y=-3;y<=3;y++)if(x*x*1.25+y*y<=rr*rr+.3){const v=y/(rr+.2);put(x0+x,y,z,v<-.4?C(3):sp.pat==='stripes'&&(-z+60)%6<2?C(0,true):sp.pat==='spots'&&cell(x,y,Math.round(z),2,.22)?acc:v>.5?C(0):C(1))}if(t>.16){const f=t>.9?1+(1-t)*10:2;for(let k=1;k<=f;k++){add(x0,rr+k-.4,z,k===2?Fn(0):Fn(1));if(t>.42)add(x0,-rr-k+.4,z,k===2?Fn(0):Fn(1))}}}for(let k=1;k<4;k++)for(let y=-3+k;y<=3-k;y++)add(cx(1),y,-n-k+1,Fn(0));
+    for(const s of[-1,1]){put(s*2,1,-3,ink);put(s*2,1,-2,eyeCol);for(let k=0;k<3;k++)ln([s*2,0,-9],[s*4,-k,-11-k],Fn(k%2),true)}for(let z=0;z>=-3;z--)for(const s of[-1,1]){let x=3;while(x>0&&!has(s*x,-1,z))x--;put(s*x,-1,z,ink)}}
+  else if(fm==='Stingray'||fm==='Manta'){const mt=fm==='Manta',n=34,Wd=mt?33:20;size(n*(mt?1.5:1.9));const half=t=>mt?(t<.42?Wd*Math.pow(Math.max(0,(t+.02)/.44),1.7)*1+5*Math.min(1,t*8):Math.max(3*(1-t),Wd*Math.pow(1-(t-.42)/.58,2.1)+2.5*(1-t))):Wd*Math.pow(Math.sin(Math.PI*Math.pow(Math.min(1,t*.94+.05),.8)),.75);
+    for(let z=0;z<n;z++){const t=z/(n-1),w=Math.round(half(t));for(let x=-w;x<=w;x++){const a=Math.abs(x)/(w+.5),h=Math.round((mt?3.2:3.4)*Math.pow(Math.max(0,1-Math.abs(x)/(mt?11:13)),.8)*Math.sin(Math.PI*Math.min(1,t*.85+.12))),lift=mt?Math.round(Math.pow(Math.abs(x)/Wd,2)*5):Math.round(Math.pow(Math.abs(x)/Wd,2)*2*Math.sin(t*6)),rim=Math.abs(x)>=w-1;put(x,lift-1,-z,C(3));const nx=Math.round(Math.pow((Math.abs(x)+1)/Wd,2)*(mt?5:2));if(nx>lift)put(x,lift,-z,C(1));for(let y=0;y<=h;y++)put(x,y+lift,-z,y===h?(rim?C(0):mt&&t>.2&&t<.4&&Math.abs(x)>4&&Math.abs(x)<14?C(3):sp.pat==='spots'&&cell(x,0,z,2,.25)?acc:!mt&&cell(x,1,z,3,.12)?C(2):C(Math.abs(x)<3?0:1)):C(1))}}
+    const tl=Math.round(n*(mt?.5:.95));for(let k=0;k<=tl;k++){const q=k/tl;put(0,1,-n+1-k,k>tl-3?acc:C(0));if(q<.5){put(0,0,-n+1-k,C(1));if(q<.22)for(const s of[-1,1])put(s,1,-n+1-k,C(0))}}if(!mt){for(let k=0;k<4;k++)put(0,2+(k>1?1:0),-n-5-k,white);put(0,2,-n-7,white);put(0,2,-n-8,white);for(const s of[-1,1])for(let k=0;k<4;k++)for(let q=0;q<3-(k>>1);q++)add(s*(2+k),0,-n+2-q,C(0))}else{for(let k=0;k<4;k++)for(let z=0;z<4-k;z++)add(0,2+k,-n+2-z-k,C(0));for(const s of[-1,1])for(let k=-3;k<=5;k++){put(s*5,0,k,C(0));put(s*5,-1,k,C(3));if(k<4){put(s*6,0,k,C(0));put(s*6,-1,k,C(2))}}for(let x=-4;x<=4;x++)put(x,-1,0,ink)}
+    for(const s of[-1,1]){const ex=mt?7:4,ez=mt?-2:-8;let y=8;while(y>0&&!has(s*ex,y,ez))y--;put(s*ex,y+1,ez,ink);put(s*ex,y+1,ez-1,C(0));put(s*ex,y+1,ez+1,eyeCol)}}
+  else if(fm==='Jellyfish'){const R=Math.round(9+sp.L*.4);size(R*3.6);const g=glow||C(3);for(let y=0;y<=R*.9;y++){const rr=R*Math.sqrt(Math.max(0,1-(y/(R*.95))**2));for(let x=-Math.ceil(rr);x<=rr;x++)for(let z=-Math.ceil(rr);z<=rr;z++){const d=Math.hypot(x,z),in_=R*Math.sqrt(Math.max(0,1-((y+2)/(R*.95))**2))-2;if(d>rr+.2||d<in_)continue;const a=Math.atan2(z,x),rib=Math.abs(Math.sin(a*8))<.2;put(x,y,z,y<2?(Math.sin(a*12)>0?C(1):C(3)):y>R*.66?(d<R*.3?g:C(2)):rib?C(1):C(2))}}for(let i=0;i<24;i++){const a=i/24*6.283;if(i&1)add(Math.cos(a)*(R-.5),-1,Math.sin(a)*(R-.5),C(1))}
+    for(let i=0;i<16;i++){const a=i/16*6.283,l=Math.round(R*(1.3+((i*7+sp.seed)%5)*.2));let p=[Math.cos(a)*(R-1),0,Math.sin(a)*(R-1)];for(let k=1;k<=l;k+=2){const q=[Math.cos(a)*(R-1-k*.14)+Math.sin(k*.45+i)*1.1,-k,Math.sin(a)*(R-1-k*.14)+Math.cos(k*.45+i)*1.1];ln(p,q,k%8<2?acc:C(1));p=q}}for(let i=0;i<4;i++){const a=i/4*6.283+.5;for(let k=-2;k<R*1.5;k++){const w=k<R?1:0,x=Math.cos(a)*2.4+Math.sin(k*.6+i*2)*1,z=Math.sin(a)*2.4+Math.cos(k*.6+i)*1;for(let u=-w;u<=w;u++)put(x+u,-k,z,(k+u)%3?C(3):C(2))}}for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++)if(Math.hypot(x,z)<4.3)for(let y=1;y<=Math.round(R*.75);y++)if(Math.hypot(x,z)<4.3-y*.12)put(x,y,z,g)}
+  else if(fm==='Squid'){const n=34;size(n+26);for(let z=0;z<n;z++){const t=z/n,rr=t<.16?4.3:5.6*Math.pow(Math.max(0,1-Math.pow(Math.max(0,t-.16)/.86,1.9)),.8);for(let x=-6;x<=6;x++)for(let y=-6;y<=6;y++)if(Math.hypot(x,y)<=rr+.2)put(x,y,-z,t<.16?C(1):sk(y/(rr+.2),x,y,z))}for(const s of[-1,1])for(let z=Math.round(n*.58);z<n-1;z++){const t=(z-n*.58)/(n*.42),l=Math.round(9*Math.sin(Math.PI*Math.min(1,t*.85+.1)));for(let x=0;x<=l;x++)add(s*(x+Math.max(0,sideR(z))),0,-z,x>l-2?Fn(0):Fn(1))}
+    function sideR(z){let x=0;while(has(x+1,0,-z))x++;return x}ball(0,0,3,4,3.6,3.4,(x,y)=>y>1?C(0):C(1));for(const s of[-1,1]){ball(s*3.6,0,3,1,1.6,1.6,eyeCol);put(s*5,0,3,ink);put(s*5,1,3,ink);put(s*5,0,4,ink);put(s*5,1,4,ink)}
+    for(let i=0;i<8;i++){const a=i/8*6.283+.39,l=15+(i%3);let p=[Math.cos(a)*2.4,Math.sin(a)*2.4,5];for(let k=3;k<=l;k+=3){const sp2=1+Math.sin(k/l*2.4)*.9,q=[Math.cos(a)*2.4*sp2,Math.sin(a)*2.4*sp2,5+k];ln(p,q,k%2?C(1):C(2));if(k<l*.6)ln([p[0]*.8,p[1]*.8,p[2]],[q[0]*.8,q[1]*.8,q[2]],C(3),true);p=q}}for(const s of[-1,1]){let p=[s*1.5,-1,6];for(const q of[[s*2.5,-3,14],[s*4,-2,20],[s*3,-1,26]]){ln(p,q,C(1));p=q}for(let k=-1;k<=3;k++)for(let y=-1;y<=0;y++)put(p[0]+(k&1?0:s*0),p[1]+y,p[2]-k,y?C(3):C(0))}}
+  else if(fm==='Octopus'){const R=9;size(44);ball(0,7,-3,7.5,8.5,8.5,(x,y,z)=>cell(x,y,z,2,.14)?C(2):y>3?C(0):C(1));ball(0,0,2,6,4,5.5,(x,y)=>y<-2?C(2):C(1));for(const s of[-1,1]){ball(s*4.4,4,5,1.6,1.9,1.9,C(1));put(s*6,4,5,ink);put(s*6,4,6,ink);put(s*6,4,4,ink);put(s*6,5,5,eyeCol);put(s*6,3,5,eyeCol)}
+    for(let i=0;i<8;i++){const a=i/8*6.283+.39,dx=Math.cos(a),dz=Math.sin(a);let w=2;for(let k=0;k<=46;k++){const t=k/46,d=4+t*17,bx=Math.sin(t*5+i*1.7)*3*t,y=-2-Math.sin(Math.min(1,t*2)*1.57)*4+Math.max(0,t-.72)*16,x=dx*d-dz*bx,z=2+dz*d+dx*bx;w=2.3*(1-t)+.55;for(let u=-2;u<=2;u++)for(let v=-2;v<=2;v++)for(let q=-2;q<=2;q++)if(Math.hypot(u,v,q)<=w)put(x+u,y+v,z+q,v<0&&t<.9?((k&2)?C(3):C(2)):v>=w-1?C(0):C(1))}}}
+  else if(fm==='Crab'){const R=11;size(34);ball(0,0,0,R,3.4,R*.72,(x,y,z)=>y<-1?C(3):cell(x,y,z,2,.14)?C(2):y>1?C(1):C(0));for(let x=-R+2;x<=R-2;x+=3){let z=12;while(z>0&&!has(x,1,z))z--;put(x,1,z+1,C(0))}for(const s of[-1,1]){for(let i=0;i<4;i++){const z=3-i*2.8,a=[s*(R-2),0,z],b=[s*(R+4),3,z*1.35-i*.4],c=[s*(R+8),-5,z*1.7-i*.7];ln(a,b,C(0));ln(b,c,q=>q>.75?C(0):C(1))}const A=[s*(R-3),0,6],E=[s*(R+2),1,11],H=[s*(R-3),1,15];for(const o of[0,1]){ln([A[0],A[1]+o,A[2]],[E[0],E[1]+o,E[2]],C(1));ln([E[0],E[1]+o,E[2]],[H[0],H[1]+o,H[2]],C(1))}ball(H[0],1,H[2]+2,2.6,2.4,2.6,(x,y)=>y>0?C(1):C(2));for(let k=0;k<5;k++){for(const y of[0,1,2]){put(H[0]+s*(2.2-k*.35),y,H[2]+4+k,k>3?C(3):C(0));if(y<2)put(H[0]-s*(1.6-k*.1),y,H[2]+4+k,k>3?C(3):C(1))}}put(s*3,3,6,C(0));put(s*3,4,6,C(1));put(s*3,5,6,ink);put(s*3,2,6,C(1));put(s*3,2,7,C(1));put(s*3,5,7,ink)}for(let x=-1;x<=1;x++)put(x,0,8,C(0))}
+  else if(fm==='Lobster'){size(66);const col=(x,y,z)=>y<-1?C(2):y>1?C(0):C(1);for(let z=0;z<17;z++){const t=z/16,rr=2.6+2.4*Math.sin(Math.PI*Math.min(1,.18+t*.72));for(let x=-5;x<=5;x++)for(let y=-3;y<=4;y++)if(Math.hypot(x,y*1.15)<=rr)put(x,y,-z,z===8&&y>0?C(0):col(x,y,z))}for(let s=0;s<6;s++){const w=4.3-s*.28;for(let q=0;q<4;q++)for(let x=-5;x<=5;x++)for(let y=-3;y<=4;y++)if(Math.hypot(x,y*1.2)<=w-(q===3?.9:0))put(x,y,-17-s*4-q,q===3?C(0):y<-1?C(2):q===0?C(2):C(1));for(const e of[-1,1]){put(e*Math.round(w),-2,-18-s*4,C(0));put(e*Math.round(w),-3,-18-s*4,C(0))}}for(let i=-2;i<=2;i++)for(let k=0;k<8;k++){const w=k<2?0:k<7?1:0;for(let u=-w;u<=w;u++)put(i*(.6+k*.36)+u,Math.abs(i)===1?1:0,-40-k,k>6?C(3):(u?C(1):C(0)))}
+    for(let k=1;k<5;k++)put(0,2,k,C(0));put(0,1,1,C(0));put(0,2,0,C(0));for(const s of[-1,1]){ln([s*2,2,-1],[s*3,3,2],C(0));put(s*3,3,3,ink);put(s*3,4,3,ink);let p=[s*2,1,1];for(const q of[[s*5,5,8],[s*9,7,0],[s*12,6,-14],[s*12,4,-26]]){ln(p,q,C(2));p=q}ln([s,1,0],[s*3,2,7],C(2));for(let i=0;i<4;i++){const z=-3-i*3.4,a=[s*3,-2,z],b=[s*9,0,z+1-i*.7],c=[s*12,-6,z+1-i*1.3];ln(a,b,C(1));ln(b,c,C(0))}const E=[s*8,-1,4],H=[s*7,0,11];for(const o of[0,1]){ln([s*3,-1+o,-1],[E[0],E[1]+o,E[2]],C(1));ln([E[0],E[1]+o,E[2]],[H[0],H[1]+o,H[2]],C(1))}const big=s>0?3.1:2.5;ball(s*7.5,0,14,big,2.2,4,(x,y)=>y>0?C(0):C(1));for(let k=0;k<8;k++){const q=1-k/8;for(let y=-1;y<=1;y++){for(let u=0;u<=Math.round(1.6*q);u++)put(s*(7.5+2.1-u*.9-k*.14),y,18+k,y?C(1):C(0));if(k<7)put(s*(7.5-1.9+k*.14),y,18+k,C(1))}if(k%2===0&&k<7)put(s*7.5,0,18+k-1,k<2?C(1):C(3)),k>1&&put(s*(7.5-1),0,18+k-1,C(1))}}}
+  else if(fm==='Shrimp'){size(46);const P=[];for(let i=0;i<=40;i++){const t=i/40,a=t*2.5;P.push([0,Math.cos(a*.9)*9-9+(t>.8?0:0),-Math.sin(a*.62)*26+2,3.5*(t<.12?.55+t*3.7:1-Math.max(0,t-.3)*.95)])}P.forEach(([,y0,z0,rr],i)=>{for(let x=-4;x<=4;x++)for(let y=-4;y<=4;y++)for(let z=-1;z<=1;z++)if(Math.hypot(x*1.2,y,z*.5)<=rr)put(x,y0+y,z0+z,i>13&&(i%4===0)?C(1):y<-1?C(3):y>1.4?C(1):C(2))});const e=P[40];for(let i=-2;i<=2;i++)for(let k=0;k<6;k++)put(i*(.5+k*.3),e[1]-1-k*.5,e[2]-k*.9,k>4?C(0):C(1)),put(i*(.5+k*.3),e[1]-1-Math.floor(k*.5),e[2]-Math.floor(k*.9),k>4?C(0):C(1));
+    for(let k=0;k<7;k++){put(0,2+Math.round(k*.25),3+k,C(0));if(k<4)put(0,1,3+k,C(1))}for(const s of[-1,1]){ln([s,1,2],[s*3,2,4],C(1));put(s*3,2,5,ink);put(s*3,3,4,ink);put(s*3,3,5,ink);let p=[s,0,3];for(const q of[[s*3,4,10],[s*6,7,4],[s*8,8,-10],[s*8,6,-22]]){ln(p,q,C(1));p=q}ln([s,0,3],[s*2,0,10],C(1));for(let i=0;i<5;i++)ln([s*1.5,-2.5,-1-i*2],[s*3,-9,1-i*2.6],C(i?2:1));for(let i=0;i<5;i++){const q=P[17+i*4];ln([s,q[1]-q[3]+1,q[2]],[s*2,q[1]-q[3]-3,q[2]+1],C(1))}}}
+  else if(fm==='Starfish'){const R=Math.round(13+sp.L*.5);size(R*2);for(let x=-R-1;x<=R+1;x++)for(let z=-R-1;z<=R+1;z++){const d=Math.hypot(x,z),a=Math.atan2(x,z),s=((a/6.2832*5+10.5)%1-.5)*2,lim=R*(1-.62*Math.pow(Math.abs(s),.62));if(d>lim)continue;const q=Math.abs(s)*d*.63,h=Math.round(Math.max(0,3.6-d/R*2.2)*Math.sqrt(Math.max(0,1-Math.pow(d/(lim+.5),6)))),off=Math.abs(Math.sin(Math.atan(1)*0+s*.628)*d);for(let y=-1;y<=h;y++)put(x,y,z,y<0?C(3):y<h?C(1):off<.8?(Math.round(d)%3===0?acc:C(2)):d>lim-1.6?C(0):sp.pat==='spots'&&cell(x,0,z,2,.3)||cell(x,1,z,1,.12)?C(2):C(1))}for(const[a,b]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]])put(a,4,b,acc),put(a,3,b,C(2))}
+  else if(fm==='Seahorse'){size(46);const S=[[0,38,2,3],[0,34,-1,2.4],[0,30,-3,2.6],[0,25,-3,3.6],[0,20,-1.5,4.2],[0,15,0,3.5],[0,11,.5,2.5],[0,7,0,1.9],[0,3,1,1.5],[0,0,3,1.3],[0,-1,6,1.1],[0,1,8.5,1],[0,3.5,8.5,.9],[0,4,6.5,.8]];let n=0;for(let i=0;i<S.length-1;i++)for(let k=0;k<8;k++){const t=k/8,A=S[i],E=S[i+1],y0=A[1]+(E[1]-A[1])*t,z0=A[2]+(E[2]-A[2])*t,rr=A[3]+(E[3]-A[3])*t,ring=Math.round(y0)%3===0&&i>1;for(let x=-4;x<=4;x++)for(let y=-1;y<=1;y++)for(let z=-5;z<=5;z++)if(Math.hypot(x*1.35,i>8?y*1:0,z)<=rr+(ring&&i<9?.5:0))add(x,y0+(i>8?y:0),z0+z,ring?C(0):z>rr*.35&&i>1&&i<7?C(3):sp.pat==='spots'&&cell(x,Math.round(y0),z,2,.22)?acc:C(1))}
+    ball(0,38,2,2.4,3,3.4,(x,y)=>y>1?C(0):C(1));for(let k=0;k<7;k++)for(let x=-1;x<=1;x++)for(let y=-1;y<=(k<5?0:1);y++)if(!(k>=6&&x))put(x,37+y,5+k,k>5?C(0):C(2));for(const[y,z]of[[41,2],[42,1],[42,3],[43,0],[43,2],[41,1],[41,3]])put(0,y,z,acc);put(0,42,2,acc);for(const s of[-1,1]){put(s*2,39,3,ink);put(s*2,39,4,eyeCol);put(s*2,40,3,eyeCol);ln([s*2,35,0],[s*4,35,-2],Fn(1),true);ln([s*2,34,0],[s*4,33,-2],Fn(0),true)}for(let y=17;y<=27;y++){const l=Math.round(5*Math.sin((y-16)/12*Math.PI));let z=-10;while(!has(0,y,z))z++;for(let k=1;k<=l;k++)put(0,y,z-k,y%2?Fn(1):Fn(0))}for(let y=33;y<=40;y+=2){let z=-10;while(!has(0,y,z)&&z<6)z++;if(z<6)put(0,y,z-1,C(0))}}
+  else if(fm==='Turtle'){const A=13,E=16;size(52);const sk2=(x,y,z)=>cell(x,y,z,2,.3)?shade(5,0):y<0?nt('sand'):shade(5,1);for(let x=-A;x<=A;x++)for(let z=-E;z<=E;z++){const tz=z/E,w=A*(tz<0?Math.pow(1-Math.pow(-tz,2.2),.62):Math.pow(1-tz*tz,.5)),e=Math.hypot(x/(w+.01),0);if(Math.abs(x)>w)continue;const d=Math.hypot(x/A,z/E),h=Math.round(6.5*Math.sqrt(Math.max(0,1-d*d*.96)));for(let y=-2;y<=h;y++){let c=y<0?nt('sand'):C(0);if(y===h){const row=Math.round(z/6.4),cz=row*6.4,ax=Math.abs(x),seam=Math.abs(z-cz)>2.6||Math.abs(ax-4.2)<.6&&d<.86||d>.8&&d<.87;c=d>.86?(Math.round((Math.atan2(z,x)+4)*5)%2?C(1):C(0)):seam?C(0):Math.hypot(z-cz,ax<4.2?x:ax-8)<1.5?C(2):C(1)}put(x,y,z,c)}}
+    for(let k=0;k<4;k++)for(let x=-2;x<=2;x++)for(let y=-1;y<=2;y++)put(x,y,E-1+k,sk2(x,y,k));ball(0,1,E+6,3.2,2.9,4,(x,y,z)=>sk2(x,y,z));for(const s of[-1,1]){put(s*3,2,E+7,ink);put(s*3,2,E+8,eyeCol);put(s*3,3,E+7,shade(5,0))}for(let x=-1;x<=1;x++){put(x,0,E+10,nt('sand'));put(x,1,E+10,shade(5,0))}for(let x=-2;x<=2;x++)put(x,-1,E+8,ink);
+    for(const s of[-1,1]){for(let i=0;i<=14;i++){const f=i/14;ln([s*(A-5),0,E*.66-f*7],[s*(A+10-f*3),-1,E*.66+2-f*13],q=>cell(Math.round(q*16),i,0,2,.35)?shade(5,0):shade(5,1),true);ln([s*(A-5),-1,E*.66-f*7],[s*(A+9-f*3),-2,E*.66+1-f*13],nt('sand'),true)}for(let i=0;i<=8;i++){const f=i/8;ln([s*(A-6),0,-E*.62-f*4],[s*(A+1-f*3),-1,-E*.62-4-f*6],cell(i,0,0,1,.4)?shade(5,0):shade(5,1),true);ln([s*(A-6),-1,-E*.62-f*4],[s*(A-f*3),-2,-E*.62-4-f*6],nt('sand'),true)}}for(let k=0;k<4;k++)for(let x=-1+(k>1?1:0);x<=1-(k>1?1:0);x++)put(x,0,-E-k,sk2(x,0,k))}
+  return(sp.md=fishJoin(m));
 }
-const fishProto=new Map(),fishScale=sp=>sp.scale?sp.scale:sp.shape==='shark'||sp.fam==='Manta'||sp.fam==='Sunfish'?1/13:1/16;
+const fishProto=new Map(),fishScale=sp=>sp.scale?sp.scale:(sp.vs||(fishModel(sp),sp.vs)||1/16);
 function fishMesh(sp){if(!fishProto.has(sp.id)){const m=modelMesh(fishModel(sp),!sp.big);m.scale.setScalar(fishScale(sp));fishProto.set(sp.id,m)}const g=new THREE.Group(),c=fishProto.get(sp.id).clone();c.traverse(o=>{o.castShadow=false});g.add(c);return g}
 function fishIcon(sp){return sp.icon||(sp.icon=makeIcon(fishModel(sp)))}
 // fishdex

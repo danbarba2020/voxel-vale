@@ -67,11 +67,11 @@ async function additions(db){const has=new Set(((await db.prepare("SELECT k FROM
   if(!has.has('starters-n1'))await once(db,'starters-n1',[db.prepare("UPDATE avatars SET name='Turtle Sage' WHERE name='Shellback Elder' AND rid IN (SELECT rid FROM accounts WHERE pw=?)").bind(LOCKED)]);
   for(const[m,n,by]of LATER)if(!has.has('w:'+m)){const a=await db.prepare('SELECT rid FROM accounts WHERE pw=? AND (lname=? OR lname LIKE ?) ORDER BY rid LIMIT 1').bind(LOCKED,by.toLowerCase(),by.toLowerCase()+' %').first();if(a)await once(db,'w:'+m,[db.prepare('INSERT INTO worlds (rid,name,mode,tpl,created,updated) VALUES (?,?,?,?,?,?)').bind(a.rid,n,m,m,now,now)])}return true}
 let ready=false;
-async function setup(db){if(ready)return;await acctSetup(db);
+async function setup(db){if(ready)return true;await acctSetup(db);
   await db.prepare('CREATE TABLE IF NOT EXISTS avatars (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, name TEXT NOT NULL, look TEXT NOT NULL, created INTEGER NOT NULL)').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS avatars_rid ON avatars(rid)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS avatar_wear (k TEXT NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (k,w,day))').run();
-  await db.prepare('CREATE INDEX IF NOT EXISTS avatar_wear_day ON avatar_wear(day)').run();await starters(db);ready=await additions(db)}
+  await db.prepare('CREATE INDEX IF NOT EXISTS avatar_wear_day ON avatar_wear(day)').run();await starters(db);return ready=await additions(db)}
 // a look is a flat list of short names, colors and yes/nos; the game checks every value again before it draws one
 function cleanLook(o){if(!o||typeof o!=='object'||Array.isArray(o))return null;const r={};let n=0;for(const k of Object.keys(o)){if(!/^[A-Za-z0-9]{2,12}$/.test(k))continue;const v=o[k];if(v===null||typeof v==='boolean'||typeof v==='string'&&/^#?[A-Za-z0-9]{0,16}$/.test(v)){r[k]=v;if(++n>60)return null}}return n>=6?r:null}
 const row=(x,me)=>{let look=null;try{look=JSON.parse(x.look)}catch(e){}return{id:x.id,name:x.name,by:x.by||null,look,wears:x.n||0,mine:me?x.rid===me:undefined}};

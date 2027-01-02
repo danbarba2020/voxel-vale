@@ -7,12 +7,12 @@ const H={'content-type':'application/json','cache-control':'no-store'},DAY=864e5
 const MODES=new Set(['village','ultraplains','city','desert','jungle','space','plains','zoo','haunted','castle','pirate','gulch','candy','cloud','toybox','pearl','turtle','watch']);
 const json=(o,s=200,h)=>new Response(JSON.stringify(o),{status:s,headers:{...H,...h}});
 let ready=false;
-async function setup(db){if(ready)return;await avatarSetup(db);
+async function setup(db){if(ready)return;const all=await avatarSetup(db); // false while there's still something of the game's own to put in, so the next visit carries on
   await db.prepare('CREATE TABLE IF NOT EXISTS worlds (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, name TEXT NOT NULL, mode TEXT NOT NULL, tpl TEXT, data TEXT, thumb TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS worlds_rid ON worlds(rid)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS world_play (id INTEGER NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (id,w,day))').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS world_play_day ON world_play(day)').run();
-  await db.prepare('CREATE TABLE IF NOT EXISTS world_like (id INTEGER NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (id,w))').run();ready=true}
+  await db.prepare('CREATE TABLE IF NOT EXISTS world_like (id INTEGER NOT NULL, w TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY (id,w))').run();ready=all}
 async function list(db,me){const from=Math.floor(Date.now()/DAY)-WEEK+1;
   const r=(await db.prepare("SELECT v.id,v.rid,v.name,v.mode,v.tpl,v.updated,v.thumb IS NOT NULL AS pic,a.name AS by,(SELECT COUNT(DISTINCT w) FROM world_play p WHERE p.id=v.id AND p.day>=?) AS n,(SELECT COUNT(*) FROM world_like l WHERE l.id=v.id) AS lk,(SELECT COUNT(*) FROM world_like l WHERE l.id=v.id AND l.day>=?) AS lr,EXISTS(SELECT 1 FROM world_like l WHERE l.id=v.id AND l.w=?) AS ld FROM worlds v LEFT JOIN accounts a ON a.rid=v.rid ORDER BY n+3*lr DESC,lk DESC,v.created DESC LIMIT 100").bind(from,from,me?'a'+me:'').all()).results||[];
   return{worlds:r.map(x=>({id:x.id,name:x.name,by:x.by||null,pid:ID0+x.rid,mode:x.mode,tpl:x.tpl||null,plays:x.n||0,likes:x.lk||0,liked:me?!!x.ld:undefined,pic:x.pic?x.updated:0,mine:me?x.rid===me:undefined}))}}

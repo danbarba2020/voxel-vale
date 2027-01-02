@@ -4,7 +4,7 @@
 import{who,sha,pepper,limited,badName,OWN,ID0}from'./account.js';
 import{avatarSetup}from'./avatars.js';
 const H={'content-type':'application/json','cache-control':'no-store'},DAY=864e5,WEEK=7,MAXEACH=5,MAXDATA=1500000,MAXTHUMB=60000;
-const MODES=new Set(['village','ultraplains','city','desert','jungle','space','plains','zoo','haunted','castle','pirate','gulch','candy','cloud','toybox','pearl','turtle','watch']);
+const MODES=new Set(['village','ultraplains','city','desert','jungle','space','plains','zoo','haunted','castle','pirate','gulch','candy','cloud','toybox','pearl','turtle','watch','book']);
 const json=(o,s=200,h)=>new Response(JSON.stringify(o),{status:s,headers:{...H,...h}});
 let ready=false;
 async function setup(db){if(ready)return;const all=await avatarSetup(db); // false while there's still something of the game's own to put in, so the next visit carries on

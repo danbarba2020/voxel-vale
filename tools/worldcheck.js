@@ -49,7 +49,7 @@ window.FLOAT=function(){const A=W*D,N=A*H,V=new Uint8Array(N),t0=performance.now
  const FUL=[[0,0,0,16,16,16]],isF=k=>FURN.has(vox[k]);
  const X=k=>k%W,Y=k=>Math.floor(k/A),Z=k=>Math.floor(k%A/W);
  const bx=k=>{const v=vox[k];if(isF(k)){const fv=furnVar.get(k)||0,d=(typeof settleBy==='function'?settleBy(v,fv,X(k),Y(k),Z(k)):0)*16;const L=fb(v,fv&255,(furnRot.get(k)||0)&3);return d?L.map(b=>[b[0],b[1]-d,b[2],b[3],b[4]-d,b[5]]):L}const c=SHP.get(k);if(c===undefined)return FUL;return shUp(X(k),Y(k),Z(k),c,shBoxes(c,X(k),Y(k),Z(k),false))};
- const LN=new Set([SH.SLOPE,SH.SCORNER,SH.CORNER,SH.ICORNER,SH.RIDGE,SH.STAIRS,SH.HANDRAIL,SH.STEP]); // sloping pieces meet along an edge
+ const LN=new Set([SH.SLOPE,SH.SCORNER,SH.CORNER,SH.ICORNER,SH.RIDGE,SH.STAIRS,SH.HANDRAIL,SH.STEP,SH.SLAB]); // sloping pieces meet along an edge
  const touch=(k,n,edge)=>{const a=bx(k),b=bx(n),dx=(X(n)-X(k))*16,dy=(Y(n)-Y(k))*16,dz=(Z(n)-Z(k))*16,g=1.01;for(const p of a)for(const q of b){const ox=Math.min(p[3],q[3]+dx)-Math.max(p[0],q[0]+dx),oy=Math.min(p[4],q[4]+dy)-Math.max(p[1],q[1]+dy),oz=Math.min(p[5],q[5]+dz)-Math.max(p[2],q[2]+dz);if(ox>-g&&oy>-g&&oz>-g&&(ox>0)+(oy>0)+(oz>0)>=(edge?1:2))return true}return false};
  const liq=new Set([0,38]);try{if(typeof WATER!=='undefined')liq.add(WATER)}catch(e){}
  const solid=k=>{const v=vox[k];return v&&!liq.has(v)},S=new Int32Array(N);let sp=0;

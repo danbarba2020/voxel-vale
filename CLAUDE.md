@@ -5,3 +5,5 @@
 
 # Building
 - Railings connect cleanly to themselves: one unbroken run, corners turned, no posts or gaps interrupting it. `railPath` lays them.
+- No blocky interiors. Rooms are fitted out with fine-detail furniture and trim (1/16 block models), never with boxes of plain blocks standing in for things. Seats face something worth looking at, never a wall.
+- Stair rails meet the landing's railing (`railMeet` does this). Lights are fixed to a ceiling or a wall.

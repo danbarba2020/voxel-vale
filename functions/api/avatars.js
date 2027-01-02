@@ -26,7 +26,7 @@ const MORE=[['Molly Brine','Kraken Captain',{body:'human',skin:'#d9a066',hair:'#
   ['Seraphine','Fallen Halo',{body:'demon',skin:'#8c2436',skinDye:true,hair:'#f4f4f4',hairStyle:'bob',hat:'halo',hatC:'#f5d33f',top:'suit',topC:'#f4f4f4',top2:'#8c1a2a',bottom:'suit',botC:'#f4f4f4',shoeT:'heels',shoes:'#e0b13a',back:'wings',backC:'#1d1f24',eye:'#f5d33f',eyes:'lashes',mouth:'smirk',lip:'#1d1f24'}],
   ['Hollis Crane','Harvest Reaper',{body:'skeleton',skin:'#e8e4d8',hair:'#1d1f24',hairStyle:'bald',hat:'pumpkin',hatC:'#d9772a',top:'plaid',topC:'#5f3a2a',top2:'#c9a14a',bottom:'overalls',botC:'#2f3a4a',shoeT:'workboots',shoes:'#3a2b1a',cape:'#1d1f24',scarf:'#8c1a2a',eye:'#f39a2b',eyes:'glow',mouth:'teeth'}],
   ['Kaede','Petal Ronin',{body:'human',skin:'#f0bf93',hair:'#1d1f24',hairStyle:'ponytail',hat:'kabuto',hatC:'#a8536f',top:'gi',topC:'#ffb6c8',top2:'#5a1f33',bottom:'armor',botC:'#3a2433',shoeT:'sandals',shoes:'#5a3622',belt:'#5a1f33',cape:'#a8536f',eyes:'cat',eye:'#7d3cc8',mouth:'neutral',scar:true}]];
-const LATER=[['pirate','Cutlass Cove','Molly Brine']];
+const LATER=[['pirate','Cutlass Cove','Molly Brine'],['gulch','Copperhead Gulch','Sable Reyes']];
 export const LOCKED='!';
 export async function starters(db){if(await db.prepare("SELECT v FROM config WHERE k='starters'").first())return;
   const now=Date.now(),q=[db.prepare("INSERT INTO config (k,v) VALUES ('starters','1')")]; // all in one go, and only once: a second copy of the site doing this at the same moment trips over this row and undoes the lot
